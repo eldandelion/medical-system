@@ -169,6 +169,8 @@ describe('StudentDetailsView Component', () => {
     expect(screen.getByText('学校')).toBeDefined();
     expect(screen.getByText('中南大学')).toBeDefined();
     expect(screen.getByText('就读专业')).toBeDefined();
+    expect(screen.getByText('负责教师')).toBeDefined();
+    expect(screen.getByText('暂未分配')).toBeDefined();
 
     // Contact details
     expect(screen.getByText('联系电话')).toBeDefined();
@@ -298,6 +300,30 @@ describe('StudentDetailsView Component', () => {
       await waitFor(() => {
         expect(screen.queryByText('基本特征')).toBeNull();
       });
+    });
+  });
+
+  it('displays assignedTeacherName in 学籍信息 when hydrated from GET /api/students/:id', async () => {
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/api/students/1')) {
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              ...mockStudent,
+              assignedTeacherId: 2,
+              assignedTeacherName: '艾米丽·沃森',
+            }),
+        });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+    });
+
+    renderWithProviders(<StudentDetailsView student={mockStudent} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('负责教师')).toBeDefined();
+      expect(screen.getByText('艾米丽·沃森')).toBeDefined();
     });
   });
 });

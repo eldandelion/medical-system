@@ -77,6 +77,8 @@ function getStudentDemographicItems(student: Student): GroupedInfoItemProps[] {
   ];
 }
 
+const UNASSIGNED_TEACHER_DETAIL_LABEL = '暂未分配';
+
 function getStudentAcademicItems(student: Student): GroupedInfoItemProps[] {
   return [
     {
@@ -103,6 +105,12 @@ function getStudentAcademicItems(student: Student): GroupedInfoItemProps[] {
       icon: 'menu_book',
       label: '就读专业',
       value: student.major,
+    },
+    {
+      id: 'assignedTeacher',
+      icon: 'assignment_ind',
+      label: '负责教师',
+      value: student.assignedTeacherName?.trim() || UNASSIGNED_TEACHER_DETAIL_LABEL,
     },
   ];
 }

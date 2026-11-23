@@ -14,6 +14,8 @@ import { fetchStudents, StudentDto } from '../../api/students';
 
 export type Student = StudentDto;
 
+const UNASSIGNED_TEACHER_LABEL = '未分配';
+
 interface StudentsViewProps {
   onStudentSelect?: (student: Student) => void;
   selectedStudentId?: string;
@@ -66,7 +68,11 @@ export function StudentsView({ onStudentSelect, selectedStudentId, header, reset
       list = list.filter((s) => s.riskLevel?.toUpperCase() === target.toUpperCase());
     }
     if (activeFilters['导师'] && activeFilters['导师'] !== '全部') {
-      list = list.filter((s) => s.assignedTeacherName === activeFilters['导师']);
+      if (activeFilters['导师'] === UNASSIGNED_TEACHER_LABEL) {
+        list = list.filter((s) => !s.assignedTeacherName?.trim());
+      } else {
+        list = list.filter((s) => s.assignedTeacherName?.trim() === activeFilters['导师']);
+      }
     }
     return list;
   }, [students, searchQuery, activeFilters]);
@@ -75,7 +81,7 @@ export function StudentsView({ onStudentSelect, selectedStudentId, header, reset
     {
       key: 'name',
       label: '学生姓名',
-      width: 'w-[40%]',
+      width: 'w-[32%]',
       overflowVisible: true,
       render: (item, isSelected) => (
         <div className="flex items-center gap-3">
@@ -98,7 +104,7 @@ export function StudentsView({ onStudentSelect, selectedStudentId, header, reset
     {
       key: 'degreeLevel',
       label: '培养层次',
-      width: 'w-[15%]',
+      width: 'w-[14%]',
       render: (item, isSelected) => {
         const val = item.degreeLevel || item.year || '';
         const display = DEGREE_LEVEL_LABELS[val] || ACADEMIC_YEAR_LABELS[val] || val || '本科';
@@ -108,9 +114,27 @@ export function StudentsView({ onStudentSelect, selectedStudentId, header, reset
       }
     },
     {
+      key: 'assignedTeacherName',
+      label: '负责教师',
+      width: 'w-[18%]',
+      render: (item, isSelected) => {
+        const teacherName = item.assignedTeacherName?.trim();
+        if (teacherName) {
+          return (
+            <span className={`text-[14px] ${isSelected ? 'opacity-90' : ''}`}>{teacherName}</span>
+          );
+        }
+        return (
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface-variant)]">
+            {UNASSIGNED_TEACHER_LABEL}
+          </span>
+        );
+      }
+    },
+    {
       key: 'riskLevel',
       label: '风险',
-      width: 'w-[15%]',
+      width: 'w-[14%]',
       render: (item, isSelected) => {
         const risk = item.riskLevel || 'LOW';
         const dotColor = RISK_LEVEL_DOT_STYLES[risk] || RISK_LEVEL_DOT_STYLES.Low;
@@ -141,13 +165,16 @@ export function StudentsView({ onStudentSelect, selectedStudentId, header, reset
               { label: '风险', options: ['高', '中', '低'] },
               {
                 label: '导师',
-                options: Array.from(
-                  new Set(
-                    students
-                      .map((s) => s.assignedTeacherName)
-                      .filter((name): name is string => Boolean(name))
+                options: [
+                  UNASSIGNED_TEACHER_LABEL,
+                  ...Array.from(
+                    new Set(
+                      students
+                        .map((s) => s.assignedTeacherName?.trim())
+                        .filter((name): name is string => Boolean(name))
+                    )
                   )
-                )
+                ]
               }
             ]}
             initialFilters={activeFilters}

@@ -63,6 +63,17 @@ describe('StudentsView Component', () => {
               riskLevel: 'MEDIUM',
               assignedTeacherId: 9,
               assignedTeacherName: '张导师'
+            },
+            {
+              id: '3',
+              studentNumber: 'S2026003',
+              name: '王五',
+              major: '临床医学',
+              year: 'FRESHMAN',
+              status: 'Active',
+              riskLevel: 'LOW',
+              assignedTeacherId: null,
+              assignedTeacherName: null
             }
           ])
         });
@@ -224,16 +235,44 @@ describe('StudentsView Component', () => {
     await waitFor(() => {
       expect(screen.getByText('张三')).toBeDefined();
       expect(screen.getByText('李四')).toBeDefined();
+      expect(screen.getByText('王五')).toBeDefined();
     });
 
+    expect(screen.getByText('负责教师')).toBeDefined();
     expect(screen.queryByText('Dr. Watson')).toBeNull();
-    expect(screen.getByText('艾米丽·沃森')).toBeDefined();
-    expect(screen.getByText('张导师')).toBeDefined();
+    expect(screen.getAllByText('艾米丽·沃森').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('张导师').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('未分配').length).toBeGreaterThanOrEqual(2);
 
-    fireEvent.click(screen.getByText('艾米丽·沃森'));
+    const teacherOption = screen.getAllByText('艾米丽·沃森')[0];
+    fireEvent.click(teacherOption);
 
     await waitFor(() => {
       expect(screen.getByText('张三')).toBeDefined();
+      expect(screen.queryByText('李四')).toBeNull();
+      expect(screen.queryByText('王五')).toBeNull();
+    });
+  });
+
+  it('filters unassigned students when 未分配 is selected in the 导师 filter chip', async () => {
+    mockUseAuth.mockReturnValue({
+      session: { role: 'head-councillor', token: 'mock-hc-token' }
+    });
+
+    renderWithProviders(<StudentsView />);
+
+    await waitFor(() => {
+      expect(screen.getByText('张三')).toBeDefined();
+      expect(screen.getByText('李四')).toBeDefined();
+      expect(screen.getByText('王五')).toBeDefined();
+    });
+
+    const unassignedOption = screen.getAllByText('未分配')[0];
+    fireEvent.click(unassignedOption);
+
+    await waitFor(() => {
+      expect(screen.getByText('王五')).toBeDefined();
+      expect(screen.queryByText('张三')).toBeNull();
       expect(screen.queryByText('李四')).toBeNull();
     });
   });
