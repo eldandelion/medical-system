@@ -1873,16 +1873,7 @@ export const handlers = [
         console.warn("Could not fetch real user profile, falling back to mock", e);
       }
     }
-    const authHeader = request.headers.get('Authorization') || '';
-    let roleKey = 'student';
-    if (authHeader.includes('teacher')) roleKey = 'teacher';
-    else if (authHeader.includes('head_councillor')) roleKey = 'head_councillor';
-    else if (authHeader.includes('trial_admin')) roleKey = 'trial_admin';
-    else if (authHeader.includes('doctor')) roleKey = 'doctor';
-    else if (authHeader.includes('admin')) roleKey = 'admin';
-
-    const profile = mockProfilesDb[roleKey] || mockProfilesDb.student;
-    return HttpResponse.json(profile);
+    return HttpResponse.json(resolveMockProfile(request.headers.get('Authorization') || ''));
   }),
 
   http.put(api('/api/user/profile'), async ({ request }) => {
@@ -1903,14 +1894,7 @@ export const handlers = [
       }
     }
     const body = (await request.json()) as UpdateUserProfileRequest;
-
-    const authHeader = request.headers.get('Authorization') || '';
-    let roleKey = 'student';
-    if (authHeader.includes('teacher')) roleKey = 'teacher';
-    else if (authHeader.includes('head_councillor')) roleKey = 'head_councillor';
-    else if (authHeader.includes('trial_admin')) roleKey = 'trial_admin';
-    else if (authHeader.includes('doctor')) roleKey = 'doctor';
-    const profile = mockProfilesDb[roleKey] || mockProfilesDb.student;
+    const profile = resolveMockProfile(request.headers.get('Authorization') || '');
     if (body.name) {
 
       profile.name = body.name;
@@ -2787,6 +2771,16 @@ export const handlers = [
   }),
 ];
 
+const resolveMockProfile = (authHeader: string): UserProfileDto => {
+  let roleKey = 'student';
+  if (authHeader.includes('teacher')) roleKey = 'teacher';
+  else if (authHeader.includes('head_councillor') || authHeader.includes('head_counsellor')) roleKey = 'head_counsellor';
+  else if (authHeader.includes('trial_admin')) roleKey = 'trial_admin';
+  else if (authHeader.includes('doctor')) roleKey = 'doctor';
+  else if (authHeader.includes('admin')) roleKey = 'admin';
+  return mockProfilesDb[roleKey] || mockProfilesDb.student;
+};
+
 export const mockProfilesDb: Record<string, UserProfileDto> = {
   student: {
     id: 10,
@@ -2809,7 +2803,17 @@ export const mockProfilesDb: Record<string, UserProfileDto> = {
       homeAddress: '湖南省长沙市岳麓区中南大学本部',
       emergencyContactName: '张建国',
       emergencyContactPhone: '13900139000',
-      emergencyContactRelation: '父亲'
+      emergencyContactRelation: '父亲',
+      headCounsellor: {
+        name: '王主任',
+        phone: '13800138003',
+        email: 'wang_head@univ.edu.cn'
+      },
+      assignedTeacher: {
+        name: '艾米丽·沃森',
+        phone: '13800138002',
+        email: 'emily@univ.edu.cn'
+      }
     },
     staffProfile: null
   },

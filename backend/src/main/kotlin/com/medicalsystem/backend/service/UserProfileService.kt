@@ -22,7 +22,8 @@ class UserProfileService(
     private val headCounsellorJpaRepository: HeadCounsellorJpaRepository,
     private val trialAdminJpaRepository: TrialAdminJpaRepository,
     private val ethnicityJpaRepository: EthnicityJpaRepository,
-    private val schoolJpaRepository: SchoolJpaRepository
+    private val schoolJpaRepository: SchoolJpaRepository,
+    private val studentStaffContactResolver: StudentStaffContactResolver
 ) {
 
     private val dateFormatter = DateTimeFormatter.ofPattern("yyyy年M月d日")
@@ -33,13 +34,14 @@ class UserProfileService(
             .orElseThrow { NotFoundException("User not found: ${user.id}") }
 
         val studentProfile = if (user.role == UserRole.STUDENT) {
-            val studentEntity = studentJpaRepository.findById(user.id).orElse(null)
+            val studentEntity = studentJpaRepository.findWithMajorById(user.id)
             studentEntity?.let { s ->
                 val demographics = s.demographics
                 val birthdayStr = demographics?.dateOfBirth?.let {
                     try { it.format(dateFormatter) } catch (e: Exception) { it.toString() }
                 }
                 val schoolName = demographics?.school?.name ?: s.major.college.name
+                val staffContacts = studentStaffContactResolver.resolveForStudent(s)
                 StudentProfileDetailsDto(
                     studentNumber = s.studentNumber,
                     school = schoolName,
@@ -53,7 +55,9 @@ class UserProfileService(
                     homeAddress = demographics?.homeAddress,
                     emergencyContactName = demographics?.emergencyContactName,
                     emergencyContactPhone = demographics?.emergencyContactPhone,
-                    emergencyContactRelation = null
+                    emergencyContactRelation = null,
+                    headCounsellor = staffContacts.headCounsellor,
+                    assignedTeacher = staffContacts.assignedTeacher
                 )
             }
         } else null

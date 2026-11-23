@@ -325,6 +325,12 @@ export interface AssessmentSubmissionResponseDto {
 
 export type Gender = 'MALE' | 'FEMALE' | 'OTHER';
 
+export interface StaffContactDto {
+  name: string;
+  phone?: string | null;
+  email?: string | null;
+}
+
 export interface StudentProfileDetailsDto {
   studentNumber: string;
   school?: string | null;
@@ -339,6 +345,8 @@ export interface StudentProfileDetailsDto {
   emergencyContactName?: string | null;
   emergencyContactPhone?: string | null;
   emergencyContactRelation?: string | null;
+  headCounsellor?: StaffContactDto | null;
+  assignedTeacher?: StaffContactDto | null;
 }
 
 export interface StaffProfileDetailsDto {

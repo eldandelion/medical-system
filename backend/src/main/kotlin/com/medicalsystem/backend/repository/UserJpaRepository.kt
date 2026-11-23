@@ -4,6 +4,8 @@ import com.medicalsystem.backend.entity.UserEntity
 import com.medicalsystem.backend.entity.TeacherEntity
 import com.medicalsystem.backend.entity.HeadCounsellorEntity
 import com.medicalsystem.backend.entity.TrialAdminEntity
+import com.medicalsystem.backend.model.AccountStatus
+import com.medicalsystem.backend.model.UserRole
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.stereotype.Repository
 
@@ -14,7 +16,11 @@ interface UserJpaRepository : JpaRepository<UserEntity, Long> {
     fun existsByEmail(email: com.medicalsystem.backend.model.EmailAddress): Boolean
     fun findByPhone(phone: String): UserEntity?
     fun existsByPhone(phone: String): Boolean
-    fun findTop5ByStatusOrderByIdDesc(status: com.medicalsystem.backend.model.AccountStatus): List<UserEntity>
+    fun findTop5ByStatusOrderByIdDesc(status: AccountStatus): List<UserEntity>
+    fun findByRoleAndStatusAndDeletedAtIsNullOrderByIdAsc(
+        role: UserRole,
+        status: AccountStatus
+    ): List<UserEntity>
 }
 
 @Repository

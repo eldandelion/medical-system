@@ -252,6 +252,12 @@ export interface StudentDemographicsDto {
   completedAt?: string | null;
 }
 
+export interface StaffContactDto {
+  name: string;
+  phone?: string | null;
+  email?: string | null;
+}
+
 export interface StudentProfileDto {
   studentNumber: string;
   fullName: string;
@@ -259,6 +265,8 @@ export interface StudentProfileDto {
   registeredAt: string;
   isDemographicsSubmitted: boolean;
   demographics: StudentDemographicsDto;
+  headCounsellor?: StaffContactDto | null;
+  assignedTeacher?: StaffContactDto | null;
 }
 
 export interface SubmitScaleResponse {

@@ -1,12 +1,15 @@
 import React from 'react';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ProfileDetailsView } from './ProfileDetailsView';
 import { SnackbarProvider } from '../../contexts/SnackbarContext';
+import { AuthContext, Role } from '../../contexts/AuthContext';
+import { UserProfileDto } from '../../types';
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
 });
 
 const createTestQueryClient = () =>
@@ -18,14 +21,63 @@ const createTestQueryClient = () =>
     },
   });
 
-const renderWithProviders = (ui: React.ReactElement) => {
+const renderWithProviders = (
+  ui: React.ReactElement,
+  options?: { role?: Role; token?: string }
+) => {
   const queryClient = createTestQueryClient();
+  const content = options?.role ? (
+    <AuthContext.Provider
+      value={{
+        session: {
+          role: options.role,
+          token: options.token ?? `mock_${options.role}_token`,
+        },
+        setRole: vi.fn(),
+        loginWithSession: vi.fn(),
+      }}
+    >
+      {ui}
+    </AuthContext.Provider>
+  ) : (
+    ui
+  );
+
   return render(
     <QueryClientProvider client={queryClient}>
-      <SnackbarProvider>{ui}</SnackbarProvider>
+      <SnackbarProvider>{content}</SnackbarProvider>
     </QueryClientProvider>
   );
 };
+
+const buildStudentUserProfile = (
+  overrides?: Partial<NonNullable<UserProfileDto['studentProfile']>>
+): UserProfileDto => ({
+  id: 10,
+  name: '张伟',
+  role: 'STUDENT',
+  email: 'zhangwei@univ.edu.cn',
+  avatarInitial: '张',
+  avatarBg: '#E47035',
+  passwordLastChanged: '已设置并受保护',
+  studentProfile: {
+    studentNumber: '2023001092',
+    school: '中南大学',
+    major: '计算机科学与技术',
+    academicYear: '2023级',
+    gender: 'MALE',
+    birthday: '2001年2月5日',
+    ethnicity: '汉族',
+    idCardNumber: '110101200102051234',
+    contactNumber: '13800138000',
+    homeAddress: '湖南省长沙市岳麓区中南大学本部',
+    emergencyContactName: '张建国',
+    emergencyContactPhone: '13900139000',
+    emergencyContactRelation: '父亲',
+    ...overrides,
+  },
+  staffProfile: null,
+});
 
 describe('ProfileDetailsView Component', () => {
   it('does not render content when isOpen is false', () => {
@@ -195,5 +247,140 @@ describe('ProfileDetailsView Component', () => {
     fireEvent(confirmPassField, new Event('input', { bubbles: true, cancelable: true }));
 
     fireEvent.click(screen.getByText('更改密码'));
+  });
+
+  it('renders 主任辅导员 and 负责教师 as read-only rows for students with phone and email fallback', async () => {
+    const mockProfile = buildStudentUserProfile({
+      headCounsellor: {
+        name: '王主任',
+        phone: '13800138003',
+        email: 'wang_head@univ.edu.cn',
+      },
+      assignedTeacher: {
+        name: '艾米丽·沃森',
+        phone: '   ',
+        email: 'emily@univ.edu.cn',
+      },
+    });
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify(mockProfile), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+
+    const onBackMock = vi.fn();
+    renderWithProviders(
+      <ProfileDetailsView isOpen={true} onBack={onBackMock} />,
+      { role: 'student' }
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('王主任 · 13800138003')).toBeDefined();
+    });
+
+    expect(screen.getByText('主任辅导员')).toBeDefined();
+    expect(screen.getByText('负责教师')).toBeDefined();
+    expect(screen.getByText('艾米丽·沃森 · emily@univ.edu.cn')).toBeDefined();
+
+    // Verify placement strictly after 年级 / 届别 and before 电子邮箱
+    // FullScreenView portals into document.body
+    const bodyText = document.body.textContent ?? '';
+    expect(bodyText.indexOf('年级 / 届别')).toBeLessThan(bodyText.indexOf('主任辅导员'));
+    expect(bodyText.indexOf('主任辅导员')).toBeLessThan(bodyText.indexOf('负责教师'));
+    expect(bodyText.indexOf('负责教师')).toBeLessThan(bodyText.indexOf('电子邮箱'));
+
+    // Verify non-interactive read-only behavior
+    const hcTitle = screen.getByText('主任辅导员');
+    const teacherTitle = screen.getByText('负责教师');
+    const hcRow = hcTitle.closest('div.flex.items-center.px-6.py-4') as HTMLElement;
+    const teacherRow = teacherTitle.closest('div.flex.items-center.px-6.py-4') as HTMLElement;
+    expect(hcRow.className).not.toContain('cursor-pointer');
+    expect(teacherRow.className).not.toContain('cursor-pointer');
+
+    fireEvent.click(hcTitle);
+    fireEvent.click(teacherTitle);
+    expect(screen.getByText('个人资料')).toBeDefined();
+    expect(onBackMock).not.toHaveBeenCalled();
+  });
+
+  it('renders 暂未分配 for unassigned contacts and name-only fallback when contact fields are empty', async () => {
+    const unassignedProfile = buildStudentUserProfile({
+      headCounsellor: null,
+      assignedTeacher: null,
+    });
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify(unassignedProfile), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+
+    renderWithProviders(<ProfileDetailsView isOpen={true} onBack={() => {}} />, {
+      role: 'student',
+    });
+
+    await waitFor(() => {
+      expect(screen.getAllByText('暂未分配')).toHaveLength(2);
+    });
+
+    cleanup();
+
+    const nameOnlyProfile = buildStudentUserProfile({
+      headCounsellor: { name: '张主任', phone: null, email: null },
+      assignedTeacher: { name: '李导师', phone: '', email: '  ' },
+    });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify(nameOnlyProfile), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+
+    renderWithProviders(<ProfileDetailsView isOpen={true} onBack={() => {}} />, {
+      role: 'student',
+      token: 'mock_student_token_2',
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('张主任')).toBeDefined();
+    });
+    expect(screen.getByText('李导师')).toBeDefined();
+  });
+
+  it('omits 主任辅导员 and 负责教师 rows for non-student profiles', async () => {
+    const teacherProfile: UserProfileDto = {
+      id: 2,
+      name: '艾米丽·沃森',
+      role: 'TEACHER',
+      email: 'emily@univ.edu.cn',
+      studentProfile: null,
+      staffProfile: {
+        employeeNumber: 'EMP-00001',
+        organization: '医学院',
+        department: '基础医学院',
+        title: '专任教师',
+      },
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify(teacherProfile), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+
+    renderWithProviders(<ProfileDetailsView isOpen={true} onBack={() => {}} />, {
+      role: 'teacher',
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('艾米丽·沃森')).toBeDefined();
+    });
+
+    expect(screen.queryByText('主任辅导员')).toBeNull();
+    expect(screen.queryByText('负责教师')).toBeNull();
   });
 });

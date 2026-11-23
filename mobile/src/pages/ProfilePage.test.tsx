@@ -1,11 +1,18 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, waitFor, cleanup } from '@testing-library/react';
 import { ProfilePage } from './ProfilePage';
 import { AuthProvider } from '../contexts/AuthContext';
 import { intakeApi, tokenStorage } from '../api/intakeApi';
 
 describe('ProfilePage', () => {
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
   beforeEach(() => {
+    localStorage.clear();
     tokenStorage.set('test-token');
     vi.spyOn(intakeApi, 'getMe').mockResolvedValue({
       studentNumber: '8209220532',
@@ -92,5 +99,124 @@ describe('ProfilePage', () => {
     // Info card and logout action
     expect(screen.getByText('医疗与数据安全须知')).toBeDefined();
     expect(screen.getByText('退出登录')).toBeDefined();
+  });
+
+  it('renders 主任辅导员 and 负责教师 with phone or email fallback in student profile', async () => {
+    vi.spyOn(intakeApi, 'getMyProfile').mockResolvedValue({
+      studentNumber: '8209220532',
+      fullName: '李同学',
+      phone: '13812345678',
+      registeredAt: '2026-09-01T10:00:00',
+      isDemographicsSubmitted: true,
+      demographics: {
+        isSubmitted: true,
+        major: '软件工程',
+        homeAddress: '湖南省长沙市岳麓区',
+      },
+      headCounsellor: {
+        name: '王主任',
+        phone: '13800138003',
+        email: 'wang_head@univ.edu.cn',
+      },
+      assignedTeacher: {
+        name: '艾米丽·沃森',
+        phone: '   ',
+        email: 'emily@univ.edu.cn',
+      },
+    });
+
+    const { container } = render(
+      <AuthProvider>
+        <ProfilePage />
+      </AuthProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('王主任 · 13800138003')).toBeDefined();
+    });
+
+    expect(screen.getByText('主任辅导员')).toBeDefined();
+    expect(screen.getByText('负责教师')).toBeDefined();
+    expect(screen.getByText('艾米丽·沃森 · emily@univ.edu.cn')).toBeDefined();
+
+    // Verify placement after 住址 and above 医疗与数据安全须知, and non-interactive read-only rows
+    const text = container.textContent ?? '';
+    expect(text.indexOf('住址')).toBeLessThan(text.indexOf('主任辅导员'));
+    expect(text.indexOf('主任辅导员')).toBeLessThan(text.indexOf('负责教师'));
+    expect(text.indexOf('负责教师')).toBeLessThan(text.indexOf('医疗与数据安全须知'));
+
+    const hcRow = screen.getByText('主任辅导员').closest('div.flex.items-center');
+    const teacherRow = screen.getByText('负责教师').closest('div.flex.items-center');
+    expect(hcRow?.className ?? '').not.toContain('cursor-pointer');
+    expect(teacherRow?.className ?? '').not.toContain('cursor-pointer');
+  });
+
+  it('renders 暂未分配 when headCounsellor and assignedTeacher are null even with unsubmitted demographics', async () => {
+    vi.spyOn(intakeApi, 'getMyProfile').mockResolvedValue({
+      studentNumber: '8209220532',
+      fullName: '李同学',
+      phone: '13812345678',
+      registeredAt: '2026-09-01T10:00:00',
+      isDemographicsSubmitted: false,
+      demographics: {
+        isSubmitted: false,
+        major: '软件工程',
+      },
+      headCounsellor: null,
+      assignedTeacher: null,
+    });
+
+    render(
+      <AuthProvider>
+        <ProfilePage />
+      </AuthProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('主任辅导员')).toBeDefined();
+    });
+    expect(screen.getByText('负责教师')).toBeDefined();
+    expect(screen.getAllByText('暂未分配')).toHaveLength(2);
+  });
+
+  it('renders name-only fallback when phone and email are absent', async () => {
+    vi.spyOn(intakeApi, 'getMyProfile').mockResolvedValue({
+      studentNumber: '8209220532',
+      fullName: '李同学',
+      phone: '13812345678',
+      registeredAt: '2026-09-01T10:00:00',
+      isDemographicsSubmitted: true,
+      demographics: { isSubmitted: true },
+      headCounsellor: { name: '张主任', phone: null, email: null },
+      assignedTeacher: { name: '李老师', phone: '', email: '   ' },
+    });
+
+    render(
+      <AuthProvider>
+        <ProfilePage />
+      </AuthProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('张主任')).toBeDefined();
+    });
+    expect(screen.getByText('李老师')).toBeDefined();
+  });
+
+  it('does not render mentor rows for non-student roles', async () => {
+    localStorage.setItem('mh_role', 'TEACHER');
+
+    render(
+      <AuthProvider>
+        <ProfilePage />
+      </AuthProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('个人信息')).toBeDefined();
+    });
+
+    expect(screen.queryByText('主任辅导员')).toBeNull();
+    expect(screen.queryByText('负责教师')).toBeNull();
   });
 });

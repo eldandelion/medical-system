@@ -24,11 +24,16 @@ interface StudentJpaRepository : JpaRepository<StudentEntity, Long>, JpaSpecific
     fun countByDemographicsSchoolId(schoolId: Long): Long
     fun countByDegreeLevelId(degreeLevelId: Long): Long
 
-    // Fetch every LAZY reference read by StudentProfileController.getMyProfile in the same
-    // query: `major` and the embedded demographics' `ethnicity` (@ManyToOne LAZY). Without
-    // eagerly fetching ethnicity, reading student.demographics?.ethnicity outside the session
-    // raised LazyInitializationException (HTTP 500) for students with ethnicity set.
-    @EntityGraph(attributePaths = ["major", "demographics.ethnicity"])
+    // Fetch every LAZY reference read by student profile endpoints in one query (`open-in-view=false`).
+    @EntityGraph(
+        attributePaths = [
+            "major",
+            "major.college",
+            "demographics.ethnicity",
+            "demographics.school",
+            "assignedTeacher"
+        ]
+    )
     fun findWithMajorById(id: Long): StudentEntity?
 
     @EntityGraph(attributePaths = ["major", "demographics.ethnicity", "assignedTeacher"])

@@ -28,7 +28,9 @@ data class StudentProfileDetailsDto(
     val homeAddress: String? = null,
     val emergencyContactName: String? = null,
     val emergencyContactPhone: String? = null,
-    val emergencyContactRelation: String? = null
+    val emergencyContactRelation: String? = null,
+    val headCounsellor: StaffContactDto? = null,
+    val assignedTeacher: StaffContactDto? = null
 )
 
 data class StaffProfileDetailsDto(

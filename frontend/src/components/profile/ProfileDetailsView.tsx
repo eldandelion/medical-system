@@ -15,6 +15,7 @@ import { ProfileEmergencyContactView } from './ProfileEmergencyContactView';
 import { useSnackbar } from '../../contexts/SnackbarContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { UserProfileDto, UpdateUserProfileRequest, Gender } from '../../types';
+import { formatStaffContact } from '../../utils/staffContact';
 
 interface ProfileDetailsViewProps {
   isOpen: boolean;
@@ -164,13 +165,18 @@ export function ProfileDetailsView({ isOpen, onBack }: ProfileDetailsViewProps) 
     }
   };
 
+  const isStudentProfile = userProfile
+    ? userProfile.role === 'STUDENT' || Boolean(userProfile.studentProfile)
+    : sessionRole === 'student';
+
   const profileData: Array<{
+    id?: string;
     icon: string;
     title: string;
     value?: React.ReactNode;
     rightElement?: React.ReactNode;
     iconClassName?: string;
-    onClick: () => void;
+    onClick?: () => void;
   }> = [
     {
       icon: 'photo_camera',
@@ -239,6 +245,22 @@ export function ProfileDetailsView({ isOpen, onBack }: ProfileDetailsViewProps) 
       value: academicYear,
       onClick: () => setActiveSubView('academic'),
     },
+    ...(isStudentProfile
+      ? [
+          {
+            id: 'headCounsellor',
+            icon: 'supervisor_account',
+            title: '主任辅导员',
+            value: formatStaffContact(userProfile?.studentProfile?.headCounsellor),
+          },
+          {
+            id: 'assignedTeacher',
+            icon: 'assignment_ind',
+            title: '负责教师',
+            value: formatStaffContact(userProfile?.studentProfile?.assignedTeacher),
+          },
+        ]
+      : []),
     {
       icon: 'mail',
       title: '电子邮箱',
@@ -459,7 +481,7 @@ export function ProfileDetailsView({ isOpen, onBack }: ProfileDetailsViewProps) 
           <div className="bg-[var(--md-sys-color-surface)] rounded-xl flex flex-col overflow-hidden border border-[var(--md-sys-color-outline-variant)] my-6">
             {profileData.map((item, index) => (
               <ProfileListItem
-                key={index}
+                key={item.id ?? item.title}
                 icon={item.icon}
                 title={item.title}
                 value={item.value}

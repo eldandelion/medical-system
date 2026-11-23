@@ -14,6 +14,7 @@ import com.medicalsystem.backend.model.RiskStatus
 import com.medicalsystem.backend.model.UserRole
 import com.medicalsystem.backend.exception.ForbiddenException
 import com.medicalsystem.backend.security.CurrentUser
+import com.medicalsystem.backend.service.StudentStaffContactResolver
 import org.springframework.http.ResponseEntity
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.GetMapping
@@ -28,7 +29,8 @@ class StudentProfileController(
     private val assignmentJpaRepository: AssessmentAssignmentJpaRepository,
     private val studentHealthProfileJpaRepository: StudentHealthProfileJpaRepository,
     private val studentRepository: com.medicalsystem.backend.repository.StudentRepository,
-    private val eventPublisher: com.medicalsystem.backend.event.DomainEventPublisher
+    private val eventPublisher: com.medicalsystem.backend.event.DomainEventPublisher,
+    private val studentStaffContactResolver: StudentStaffContactResolver
 ) {
 
     data class UpdateHealthProfileDto(
@@ -107,13 +109,17 @@ class StudentProfileController(
             completedAt = completedAssignment?.completedAt?.toString()
         )
 
+        val staffContacts = studentStaffContactResolver.resolveForStudent(student)
+
         val profile = StudentProfileResponseDto(
             studentNumber = student.studentNumber,
             fullName = student.name,
             phone = userEntity?.phone ?: "",
             registeredAt = student.enrollmentDate.toString(),
             isDemographicsSubmitted = isSubmitted,
-            demographics = demographicsDto
+            demographics = demographicsDto,
+            headCounsellor = staffContacts.headCounsellor,
+            assignedTeacher = staffContacts.assignedTeacher
         )
 
         return ResponseEntity.ok(profile)

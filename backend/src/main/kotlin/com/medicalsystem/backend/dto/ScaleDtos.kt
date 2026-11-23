@@ -44,5 +44,7 @@ data class StudentProfileResponseDto(
     val registeredAt: String,
     @get:com.fasterxml.jackson.annotation.JsonProperty("isDemographicsSubmitted")
     val isDemographicsSubmitted: Boolean,
-    val demographics: StudentDemographicsProfileDto
+    val demographics: StudentDemographicsProfileDto,
+    val headCounsellor: StaffContactDto? = null,
+    val assignedTeacher: StaffContactDto? = null
 )

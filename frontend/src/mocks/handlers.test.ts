@@ -365,10 +365,65 @@ describe('MSW Handlers - SMS Auth', () => {
 
       expect(fetchSpy).toHaveBeenCalledTimes(3);
     } finally {
+      vi.unstubAllEnvs();
       server.close();
       globalThis.fetch = prevFetch;
       server.listen({ onUnhandledRequest: 'error' });
     }
+  });
+});
+
+describe('MSW Handlers - User Profile Support Staff Contacts', () => {
+  it('returns matched headCounsellor and assignedTeacher on GET /api/user/profile for students', async () => {
+    const res = await fetch('http://localhost:3000/api/user/profile', {
+      headers: { Authorization: 'Bearer mock_student_token' },
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.role).toBe('STUDENT');
+    expect(body.studentProfile.headCounsellor).toEqual({
+      name: '王主任',
+      phone: '13800138003',
+      email: 'wang_head@univ.edu.cn',
+    });
+    expect(body.studentProfile.assignedTeacher).toEqual({
+      name: '艾米丽·沃森',
+      phone: '13800138002',
+      email: 'emily@univ.edu.cn',
+    });
+  });
+
+  it('returns null studentProfile for non-student tokens and preserves mentor contacts on PUT', async () => {
+    for (const token of ['mock_teacher_token_zhang', 'mock_doctor_token', 'mock_head_councillor_token_wang']) {
+      const staffRes = await fetch('http://localhost:3000/api/user/profile', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      expect(staffRes.status).toBe(200);
+      const staffBody = await staffRes.json();
+      expect(staffBody.studentProfile, `token=${token}, role=${staffBody.role}`).toBeNull();
+    }
+
+    const putRes = await fetch('http://localhost:3000/api/user/profile', {
+      method: 'PUT',
+      headers: {
+        Authorization: 'Bearer mock_student_token',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ homeAddress: '新校区宿舍8栋' }),
+    });
+    expect(putRes.status).toBe(200);
+    const updated = await putRes.json();
+    expect(updated.studentProfile.homeAddress).toBe('新校区宿舍8栋');
+    expect(updated.studentProfile.headCounsellor).toEqual({
+      name: '王主任',
+      phone: '13800138003',
+      email: 'wang_head@univ.edu.cn',
+    });
+    expect(updated.studentProfile.assignedTeacher).toEqual({
+      name: '艾米丽·沃森',
+      phone: '13800138002',
+      email: 'emily@univ.edu.cn',
+    });
   });
 });
 
