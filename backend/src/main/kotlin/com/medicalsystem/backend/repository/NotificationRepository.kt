@@ -10,4 +10,5 @@ interface NotificationRepository {
     fun findByUserIdOrderByCreatedAtDesc(userId: Long): List<Notification>
     fun findById(id: Long): Notification?
     fun countUnreadByUserId(userId: Long): Long
+    fun markAllAsRead(userId: Long)
 }

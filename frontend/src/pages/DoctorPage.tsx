@@ -22,6 +22,7 @@ import { queryClient } from '../utils/queryClient';
 import { useQuery } from '@tanstack/react-query';
 import { DOCTOR_METRICS_CONFIG } from '../config/dashboardConfig';
 import { useAuth } from '../contexts/AuthContext';
+import { useNotifications } from '../hooks/useNotifications';
 import { useNavigation } from '../contexts/NavigationContext';
 import { useDoctorProfileSummary } from '../hooks/useProfileSummary';
 import { useUserProfile } from '../hooks/useUserProfile';
@@ -55,6 +56,7 @@ export function DoctorPage() {
   const [showProfileDetails, setShowProfileDetails] = React.useState(false);
   const [activeTab, setActiveTab] = React.useState('overview');
   const { session } = useAuth();
+  const { unreadCount } = useNotifications(session?.token);
   const { lastEvent, navigateToTab } = useNavigation();
   const { showSnackbar } = useSnackbar();
 
@@ -108,7 +110,7 @@ export function DoctorPage() {
     }
   }, [lastEvent, session?.token, showSnackbar]);
   const { data: dashboardData, isLoading: dashboardLoading } = useQuery<DashboardResponseDto<DoctorMetricsDto>>({
-    queryKey: ['/api/dashboard/doctor'],
+    queryKey: ['/api/dashboard/doctor', session?.token],
     queryFn: async () => {
       const res = await fetch(`${import.meta.env.BASE_URL}/api/dashboard/doctor`.replace('//api', '/api'), {
         headers: {
@@ -265,7 +267,7 @@ export function DoctorPage() {
     >
       <Sidebar composeButton={composeButton}>
         <NavItem icon="dashboard" label="控制面板" active={activePage === DoctorTabs.DASHBOARD} onClick={() => handlePageChange(DoctorTabs.DASHBOARD)} />
-        <NavItem icon="notifications" label="通知中心" active={activePage === DoctorTabs.NOTIFICATIONS} onClick={() => handlePageChange(DoctorTabs.NOTIFICATIONS)} badge={true} />
+        <NavItem icon="notifications" label="通知中心" active={activePage === DoctorTabs.NOTIFICATIONS} onClick={() => handlePageChange(DoctorTabs.NOTIFICATIONS)} badge={unreadCount > 0} />
 
         <NavItem icon="assignment_turned_in" label="转诊管理" active={activePage === DoctorTabs.REFERRAL_MANAGEMENT} onClick={() => handlePageChange(DoctorTabs.REFERRAL_MANAGEMENT)} />
         {/* <NavItem icon="security" label="隐私安全" active={activePage === DoctorTabs.SECURITY} onClick={() => handlePageChange(DoctorTabs.SECURITY)} /> */}

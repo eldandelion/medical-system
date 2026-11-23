@@ -59,7 +59,30 @@ const getNotificationIcon = (notification: NotificationDto) => {
 export function NotificationsView({ onViewReferral, onViewRecords, onViewStudent }: NotificationsViewProps) {
   const { session } = useAuth();
   const { openCreation, closeCreation, expandToFullscreen } = useCreationOverlay();
-  const { notifications, markAsRead, isLoading } = useNotifications(session?.token);
+  const { notifications, markAsRead, markAllAsRead, isMarkingAllAsRead, isLoading } = useNotifications(session?.token);
+
+  const unreadIdsSignature = React.useMemo(
+    () =>
+      notifications
+        .filter((n) => !n.isRead)
+        .map((n) => n.id)
+        .sort((a, b) => a - b)
+        .join(','),
+    [notifications]
+  );
+  const lastAttemptedKeyRef = React.useRef<string | null>(null);
+
+  React.useEffect(() => {
+    if (isLoading || !session?.token || isMarkingAllAsRead || !unreadIdsSignature) {
+      return;
+    }
+    const attemptKey = `${session.token}:${unreadIdsSignature}`;
+    if (lastAttemptedKeyRef.current === attemptKey) {
+      return;
+    }
+    lastAttemptedKeyRef.current = attemptKey;
+    markAllAsRead?.();
+  }, [isLoading, session?.token, isMarkingAllAsRead, unreadIdsSignature, markAllAsRead]);
 
   const handleInitiateReferral = (notification: NotificationDto) => {
     const studentId = notification.payload?.studentId || notification.actionTargetId;
@@ -98,12 +121,12 @@ export function NotificationsView({ onViewReferral, onViewRecords, onViewStudent
 
   return (
     <div className="flex-1 flex flex-col items-stretch overflow-y-auto px-6 md:px-12 lg:px-24 pb-20 pt-4">
-      <div className="max-w-3xl w-full flex flex-col mx-auto">
-        <h3 className="text-[12px] font-medium tracking-wide text-[var(--md-sys-color-on-surface-variant)] mb-4 uppercase">
+      <div className="max-w-lg w-full flex flex-col mx-auto">
+        <h3 className="text-[12px] font-medium tracking-wide text-[var(--md-sys-color-on-surface-variant)] mb-5 uppercase">
           所有通知
         </h3>
         
-        <div className="flex flex-col gap-4 mb-4">
+        <div className="flex flex-col gap-6 mb-4">
           {notifications.map((notification: NotificationDto) => (
             <NotificationItem 
               key={notification.id}

@@ -3,6 +3,9 @@ import {
   mockAssessmentsDb,
   mockAssessmentCatalog,
   mockDashboardDb,
+  mockDashboardActivities,
+  mockNotificationsByRole,
+  MockNotificationRole,
   mockStudentsDb,
   mockReferralsDb,
   mockAdminUsersDb,
@@ -119,7 +122,149 @@ const findMockAuthAccountByPhone = (phone: string) => {
   return null;
 };
 
+const resolveMockNotificationRole = (authHeader: string): MockNotificationRole => {
+  const normalized = authHeader.toLowerCase();
+  if (
+    normalized.includes('head_councillor') ||
+    normalized.includes('head-councillor') ||
+    normalized.includes('head_counsellor')
+  ) {
+    return 'head-councillor';
+  }
+  if (normalized.includes('trial_admin') || normalized.includes('trial-admin')) {
+    return 'trial-admin';
+  }
+  if (normalized.includes('teacher')) {
+    return 'teacher';
+  }
+  if (normalized.includes('doctor')) {
+    return 'doctor';
+  }
+  if (normalized.includes('admin')) {
+    return 'admin';
+  }
+  return 'student';
+};
+
+const syncMockNotificationDashboardMetrics = (role: MockNotificationRole) => {
+  const unread = (mockNotificationsByRole[role] ?? []).filter((n) => !n.isRead).length;
+  const dashboard = mockDashboardDb[role];
+  if (dashboard?.metrics && 'notificationsCount' in dashboard.metrics) {
+    dashboard.metrics.notificationsCount = unread;
+  }
+};
+
 export const handlers = [
+  http.get(api('/api/notifications'), async ({ request }) => {
+    if (import.meta.env.MODE !== 'test') {
+      try {
+        const { bypass } = await import('msw');
+        const res = await fetch(bypass(request));
+        if (res.ok) {
+          return HttpResponse.json(await res.json());
+        }
+        if (res.status >= 400 && res.status < 500) {
+          const errBody = await res.json().catch(() => ({}));
+          return HttpResponse.json(errBody, { status: res.status });
+        }
+      } catch (e) {
+        console.warn('Could not fetch real notifications, falling back to mock', e);
+      }
+    }
+
+    const authHeader = request.headers.get('Authorization')?.trim();
+    if (!authHeader) {
+      return HttpResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const role = resolveMockNotificationRole(authHeader);
+    const items = [...(mockNotificationsByRole[role] ?? [])].sort((a, b) =>
+      b.createdAt.localeCompare(a.createdAt)
+    );
+    return HttpResponse.json(items);
+  }),
+
+  http.patch(api('/api/notifications/read-all'), async ({ request }) => {
+    if (import.meta.env.MODE !== 'test') {
+      try {
+        const { bypass } = await import('msw');
+        const res = await fetch(bypass(request));
+        if (res.ok) {
+          return new HttpResponse(null, { status: 204 });
+        }
+        if (res.status >= 400 && res.status < 500) {
+          const errBody = await res.json().catch(() => ({}));
+          return HttpResponse.json(errBody, { status: res.status });
+        }
+      } catch (e) {
+        console.warn('Could not mark all notifications read via backend, falling back to mock', e);
+      }
+    }
+
+    const authHeader = request.headers.get('Authorization')?.trim();
+    if (!authHeader) {
+      return HttpResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const role = resolveMockNotificationRole(authHeader);
+    mockNotificationsByRole[role] = (mockNotificationsByRole[role] ?? []).map((n) => ({
+      ...n,
+      isRead: true,
+    }));
+    syncMockNotificationDashboardMetrics(role);
+
+    const feed = mockDashboardActivities[role];
+    if (feed?.activities) {
+      feed.activities = feed.activities.filter(
+        (item) => item.type !== 'UNREAD_NOTIFICATION' && item.type !== 'SYSTEM_NOTIFICATION'
+      );
+    }
+
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.patch(api('/api/notifications/:id/read'), async ({ params, request }) => {
+    if (import.meta.env.MODE !== 'test') {
+      try {
+        const { bypass } = await import('msw');
+        const res = await fetch(bypass(request));
+        if (res.ok) {
+          return new HttpResponse(null, { status: res.status === 204 ? 204 : 200 });
+        }
+        if (res.status >= 400 && res.status < 500) {
+          const errBody = await res.json().catch(() => ({}));
+          return HttpResponse.json(errBody, { status: res.status });
+        }
+      } catch (e) {
+        console.warn('Could not mark notification read via backend, falling back to mock', e);
+      }
+    }
+
+    const authHeader = request.headers.get('Authorization')?.trim();
+    if (!authHeader) {
+      return HttpResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const role = resolveMockNotificationRole(authHeader);
+    const id = Number(params.id);
+    const roleNotifications = mockNotificationsByRole[role] ?? [];
+    const target = roleNotifications.find((n) => n.id === id);
+
+    if (!target) {
+      const existsForAnotherRole = Object.entries(mockNotificationsByRole).some(
+        ([otherRole, list]) => otherRole !== role && list.some((n) => n.id === id)
+      );
+      if (existsForAnotherRole) {
+        return HttpResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
+      return HttpResponse.json({ error: 'Notification not found' }, { status: 404 });
+    }
+
+    target.isRead = true;
+    syncMockNotificationDashboardMetrics(role);
+    return new HttpResponse(null, { status: 200 });
+  }),
+
   http.get(api('/api/dictionaries/ethnicities'), async ({ request }) => {
     if (import.meta.env.MODE !== 'test') {
       try {
@@ -951,11 +1096,12 @@ export const handlers = [
       return HttpResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     
-    // Naively extract role from mock token for MSW
+    // Extract role from mock token for MSW (supports both hyphenated and mock_*_token forms)
     const tokenParts = authHeader.replace('Bearer ', '').split('-');
-    const role = tokenParts[0] || 'student';
-    
-    const { mockDashboardActivities } = await import('./data/dashboard');
+    const role = mockDashboardActivities[tokenParts[0]]
+      ? tokenParts[0]
+      : resolveMockNotificationRole(authHeader);
+
     const data = mockDashboardActivities[role];
     if (data) {
       return HttpResponse.json(data);
@@ -980,9 +1126,21 @@ export const handlers = [
     }
 
     const { role } = params;
-    const dashboardData = mockDashboardDb[role as string];
+    const roleKey = String(role);
+    const dashboardData = mockDashboardDb[roleKey];
     if (!dashboardData) {
       return new HttpResponse(null, { status: 404 });
+    }
+    if (dashboardData.metrics && 'notificationsCount' in dashboardData.metrics) {
+      const notifRole = roleKey as MockNotificationRole;
+      const unreadCount = (mockNotificationsByRole[notifRole] ?? []).filter((n) => !n.isRead).length;
+      return HttpResponse.json({
+        ...dashboardData,
+        metrics: {
+          ...dashboardData.metrics,
+          notificationsCount: unreadCount,
+        },
+      });
     }
     return HttpResponse.json(dashboardData);
   }),

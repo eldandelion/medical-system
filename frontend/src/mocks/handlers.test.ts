@@ -427,4 +427,131 @@ describe('MSW Handlers - User Profile Support Staff Contacts', () => {
   });
 });
 
+describe('MSW Handlers - Notifications', () => {
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    const { resetMockNotifications } = await import('./db');
+    resetMockNotifications?.();
+  });
+
+  it('rejects missing Authorization header with 401 on notification endpoints', async () => {
+    const getRes = await fetch('http://localhost:3000/api/notifications');
+    expect(getRes.status).toBe(401);
+
+    const readAllRes = await fetch('http://localhost:3000/api/notifications/read-all', {
+      method: 'PATCH',
+    });
+    expect(readAllRes.status).toBe(401);
+
+    const readOneRes = await fetch('http://localhost:3000/api/notifications/101/read', {
+      method: 'PATCH',
+    });
+    expect(readOneRes.status).toBe(401);
+  });
+
+  it('returns role-specific notifications with isRead & isActionAvailable and syncs dashboard metrics on read / read-all', async () => {
+    const studentHeaders = { Authorization: 'Bearer mock_student_token' };
+    const teacherHeaders = { Authorization: 'Bearer mock_teacher_token_zhang' };
+
+    const listRes = await fetch('http://localhost:3000/api/notifications', {
+      headers: studentHeaders,
+    });
+    expect(listRes.status).toBe(200);
+    const listBody = await listRes.json();
+    expect(Array.isArray(listBody)).toBe(true);
+    expect(listBody.length).toBe(3);
+    expect(listBody.every((n: any) => typeof n.isRead === 'boolean' && typeof n.isActionAvailable === 'boolean')).toBe(true);
+
+    const dashBeforeRes = await fetch('http://localhost:3000/api/dashboard/student', {
+      headers: studentHeaders,
+    });
+    expect((await dashBeforeRes.json()).metrics.notificationsCount).toBe(3);
+
+    const oneRes = await fetch(`http://localhost:3000/api/notifications/${listBody[0].id}/read`, {
+      method: 'PATCH',
+      headers: studentHeaders,
+    });
+    expect(oneRes.status).toBe(200);
+
+    const forbiddenRes = await fetch(`http://localhost:3000/api/notifications/${listBody[0].id}/read`, {
+      method: 'PATCH',
+      headers: teacherHeaders,
+    });
+    expect(forbiddenRes.status).toBe(403);
+
+    const missingRes = await fetch('http://localhost:3000/api/notifications/999999/read', {
+      method: 'PATCH',
+      headers: studentHeaders,
+    });
+    expect(missingRes.status).toBe(404);
+
+    const dashAfterOneRes = await fetch('http://localhost:3000/api/dashboard/student', {
+      headers: studentHeaders,
+    });
+    expect((await dashAfterOneRes.json()).metrics.notificationsCount).toBe(2);
+
+    const readAllRes = await fetch('http://localhost:3000/api/notifications/read-all', {
+      method: 'PATCH',
+      headers: studentHeaders,
+    });
+    expect(readAllRes.status).toBe(204);
+
+    const dashAfterAllRes = await fetch('http://localhost:3000/api/dashboard/student', {
+      headers: studentHeaders,
+    });
+    expect((await dashAfterAllRes.json()).metrics.notificationsCount).toBe(0);
+
+    const activityRes = await fetch('http://localhost:3000/api/dashboard/activity', {
+      headers: studentHeaders,
+    });
+    const activityBody = await activityRes.json();
+    expect(activityBody.activities.some((a: any) => a.type === 'UNREAD_NOTIFICATION')).toBe(false);
+
+    // Other role notifications remain untouched
+    const teacherListRes = await fetch('http://localhost:3000/api/notifications', {
+      headers: teacherHeaders,
+    });
+    const teacherList = await teacherListRes.json();
+    expect(teacherList.filter((n: any) => !n.isRead).length).toBe(3);
+  });
+
+  it('forwards 4xx client errors without masking and returns 204 when backend read-all succeeds in non-test mode', async () => {
+    vi.stubEnv('MODE', 'development');
+    server.close();
+    const fetchSpy = vi.fn().mockImplementation((input: RequestInfo | URL) => {
+      const reqUrl = typeof input === 'string' ? input : input instanceof Request ? input.url : input.toString();
+      if (reqUrl.includes('/api/notifications/read-all')) {
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ error: 'Forbidden' }), {
+          status: 403,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      );
+    });
+    const prevFetch = globalThis.fetch;
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    server.listen({ onUnhandledRequest: 'error' });
+
+    try {
+      const getErrRes = await fetch('http://localhost:3000/api/notifications', {
+        headers: { Authorization: 'Bearer mock_student_token' },
+      });
+      expect(getErrRes.status).toBe(403);
+
+      const patchOkRes = await fetch('http://localhost:3000/api/notifications/read-all', {
+        method: 'PATCH',
+        headers: { Authorization: 'Bearer mock_student_token' },
+      });
+      expect(patchOkRes.status).toBe(204);
+    } finally {
+      vi.unstubAllEnvs();
+      server.close();
+      globalThis.fetch = prevFetch;
+      server.listen({ onUnhandledRequest: 'error' });
+    }
+  });
+});
+
 

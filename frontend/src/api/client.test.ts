@@ -123,5 +123,27 @@ describe('client utility', () => {
 
       await expect(apiFetch('/api/students')).rejects.toThrow('HTTP 502 Bad Gateway');
     });
+
+    it('handles 200 OK with empty body without throwing SyntaxError', async () => {
+      global.fetch = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+
+      const res = await apiFetch<void>('/api/notifications/1/read', {
+        method: 'PATCH',
+        token: 'mock-token',
+      });
+      expect(res).toBeUndefined();
+    });
+
+    it('parses valid JSON body via response.text() when available', async () => {
+      global.fetch = vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      );
+
+      const res = await apiFetch<{ ok: boolean }>('/api/test');
+      expect(res).toEqual({ ok: true });
+    });
   });
 });

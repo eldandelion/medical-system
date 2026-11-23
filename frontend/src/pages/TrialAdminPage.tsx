@@ -20,6 +20,7 @@ import { TertiaryFab } from '../components/common/Buttons';
 import { queryClient } from '../utils/queryClient';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../contexts/AuthContext';
+import { useNotifications } from '../hooks/useNotifications';
 import { useNavigation } from '../contexts/NavigationContext';
 import { useTrialAdminProfileSummary } from '../hooks/useProfileSummary';
 import { ProfileDetailsView } from '../components/profile/ProfileDetailsView';
@@ -56,6 +57,7 @@ export function TrialAdminPage() {
   const [activeTab, setActiveTab] = React.useState('overview');
 
   const { session } = useAuth();
+  const { unreadCount } = useNotifications(session?.token);
   const { lastEvent, navigateToTab } = useNavigation();
   const { showSnackbar } = useSnackbar();
 
@@ -111,7 +113,7 @@ export function TrialAdminPage() {
   const { data: profileSummaryData, isLoading: isProfileLoading, isError: isProfileError, refetch: refetchProfile } = useTrialAdminProfileSummary(session?.token);
 
   const { data: dashboardData, isLoading: dashboardLoading } = useQuery<DashboardResponseDto<TrialAdminMetricsDto>>({
-    queryKey: ['/api/dashboard/trial-admin'],
+    queryKey: ['/api/dashboard/trial-admin', session?.token],
     queryFn: async () => {
       const res = await fetch(`${import.meta.env.BASE_URL}/api/dashboard/trial-admin`.replace('//api', '/api'), {
         headers: {
@@ -258,7 +260,7 @@ export function TrialAdminPage() {
     >
       <Sidebar>
         <NavItem icon="dashboard" label="控制面板" active={activePage === TrialAdminTabs.DASHBOARD} onClick={() => handlePageChange(TrialAdminTabs.DASHBOARD)} />
-        <NavItem icon="notifications" label="通知中心" active={activePage === TrialAdminTabs.NOTIFICATIONS} onClick={() => handlePageChange(TrialAdminTabs.NOTIFICATIONS)} badge={true} />
+        <NavItem icon="notifications" label="通知中心" active={activePage === TrialAdminTabs.NOTIFICATIONS} onClick={() => handlePageChange(TrialAdminTabs.NOTIFICATIONS)} badge={unreadCount > 0} />
 
         {/* Note: Student Management is removed for Trial Admin */}
         <NavItem icon="engineering" label="人员管理" active={activePage === TrialAdminTabs.STAFF} onClick={() => handlePageChange(TrialAdminTabs.STAFF)} />

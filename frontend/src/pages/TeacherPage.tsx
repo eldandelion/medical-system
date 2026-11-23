@@ -139,7 +139,7 @@ export function TeacherPage() {
   }, [lastEvent, session?.token, showSnackbar, activeQueryClient]);
 
   const { data: dashboardData, isLoading: dashboardLoading } = useQuery<DashboardResponseDto<TeacherMetricsDto>>({
-    queryKey: ['/api/dashboard/teacher'],
+    queryKey: ['/api/dashboard/teacher', session?.token],
     queryFn: async () => {
       const res = await fetch(`${import.meta.env.BASE_URL}/api/dashboard/teacher`.replace('//api', '/api'), {
         headers: {

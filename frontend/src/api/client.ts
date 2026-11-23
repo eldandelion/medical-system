@@ -80,5 +80,13 @@ export async function apiFetch<T = unknown>(endpoint: string, options: ApiFetchO
     return undefined as unknown as T;
   }
 
+  if (typeof response.text === 'function') {
+    const text = await response.text();
+    if (!text.trim()) {
+      return undefined as unknown as T;
+    }
+    return JSON.parse(text) as T;
+  }
+
   return (typeof response.json === 'function' ? await response.json() : response) as T;
 }

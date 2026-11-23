@@ -143,4 +143,14 @@ class NotificationServiceTest {
 
         verify(referralRepository, times(1)).findStudentIdsWithOpenReferral(setOf(201L, 202L))
     }
+
+    @Test
+    fun `markAllAsRead delegates to repository markAllAsRead for userId`() {
+        val userId = 42L
+
+        notificationService.markAllAsRead(userId)
+
+        verify(notificationRepository).markAllAsRead(userId)
+        verifyNoMoreInteractions(notificationRepository)
+    }
 }

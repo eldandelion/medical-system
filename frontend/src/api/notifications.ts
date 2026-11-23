@@ -23,3 +23,10 @@ export const markNotificationRead = async (id: number, token: string): Promise<v
     token,
   });
 };
+
+export const markAllNotificationsRead = async (token: string): Promise<void> => {
+  return apiFetch<void>('/api/notifications/read-all', {
+    method: 'PATCH',
+    token,
+  });
+};

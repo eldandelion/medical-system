@@ -26,41 +26,46 @@ export function NotificationItem({
   actions 
 }: NotificationItemProps) {
   return (
-    <div className="flex gap-4">
+    <div className="flex gap-4 py-2">
       <div 
-        className="w-[42px] h-[42px] rounded-full flex items-center justify-center shrink-0"
+        className="w-[48px] h-[48px] rounded-full flex items-center justify-center shrink-0"
         style={{ backgroundColor: iconBgColor, color: iconTextColor }}
       >
-        <span className="material-symbols-outlined text-[20px]">{icon}</span>
+        <span className="material-symbols-outlined text-[22px]">{icon}</span>
       </div>
-      <div className="flex-1 flex flex-col">
-        <div className="text-[14px] text-[var(--md-sys-color-on-surface)] mt-1 font-medium">
-          {header} <span className="text-[var(--md-sys-color-on-surface-variant)] ml-1 font-normal">• {time}</span>
+      <div className="flex-1 min-w-0 flex flex-col">
+        <div className="flex items-baseline justify-between gap-4 mt-0.5">
+          <div className="text-[16px] text-[var(--md-sys-color-on-surface)] font-medium leading-snug">
+            {header}
+          </div>
+          <span className="text-[13px] text-[var(--md-sys-color-on-surface-variant)] font-normal shrink-0 ml-auto text-right">
+            {time}
+          </span>
         </div>
         {body && (
-          <div className="text-[14px] text-[var(--md-sys-color-on-surface-variant)] mt-1 leading-relaxed">
+          <div className="text-[15px] text-[var(--md-sys-color-on-surface-variant)] mt-1.5 leading-relaxed">
             {body}
           </div>
         )}
         {actions && actions.length > 0 && (
-          <div className="flex gap-3 mt-3">
+          <div className="flex gap-3 mt-3.5">
             {actions.map((action, idx) => {
-              const buttonStyle = { paddingLeft: '12px', paddingRight: '12px' };
+              const buttonStyle = { paddingLeft: '14px', paddingRight: '14px' };
               if (action.variant === 'filled') {
                 return (
-                  <md-filled-button key={idx} onClick={action.onClick} className="h-8" style={buttonStyle}>
+                  <md-filled-button key={idx} onClick={action.onClick} className="h-9" style={buttonStyle}>
                     {action.label}
                   </md-filled-button>
                 );
               } else if (action.variant === 'outlined') {
                 return (
-                  <md-outlined-button key={idx} onClick={action.onClick} className="h-8" style={buttonStyle}>
+                  <md-outlined-button key={idx} onClick={action.onClick} className="h-9" style={buttonStyle}>
                     {action.label}
                   </md-outlined-button>
                 );
               } else {
                 return (
-                  <md-text-button key={idx} onClick={action.onClick} className="h-8" style={buttonStyle}>
+                  <md-text-button key={idx} onClick={action.onClick} className="h-9" style={buttonStyle}>
                     {action.label}
                   </md-text-button>
                 );

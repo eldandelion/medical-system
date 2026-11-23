@@ -135,7 +135,7 @@ export function HeadCouncillorPage() {
   }, [lastEvent, session?.token, showSnackbar]);
   
   const { data: dashboardData, isLoading: dashboardLoading } = useQuery<DashboardResponseDto<HeadCouncillorMetricsDto>>({
-    queryKey: ['/api/dashboard/head-councillor'],
+    queryKey: ['/api/dashboard/head-councillor', session?.token],
     queryFn: async () => {
       const res = await fetch(`${import.meta.env.BASE_URL}/api/dashboard/head-councillor`.replace('//api', '/api'), {
         headers: {

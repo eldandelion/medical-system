@@ -103,17 +103,30 @@ const mockNotifications = [
   },
 ];
 
+const mockMarkAsRead = vi.fn();
+const mockMarkAllAsRead = vi.fn();
+let mockUseNotificationsState = {
+  notifications: mockNotifications,
+  markAsRead: mockMarkAsRead,
+  markAllAsRead: mockMarkAllAsRead,
+  isMarkingAllAsRead: false,
+  isLoading: false,
+};
+
 vi.mock('../../hooks/useNotifications', () => ({
-  useNotifications: () => ({
-    notifications: mockNotifications,
-    markAsRead: vi.fn(),
-    isLoading: false,
-  }),
+  useNotifications: () => mockUseNotificationsState,
 }));
 
 describe('NotificationsView Assessment Notifications', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockUseNotificationsState = {
+      notifications: mockNotifications,
+      markAsRead: mockMarkAsRead,
+      markAllAsRead: mockMarkAllAsRead,
+      isMarkingAllAsRead: false,
+      isLoading: false,
+    };
   });
 
   afterEach(() => {
@@ -186,5 +199,82 @@ describe('NotificationsView Assessment Notifications', () => {
     const viewStudentBtns = screen.getAllByText('查看学生');
     fireEvent.click(viewStudentBtns[viewStudentBtns.length - 1]);
     expect(onViewStudentMock).toHaveBeenCalledWith('55');
+  });
+
+  it('aligns each notification date and time to the end of the item header and applies larger item sizing and separation', () => {
+    const { container } = render(<NotificationsView />);
+
+    const formattedTime = new Date(mockNotifications[0].createdAt).toLocaleString();
+    const timeEl = screen.getByText(formattedTime);
+    expect(timeEl.className).toContain('ml-auto');
+    expect(timeEl.className).toContain('text-right');
+
+    const headerRow = timeEl.parentElement;
+    expect(headerRow?.className).toContain('justify-between');
+
+    const listContainer = container.querySelector('.flex.flex-col.gap-6');
+    expect(listContainer).not.toBeNull();
+
+    const iconAvatar = container.querySelector('.w-\\[48px\\].h-\\[48px\\]');
+    expect(iconAvatar).not.toBeNull();
+
+    const widthContainer = container.querySelector('.max-w-lg');
+    expect(widthContainer).not.toBeNull();
+  });
+
+  it('automatically marks unread notifications as read on view when loaded', () => {
+    render(<NotificationsView />);
+    expect(mockMarkAllAsRead).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not call markAllAsRead while loading, when empty, or when all notifications are already read', () => {
+    mockUseNotificationsState = {
+      ...mockUseNotificationsState,
+      isLoading: true,
+    };
+    const { rerender } = render(<NotificationsView />);
+    expect(mockMarkAllAsRead).not.toHaveBeenCalled();
+
+    mockUseNotificationsState = {
+      ...mockUseNotificationsState,
+      isLoading: false,
+      notifications: [],
+    };
+    rerender(<NotificationsView />);
+    expect(mockMarkAllAsRead).not.toHaveBeenCalled();
+
+    mockUseNotificationsState = {
+      ...mockUseNotificationsState,
+      isLoading: false,
+      notifications: mockNotifications.map((n) => ({ ...n, isRead: true })),
+    };
+    rerender(<NotificationsView />);
+    expect(mockMarkAllAsRead).not.toHaveBeenCalled();
+  });
+
+  it('does not re-trigger markAllAsRead for the same unread set on rerender, but triggers when new unread IDs arrive', () => {
+    const { rerender } = render(<NotificationsView />);
+    expect(mockMarkAllAsRead).toHaveBeenCalledTimes(1);
+
+    mockUseNotificationsState = {
+      ...mockUseNotificationsState,
+      notifications: [...mockNotifications],
+    };
+    rerender(<NotificationsView />);
+    expect(mockMarkAllAsRead).toHaveBeenCalledTimes(1);
+
+    mockUseNotificationsState = {
+      ...mockUseNotificationsState,
+      notifications: [
+        {
+          ...mockNotifications[0],
+          id: 99,
+          isRead: false,
+        },
+        ...mockNotifications.map((n) => ({ ...n, isRead: true })),
+      ],
+    };
+    rerender(<NotificationsView />);
+    expect(mockMarkAllAsRead).toHaveBeenCalledTimes(2);
   });
 });

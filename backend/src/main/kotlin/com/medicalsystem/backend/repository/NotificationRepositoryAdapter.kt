@@ -52,6 +52,10 @@ class NotificationRepositoryAdapter(
         return notificationJpaRepository.countByUserIdAndIsReadFalse(userId)
     }
 
+    override fun markAllAsRead(userId: Long) {
+        notificationJpaRepository.markAllAsReadByUserId(userId)
+    }
+
     private fun toDomain(entity: NotificationEntity): Notification {
         val typeRef = object : TypeReference<Map<String, Any>>() {}
         val payloadMap = try {

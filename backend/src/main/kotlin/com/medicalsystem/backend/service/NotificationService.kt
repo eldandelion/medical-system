@@ -87,4 +87,9 @@ class NotificationService(
         notification.markAsRead()
         notificationRepository.save(notification)
     }
+
+    @Transactional
+    fun markAllAsRead(userId: Long) {
+        notificationRepository.markAllAsRead(userId)
+    }
 }
