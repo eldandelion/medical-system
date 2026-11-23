@@ -7,8 +7,14 @@ import { SnackbarProvider } from '../../contexts/SnackbarContext';
 import { AuthContext, Role } from '../../contexts/AuthContext';
 import { UserProfileDto } from '../../types';
 
+let originalClipboardDesc: PropertyDescriptor | undefined;
+
 afterEach(() => {
   cleanup();
+  if (originalClipboardDesc) {
+    Object.defineProperty(navigator, 'clipboard', originalClipboardDesc);
+  }
+  originalClipboardDesc = undefined;
   vi.restoreAllMocks();
 });
 
@@ -249,7 +255,14 @@ describe('ProfileDetailsView Component', () => {
     fireEvent.click(screen.getByText('更改密码'));
   });
 
-  it('renders 主任辅导员 and 负责教师 as read-only rows for students with phone and email fallback', async () => {
+  it('renders 主任辅导员 and 负责教师 with name only and opens copyable details dialog on click', async () => {
+    originalClipboardDesc = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    });
+
     const mockProfile = buildStudentUserProfile({
       headCounsellor: {
         name: '王主任',
@@ -277,12 +290,16 @@ describe('ProfileDetailsView Component', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('王主任 · 13800138003')).toBeDefined();
+      expect(screen.getByText('王主任')).toBeDefined();
     });
 
     expect(screen.getByText('主任辅导员')).toBeDefined();
     expect(screen.getByText('负责教师')).toBeDefined();
-    expect(screen.getByText('艾米丽·沃森 · emily@univ.edu.cn')).toBeDefined();
+    expect(screen.getByText('艾米丽·沃森')).toBeDefined();
+    // Phone/email must not be rendered inline on the profile list rows
+    expect(screen.queryByText('王主任 · 13800138003')).toBeNull();
+    expect(screen.queryByText('13800138003')).toBeNull();
+    expect(screen.queryByText('emily@univ.edu.cn')).toBeNull();
 
     // Verify placement strictly after 年级 / 届别 and before 电子邮箱
     // FullScreenView portals into document.body
@@ -291,21 +308,45 @@ describe('ProfileDetailsView Component', () => {
     expect(bodyText.indexOf('主任辅导员')).toBeLessThan(bodyText.indexOf('负责教师'));
     expect(bodyText.indexOf('负责教师')).toBeLessThan(bodyText.indexOf('电子邮箱'));
 
-    // Verify non-interactive read-only behavior
+    // Rows must be keyboard-reachable and clickable
     const hcTitle = screen.getByText('主任辅导员');
     const teacherTitle = screen.getByText('负责教师');
     const hcRow = hcTitle.closest('div.flex.items-center.px-6.py-4') as HTMLElement;
     const teacherRow = teacherTitle.closest('div.flex.items-center.px-6.py-4') as HTMLElement;
-    expect(hcRow.className).not.toContain('cursor-pointer');
-    expect(teacherRow.className).not.toContain('cursor-pointer');
+    expect(hcRow.className).toContain('cursor-pointer');
+    expect(hcRow.getAttribute('role')).toBe('button');
+    expect(hcRow.getAttribute('tabindex')).toBe('0');
+    expect(teacherRow.className).toContain('cursor-pointer');
 
-    fireEvent.click(hcTitle);
+    // Activate 主任辅导员 via Enter key -> opens dialog with name, phone, email & copy actions
+    fireEvent.keyDown(hcRow, { key: 'Enter' });
+    expect(screen.getByRole('dialog')).toBeDefined();
+    expect(screen.getByText('13800138003')).toBeDefined();
+    expect(screen.getByText('wang_head@univ.edu.cn')).toBeDefined();
+
+    fireEvent.click(screen.getByLabelText('复制手机号码'));
+    expect(writeTextMock).toHaveBeenCalledWith('13800138003');
+    fireEvent.click(screen.getByLabelText('复制电子邮箱'));
+    expect(writeTextMock).toHaveBeenCalledWith('wang_head@univ.edu.cn');
+
+    await waitFor(() => {
+      expect(screen.getByText('已复制到剪贴板')).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByText('关闭'));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    // Click 负责教师 row -> opens dialog showing email and 暂无 for blank phone
     fireEvent.click(teacherTitle);
-    expect(screen.getByText('个人资料')).toBeDefined();
+    expect(screen.getByRole('dialog')).toBeDefined();
+    expect(screen.getByText('emily@univ.edu.cn')).toBeDefined();
+    expect(screen.getByText('暂无')).toBeDefined();
     expect(onBackMock).not.toHaveBeenCalled();
   });
 
-  it('renders 暂未分配 for unassigned contacts and name-only fallback when contact fields are empty', async () => {
+  it('renders 暂未分配 for unassigned contacts and opens unassigned dialog when clicked', async () => {
     const unassignedProfile = buildStudentUserProfile({
       headCounsellor: null,
       assignedTeacher: null,
@@ -326,28 +367,9 @@ describe('ProfileDetailsView Component', () => {
       expect(screen.getAllByText('暂未分配')).toHaveLength(2);
     });
 
-    cleanup();
-
-    const nameOnlyProfile = buildStudentUserProfile({
-      headCounsellor: { name: '张主任', phone: null, email: null },
-      assignedTeacher: { name: '李导师', phone: '', email: '  ' },
-    });
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(JSON.stringify(nameOnlyProfile), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })
-    );
-
-    renderWithProviders(<ProfileDetailsView isOpen={true} onBack={() => {}} />, {
-      role: 'student',
-      token: 'mock_student_token_2',
-    });
-
-    await waitFor(() => {
-      expect(screen.getByText('张主任')).toBeDefined();
-    });
-    expect(screen.getByText('李导师')).toBeDefined();
+    fireEvent.click(screen.getByText('负责教师'));
+    expect(screen.getByRole('dialog')).toBeDefined();
+    expect(screen.getByText('暂未分配负责教师')).toBeDefined();
   });
 
   it('omits 主任辅导员 and 负责教师 rows for non-student profiles', async () => {

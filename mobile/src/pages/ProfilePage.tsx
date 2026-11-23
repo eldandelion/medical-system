@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { intakeApi } from '../api/intakeApi';
+import { intakeApi, StudentProfileDto } from '../api/intakeApi';
 import { OutlinedButton, PrimaryButton } from '../components/common/Buttons';
+import { StaffContactDialog } from '../components/profile/StaffContactDialog';
 import { setCenteredDialogAnimation } from '../utils/dialogAnimation';
 import { formatStaffContact } from '../utils/staffContact';
 import type { MdDialog } from '@material/web/dialog/dialog';
@@ -29,7 +30,13 @@ const getItemCornerRadius = (index: number, total: number): string => {
 
 export const ProfilePage: React.FC = () => {
   const { student, role, logout } = useAuth();
-  const [profile, setProfile] = useState<import('../api/intakeApi').StudentProfileDto | null>(null);
+  const [profile, setProfile] = useState<StudentProfileDto | null>(null);
+  const [selectedStaffRole, setSelectedStaffRole] = useState<
+    'headCounsellor' | 'assignedTeacher' | null
+  >(null);
+  const handleCloseStaffContact = useCallback(() => {
+    setSelectedStaffRole(null);
+  }, []);
   const logoutDialogRef = useRef<MdDialog>(null);
   const setLogoutDialogRef = useCallback((node: MdDialog | null) => {
     (logoutDialogRef as React.MutableRefObject<MdDialog | null>).current = node;
@@ -61,7 +68,14 @@ export const ProfilePage: React.FC = () => {
   const firstLetter = student.fullName ? student.fullName.slice(0, 1) : '学';
   const isStudentProfile = !role || role === 'STUDENT';
 
-  const infoRows = [
+  const infoRows: Array<{
+    id: string;
+    icon: string;
+    title: string;
+    value?: React.ReactNode;
+    trailing?: React.ReactNode;
+    onClick?: () => void;
+  }> = [
     {
       id: 'photo',
       icon: 'photo_camera',
@@ -133,12 +147,14 @@ export const ProfilePage: React.FC = () => {
             icon: 'supervisor_account',
             title: '主任辅导员',
             value: formatStaffContact(profile?.headCounsellor),
+            onClick: () => setSelectedStaffRole('headCounsellor'),
           },
           {
             id: 'assignedTeacher',
             icon: 'assignment_ind',
             title: '负责教师',
             value: formatStaffContact(profile?.assignedTeacher),
+            onClick: () => setSelectedStaffRole('assignedTeacher'),
           },
         ]
       : []),
@@ -155,10 +171,28 @@ export const ProfilePage: React.FC = () => {
       <div className="flex flex-col gap-[2px]">
         {infoRows.map((row, index) => {
           const cornerRadius = getItemCornerRadius(index, infoRows.length);
+          const isInteractive = Boolean(row.onClick);
           return (
             <div
               key={row.id}
-              className={`px-4 py-3.5 flex items-center gap-4 min-h-[56px] bg-[var(--md-sys-color-surface-container-low)] ${cornerRadius}`}
+              onClick={row.onClick}
+              role={isInteractive ? 'button' : undefined}
+              tabIndex={isInteractive ? 0 : undefined}
+              onKeyDown={
+                isInteractive
+                  ? (e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        row.onClick?.();
+                      }
+                    }
+                  : undefined
+              }
+              className={`px-4 py-3.5 flex items-center gap-4 min-h-[56px] bg-[var(--md-sys-color-surface-container-low)] ${cornerRadius} ${
+                isInteractive
+                  ? 'cursor-pointer hover:bg-[var(--md-sys-color-surface-container)] active:bg-[var(--md-sys-color-surface-container-high)] transition-colors'
+                  : ''
+              }`}
             >
               <md-icon
                 className="text-[var(--md-sys-color-on-surface-variant)] shrink-0"
@@ -177,10 +211,31 @@ export const ProfilePage: React.FC = () => {
                 )}
               </div>
               {row.trailing}
+              {isInteractive && (
+                <md-icon
+                  className="text-[var(--md-sys-color-on-surface-variant)] shrink-0"
+                  style={{ '--md-icon-size': '20px', fontSize: '20px', width: '20px', height: '20px' } as React.CSSProperties}
+                >
+                  chevron_right
+                </md-icon>
+              )}
             </div>
           );
         })}
       </div>
+
+      <StaffContactDialog
+        open={selectedStaffRole !== null}
+        title={selectedStaffRole === 'headCounsellor' ? '主任辅导员' : '负责教师'}
+        contact={
+          selectedStaffRole === 'headCounsellor'
+            ? profile?.headCounsellor
+            : selectedStaffRole === 'assignedTeacher'
+              ? profile?.assignedTeacher
+              : null
+        }
+        onClose={handleCloseStaffContact}
+      />
 
       {/* Privacy & Medical Statement Card */}
       <div className="p-5 rounded-2xl bg-[var(--md-sys-color-surface-container-low)]">

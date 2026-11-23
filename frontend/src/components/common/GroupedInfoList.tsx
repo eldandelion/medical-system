@@ -20,6 +20,7 @@ export interface GroupedInfoListProps {
   className?: string;
   fallbackText?: string;
   layout?: 'stacked' | 'horizontal';
+  onCopyResult?: (ok: boolean, text: string) => void;
 }
 
 /**
@@ -48,22 +49,61 @@ export function GroupedInfoList({
   className = '',
   fallbackText = '未填报',
   layout = 'stacked',
+  onCopyResult,
 }: GroupedInfoListProps) {
-  const [snackbarOpen, setSnackbarOpen] = React.useState(false);
+  const [snackbarMessage, setSnackbarMessage] = React.useState<string | null>(null);
+  const listRef = React.useRef<HTMLDivElement | null>(null);
+
+  const copyViaExecCommand = (text: string): boolean => {
+    if (typeof document === 'undefined' || typeof document.execCommand !== 'function') {
+      return false;
+    }
+    const prevFocus = document.activeElement as HTMLElement | null;
+    const mountTarget = listRef.current ?? document.body;
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.left = '-9999px';
+    mountTarget.appendChild(textarea);
+    textarea.focus({ preventScroll: true });
+    textarea.select();
+    textarea.setSelectionRange?.(0, text.length);
+    try {
+      return document.execCommand('copy');
+    } catch {
+      return false;
+    } finally {
+      mountTarget.removeChild(textarea);
+      prevFocus?.focus?.();
+    }
+  };
 
   const handleCopy = async (text: string) => {
-    if (!text || !navigator.clipboard?.writeText) return;
-    try {
-      await navigator.clipboard.writeText(text);
-      setSnackbarOpen(true);
-    } catch {
-      // Gracefully ignore failure without showing false success notification
+    if (!text) return;
+    let copied = false;
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      } catch {
+        copied = copyViaExecCommand(text);
+      }
+    } else {
+      copied = copyViaExecCommand(text);
     }
+
+    if (onCopyResult) {
+      onCopyResult(copied, text);
+      return;
+    }
+
+    setSnackbarMessage(copied ? '已复制到剪贴板' : '复制失败，请手动选择复制');
   };
 
   return (
     <>
-      <div className={`flex flex-col gap-[2px] w-full ${className}`}>
+      <div ref={listRef} className={`flex flex-col gap-[2px] w-full ${className}`}>
         {items.map((item, index) => {
           const cornerRadius = getGroupedItemCornerRadius(index, items.length);
           const rawValue = item.value;
@@ -104,7 +144,7 @@ export function GroupedInfoList({
                 {/* Right Column: Value + Copy Button + Trailing Content */}
                 <div className="flex items-center gap-2 min-w-0 justify-end flex-1 pl-2">
                   <div
-                    className={`text-[13px] sm:text-[14px] font-semibold text-[var(--md-sys-color-on-surface)] truncate text-right tabular-nums ${
+                    className={`text-[13px] sm:text-[14px] font-semibold text-[var(--md-sys-color-on-surface)] truncate text-right tabular-nums select-text ${
                       item.valueClassName || ''
                     } ${isValueEmpty ? 'opacity-50 font-normal' : ''}`}
                   >
@@ -161,7 +201,7 @@ export function GroupedInfoList({
                   {item.label}
                 </div>
                 <div
-                  className={`text-xs text-[var(--md-sys-color-on-surface-variant)] mt-0.5 truncate font-normal ${
+                  className={`text-xs text-[var(--md-sys-color-on-surface-variant)] mt-0.5 truncate font-normal select-text ${
                     item.valueClassName || ''
                   } ${isValueEmpty ? 'opacity-50' : ''}`}
                 >
@@ -192,11 +232,13 @@ export function GroupedInfoList({
         })}
       </div>
 
-      <Snackbar
-        open={snackbarOpen}
-        message="已复制到剪贴板"
-        onClose={() => setSnackbarOpen(false)}
-      />
+      {!onCopyResult && (
+        <Snackbar
+          open={snackbarMessage !== null}
+          message={snackbarMessage ?? ''}
+          onClose={() => setSnackbarMessage(null)}
+        />
+      )}
     </>
   );
 }

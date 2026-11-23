@@ -8,7 +8,7 @@ afterEach(() => {
 });
 
 describe('ProfileListItem', () => {
-  it('applies interactive hover and cursor-pointer classes when onClick is provided', () => {
+  it('applies button semantics, keyboard activation, and interactive classes when onClick is provided', () => {
     const handleClick = vi.fn();
     const { container } = render(
       <ProfileListItem
@@ -20,26 +20,32 @@ describe('ProfileListItem', () => {
     );
 
     const row = container.firstElementChild as HTMLElement;
+    expect(row.getAttribute('role')).toBe('button');
+    expect(row.getAttribute('tabindex')).toBe('0');
     expect(row.className).toContain('cursor-pointer');
     expect(row.className).toContain('hover:bg-[var(--md-sys-color-surface-variant)]');
 
     fireEvent.click(screen.getByText('姓名'));
-    expect(handleClick).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(row, { key: 'Enter' });
+    fireEvent.keyDown(row, { key: ' ' });
+    expect(handleClick).toHaveBeenCalledTimes(3);
   });
 
-  it('does not apply cursor-pointer or hover surface classes when onClick is omitted', () => {
+  it('omits button semantics, cursor-pointer, and hover classes when onClick is omitted', () => {
     const { container } = render(
       <ProfileListItem
         icon="supervisor_account"
         title="主任辅导员"
-        value="王主任 · 13800138003"
+        value="王主任"
       />
     );
 
     expect(screen.getByText('主任辅导员')).toBeDefined();
-    expect(screen.getByText('王主任 · 13800138003')).toBeDefined();
+    expect(screen.getByText('王主任')).toBeDefined();
 
     const row = container.firstElementChild as HTMLElement;
+    expect(row.getAttribute('role')).toBeNull();
+    expect(row.getAttribute('tabindex')).toBeNull();
     expect(row.className).not.toContain('cursor-pointer');
     expect(row.className).not.toContain('hover:bg-[var(--md-sys-color-surface-variant)]');
 

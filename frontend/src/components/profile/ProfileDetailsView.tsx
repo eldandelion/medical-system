@@ -12,9 +12,14 @@ import { ProfileAvatarView } from './ProfileAvatarView';
 import { ProfileIdentityView } from './ProfileIdentityView';
 import { ProfileAcademicView } from './ProfileAcademicView';
 import { ProfileEmergencyContactView } from './ProfileEmergencyContactView';
+import { StaffContactDialog } from './StaffContactDialog';
 import { useSnackbar } from '../../contexts/SnackbarContext';
 import { useAuth } from '../../contexts/AuthContext';
-import { UserProfileDto, UpdateUserProfileRequest, Gender } from '../../types';
+import {
+  UserProfileDto,
+  UpdateUserProfileRequest,
+  Gender,
+} from '../../types';
 import { formatStaffContact } from '../../utils/staffContact';
 
 interface ProfileDetailsViewProps {
@@ -63,6 +68,19 @@ export function ProfileDetailsView({ isOpen, onBack }: ProfileDetailsViewProps) 
   };
 
   const [activeSubView, setActiveSubView] = React.useState<ProfileSubViewType>(null);
+  const [selectedStaffRole, setSelectedStaffRole] = React.useState<
+    'headCounsellor' | 'assignedTeacher' | null
+  >(null);
+
+  const handleCloseStaffContact = React.useCallback(() => {
+    setSelectedStaffRole(null);
+  }, []);
+
+  React.useEffect(() => {
+    if (!isOpen) {
+      setSelectedStaffRole(null);
+    }
+  }, [isOpen]);
 
   const { data: userProfile } = useQuery<UserProfileDto>({
     queryKey: ['/api/user/profile', session?.token],
@@ -252,12 +270,14 @@ export function ProfileDetailsView({ isOpen, onBack }: ProfileDetailsViewProps) 
             icon: 'supervisor_account',
             title: '主任辅导员',
             value: formatStaffContact(userProfile?.studentProfile?.headCounsellor),
+            onClick: () => setSelectedStaffRole('headCounsellor'),
           },
           {
             id: 'assignedTeacher',
             icon: 'assignment_ind',
             title: '负责教师',
             value: formatStaffContact(userProfile?.studentProfile?.assignedTeacher),
+            onClick: () => setSelectedStaffRole('assignedTeacher'),
           },
         ]
       : []),
@@ -494,6 +514,18 @@ export function ProfileDetailsView({ isOpen, onBack }: ProfileDetailsViewProps) 
           </div>
         </div>
       )}
+      <StaffContactDialog
+        open={selectedStaffRole !== null}
+        title={selectedStaffRole === 'headCounsellor' ? '主任辅导员' : '负责教师'}
+        contact={
+          selectedStaffRole === 'headCounsellor'
+            ? userProfile?.studentProfile?.headCounsellor
+            : selectedStaffRole === 'assignedTeacher'
+              ? userProfile?.studentProfile?.assignedTeacher
+              : null
+        }
+        onClose={handleCloseStaffContact}
+      />
     </FullScreenView>
   );
 }
