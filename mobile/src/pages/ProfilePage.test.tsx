@@ -161,11 +161,11 @@ describe('ProfilePage', () => {
     expect(screen.queryByText('13800138003')).toBeNull();
     expect(screen.queryByText('emily@univ.edu.cn')).toBeNull();
 
-    // Verify placement after 住址 and above 医疗与数据安全须知, and interactive affordance
+    // Verify placement right after 学号 (above the fold on mobile viewports) and interactive affordance
     const text = container.textContent ?? '';
-    expect(text.indexOf('住址')).toBeLessThan(text.indexOf('主任辅导员'));
+    expect(text.indexOf('学号')).toBeLessThan(text.indexOf('主任辅导员'));
     expect(text.indexOf('主任辅导员')).toBeLessThan(text.indexOf('负责教师'));
-    expect(text.indexOf('负责教师')).toBeLessThan(text.indexOf('医疗与数据安全须知'));
+    expect(text.indexOf('负责教师')).toBeLessThan(text.indexOf('性别'));
 
     const hcRow = screen.getByText('主任辅导员').closest('div.flex.items-center') as HTMLElement;
     const teacherRow = screen.getByText('负责教师').closest('div.flex.items-center') as HTMLElement;
@@ -249,5 +249,23 @@ describe('ProfilePage', () => {
 
     expect(screen.queryByText('主任辅导员')).toBeNull();
     expect(screen.queryByText('负责教师')).toBeNull();
+  });
+
+  it('Recovers student role from JWT token when mh_role in localStorage is stale', async () => {
+    localStorage.setItem('mh_role', 'TEACHER');
+    const studentJwt = `header.${btoa(JSON.stringify({ sub: '3', role: 'STUDENT' }))}.sig`;
+    tokenStorage.set(studentJwt);
+
+    render(
+      <AuthProvider>
+        <ProfilePage />
+      </AuthProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('主任辅导员')).toBeDefined();
+      expect(screen.getByText('负责教师')).toBeDefined();
+    });
+    expect(localStorage.getItem('mh_role')).toBe('STUDENT');
   });
 });

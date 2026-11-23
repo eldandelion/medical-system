@@ -29,7 +29,7 @@ const getItemCornerRadius = (index: number, total: number): string => {
 };
 
 export const ProfilePage: React.FC = () => {
-  const { student, role, logout } = useAuth();
+  const { student, token, role, logout } = useAuth();
   const [profile, setProfile] = useState<StudentProfileDto | null>(null);
   const [selectedStaffRole, setSelectedStaffRole] = useState<
     'headCounsellor' | 'assignedTeacher' | null
@@ -61,12 +61,13 @@ export const ProfilePage: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [student?.studentNumber, token]);
 
   if (!student) return null;
 
   const firstLetter = student.fullName ? student.fullName.slice(0, 1) : '学';
-  const isStudentProfile = !role || role === 'STUDENT';
+  const normalizedRole = role?.trim().toUpperCase();
+  const isStudentProfile = !normalizedRole || normalizedRole === 'STUDENT';
 
   const infoRows: Array<{
     id: string;
@@ -98,6 +99,24 @@ export const ProfilePage: React.FC = () => {
       title: '学号',
       value: profile?.studentNumber || student.studentNumber,
     },
+    ...(isStudentProfile
+      ? [
+          {
+            id: 'headCounsellor',
+            icon: 'supervisor_account',
+            title: '主任辅导员',
+            value: formatStaffContact(profile?.headCounsellor),
+            onClick: () => setSelectedStaffRole('headCounsellor'),
+          },
+          {
+            id: 'assignedTeacher',
+            icon: 'assignment_ind',
+            title: '负责教师',
+            value: formatStaffContact(profile?.assignedTeacher),
+            onClick: () => setSelectedStaffRole('assignedTeacher'),
+          },
+        ]
+      : []),
     {
       id: 'gender',
       icon: 'person',
@@ -140,24 +159,6 @@ export const ProfilePage: React.FC = () => {
       title: '住址',
       value: profile?.demographics?.homeAddress || '未填报',
     },
-    ...(isStudentProfile
-      ? [
-          {
-            id: 'headCounsellor',
-            icon: 'supervisor_account',
-            title: '主任辅导员',
-            value: formatStaffContact(profile?.headCounsellor),
-            onClick: () => setSelectedStaffRole('headCounsellor'),
-          },
-          {
-            id: 'assignedTeacher',
-            icon: 'assignment_ind',
-            title: '负责教师',
-            value: formatStaffContact(profile?.assignedTeacher),
-            onClick: () => setSelectedStaffRole('assignedTeacher'),
-          },
-        ]
-      : []),
   ];
 
   return (

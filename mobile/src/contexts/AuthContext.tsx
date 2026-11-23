@@ -15,18 +15,44 @@ export interface AuthContextType {
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+function decodeRoleFromToken(token: string | null): string | null {
+  if (!token) return null;
+  const parts = token.split('.');
+  if (parts.length < 2) return null;
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const payload = JSON.parse(atob(padded)) as { role?: unknown };
+    return typeof payload.role === 'string' && payload.role.trim()
+      ? payload.role.trim().toUpperCase()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [student, setStudent] = useState<StudentDto | null>(null);
   const [token, setToken] = useState<string | null>(tokenStorage.get());
-  const [role, setRole] = useState<string | null>(localStorage.getItem('mh_role'));
+  const [role, setRole] = useState<string | null>(() => {
+    const tokenRole = decodeRoleFromToken(tokenStorage.get());
+    return tokenRole || localStorage.getItem('mh_role');
+  });
   const [loading, setLoading] = useState<boolean>(true);
 
   const refreshStudent = useCallback(async () => {
     const currentToken = tokenStorage.get();
     if (!currentToken) {
+      localStorage.removeItem('mh_role');
+      setRole(null);
       setStudent(null);
       setLoading(false);
       return;
+    }
+    const tokenRole = decodeRoleFromToken(currentToken);
+    if (tokenRole) {
+      localStorage.setItem('mh_role', tokenRole);
+      setRole(tokenRole);
     }
     try {
       const me = await intakeApi.getMe();
@@ -34,7 +60,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (err) {
       console.warn('Failed to validate session token, clearing credentials:', err);
       tokenStorage.clear();
+      localStorage.removeItem('mh_role');
       setToken(null);
+      setRole(null);
       setStudent(null);
     } finally {
       setLoading(false);
@@ -48,9 +76,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const applyAuthResponse = (res: import('../api/intakeApi').AuthResponse, fallbackName?: string, fallbackPhone?: string) => {
     tokenStorage.set(res.token);
     setToken(res.token);
-    if (res.role) {
-      localStorage.setItem('mh_role', res.role);
-      setRole(res.role);
+    const resolvedRole = (res.role ? String(res.role).trim().toUpperCase() : null) || decodeRoleFromToken(res.token);
+    if (resolvedRole) {
+      localStorage.setItem('mh_role', resolvedRole);
+      setRole(resolvedRole);
+    } else {
+      localStorage.removeItem('mh_role');
+      setRole(null);
     }
     const s = res.student;
     setStudent({
