@@ -104,14 +104,16 @@ describe('ReferralFeedbackTab', () => {
     render(<ReferralFeedbackTab referralDetails={mockDetailsWithoutFeedback} />);
 
     expect(screen.getByText('暂无反馈数据')).toBeDefined();
-    expect(screen.getByText('暂无随访计划')).toBeDefined();
+    expect(screen.queryByText('随访计划')).toBeNull();
+    expect(screen.queryByText('暂无随访计划')).toBeNull();
   });
 
-  it('renders feedback summary, followUp, and attachments list', () => {
+  it('renders feedback summary and attachments list without 随访计划', () => {
     render(<ReferralFeedbackTab referralDetails={mockDetailsWithFeedback} />);
 
     expect(screen.getByText(/经过临床评估，诊断为广泛性焦虑障碍/)).toBeDefined();
-    expect(screen.getByText(/两周后门诊复查/)).toBeDefined();
+    expect(screen.queryByText('随访计划')).toBeNull();
+    expect(screen.queryByText(/两周后门诊复查/)).toBeNull();
     expect(screen.getByText('诊疗评估报告.pdf')).toBeDefined();
     expect(screen.getByText('处方明细.docx')).toBeDefined();
   });

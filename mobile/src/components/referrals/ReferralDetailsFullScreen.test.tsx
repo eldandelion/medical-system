@@ -119,7 +119,8 @@ describe('ReferralDetailsFullScreen', () => {
     fireEvent.click(feedbackTab);
     expect(screen.getByText('医院诊断结果')).toBeDefined();
     expect(screen.getByText(/焦虑症伴轻度抑郁状态/)).toBeDefined();
-    expect(screen.getByText('两周后复诊，每日监测情绪日记')).toBeDefined();
+    expect(screen.queryByText('随访计划')).toBeNull();
+    expect(screen.queryByText('两周后复诊，每日监测情绪日记')).toBeNull();
   });
 
   it('clicking header status badge routes to target tab', async () => {
@@ -203,7 +204,7 @@ describe('ReferralDetailsFullScreen', () => {
     expect(screen.getAllByText('2026-11-05 09:30').length).toBeGreaterThanOrEqual(1);
   });
 
-  it('ReferralFeedbackTab renders doctor consultation summary and follow-up plan', async () => {
+  it('ReferralFeedbackTab renders doctor consultation summary and attachments without 随访计划', async () => {
     vi.spyOn(intakeApi, 'getReferralDetails').mockResolvedValueOnce(mockDetails);
     vi.spyOn(intakeApi, 'getReferralTracking').mockResolvedValueOnce(mockTracking);
 
@@ -220,7 +221,8 @@ describe('ReferralDetailsFullScreen', () => {
     });
 
     expect(screen.getByText(/焦虑症伴轻度抑郁状态/)).toBeDefined();
-    expect(screen.getByText('两周后复诊，每日监测情绪日记')).toBeDefined();
+    expect(screen.queryByText('随访计划')).toBeNull();
+    expect(screen.queryByText('两周后复诊，每日监测情绪日记')).toBeNull();
     expect(screen.getByText('门诊处方单.pdf')).toBeDefined();
   });
 });

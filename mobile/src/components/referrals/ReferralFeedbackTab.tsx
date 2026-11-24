@@ -51,16 +51,6 @@ export const ReferralFeedbackTab: React.FC<ReferralFeedbackTabProps> = ({ feedba
             {feedback.summary || '暂无反馈数据'}
           </p>
         </div>
-
-        <div className="p-5 rounded-2xl bg-[var(--md-sys-color-surface-container-lowest)] border-l-4 border-[var(--md-sys-color-tertiary)] flex flex-col gap-2">
-          <h4 className="text-[11px] font-bold text-[var(--md-sys-color-tertiary)] uppercase flex items-center gap-2">
-            <span className="material-symbols-outlined text-[16px]">repeat</span>
-            随访计划
-          </h4>
-          <p className="text-[14px] text-[var(--md-sys-color-on-surface)] font-medium whitespace-pre-wrap">
-            {feedback.followUp || '暂无随访计划'}
-          </p>
-        </div>
       </div>
 
       <AttachmentList attachments={attachments} title="附件" />
