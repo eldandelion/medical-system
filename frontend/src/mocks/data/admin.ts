@@ -224,5 +224,23 @@ export const mockAdminUsersDb: AdminUserDetailsDto[] = [
       departmentOrMajor: '中国语言文学系',
       titleOrDegree: '副教授'
     }
+  },
+  {
+    id: 12,
+    name: '李老师',
+    email: 'teacher2@univ.edu.cn',
+    role: 'TEACHER',
+    status: 'ACTIVE',
+    employeeOrStudentId: 'EMP-00002',
+    departmentOrCollege: '医学院',
+    hospital: null,
+    contactNumber: '13800138012',
+    homeAddress: '北京市海淀区学院路39号',
+    affiliation: {
+      identifier: 'EMP-00002',
+      primaryOrganization: '医学院',
+      departmentOrMajor: '临床心理学教研室',
+      titleOrDegree: '专任教师 / 班导师'
+    }
   }
 ];

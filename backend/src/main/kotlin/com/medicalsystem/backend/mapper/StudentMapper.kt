@@ -64,15 +64,29 @@ class StudentMapper @Autowired constructor(
         )
     }
 
-    fun toDto(model: Student): StudentDto = toDto(model, null)
+    fun toDto(model: Student): StudentDto = toDto(model, null, null)
 
-    fun toDto(model: Student, teacherNameLookup: Map<Long, String>?): StudentDto {
+    fun toDto(model: Student, teacherNameLookup: Map<Long, String>?): StudentDto =
+        toDto(model, teacherNameLookup, null)
+
+    fun toDto(
+        model: Student,
+        teacherNameLookup: Map<Long, String>?,
+        teacherEmployeeNumberLookup: Map<Long, String?>?
+    ): StudentDto {
         val teacherId = model.assignedTeacherId
         val teacherName = teacherId?.let { id ->
             if (teacherNameLookup != null) {
                 teacherNameLookup[id]
             } else {
                 userJpaRepository?.findById(id)?.orElse(null)?.name
+            }
+        }
+        val teacherEmployeeNumber = teacherId?.let { id ->
+            if (teacherEmployeeNumberLookup != null) {
+                teacherEmployeeNumberLookup[id]
+            } else {
+                teacherRepository.findById(id).orElse(null)?.employeeNumber
             }
         }
         return StudentDto(
@@ -101,7 +115,8 @@ class StudentMapper @Autowired constructor(
                 )
             },
             assignedTeacherId = teacherId,
-            assignedTeacherName = teacherName
+            assignedTeacherName = teacherName,
+            assignedTeacherEmployeeNumber = teacherEmployeeNumber
         )
     }
 

@@ -11,6 +11,7 @@ export interface StudentDto {
   riskLevel?: 'HIGH' | 'MEDIUM' | 'LOW';
   assignedTeacherId?: number | null;
   assignedTeacherName?: string | null;
+  assignedTeacherEmployeeNumber?: string | null;
   demographics?: {
     gender?: string;
     age?: number;

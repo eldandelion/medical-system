@@ -155,14 +155,17 @@ class StudentMapperTest {
         val model = studentMapper.toModel(studentEntity)
         assertEquals(201L, model.assignedTeacherId)
 
-        val dto = studentMapper.toDto(model, mapOf(201L to "张老师"))
+        val dto = studentMapper.toDto(model, mapOf(201L to "张老师"), mapOf(201L to "EMP-201"))
         assertEquals(201L, dto.assignedTeacherId)
         assertEquals("张老师", dto.assignedTeacherName)
+        assertEquals("EMP-201", dto.assignedTeacherEmployeeNumber)
         verify(userJpaRepository, never()).findById(201L)
+        verify(teacherRepository, never()).findById(201L)
     }
 
     @Test
-    fun `toDto falls back to userJpaRepository when lookup omitted and returns null when unassigned`() {
+    fun `toDto falls back to userJpaRepository and teacherRepository when lookups omitted and returns null when unassigned`() {
+        val collegeEntity = CollegeEntity(id = 1L, name = "计算机学院")
         val major = Major(id = 10L, name = "计算机科学", college = College(id = 1L, name = "计算机学院"))
         val assignedModel = Student(
             id = 45L,
@@ -182,14 +185,18 @@ class StudentMapperTest {
             email = EmailAddress("li@univ.edu.cn"),
             role = UserRole.TEACHER
         )
+        val teacherEntity = TeacherEntity(userId = 202L, employeeNumber = "EMP-202", college = collegeEntity)
         `when`(userJpaRepository.findById(202L)).thenReturn(Optional.of(teacherUser))
+        `when`(teacherRepository.findById(202L)).thenReturn(Optional.of(teacherEntity))
 
         val assignedDto = studentMapper.toDto(assignedModel)
         assertEquals(202L, assignedDto.assignedTeacherId)
         assertEquals("李导师", assignedDto.assignedTeacherName)
+        assertEquals("EMP-202", assignedDto.assignedTeacherEmployeeNumber)
 
         val unassignedDto = studentMapper.toDto(unassignedModel)
         assertNull(unassignedDto.assignedTeacherId)
         assertNull(unassignedDto.assignedTeacherName)
+        assertNull(unassignedDto.assignedTeacherEmployeeNumber)
     }
 }

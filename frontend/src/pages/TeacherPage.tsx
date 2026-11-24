@@ -388,7 +388,7 @@ export function TeacherPage() {
               {selectedItem && (
                 <>
                   {activePage === TeacherTabs.STUDENTS && (
-                    <StudentDetailsView student={selectedItem} activeTab={activeTab} onTabChange={setActiveTab} />
+                    <StudentDetailsView key={String(selectedItem.id)} student={selectedItem} activeTab={activeTab} onTabChange={setActiveTab} />
                   )}
                   {activePage === TeacherTabs.ASSESSMENTS &&
                     renderAssessmentDetailsPanelContent(

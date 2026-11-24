@@ -1,7 +1,11 @@
 import * as React from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchStudents, StudentDto } from '../../api/students';
-import { assignStudentsToTeacher, TeacherSummaryDto } from '../../api/teachers';
+import {
+  assignStudentsToTeacher,
+  invalidateTeacherAssignmentQueries,
+  TeacherSummaryDto,
+} from '../../api/teachers';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSnackbar } from '../../contexts/SnackbarContext';
 import { AvatarBadge } from '../common/AvatarBadge';
@@ -63,9 +67,7 @@ export function AssignStudentsBottomSheet({
     mutationFn: (studentIds: number[]) =>
       assignStudentsToTeacher(teacher.id, studentIds, session?.token),
     onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ['/api/teachers'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/admin/users'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/students'] });
+      invalidateTeacherAssignmentQueries(queryClient);
       const totalChanged = res.assignedCount + res.reassignedCount;
       showSnackbar({
         message: totalChanged > 0 ? `已成功为 ${teacher.name} 分配 ${totalChanged} 名学生` : '学生分配已完成',

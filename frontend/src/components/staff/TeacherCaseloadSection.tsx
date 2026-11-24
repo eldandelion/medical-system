@@ -2,6 +2,7 @@ import * as React from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   fetchTeacherDetails,
+  invalidateTeacherAssignmentQueries,
   TeacherDetailDto,
   TeacherSummaryDto,
   unassignStudentFromTeacher,
@@ -62,10 +63,7 @@ export function TeacherCaseloadSection({
     mutationFn: (studentId: string) =>
       unassignStudentFromTeacher(teacherId, studentId, session?.token),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/teachers'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/admin/users'] });
-      queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/students'] });
+      invalidateTeacherAssignmentQueries(queryClient);
       setConfirmUnassignStudent(null);
       showSnackbar({ message: '已取消学生分配' });
     },

@@ -25,7 +25,7 @@ class StudentService(
     private val eventPublisher: com.medicalsystem.backend.event.DomainEventPublisher,
     private val psychometricSummaryMapper: com.medicalsystem.backend.mapper.PsychometricSummaryMapper,
     private val studentHealthProfileJpaRepository: com.medicalsystem.backend.repository.StudentHealthProfileJpaRepository,
-    private val userJpaRepository: com.medicalsystem.backend.repository.UserJpaRepository
+    private val teacherJpaRepository: com.medicalsystem.backend.repository.TeacherJpaRepository
 ) {
     private val logger = LoggerFactory.getLogger(StudentService::class.java)
 
@@ -35,19 +35,24 @@ class StudentService(
         if (teacherIds.isEmpty()) {
             return students.map { studentMapper.toDto(it) }
         }
-        val teacherNameLookup = resolveTeacherNames(teacherIds)
-        return students.map { studentMapper.toDto(it, teacherNameLookup) }
+        val (teacherNameLookup, teacherEmployeeNumberLookup) = resolveTeacherIdentities(teacherIds)
+        return students.map { studentMapper.toDto(it, teacherNameLookup, teacherEmployeeNumberLookup) }
     }
 
-    private fun resolveTeacherNames(teacherIds: Set<Long>): Map<Long, String> {
-        if (teacherIds.isEmpty()) return emptyMap()
-        return userJpaRepository.findAllById(teacherIds).associate { it.id to it.name }
+    private fun resolveTeacherIdentities(teacherIds: Set<Long>): Pair<Map<Long, String>, Map<Long, String?>> {
+        if (teacherIds.isEmpty()) return emptyMap<Long, String>() to emptyMap()
+        val identities = teacherJpaRepository.findTeacherIdentitiesByUserIds(teacherIds)
+        val nameLookup = identities.associate { it.getUserId() to it.getName() }
+        val employeeNumberLookup = identities.associate { it.getUserId() to it.getEmployeeNumber() }
+        return nameLookup to employeeNumberLookup
     }
 
     fun fetchStudentDetails(id: Long, user: com.medicalsystem.backend.model.User): StudentDto {
         val model = studentRepository.findByIdAndVisibleTo(id, user)
             .orElseThrow { com.medicalsystem.backend.exception.StudentNotFoundException(id) }
-        return studentMapper.toDto(model)
+        val teacherId = model.assignedTeacherId ?: return studentMapper.toDto(model)
+        val (teacherNameLookup, teacherEmployeeNumberLookup) = resolveTeacherIdentities(setOf(teacherId))
+        return studentMapper.toDto(model, teacherNameLookup, teacherEmployeeNumberLookup)
     }
 
     @Transactional

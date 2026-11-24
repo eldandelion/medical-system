@@ -1,129 +1,156 @@
-# Implementation Plan: Student Profile Support Staff Contacts
+# TDD Execution Plan: Assign/Unassign & View Assigned Teacher in Student Details View
 
-**Feature**: Display two read-only support-staff contact lines on student profiles in both the **Desktop Web App** (`ProfileDetailsView`) and **Mobile Intake App** (`ProfilePage`), backed by a shared backend resolution service (`StudentStaffContactResolver`) and synchronized MSW mocks.
+## Writable Files
 
----
+Only the files listed below may be created or modified during Phase 4 execution.
 
-## 1. Explicit Writable Files List
+### Backend (Modify)
+- `backend/src/main/kotlin/com/medicalsystem/backend/dto/StudentDto.kt`
+- `backend/src/main/kotlin/com/medicalsystem/backend/repository/UserJpaRepository.kt`
+- `backend/src/main/kotlin/com/medicalsystem/backend/mapper/StudentMapper.kt`
+- `backend/src/main/kotlin/com/medicalsystem/backend/service/StudentService.kt`
+- `backend/src/main/kotlin/com/medicalsystem/backend/service/TeacherService.kt`
+- `backend/src/test/kotlin/com/medicalsystem/backend/mapper/StudentMapperTest.kt`
+- `backend/src/test/kotlin/com/medicalsystem/backend/service/StudentServiceTest.kt`
+- `backend/src/test/kotlin/com/medicalsystem/backend/service/TeacherServiceTest.kt`
 
-During Phase 4 implementation, only the following files may be created or modified:
+### Backend (Create)
+- `backend/src/test/kotlin/com/medicalsystem/backend/service/StudentTeacherIdentityIntegrationTest.kt`
 
-### Backend Production (8 files)
-- `backend/src/main/kotlin/com/medicalsystem/backend/dto/StaffContactDto.kt` *(CREATE)*
-- `backend/src/main/kotlin/com/medicalsystem/backend/dto/ScaleDtos.kt` *(MODIFY)*
-- `backend/src/main/kotlin/com/medicalsystem/backend/dto/UserProfileDto.kt` *(MODIFY)*
-- `backend/src/main/kotlin/com/medicalsystem/backend/repository/UserJpaRepository.kt` *(MODIFY)*
-- `backend/src/main/kotlin/com/medicalsystem/backend/repository/StudentJpaRepository.kt` *(MODIFY)*
-- `backend/src/main/kotlin/com/medicalsystem/backend/service/StudentStaffContactResolver.kt` *(CREATE)*
-- `backend/src/main/kotlin/com/medicalsystem/backend/service/UserProfileService.kt` *(MODIFY)*
-- `backend/src/main/kotlin/com/medicalsystem/backend/controller/StudentProfileController.kt` *(MODIFY)*
+### Frontend (Modify)
+- `frontend/src/types/index.ts`
+- `frontend/src/api/students.ts`
+- `frontend/src/api/teachers.ts`
+- `frontend/src/mocks/data/students.ts`
+- `frontend/src/mocks/data/teachers.ts`
+- `frontend/src/mocks/data/admin.ts`
+- `frontend/src/mocks/handlers.ts`
+- `frontend/src/mocks/handlers.test.ts`
+- `frontend/src/components/common/ActionFooter.tsx`
+- `frontend/src/components/staff/TeacherCaseloadSection.tsx`
+- `frontend/src/components/staff/TeacherCaseloadSection.test.tsx`
+- `frontend/src/components/staff/AssignStudentsBottomSheet.tsx`
+- `frontend/src/components/staff/AssignStudentsBottomSheet.test.tsx`
+- `frontend/src/components/staff/StaffDetailsView.test.tsx`
+- `frontend/src/components/students/StudentDetailsView.tsx`
+- `frontend/src/components/students/StudentDetailsView.test.tsx`
+- `frontend/src/pages/HeadCouncillorPage.tsx`
+- `frontend/src/pages/AdminPage.tsx`
+- `frontend/src/pages/TeacherPage.tsx`
 
-### Backend Tests (5 files)
-- `backend/src/test/kotlin/com/medicalsystem/backend/service/StudentStaffContactResolverTest.kt` *(CREATE)*
-- `backend/src/test/kotlin/com/medicalsystem/backend/service/UserProfileServiceTest.kt` *(MODIFY)*
-- `backend/src/test/kotlin/com/medicalsystem/backend/controller/StudentProfileAuthorizationTest.kt` *(MODIFY)*
-- `backend/src/test/kotlin/com/medicalsystem/backend/integration/UserProfileIntegrationTest.kt` *(MODIFY)*
-- `backend/src/test/kotlin/com/medicalsystem/backend/integration/StudentProfileControllerIntegrationTest.kt` *(CREATE)*
-
-### Desktop Frontend Production (4 files)
-- `frontend/src/types/index.ts` *(MODIFY)*
-- `frontend/src/utils/staffContact.ts` *(CREATE)*
-- `frontend/src/components/profile/ProfileListItem.tsx` *(MODIFY)*
-- `frontend/src/components/profile/ProfileDetailsView.tsx` *(MODIFY)*
-
-### Desktop Frontend Mocks & Tests (5 files)
-- `frontend/src/mocks/handlers.ts` *(MODIFY)*
-- `frontend/src/utils/staffContact.test.ts` *(CREATE)*
-- `frontend/src/components/profile/ProfileListItem.test.tsx` *(CREATE)*
-- `frontend/src/components/profile/ProfileDetailsView.test.tsx` *(MODIFY)*
-- `frontend/src/mocks/handlers.test.ts` *(MODIFY)*
-
-### Mobile Intake Production (3 files)
-- `mobile/src/api/intakeApi.ts` *(MODIFY)*
-- `mobile/src/utils/staffContact.ts` *(CREATE)*
-- `mobile/src/pages/ProfilePage.tsx` *(MODIFY)*
-
-### Mobile Intake Tests (2 files)
-- `mobile/src/utils/staffContact.test.ts` *(CREATE)*
-- `mobile/src/pages/ProfilePage.test.tsx` *(MODIFY)*
+### Frontend (Create)
+- `frontend/src/components/students/AssignTeacherBottomSheet.tsx`
+- `frontend/src/components/students/AssignTeacherBottomSheet.test.tsx`
+- `frontend/src/components/common/ActionFooter.test.tsx`
 
 ---
 
-## 2. Task Breakdown (TDD Order: Failing Tests First -> Implement -> Verify)
+## Task Order (TDD Red -> Green -> Refactor)
 
-### Phase 1: Backend — Shared DTOs, Repository Queries & `StudentStaffContactResolver`
+### Phase 1: Backend Read/Write Contract & Zero-N+1 Teacher Identity Resolution
 
-#### Task B1: Shared `StaffContactDto` & API Response Contracts
-1. Create `backend/src/main/kotlin/com/medicalsystem/backend/dto/StaffContactDto.kt` (`name: String`, `phone: String? = null`, `email: String? = null`).
-2. Add `val headCounsellor: StaffContactDto? = null` and `val assignedTeacher: StaffContactDto? = null` to `StudentProfileResponseDto` (`ScaleDtos.kt`) and `StudentProfileDetailsDto` (`UserProfileDto.kt`).
-3. Leave `UpdateUserProfileRequest` unchanged.
+#### Task 1.1: `StudentDto` & `StudentMapper` (`assignedTeacherEmployeeNumber`)
+1. **Red** (`backend/src/test/kotlin/com/medicalsystem/backend/mapper/StudentMapperTest.kt`):
+   - Add failing test `toDto uses batch teacherNameLookup and teacherEmployeeNumberLookup without extra queries` verifying 3-arg `studentMapper.toDto(model, mapOf(201L to "张老师"), mapOf(201L to "EMP-201"))` populates `assignedTeacherId = 201L`, `assignedTeacherName = "张老师"`, and `assignedTeacherEmployeeNumber = "EMP-201"`, and verifies `never()` calls on `userJpaRepository.findById(201L)` and `teacherRepository.findById(201L)`.
+   - Update `toDto falls back to userJpaRepository when lookup omitted and returns null when unassigned` to also mock `teacherRepository.findById(202L)` returning `TeacherEntity(userId = 202L, employeeNumber = "EMP-202", college = ...)` and assert `assignedDto.assignedTeacherEmployeeNumber == "EMP-202"` and `unassignedDto.assignedTeacherEmployeeNumber == null`.
+   - Confirm test fails compilation/execution against current `StudentDto` and `StudentMapper`.
+2. **Green**:
+   - **`backend/src/main/kotlin/com/medicalsystem/backend/dto/StudentDto.kt`**: Add `val assignedTeacherEmployeeNumber: String? = null` at the end of `StudentDto` (preserving default `= null` for all existing callers).
+   - **`backend/src/main/kotlin/com/medicalsystem/backend/mapper/StudentMapper.kt`**:
+     - Keep `toDto(model: Student)` delegating to `toDto(model, null, null)`.
+     - Keep `toDto(model: Student, teacherNameLookup: Map<Long, String>?)` delegating to `toDto(model, teacherNameLookup, null)` (distinct arity avoids JVM type-erasure clash).
+     - Implement `toDto(model: Student, teacherNameLookup: Map<Long, String>?, teacherEmployeeNumberLookup: Map<Long, String?>?)`:
+       - Resolve `teacherName` from `teacherNameLookup[id]` or fallback `userJpaRepository?.findById(id)?.orElse(null)?.name`.
+       - Resolve `teacherEmployeeNumber` from `teacherEmployeeNumberLookup[id]` (when lookup map is non-null) or fallback `teacherRepository.findById(id).orElse(null)?.employeeNumber`.
+       - Pass `assignedTeacherEmployeeNumber = teacherEmployeeNumber` to `StudentDto`.
+3. **Refactor**: Confirm `StudentMapperTest` passes and existing 1-arg / 2-arg `toDto` callers compile cleanly.
 
-#### Task B2: Repository Query & `@EntityGraph` Expansion
-1. Add `fun findByRoleAndStatusAndDeletedAtIsNullOrderByIdAsc(role: UserRole, status: AccountStatus): List<UserEntity>` to `UserJpaRepository.kt`.
-2. Expand `@EntityGraph` on `StudentJpaRepository.findWithMajorById(id: Long)` to `["major", "major.college", "demographics.ethnicity", "demographics.school", "assignedTeacher"]`.
+#### Task 1.2: `TeacherJpaRepository` Batch Projection & `StudentService` Single-Query Identity Lookup
+1. **Red** (`backend/src/test/kotlin/com/medicalsystem/backend/service/StudentServiceTest.kt` & `backend/src/test/kotlin/com/medicalsystem/backend/service/StudentTeacherIdentityIntegrationTest.kt`):
+   - In `StudentServiceTest.kt`:
+     - Replace `@Mock private lateinit var userJpaRepository: UserJpaRepository` with `@Mock private lateinit var teacherJpaRepository: TeacherJpaRepository` (matching `StudentService` constructor update).
+     - Update `fetchAllStudents batch-fetches...` to mock `teacherJpaRepository.findTeacherIdentitiesByUserIds(setOf(201L))` returning a `TeacherIdentityProjection` (`userId = 201L`, `name = "张老师"`, `employeeNumber = "EMP-201"`), expect 3-arg `studentMapper.toDto(s, mapOf(201L to "张老师"), mapOf(201L to "EMP-201"))`, and assert `assignedTeacherEmployeeNumber == "EMP-201"` with `verify(teacherJpaRepository, times(1)).findTeacherIdentitiesByUserIds(setOf(201L))`.
+     - Add test `fetchStudentDetails resolves teacher name and employeeNumber in one batch lookup when assigned` verifying `studentMapper.toDto(model, mapOf(201L to "张老师"), mapOf(201L to "EMP-201"))` and `verify(teacherJpaRepository, times(1)).findTeacherIdentitiesByUserIds(setOf(201L))`.
+     - Add test `fetchStudentDetails skips teacher lookup when student is unassigned` verifying `verifyNoInteractions(teacherJpaRepository)` and `studentMapper.toDto(model)`.
+   - Create `StudentTeacherIdentityIntegrationTest.kt` (`@SpringBootTest`, `@Transactional`) testing against H2:
+     - `TeacherJpaRepository.findTeacherIdentitiesByUserIds` returns `userId`, `name`, and `employeeNumber` via `LEFT JOIN TeacherEntity` in one query, including when the teacher user's status is `DISABLED` or `DELETED` (`deletedAt != null`).
+     - `StudentService.fetchAllStudents` and `StudentService.fetchStudentDetails` return `assignedTeacherId`, `assignedTeacherName`, and `assignedTeacherEmployeeNumber` even when the assigned teacher account is `DISABLED` or `DELETED`.
+     - `TeacherService.assignStudents` rejects `DISABLED`/`DELETED`/non-`TEACHER` target accounts with `ConflictException`, permits reassigning a student away from a `DISABLED` teacher to an `ACTIVE` teacher, and `TeacherService.unassignStudent` permits unassigning a `DISABLED` teacher while throwing `ConflictException` on `teacherId` mismatch.
+2. **Green**:
+   - **`backend/src/main/kotlin/com/medicalsystem/backend/repository/UserJpaRepository.kt`**:
+     - Define `TeacherIdentityProjection` (`fun getUserId(): Long`, `fun getName(): String`, `fun getEmployeeNumber(): String?`).
+     - Add `findTeacherIdentitiesByUserIds(@Param("teacherIds") teacherIds: Collection<Long>): List<TeacherIdentityProjection>` on `TeacherJpaRepository` with JPQL:
+       `SELECT u.id AS userId, u.name AS name, t.employeeNumber AS employeeNumber FROM UserEntity u LEFT JOIN TeacherEntity t ON t.userId = u.id WHERE u.id IN :teacherIds`
+   - **`backend/src/main/kotlin/com/medicalsystem/backend/service/StudentService.kt`**:
+     - Replace `private val userJpaRepository: UserJpaRepository` with `private val teacherJpaRepository: TeacherJpaRepository`.
+     - Replace `resolveTeacherNames` with `resolveTeacherIdentities(teacherIds: Set<Long>): Pair<Map<Long, String>, Map<Long, String?>>` guarding `if (teacherIds.isEmpty()) return emptyMap<Long, String>() to emptyMap()`.
+     - Update `fetchAllStudents(user)` and `fetchStudentDetails(id, user)` to resolve via `resolveTeacherIdentities(...)` and map via 3-arg `studentMapper.toDto(...)`.
+3. **Refactor**: Run backend tests for `StudentMapperTest`, `StudentServiceTest`, and `StudentTeacherIdentityIntegrationTest`.
 
-#### Task B3: `StudentStaffContactResolver` (Unit TDD)
-1. Write failing unit tests in `StudentStaffContactResolverTest.kt`:
-   - School-matched `HEAD_COUNSELLOR` selection (lowest `id ASC` within matched school).
-   - Fallback when `demographics == null` / `school == null` or school has no active head counsellor (lowest `id ASC` globally).
-   - Empty list when no active head counsellor exists (`null`).
-   - Assigned teacher active (`StaffContactDto`) vs unassigned / missing / `DISABLED` / `PENDING_APPROVAL` / `DELETED` / `deletedAt != null` / wrong role (`null`).
-   - Whitespace trimming and blank `phone` / `email` / `name` normalization.
-2. Implement `StudentStaffContactResolver.kt` (`@Service`, `@Transactional(readOnly = true)`).
-3. Run `StudentStaffContactResolverTest`.
-
-#### Task B4: Wire `UserProfileService` & `StudentProfileController` + Update Existing Unit Tests
-1. Update `UserProfileServiceTest.kt` and `StudentProfileAuthorizationTest.kt` with failing assertions and updated constructor/mock wiring (`findWithMajorById` + `StudentStaffContactResolver`).
-2. Wire `StudentStaffContactResolver` into `UserProfileService.getProfile` (switching `findById` -> `findWithMajorById`) and `StudentProfileController.getMyProfile`.
-3. Run `UserProfileServiceTest` and `StudentProfileAuthorizationTest`.
-
-#### Task B5: Backend `@SpringBootTest` Integration Tests (H2 + `open-in-view=false`)
-1. Add school-match, fallback, `ACTIVE`/`deletedAt` guard, blank phone normalization, and `updateProfile` preservation integration tests in `UserProfileIntegrationTest.kt`.
-2. Create `StudentProfileControllerIntegrationTest.kt` (`@SpringBootTest(properties = ["spring.jpa.open-in-view=false"])`) testing `GET /api/students/me/profile`, `GET /api/user/profile`, and `PUT /api/user/profile` for student and teacher accounts.
-3. Run full `./mvnw test`.
-
----
-
-### Phase 2: Desktop Frontend — Contracts, Helper, Read-Only `ProfileListItem`, `ProfileDetailsView`, and MSW Parity
-
-#### Task F1: TypeScript DTOs & `formatStaffContact` Helper (Unit TDD)
-1. Write failing tests in `frontend/src/utils/staffContact.test.ts` covering `UNASSIGNED_STAFF_LABEL`, `null`/`undefined`/blank name, `name · phone`, `name · email`, blank phone fallback, and name-only fallback.
-2. Add `StaffContactDto` and fields on `StudentProfileDetailsDto` in `frontend/src/types/index.ts`; create `frontend/src/utils/staffContact.ts`.
-3. Run `staffContact.test.ts`.
-
-#### Task F2: Read-Only `ProfileListItem` Behavior (Component TDD)
-1. Write failing tests in `frontend/src/components/profile/ProfileListItem.test.tsx` asserting `cursor-pointer`/hover classes apply only when `onClick` is provided.
-2. Update `frontend/src/components/profile/ProfileListItem.tsx` to apply interactive hover/cursor classes conditionally.
-3. Run `ProfileListItem.test.tsx`.
-
-#### Task F3: `ProfileDetailsView` Mentor Rows & `isStudentProfile` Gating (Component TDD)
-1. Write failing tests in `frontend/src/components/profile/ProfileDetailsView.test.tsx` covering populated phone/email, unassigned `暂未分配`, name-only fallback, DOM order after `年级 / 届别` and before `电子邮箱`, read-only non-clickable rows, and omission for non-student roles.
-2. Update `frontend/src/components/profile/ProfileDetailsView.tsx`.
-3. Run `ProfileDetailsView.test.tsx`.
-
-#### Task F4: MSW Mock Parity (`handlers.ts` & `handlers.test.ts`)
-1. Write failing assertions in `frontend/src/mocks/handlers.test.ts` for `GET /api/user/profile` (`mock_student_token` vs non-student) and `PUT /api/user/profile` preservation.
-2. Update `mockProfilesDb.student.studentProfile` in `frontend/src/mocks/handlers.ts` to include `headCounsellor` (`王主任`) and `assignedTeacher` (`艾米丽·沃森`) matching `mockAdminUsersDb`.
-3. Run `npm run lint`, `npx vitest run`, and `npm run build`.
+#### Task 1.3: `TeacherService` Hardening & Employee Number Forwarding
+1. **Red** (`backend/src/test/kotlin/com/medicalsystem/backend/service/TeacherServiceTest.kt`):
+   - Update `getTeacherDetails...` test stub from 2-arg `studentMapper.toDto(s1Model, mapOf(201L to "张老师"))` to 3-arg `studentMapper.toDto(s1Model, mapOf(201L to "张老师"), mapOf(201L to "EMP-201"))` and assert `detail.assignedStudents[0].assignedTeacherEmployeeNumber == "EMP-201"`.
+   - Add test `assignStudents throws ConflictException when target user is soft-deleted or does not have TEACHER role`.
+   - Add test `assignStudents allows reassigning away from disabled or deleted previous teacher to an ACTIVE teacher` (verifying `reassignedCount == 1` and `StudentAssignedToTeacherEvent` carries `previousTeacherId`).
+   - Add test `unassignStudent succeeds when assigned teacher account is disabled or deleted` (verifying permissive unassign without requiring `ACTIVE` on the outgoing teacher, while preserving 409 conflict check on `student.assignedTeacher?.userId != teacherId`).
+2. **Green** (`backend/src/main/kotlin/com/medicalsystem/backend/service/TeacherService.kt`):
+   - In `getTeacherDetails(teacherId)`: build `teacherEmployeeNumberLookup = mapOf(teacherId to teacher?.employeeNumber)` and pass it to 3-arg `studentMapper.toDto(studentMapper.toModel(entity), teacherNameLookup, teacherEmployeeNumberLookup)`.
+   - In `assignStudents(...)` / `loadTeacherAndUser(...)`: enforce `teacherUser.role == UserRole.TEACHER && teacherUser.deletedAt == null && teacherUser.status == AccountStatus.ACTIVE` (throwing `ConflictException` when violated). Keep `unassignStudent` permissive for disabled/deleted outgoing teachers, and keep `assignStudents` checking `ACTIVE` only on the target teacher.
+   - In `getTeachers(...)`: exclude `user.role != UserRole.TEACHER` and exclude `user.deletedAt != null` when matching `ACTIVE` or default non-`DELETED` views.
+3. **Refactor**: Run `./mvnw test` across the full backend suite to verify 100% pass.
 
 ---
 
-### Phase 3: Mobile Intake — Contracts, Helper, and `ProfilePage` Integration
+### Phase 2: Frontend Types, API Helpers, & MSW Mock Parity
 
-#### Task M1: Mobile TypeScript Contracts & `formatStaffContact` Helper (Unit TDD)
-1. Write failing tests in `mobile/src/utils/staffContact.test.ts`.
-2. Add `StaffContactDto` and fields on `StudentProfileDto` in `mobile/src/api/intakeApi.ts`; create `mobile/src/utils/staffContact.ts`.
-3. Run `mobile/src/utils/staffContact.test.ts`.
+#### Task 2.1: TypeScript DTOs & Shared Query Invalidation Helper
+1. **Red**: Update type/contract assertions in `frontend/src/mocks/handlers.test.ts` (see Task 2.2) and verify `npm --prefix frontend run lint` passes after interface updates.
+2. **Green**:
+   - **`frontend/src/types/index.ts`**: Add `assignedTeacherEmployeeNumber?: string | null;` on `Student`.
+   - **`frontend/src/api/students.ts`**: Add `assignedTeacherEmployeeNumber?: string | null;` on `StudentDto`.
+   - **`frontend/src/api/teachers.ts`**: Import `type { QueryClient } from '@tanstack/react-query'` and export `invalidateTeacherAssignmentQueries(queryClient: QueryClient)` invalidating `['/api/students']`, `['/api/teachers']`, `['/api/admin/users']`, and `['admin', 'users']`.
+   - **`frontend/src/components/staff/TeacherCaseloadSection.tsx`** & **`frontend/src/components/staff/AssignStudentsBottomSheet.tsx`**: Replace inline `queryClient.invalidateQueries(...)` blocks with `invalidateTeacherAssignmentQueries(queryClient)`.
+   - **Update Existing Test Mocks That Mock `../../api/teachers`**:
+     - `frontend/src/components/staff/TeacherCaseloadSection.test.tsx`, `frontend/src/components/staff/AssignStudentsBottomSheet.test.tsx`, `frontend/src/components/staff/StaffDetailsView.test.tsx`.
 
-#### Task M2: Mobile `ProfilePage` Rendering & Role Gating (Component TDD)
-1. Write failing tests in `mobile/src/pages/ProfilePage.test.tsx` covering populated `phone` / `email`, unassigned `暂未分配` with unsubmitted demographics, name-only fallback, row placement above `医疗与数据安全须知`, read-only structure, and omission when `role` is `TEACHER` / `HEAD_COUNSELLOR`.
-2. Update `mobile/src/pages/ProfilePage.tsx` (`isStudentProfile = !role || role === 'STUDENT'`).
-3. Run `npm run lint`, `npm run test`, and `npm run build` in `/mobile`.
+#### Task 2.2: MSW Mock Data & Handler Sync + Handler Tests
+1. **Red** (`frontend/src/mocks/handlers.test.ts`):
+   - Add tests verifying `assignedTeacherEmployeeNumber` on `GET /api/students/1`, `GET /api/teachers/2`, `POST /api/teachers/12/students`, `DELETE /api/teachers/12/students/:id`, and `4xx` non-masking guard on `GET /api/students/:id`.
+2. **Green**:
+   - **`frontend/src/mocks/data/students.ts`**, **`frontend/src/mocks/data/teachers.ts`**, **`frontend/src/mocks/data/admin.ts`**, **`frontend/src/mocks/handlers.ts`**.
+3. **Refactor**: Run `npm --prefix frontend run test -- --run src/mocks/handlers.test.ts` and staff tests.
 
 ---
 
-## 3. Verification Commands (Verify Gate)
+### Phase 3: `AssignTeacherBottomSheet` (TDD Red -> Green -> Refactor)
 
-- **Backend**: `cd /Volumes/Files/Programming/medical-system/backend && ./mvnw test`
-- **Frontend**: `cd /Volumes/Files/Programming/medical-system/frontend && npm run lint && npm run test && npm run build`
-- **Mobile**: `cd /Volumes/Files/Programming/medical-system/mobile && npm run lint && npm run test && npm run build`
+1. **Red** (`frontend/src/components/students/AssignTeacherBottomSheet.test.tsx`)
+2. **Green** (`frontend/src/components/students/AssignTeacherBottomSheet.tsx`)
+3. **Refactor**: Run `AssignTeacherBottomSheet.test.tsx` and `tsc --noEmit`.
+
+---
+
+### Phase 4: `ActionFooter`, `StudentDetailsView`, Parent Page Keys, & Comprehensive Tests
+
+#### Task 4.1: `ActionFooter` Wrapping
+1. **Red** (`frontend/src/components/common/ActionFooter.test.tsx`)
+2. **Green** (`frontend/src/components/common/ActionFooter.tsx`)
+3. **Refactor**: Run `ActionFooter.test.tsx` and `ReferralActionFooter.test.tsx`.
+
+#### Task 4.2: `StudentDetailsView` Card, Hydration Guard, Footer Actions, Unassign Dialog, & Parent Keys
+1. **Red** (`frontend/src/components/students/StudentDetailsView.test.tsx`)
+2. **Green**:
+   - `frontend/src/components/students/StudentDetailsView.tsx`
+   - `frontend/src/pages/HeadCouncillorPage.tsx`
+   - `frontend/src/pages/AdminPage.tsx`
+   - `frontend/src/pages/TeacherPage.tsx`
+3. **Refactor**: Run full frontend unit tests, type check, and production build.
+
+---
+
+## Verification Commands
+
+1. `(cd backend && ./mvnw test)`
+2. `npm --prefix frontend run lint`
+3. `npm --prefix frontend run test -- --run`
+4. `npm --prefix frontend run build`

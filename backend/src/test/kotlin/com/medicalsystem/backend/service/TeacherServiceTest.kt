@@ -38,6 +38,7 @@ import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import java.time.Instant
 import java.time.LocalDate
 import java.util.Optional
 
@@ -110,13 +111,13 @@ class TeacherServiceTest {
         val u1 = UserEntity(id = 201L, name = "张老师", role = UserRole.TEACHER, email = EmailAddress("t201@univ.edu.cn"), status = AccountStatus.ACTIVE, phone = "13800000001")
         val s1Entity = StudentEntity(id = 1L, studentNumber = "S001", name = "林小夕", major = majorEntity, enrollmentDate = LocalDate.of(2025, 9, 1), assignedTeacher = t1)
         val s1Model = Student(1L, "S001", "林小夕", majorModel, LocalDate.of(2025, 9, 1), RiskStatus.LOW, null, assignedTeacherId = 201L)
-        val s1Dto = StudentDto("1", "S001", "林小夕", 10L, "计算机科学", LocalDate.of(2025, 9, 1), riskLevel = RiskStatus.LOW, assignedTeacherId = 201L, assignedTeacherName = "张老师")
+        val s1Dto = StudentDto("1", "S001", "林小夕", 10L, "计算机科学", LocalDate.of(2025, 9, 1), riskLevel = RiskStatus.LOW, assignedTeacherId = 201L, assignedTeacherName = "张老师", assignedTeacherEmployeeNumber = "EMP-201")
 
         whenever(teacherRepository.findById(201L)).thenReturn(Optional.of(t1))
         whenever(userJpaRepository.findById(201L)).thenReturn(Optional.of(u1))
         whenever(studentJpaRepository.findByAssignedTeacherUserId(201L)).thenReturn(listOf(s1Entity))
         whenever(studentMapper.toModel(s1Entity)).thenReturn(s1Model)
-        whenever(studentMapper.toDto(s1Model, mapOf(201L to "张老师"))).thenReturn(s1Dto)
+        whenever(studentMapper.toDto(s1Model, mapOf(201L to "张老师"), mapOf(201L to "EMP-201"))).thenReturn(s1Dto)
 
         val detail = teacherService.getTeacherDetails(201L)
         assertEquals(201L, detail.id)
@@ -124,6 +125,7 @@ class TeacherServiceTest {
         assertEquals(1, detail.assignedStudentCount)
         assertEquals(1, detail.assignedStudents.size)
         assertEquals("林小夕", detail.assignedStudents[0].name)
+        assertEquals("EMP-201", detail.assignedStudents[0].assignedTeacherEmployeeNumber)
     }
 
     @Test
@@ -236,6 +238,104 @@ class TeacherServiceTest {
         assertTrue(result.success)
         assertEquals(1L, result.unassignedStudentId)
         assertNull(assigned.assignedTeacher)
+        verify(eventPublisher, never()).publish(any())
+    }
+
+    @Test
+    fun `assignStudents throws ConflictException when target user is soft-deleted or not a TEACHER`() {
+        val tSoftDeleted = TeacherEntity(userId = 204L, employeeNumber = "EMP-204", college = college)
+        val uSoftDeleted = UserEntity(
+            id = 204L,
+            name = "已注销老师",
+            role = UserRole.TEACHER,
+            email = EmailAddress("deleted@univ.edu.cn"),
+            status = AccountStatus.ACTIVE,
+            deletedAt = Instant.now()
+        )
+        whenever(teacherRepository.findById(204L)).thenReturn(Optional.of(tSoftDeleted))
+        whenever(userJpaRepository.findById(204L)).thenReturn(Optional.of(uSoftDeleted))
+
+        assertThrows(ConflictException::class.java) {
+            teacherService.assignStudents(204L, listOf(1L), assigner)
+        }
+
+        val tNonTeacher = TeacherEntity(userId = 205L, employeeNumber = "EMP-205", college = college)
+        val uNonTeacher = UserEntity(
+            id = 205L,
+            name = "非教师账号",
+            role = UserRole.HEAD_COUNSELLOR,
+            email = EmailAddress("hc205@univ.edu.cn"),
+            status = AccountStatus.ACTIVE
+        )
+        whenever(teacherRepository.findById(205L)).thenReturn(Optional.of(tNonTeacher))
+        whenever(userJpaRepository.findById(205L)).thenReturn(Optional.of(uNonTeacher))
+
+        assertThrows(ConflictException::class.java) {
+            teacherService.assignStudents(205L, listOf(1L), assigner)
+        }
+        verify(studentJpaRepository, never()).saveAll(any<List<StudentEntity>>())
+        verify(eventPublisher, never()).publish(any())
+    }
+
+    @Test
+    fun `assignStudents allows reassigning away from disabled or deleted previous teacher to ACTIVE teacher`() {
+        val disabledPrevious = TeacherEntity(userId = 202L, employeeNumber = "EMP-202", college = college)
+        val activeTarget = TeacherEntity(userId = 201L, employeeNumber = "EMP-201", college = college)
+        val activeUser = UserEntity(
+            id = 201L,
+            name = "张老师",
+            role = UserRole.TEACHER,
+            email = EmailAddress("t201@univ.edu.cn"),
+            status = AccountStatus.ACTIVE
+        )
+        val student = StudentEntity(
+            id = 10L,
+            studentNumber = "S010",
+            name = "王五",
+            major = majorEntity,
+            enrollmentDate = LocalDate.of(2025, 9, 1),
+            assignedTeacher = disabledPrevious
+        )
+
+        whenever(teacherRepository.findById(201L)).thenReturn(Optional.of(activeTarget))
+        whenever(userJpaRepository.findById(201L)).thenReturn(Optional.of(activeUser))
+        whenever(studentJpaRepository.findAllById(listOf(10L))).thenReturn(listOf(student))
+        whenever(studentJpaRepository.saveAll(any<List<StudentEntity>>())).thenAnswer { it.arguments[0] }
+
+        val response = teacherService.assignStudents(201L, listOf(10L), assigner)
+
+        assertEquals(0, response.assignedCount)
+        assertEquals(1, response.reassignedCount)
+        assertEquals(listOf(10L), response.assignedStudentIds)
+        assertEquals(activeTarget, student.assignedTeacher)
+
+        val eventCaptor = argumentCaptor<StudentAssignedToTeacherEvent>()
+        verify(eventPublisher, times(1)).publish(eventCaptor.capture())
+        assertEquals(202L, eventCaptor.firstValue.previousTeacherId)
+        assertEquals(201L, eventCaptor.firstValue.teacherId)
+    }
+
+    @Test
+    fun `unassignStudent succeeds when assigned teacher account is disabled or deleted`() {
+        val disabledTeacher = TeacherEntity(userId = 202L, employeeNumber = "EMP-202", college = college)
+        val student = StudentEntity(
+            id = 11L,
+            studentNumber = "S011",
+            name = "赵六",
+            major = majorEntity,
+            enrollmentDate = LocalDate.of(2025, 9, 1),
+            assignedTeacher = disabledTeacher
+        )
+
+        whenever(teacherRepository.existsById(202L)).thenReturn(true)
+        whenever(studentJpaRepository.findById(11L)).thenReturn(Optional.of(student))
+        whenever(studentJpaRepository.save(student)).thenReturn(student)
+
+        val result = teacherService.unassignStudent(202L, 11L)
+
+        assertTrue(result.success)
+        assertEquals(11L, result.unassignedStudentId)
+        assertNull(student.assignedTeacher)
         verify(eventPublisher, never()).publish(any())
     }
 }

@@ -1,127 +1,94 @@
-# Architecture & Domain Design: Student Profile Support Staff Contacts
+# Architecture: Assign/Unassign & View Assigned Teacher in Student Details View
 
-**Feature**: Display two read-only support-staff contact lines on student profiles in both the **Mobile Intake App** and **Desktop Web App**:
-1. **`主任辅导员`** (Head Counselor) — active `HEAD_COUNSELLOR` (matched by student's school if set, otherwise first active `HEAD_COUNSELLOR` deterministically ordered by `id ASC`; `"暂未分配"` if none)
-2. **`负责教师`** (Assigned Teacher) — student's `assignedTeacher` (if `ACTIVE` and not soft-deleted; `"暂未分配"` when unassigned or inactive)
-
-Each contact renders `"姓名 · phone"` when a non-blank phone exists, `"姓名 · email"` when phone is missing/blank and email exists, `"姓名"` if both are absent, or `"暂未分配"` when `null`.
-
----
-
-## 1. Domain Model & Bounded Context Boundaries
-
-1. **Identity Context (`UserEntity` / `users`)**:
-   - `UserEntity` (`model` / `entity`) is the single source of truth for `name`, `phone`, `email`, `role`, `status: AccountStatus`, and `deletedAt: Instant?`.
-   - `TeacherEntity` (`teachers`, PK `user_id`) and `HeadCounsellorEntity` (`head_counsellors`, PK `user_id`) do not hold personal contact fields or JPA `@OneToOne` links to `UserEntity`. Preserve this shared-PK boundary.
-2. **Academic & Staff Context (`StudentEntity`, `HeadCounsellorEntity`, `SchoolEntity`, `CollegeEntity`)**:
-   - `CollegeEntity` (`college_entity`) has **no relationship** to `SchoolEntity` (`schools`). `StudentEntity.major -> MajorEntity -> CollegeEntity` must **never** be matched against `HeadCounsellorEntity.schoolId`.
-   - `StudentDemographicsEntity.school` (`schools`, nullable `LAZY`) is the **only** student-to-school association. Newly self-registered (`AuthService.registerStudent`) and many imported students have `demographics == null` or `demographics.school == null`.
-3. **Profile Read Projection Context (`UserProfileService` & `StudentProfileController`)**:
-   - Both `/api/user/profile` (Desktop) and `/api/students/me/profile` (Mobile) are read-only projections over identical underlying state and must share a single backend resolution component (`StudentStaffContactResolver`) to avoid split-brain logic.
-   - Strict language-agnostic DTO rule (`GEMINI.md`): Backend returns structured nullable objects (`StaffContactDto(name, phone, email)`), never formatted UI strings or `"暂未分配"`.
+## 1. Locked Requirements Summary
+- **Authorization**: Only `head-councillor` (`HEAD_COUNSELLOR`) and `admin` (`SYSTEM_ADMIN`) may assign, change/reassign, or unassign a student's teacher from `StudentDetailsView`. Read-only roles (e.g., `teacher`) view the assigned teacher card without mutation controls.
+- **Assigned Teacher Card in `StudentDetailsView` (`OVERVIEW`)**:
+  - Remove the redundant plain-text `负责教师` row from `学籍信息` (`getStudentAcademicItems`).
+  - Render a dedicated `负责教师` `DetailsSection` in the `临床概览` (`OVERVIEW`) tab:
+    - **Assigned state**: Circular initial avatar (`AvatarBadge`), teacher **name**, **employee number** (`assignedTeacherEmployeeNumber`), and a trailing `chevron_right` arrow prepared for future click-away navigation to teacher details (`onTeacherClick?: (teacherId: number) => void`). For `head-councillor` and `admin`, render `更换教师` and `取消分配` controls outside the clickable identity row (works even when `AdminPage` -> `AdminTabs.USERS` overrides footer with `UserGovernanceFooter`).
+    - **Unassigned state**: Empty state (`暂未分配负责教师`) with an `分配教师` action button for `head-councillor` and `admin`.
+- **Default `<ActionFooter>` Controls**:
+  - In addition to the Overview card, for `head-councillor` and `admin`, render contextual buttons in `StudentDetailsView`'s default `<ActionFooter>` alongside `发起转诊` and `分配问卷`: `分配教师` when unassigned; `更换教师` and `取消分配` when assigned.
+- **Picker Sheet & Confirmations**:
+  - Mirror `AssignStudentsBottomSheet` / `TeacherCaseloadSection` using a searchable `CreationOverlay` bottom sheet (`AssignTeacherBottomSheet`) listing `ACTIVE` teachers with caseload counts and single-select `<md-radio>` selection.
+  - Show a `<GenericDialog>` confirmation when reassigning from an existing teacher (`更换负责教师确认`) and when unassigning (`取消分配确认`).
+- **Backend & Mock Parity**:
+  - Reuse `GET /api/teachers?status=ACTIVE`, `POST /api/teachers/{teacherId}/students`, and `DELETE /api/teachers/{teacherId}/students/{studentId}`.
+  - Extend `StudentDto` (and frontend `Student` / `StudentDto` + MSW mocks/handlers) with `assignedTeacherEmployeeNumber`.
 
 ---
 
-## 2. Backend Design & API Contracts
+## 2. Backend & Domain Design (DDD)
 
-### 2.1 Shared Contact DTO
-Add `StaffContactDto` (e.g., `backend/src/main/kotlin/com/medicalsystem/backend/dto/StaffContactDto.kt`):
-```kotlin
-data class StaffContactDto(
-    val name: String,
-    val phone: String? = null,
-    val email: String? = null
-)
-```
+### 2.1 Aggregate Boundaries & Invariants
+- **Persistence & Ownership**: `StudentEntity` owns `@ManyToOne(fetch = FetchType.LAZY) assignedTeacher: TeacherEntity?` (`assigned_teacher_id`), structurally enforcing `0..1` teacher per student. Pure domain model `Student` (`model/Student.kt`) continues to reference `Teacher` strictly by ID (`assignedTeacherId: Long?`).
+- **Application Orchestration (`TeacherService`)**:
+  - Reuse `TeacherController` (`allowedRoles = {SYSTEM_ADMIN, HEAD_COUNSELLOR}`) and `TeacherService.assignStudents` / `unassignStudent`.
+  - **Hardening `loadTeacherAndUser` for Assign/Reassign**: Enforce `teacherUser.role == UserRole.TEACHER && teacherUser.deletedAt == null && teacherUser.status == AccountStatus.ACTIVE` (throwing `ConflictException` / existing status exception semantics if violated).
+  - **Permissive Unassign / Reassign-Away**: Preserve `unassignStudent` NOT requiring the currently assigned teacher to still be `ACTIVE` (since disabling/deleting a teacher preserves historical `assigned_teacher_id`). Likewise, `assignStudents` checks `ACTIVE` only on the target teacher, allowing replacement away from disabled/deleted teachers.
+  - **Optimistic Conflict Guard**: `DELETE /api/teachers/{teacherId}/students/{studentId}` verifies `student.assignedTeacher?.userId == teacherId` (`409 ConflictException` on mismatch), preventing stale-tab TOCTOU overwrites.
+  - **Read-Path Visibility of Non-Active Teachers**: Unlike `StudentStaffContactResolver` (which hides non-`ACTIVE` teachers from students' own profile view), `StudentService` / `StudentMapper` MUST still return `assignedTeacherId`, `assignedTeacherName`, and `assignedTeacherEmployeeNumber` so admins and head councillors can see and unassign/replace disabled or deleted teachers.
 
-### 2.2 API Response Changes
-1. **Mobile Profile (`GET /api/students/me/profile`)** — [`ScaleDtos.kt`](file:///Volumes/Files/Programming/medical-system/backend/src/main/kotlin/com/medicalsystem/backend/dto/ScaleDtos.kt) (`StudentProfileResponseDto`):
-   - Add top-level nullable fields:
-     - `val headCounsellor: StaffContactDto? = null`
-     - `val assignedTeacher: StaffContactDto? = null`
-   - Top-level placement ensures support staff info renders even when `isDemographicsSubmitted == false`.
-2. **Desktop Profile (`GET /api/user/profile`, `PUT /api/user/profile`)** — [`UserProfileDto.kt`](file:///Volumes/Files/Programming/medical-system/backend/src/main/kotlin/com/medicalsystem/backend/dto/UserProfileDto.kt) (`StudentProfileDetailsDto`):
-   - Add nullable fields:
-     - `val headCounsellor: StaffContactDto? = null`
-     - `val assignedTeacher: StaffContactDto? = null`
-   - `UpdateUserProfileRequest` remains unchanged (read-only invariant); `UserProfileService.updateProfile` returns `getProfile(user)` so updated profiles retain both contacts.
-
-### 2.3 Shared Resolution Service (`StudentStaffContactResolver`)
-Create `backend/src/main/kotlin/com/medicalsystem/backend/service/StudentStaffContactResolver.kt` (`@Service`, `@Transactional(readOnly = true)`):
-
-```kotlin
-data class ResolvedStaffContacts(
-    val headCounsellor: StaffContactDto?,
-    val assignedTeacher: StaffContactDto?
-)
-```
-
-- **Repository Additions**:
-  - `UserJpaRepository`: `fun findByRoleAndStatusAndDeletedAtIsNullOrderByIdAsc(role: UserRole, status: AccountStatus): List<UserEntity>`
-  - `StudentJpaRepository`: expand `@EntityGraph` on `findWithMajorById(id: Long)` to include `["major", "major.college", "demographics.ethnicity", "demographics.school", "assignedTeacher"]` so `UserProfileService` and `StudentProfileController` avoid `LazyInitializationException` under `spring.jpa.open-in-view=false` and avoid N+1 queries.
-- **Resolution Algorithm**:
-  1. **`headCounsellor`**:
-     - Fetch `activeHeads = userJpaRepository.findByRoleAndStatusAndDeletedAtIsNullOrderByIdAsc(UserRole.HEAD_COUNSELLOR, AccountStatus.ACTIVE)`.
-     - If empty → `null`.
-     - If `student.demographics?.school?.id` (`studentSchoolId`) is non-null:
-       - Batch-fetch `headCounsellorJpaRepository.findAllById(activeHeads.map { it.id })`.
-       - Find `matchedUserIds = hcRows.filter { it.schoolId == studentSchoolId }.map { it.userId }.toSet()`.
-       - Choose `activeHeads.firstOrNull { it.id in matchedUserIds } ?: activeHeads.first()`.
-     - Otherwise choose `activeHeads.first()`.
-  2. **`assignedTeacher`**:
-     - Read `val teacherId = student.assignedTeacher?.userId ?: return null`.
-     - Fetch `teacherUser = userJpaRepository.findById(teacherId).orElse(null) ?: return null`.
-     - Guard: if `teacherUser.status != AccountStatus.ACTIVE || teacherUser.deletedAt != null || teacherUser.role != UserRole.TEACHER`, return `null` (prevents leaking disabled/pending/soft-deleted staff).
-  3. **Normalization**:
-     - Trim `name`; if blank, return `null`.
-     - Trim `phone` and `email`; convert empty/whitespace-only strings to `null`.
-- **Call Sites**:
-  - Inject `StudentStaffContactResolver` into `UserProfileService` (and switch `UserProfileService.getProfile` from `studentJpaRepository.findById` to `findWithMajorById`).
-  - Inject `StudentStaffContactResolver` into `StudentProfileController` for `getMyProfile` (updating `StudentProfileAuthorizationTest` constructor args accordingly, while keeping edits local to `getMyProfile`).
+### 2.2 Read Contract & Zero-N+1 Resolution (`open-in-view=false` Safe)
+- **`StudentDto.kt`**: Add `val assignedTeacherEmployeeNumber: String? = null`.
+- **Single-Query Batch Projection (`TeacherJpaRepository`)**:
+  - Add `TeacherIdentityProjection` (`getUserId(): Long`, `getName(): String`, `getEmployeeNumber(): String?`) and `@Query` using `LEFT JOIN TeacherEntity t ON t.userId = u.id WHERE u.id IN :teacherIds` (`findTeacherIdentitiesByUserIds`).
+  - Reading `entity.assignedTeacher?.userId` inside `StudentMapper.toModel` accesses only the Hibernate proxy ID (zero lazy SELECTs).
+- **`StudentMapper.kt`**:
+  - Keep existing `toDto(model: Student)` and `toDto(model: Student, teacherNameLookup: Map<Long, String>?)` delegating cleanly for backwards compatibility, and add `toDto(model: Student, teacherNameLookup: Map<Long, String>?, teacherEmployeeNumberLookup: Map<Long, String?>?)` (distinct arity to avoid JVM `Map` erasure collision).
+  - Fallback inside `toDto` when `teacherEmployeeNumberLookup == null`: query `teacherRepository.findById(teacherId).orElse(null)?.employeeNumber`.
+- **`StudentService.kt` & `TeacherService.kt`**:
+  - Inject/use `TeacherJpaRepository` in `StudentService` with a shared `resolveTeacherIdentities(teacherIds: Set<Long>)` helper used by **both** `fetchAllStudents` (1 batch `IN` query for the entire list) and `fetchStudentDetails` (at most 1 query when assigned).
+  - In `TeacherService.getTeacherDetails(teacherId)`, pass in-memory `mapOf(teacherId to user.name)` and `mapOf(teacherId to teacher?.employeeNumber)` to `studentMapper.toDto(...)` (0 extra queries).
 
 ---
 
-## 3. Frontend & Mobile Design
+## 3. Frontend Architecture & Contracts
 
-### 3.1 TypeScript Contracts & Formatting Helpers
-Because `frontend/` and `mobile/` are separate Vite/TS builds, each app gets an identical strict-typed helper and DTO contract:
-- **Desktop**:
-  - `frontend/src/types/index.ts`: add `StaffContactDto` interface (`{ name: string; phone?: string | null; email?: string | null }`) and optional `headCounsellor?: StaffContactDto | null`, `assignedTeacher?: StaffContactDto | null` on `StudentProfileDetailsDto`.
-  - `frontend/src/utils/staffContact.ts`: export `UNASSIGNED_STAFF_LABEL = '暂未分配'` and `formatStaffContact(contact?: StaffContactValue | null): string`.
-- **Mobile**:
-  - `mobile/src/api/intakeApi.ts`: add `StaffContactDto` and optional `headCounsellor?: StaffContactDto | null`, `assignedTeacher?: StaffContactDto | null` on `StudentProfileDto`.
-  - `mobile/src/utils/staffContact.ts`: export `UNASSIGNED_STAFF_LABEL = '暂未分配'` and `formatStaffContact(contact?: StaffContactValue | null): string`.
+### 3.1 TypeScript & API Layer
+- **`frontend/src/types/index.ts` (`Student`) & `frontend/src/api/students.ts` (`StudentDto`)**:
+  - Add `assignedTeacherEmployeeNumber?: string | null`.
+- **`frontend/src/api/teachers.ts`**:
+  - Reuse `fetchTeachers(token, { status: 'ACTIVE' })`, `assignStudentsToTeacher(teacherId, [Number(student.id)], token)`, and `unassignStudentFromTeacher(teacherId, student.id, token)`.
+  - Extract shared `invalidateTeacherAssignmentQueries(queryClient)` helper invalidating:
+    - `['/api/students']`
+    - `['/api/teachers']`
+    - `['/api/admin/users']`
+    - `['admin', 'users']`
+    (Reuse across `AssignTeacherBottomSheet`, `StudentDetailsView`, `TeacherCaseloadSection`, and `AssignStudentsBottomSheet`.)
 
-**Formatting Logic (`formatStaffContact`)**:
-1. If `!contact` or `!contact.name?.trim()` → `'暂未分配'`
-2. Else if `contact.phone?.trim()` → `` `${name} · ${phone}` ``
-3. Else if `contact.email?.trim()` → `` `${name} · ${email}` ``
-4. Else → `name`
+### 3.2 `StudentDetailsView.tsx` & `ActionFooter.tsx`
+- **Role Gate**: `const canManageTeacher = session.role === 'head-councillor' || session.role === 'admin';`
+- **Partial Entity Hydration Guard (`AdminTabs.USERS` & `assessmentPanelConfig`)**:
+  - Destructure `isPlaceholderData`, `isFetching`, `isError`, `refetch` from `useQuery<Student>`.
+  - Compute `isTeacherHydrating = isPlaceholderData && isFetching && student?.assignedTeacherId === undefined` and `isTeacherFetchError = isError && isPlaceholderData && student?.assignedTeacherId === undefined`.
+  - While `isTeacherHydrating`, render a loading indicator inside the `负责教师` section and disable teacher footer actions so `"暂未分配"` never flashes over a synthetic partial student object. On `isTeacherFetchError`, render a retry affordance.
+- **Remove Redundant Row**: Delete `UNASSIGNED_TEACHER_DETAIL_LABEL` and `{ id: 'assignedTeacher', ... }` from `getStudentAcademicItems`.
+- **Dedicated `负责教师` Section (`OVERVIEW`)**:
+  - Rendered inside `<DetailsSection title="负责教师">` below `学籍信息`.
+  - **Assigned**: `<AvatarBadge name={teacherName} size="md" />`, `teacherName`, `工号：${assignedTeacherEmployeeNumber}` (fallback `'工号未登记'`), and trailing `chevron_right` icon on the identity row (using optional `onTeacherClick?: (teacherId: number) => void` hook when clickable, without nesting action buttons inside a clickable row). Below or in section actions for `canManageTeacher`: `更换教师` and `取消分配`.
+  - **Unassigned**: Clean empty state (`暂未分配负责教师`) + `分配教师` button for `canManageTeacher`.
+- **Default `<ActionFooter>`**:
+  - Keep `发起转诊` and `分配问卷`.
+  - When `canManageTeacher`, append `分配教师` (if unassigned / disabled if hydrating) OR `更换教师` + `取消分配` (if assigned).
+  - Update `ActionFooter.tsx` inner flex wrapper from `w-fit` (`overflow-hidden`) to `w-full flex-wrap` so 4 buttons wrap gracefully inside `440px` side panels.
+- **Unassign Confirmation `<GenericDialog>`**:
+  - Confirms unassigning `student.assignedTeacherName` (and employee number) from `student.name`, guards close while `unassignMutation.isPending`, surfaces backend errors (including `409` conflict + invalidation) via `useSnackbar()`, and calls `invalidateTeacherAssignmentQueries`.
+- **Parent Page Key Isolation**:
+  - Pass `key={String(selectedItem.id)}` to `<StudentDetailsView>` in `HeadCouncillorPage.tsx`, `AdminPage.tsx`, and `TeacherPage.tsx` (matching `assessmentPanelConfig.tsx`) so switching students resets local dialog state cleanly.
 
-### 3.2 UI Placement & Read-Only Semantics
-1. **Desktop ([`ProfileDetailsView.tsx`](file:///Volumes/Files/Programming/medical-system/frontend/src/components/profile/ProfileDetailsView.tsx) & [`ProfileListItem.tsx`](file:///Volumes/Files/Programming/medical-system/frontend/src/components/profile/ProfileListItem.tsx))**:
-   - Make `onClick` optional on the row type in `ProfileDetailsView.tsx`; update `ProfileListItem.tsx` so `cursor-pointer` and hover surface styling only apply when `onClick` is provided.
-   - Gate the two mentor rows strictly to student profiles:
-     `const isStudentProfile = userProfile ? userProfile.role === 'STUDENT' || Boolean(userProfile.studentProfile) : sessionRole === 'student';`
-   - When `isStudentProfile` is true, insert immediately after `年级 / 届别` (`academic`) and before `电子邮箱` (`email`):
-     - `{ id: 'headCounsellor', icon: 'supervisor_account', title: '主任辅导员', value: formatStaffContact(userProfile?.studentProfile?.headCounsellor) }`
-     - `{ id: 'assignedTeacher', icon: 'assignment_ind', title: '负责教师', value: formatStaffContact(userProfile?.studentProfile?.assignedTeacher) }`
-   - Pass `userProfile?.studentProfile?.headCounsellor` / `assignedTeacher` directly (no hardcoded default fallback names), and provide no edit sub-view.
-2. **Mobile ([`ProfilePage.tsx`](file:///Volumes/Files/Programming/medical-system/mobile/src/pages/ProfilePage.tsx))**:
-   - Gate on `const isStudentProfile = !role || role === 'STUDENT';` (from `useAuth()`).
-   - Append two read-only rows at the end of `infoRows` (after `住址`, directly above `医疗与数据安全须知`):
-     - `{ id: 'headCounsellor', icon: 'supervisor_account', title: '主任辅导员', value: formatStaffContact(profile?.headCounsellor) }`
-     - `{ id: 'assignedTeacher', icon: 'assignment_ind', title: '负责教师', value: formatStaffContact(profile?.assignedTeacher) }`
+### 3.3 `AssignTeacherBottomSheet.tsx` (New Component)
+- Located at `frontend/src/components/students/AssignTeacherBottomSheet.tsx`.
+- Opened via `openCreation(title, <AssignTeacherBottomSheet key={...} ... />)` from `CreationContext`.
+- Strictly MD3 web components (zero native `<input>`, `<textarea>`, `<select>`):
+  - `<md-outlined-text-field>` 300ms-debounced search filtering `ACTIVE` teachers by `name`, `employeeNumber`, or `collegeName`.
+  - Student context banner showing target student (`name`, `studentNumber`) and current teacher if assigned.
+  - Grouped MD3 list (`getGroupedItemCornerRadius`) with `<md-radio name="assigned-teacher">`, `<AvatarBadge size="sm" />`, teacher name, `employeeNumber · collegeName`, caseload badge (`X 名负责学生`), and `当前负责` disabled badge on the already-assigned teacher.
+  - Direct submit when unassigned (`assignStudentsToTeacher`); opens `<GenericDialog title="更换负责教师确认">` (`z-[10000]`) when `student.assignedTeacherId != null`.
+  - Invalidates all assignment queries via `invalidateTeacherAssignmentQueries` and shows snackbar feedback on success/error.
 
-### 3.3 MSW Mock Parity (`frontend/src/mocks/`)
-- Update `mockProfilesDb.student.studentProfile` in `frontend/src/mocks/handlers.ts` (or `frontend/src/mocks/data/profiles.ts` imported by `handlers.ts` / `db.ts`) to match `mockAdminUsersDb` & `mockStudentsDb`:
-  - `headCounsellor: { name: '王主任', phone: '13800138003', email: 'wang_head@univ.edu.cn' }`
-  - `assignedTeacher: { name: '艾米丽·沃森', phone: '13800138002', email: 'emily@univ.edu.cn' }`
-- Non-student mock profiles keep `studentProfile: null`.
-
----
-
-## 4. Verification Strategy
-- **Backend**: Unit tests (`StudentStaffContactResolverTest`, updated `UserProfileServiceTest`, `StudentProfileAuthorizationTest`) + `@SpringBootTest` integration tests (`UserProfileIntegrationTest`, `StudentProfileControllerIntegrationTest` or equivalent) verifying school match, global fallback, `ACTIVE` & `deletedAt == null` guards, deterministic `id ASC` ordering, blank phone normalization, `open-in-view=false` lazy loading, and `PUT /api/user/profile` preservation.
-- **Desktop Frontend**: `staffContact.test.ts`, `ProfileDetailsView.test.tsx` (populated phone/email, unassigned `暂未分配`, read-only/no-click behavior, non-student omission), and `handlers.test.ts` MSW contract check.
-- **Mobile Intake**: `staffContact.test.ts` and `ProfilePage.test.tsx` (populated phone/email, unassigned `暂未分配`, read-only rendering).
+### 3.4 MSW Mocks & Handlers Sync
+- `frontend/src/mocks/data/students.ts`: Add `assignedTeacherEmployeeNumber: 'EMP-00001'` for students `'1'` and `'2'`; explicit `null` teacher fields on `'3'`–`'8'` (keeping parity with `mocks/data/admin.ts` IDs `7`, `8`).
+- `frontend/src/mocks/data/teachers.ts`: Forward `assignedTeacherEmployeeNumber: s.assignedTeacherEmployeeNumber ?? null` in `toStudentDto`.
+- `frontend/src/mocks/data/admin.ts`: Ensure at least a second `ACTIVE` teacher (e.g., `EMP-00002`) exists for MSW reassignment flows.
+- `frontend/src/mocks/handlers.ts`: Set `assignedTeacherEmployeeNumber` on `POST /api/teachers/:teacherId/students`, clear it on `DELETE /api/teachers/:teacherId/students/:studentId`, and add `4xx` non-masking guard to `GET /api/students/:id`.

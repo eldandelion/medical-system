@@ -134,6 +134,7 @@ export interface Student {
   demographics?: DemographicsDto;
   assignedTeacherId?: number | null;
   assignedTeacherName?: string | null;
+  assignedTeacherEmployeeNumber?: string | null;
   psychometrics?: {
     scores: { date: string; value: number }[];
     radarData: { subject: string; A: number; fullMark: number }[];

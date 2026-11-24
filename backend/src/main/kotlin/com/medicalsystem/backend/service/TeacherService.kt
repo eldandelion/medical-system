@@ -45,10 +45,15 @@ class TeacherService(
 
         return teachers.mapNotNull { teacher ->
             val user = usersById[teacher.userId] ?: return@mapNotNull null
+            if (user.role != UserRole.TEACHER) return@mapNotNull null
             val statusMatches = if (status != null) {
-                user.status == status
+                if (status == AccountStatus.DELETED) {
+                    user.status == AccountStatus.DELETED || user.deletedAt != null
+                } else {
+                    user.status == status && user.deletedAt == null
+                }
             } else {
-                user.status != AccountStatus.DELETED
+                user.status != AccountStatus.DELETED && user.deletedAt == null
             }
             if (!statusMatches) return@mapNotNull null
 
@@ -75,9 +80,16 @@ class TeacherService(
         }
 
         val teacherNameLookup = mapOf(teacherId to user.name)
+        val teacherEmployeeNumberLookup = mapOf(teacherId to teacher?.employeeNumber)
         val assignedStudents = if (teacher != null) {
             studentJpaRepository.findByAssignedTeacherUserId(teacherId)
-                .map { entity -> studentMapper.toDto(studentMapper.toModel(entity), teacherNameLookup) }
+                .map { entity ->
+                    studentMapper.toDto(
+                        studentMapper.toModel(entity),
+                        teacherNameLookup,
+                        teacherEmployeeNumberLookup
+                    )
+                }
         } else {
             emptyList()
         }
@@ -103,7 +115,7 @@ class TeacherService(
         assigner: User
     ): AssignTeacherStudentsResponse {
         val (teacher, teacherUser) = loadTeacherAndUser(teacherId)
-        if (teacherUser.status != AccountStatus.ACTIVE) {
+        if (teacherUser.role != UserRole.TEACHER || teacherUser.deletedAt != null || teacherUser.status != AccountStatus.ACTIVE) {
             throw ConflictException("Target teacher account is not active")
         }
 

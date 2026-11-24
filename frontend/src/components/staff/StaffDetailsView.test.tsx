@@ -15,10 +15,14 @@ vi.mock('../../contexts/AuthContext', () => ({
   }),
 }));
 
-vi.mock('../../api/teachers', () => ({
-  fetchTeacherDetails: vi.fn(),
-  unassignStudentFromTeacher: vi.fn(),
-}));
+vi.mock('../../api/teachers', async () => {
+  const actual = await vi.importActual<typeof import('../../api/teachers')>('../../api/teachers');
+  return {
+    ...actual,
+    fetchTeacherDetails: vi.fn(),
+    unassignStudentFromTeacher: vi.fn(),
+  };
+});
 
 const mockTeacher: teachersApi.TeacherSummaryDto = {
   id: 2,

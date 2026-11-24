@@ -25,8 +25,8 @@ export function ActionFooter({ children }: { children: React.ReactNode }) {
   if (isFullScreen) return null;
 
   return (
-    <div className="action-footer-anchor p-4 bg-[var(--md-sys-color-surface-container-high)] shrink-0 overflow-hidden">
-      <div className={`${LAYOUT_CONSTANTS.ACTION_FOOTER_CLASS} flex flex-row items-center justify-start gap-2 w-fit`}>
+    <div className="action-footer-anchor p-4 bg-[var(--md-sys-color-surface-container-high)] shrink-0">
+      <div className={`${LAYOUT_CONSTANTS.ACTION_FOOTER_CLASS} flex flex-row flex-wrap items-center justify-start gap-2 w-full`}>
         {children}
       </div>
     </div>

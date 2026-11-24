@@ -1,6 +1,14 @@
+import type { QueryClient } from '@tanstack/react-query';
 import { apiFetch } from './client';
 import { StudentDto } from './students';
 import { AccountStatus } from '../types/admin';
+
+export function invalidateTeacherAssignmentQueries(queryClient: QueryClient) {
+  queryClient.invalidateQueries({ queryKey: ['/api/teachers'] });
+  queryClient.invalidateQueries({ queryKey: ['/api/admin/users'] });
+  queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
+  queryClient.invalidateQueries({ queryKey: ['/api/students'] });
+}
 
 export interface TeacherSummaryDto {
   id: number;

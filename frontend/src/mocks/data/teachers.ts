@@ -16,6 +16,7 @@ function toStudentDto(s: Student): StudentDto {
     riskLevel: s.riskLevel,
     assignedTeacherId: s.assignedTeacherId ?? null,
     assignedTeacherName: s.assignedTeacherName ?? null,
+    assignedTeacherEmployeeNumber: s.assignedTeacherEmployeeNumber ?? null,
     demographics: s.demographics,
   };
 }

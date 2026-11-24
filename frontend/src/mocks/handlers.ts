@@ -1182,6 +1182,10 @@ export const handlers = [
         if (res.ok) {
           return HttpResponse.json(await res.json());
         }
+        if (res.status >= 400 && res.status < 500) {
+          const errBody = await res.json().catch(() => ({}));
+          return HttpResponse.json(errBody, { status: res.status });
+        }
       } catch (e) {
         console.warn("Could not fetch real student data, falling back to mock");
       }
@@ -2864,6 +2868,7 @@ export const handlers = [
       }
       student.assignedTeacherId = teacherId;
       student.assignedTeacherName = teacherUser.name;
+      student.assignedTeacherEmployeeNumber = teacherUser.employeeOrStudentId || `EMP-${teacherId}`;
       assignedStudentIds.push(sid);
     }
 
@@ -2922,6 +2927,7 @@ export const handlers = [
 
     student.assignedTeacherId = null;
     student.assignedTeacherName = null;
+    student.assignedTeacherEmployeeNumber = null;
     return HttpResponse.json({
       success: true,
       unassignedStudentId: studentId,

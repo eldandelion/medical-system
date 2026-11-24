@@ -370,7 +370,7 @@ export function HeadCouncillorPage() {
               {selectedItem && (
                 <>
                   {activePage === HeadCouncillorTabs.STUDENTS && (
-                    <StudentDetailsView student={selectedItem} activeTab={activeTab} onTabChange={setActiveTab} />
+                    <StudentDetailsView key={String(selectedItem.id)} student={selectedItem} activeTab={activeTab} onTabChange={setActiveTab} />
                   )}
                   {activePage === HeadCouncillorTabs.STAFF && (
                     <StaffDetailsView staff={selectedItem} activeTab={activeTab} onTabChange={setActiveTab} />

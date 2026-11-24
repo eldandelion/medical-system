@@ -7,6 +7,8 @@ import { Student } from '../../types';
 
 import { DetailsContext, DetailsHeaderOverride } from '../../contexts/DetailsContext';
 import { SnackbarProvider } from '../../contexts/SnackbarContext';
+import * as teachersApi from '../../api/teachers';
+import { ApiError } from '../../api/client';
 
 const mockUseAuth = vi.fn();
 vi.mock('../../contexts/AuthContext', () => ({
@@ -21,6 +23,14 @@ vi.mock('../../contexts/CreationContext', () => ({
     closeCreation: mockCloseCreation
   })
 }));
+
+vi.mock('../../api/teachers', async () => {
+  const actual = await vi.importActual<typeof import('../../api/teachers')>('../../api/teachers');
+  return {
+    ...actual,
+    unassignStudentFromTeacher: vi.fn(),
+  };
+});
 
 describe('StudentDetailsView Component', () => {
   let queryClient: QueryClient;
@@ -163,14 +173,19 @@ describe('StudentDetailsView Component', () => {
     expect(screen.getByText('身份证号')).toBeDefined();
     expect(screen.getByText('110101200301011234')).toBeDefined();
 
-    // Academic details
+    // Academic details (负责教师 moved to dedicated Overview card)
     expect(screen.getByText('年级')).toBeDefined();
     expect(screen.getByText('大三')).toBeDefined();
     expect(screen.getByText('学校')).toBeDefined();
     expect(screen.getByText('中南大学')).toBeDefined();
     expect(screen.getByText('就读专业')).toBeDefined();
-    expect(screen.getByText('负责教师')).toBeDefined();
-    expect(screen.getByText('暂未分配')).toBeDefined();
+    expect(screen.queryByText('暂未分配')).toBeNull();
+
+    // Dedicated Assigned Teacher card renders unassigned state once hydrated
+    await waitFor(() => {
+      expect(screen.getByText('负责教师')).toBeDefined();
+      expect(screen.getByText('暂未分配负责教师')).toBeDefined();
+    });
 
     // Contact details
     expect(screen.getByText('联系电话')).toBeDefined();
@@ -315,7 +330,7 @@ describe('StudentDetailsView Component', () => {
     expect(formElement.props.initialData).toEqual({ studentId: '1' });
   });
 
-  it('displays assignedTeacherName in 学籍信息 when hydrated from GET /api/students/:id', async () => {
+  it('renders dedicated 负责教师 card with avatar, name, employeeNumber, and chevron_right when assigned', async () => {
     global.fetch = vi.fn().mockImplementation((url: string) => {
       if (url.includes('/api/students/1')) {
         return Promise.resolve({
@@ -325,17 +340,238 @@ describe('StudentDetailsView Component', () => {
               ...mockStudent,
               assignedTeacherId: 2,
               assignedTeacherName: '艾米丽·沃森',
+              assignedTeacherEmployeeNumber: 'EMP-00001',
             }),
         });
       }
       return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
 
-    renderWithProviders(<StudentDetailsView student={mockStudent} />);
+    const { container } = renderWithProviders(<StudentDetailsView student={mockStudent} />);
 
     await waitFor(() => {
       expect(screen.getByText('负责教师')).toBeDefined();
       expect(screen.getByText('艾米丽·沃森')).toBeDefined();
+      expect(screen.getByText('工号：EMP-00001')).toBeDefined();
     });
+
+    // Circular avatar initial & trailing chevron_right icon inside the card
+    expect(screen.getByText('艾')).toBeDefined();
+    const icons = Array.from(container.querySelectorAll('.material-symbols-outlined')).map(
+      (el) => el.textContent?.trim()
+    );
+    expect(icons).toContain('chevron_right');
+
+    // Read-only teacher role sees card without assign/change/unassign buttons
+    expect(screen.queryByText('分配教师')).toBeNull();
+    expect(screen.queryByText('更换教师')).toBeNull();
+    expect(screen.queryByText('取消分配')).toBeNull();
+  });
+
+  it('shows 分配教师 for unassigned student for head-councillor/admin and opens AssignTeacherBottomSheet', async () => {
+    mockUseAuth.mockReturnValue({
+      session: { role: 'head-councillor', token: 'mock_head_councillor_token_wang' },
+    });
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/api/students/1')) {
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              ...mockStudent,
+              assignedTeacherId: null,
+              assignedTeacherName: null,
+              assignedTeacherEmployeeNumber: null,
+            }),
+        });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+    });
+
+    renderWithProviders(<StudentDetailsView student={{ ...mockStudent, assignedTeacherId: null }} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('暂未分配负责教师')).toBeDefined();
+      expect(screen.getAllByText('分配教师').length).toBe(2);
+    });
+
+    fireEvent.click(screen.getAllByText('分配教师')[0]);
+    expect(mockOpenCreation).toHaveBeenCalledTimes(1);
+    const [title, sheetEl] = mockOpenCreation.mock.calls[0];
+    expect(title).toBe('分配负责教师');
+    expect(React.isValidElement(sheetEl)).toBe(true);
+    expect((sheetEl as React.ReactElement<any>).props.student.id).toBe('1');
+  });
+
+  it('shows 更换教师 and 取消分配 for assigned student for admin/head-councillor even when custom footer overrides ActionFooter', async () => {
+    mockUseAuth.mockReturnValue({
+      session: { role: 'admin', token: 'mock_admin_token' },
+    });
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/api/students/1')) {
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              ...mockStudent,
+              assignedTeacherId: 2,
+              assignedTeacherName: '艾米丽·沃森',
+              assignedTeacherEmployeeNumber: 'EMP-00001',
+            }),
+        });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+    });
+
+    renderWithProviders(
+      <StudentDetailsView
+        student={mockStudent}
+        footer={<div data-testid="custom-governance-footer">Governance Footer</div>}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('艾米丽·沃森')).toBeDefined();
+      expect(screen.getByText('工号：EMP-00001')).toBeDefined();
+    });
+
+    expect(screen.getByTestId('custom-governance-footer')).toBeDefined();
+    // Custom footer overrides default ActionFooter, while Overview card retains buttons (1 each)
+    expect(screen.getAllByText('更换教师').length).toBe(1);
+    expect(screen.getAllByText('取消分配').length).toBe(1);
+    expect(screen.queryByText('发起转诊')).toBeNull();
+  });
+
+  it('guards placeholder hydration and surfaces retry when initial partial student lacks assignedTeacherId', async () => {
+    mockUseAuth.mockReturnValue({
+      session: { role: 'admin', token: 'mock_admin_token' },
+    });
+    let resolveStudentFetch!: (value: Response) => void;
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/api/students/1')) {
+        return new Promise<Response>((resolve) => {
+          resolveStudentFetch = resolve;
+        });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+    });
+
+    const partialStudent: Student = {
+      id: '1',
+      studentNumber: '2021001',
+      name: '张伟',
+      major: '计算机科学',
+      status: 'Active',
+      riskLevel: 'LOW',
+    };
+
+    renderWithProviders(<StudentDetailsView student={partialStudent} />);
+
+    // While pending with undefined assignedTeacherId, must not flash 暂未分配负责教师
+    expect(screen.getByText('正在加载负责教师信息...')).toBeDefined();
+    expect(screen.queryByText('暂未分配负责教师')).toBeNull();
+
+    // Now reject and ensure error + retry renders without falsely showing 暂未分配负责教师
+    resolveStudentFetch(new Response(null, { status: 500 }));
+    await waitFor(() => {
+      expect(screen.getByText('无法加载负责教师信息')).toBeDefined();
+      expect(screen.getByText('重试')).toBeDefined();
+    });
+    expect(screen.queryByText('暂未分配负责教师')).toBeNull();
+  });
+
+  it('confirms unassign in GenericDialog, invalidates caches, and recovers on 409 conflict', async () => {
+    mockUseAuth.mockReturnValue({
+      session: { role: 'head-councillor', token: 'mock_head_councillor_token_wang' },
+    });
+    vi.mocked(teachersApi.unassignStudentFromTeacher).mockResolvedValueOnce({
+      success: true,
+      unassignedStudentId: 1,
+    });
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+    const assignedStudent: Student = {
+      ...mockStudent,
+      assignedTeacherId: 2,
+      assignedTeacherName: '艾米丽·沃森',
+      assignedTeacherEmployeeNumber: 'EMP-00001',
+    };
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve(assignedStudent),
+    });
+
+    renderWithProviders(<StudentDetailsView student={assignedStudent} />);
+
+    await waitFor(() => {
+      expect(screen.getAllByText('取消分配').length).toBe(2);
+    });
+
+    fireEvent.click(screen.getAllByText('取消分配')[0]);
+
+    await waitFor(() => {
+      expect(screen.getByText('取消分配确认')).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByText('确认取消分配'));
+
+    await waitFor(() => {
+      expect(teachersApi.unassignStudentFromTeacher).toHaveBeenCalledWith(
+        2,
+        '1',
+        'mock_head_councillor_token_wang'
+      );
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['/api/students'] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['/api/teachers'] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['/api/admin/users'] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['admin', 'users'] });
+    });
+
+    // Test 409 conflict recovery
+    vi.mocked(teachersApi.unassignStudentFromTeacher).mockRejectedValueOnce(
+      new ApiError('该学生当前负责教师已变更，请刷新后重试', 409)
+    );
+    fireEvent.click(screen.getAllByText('取消分配')[0]);
+    await waitFor(() => {
+      expect(screen.getByText('取消分配确认')).toBeDefined();
+    });
+    fireEvent.click(screen.getByText('确认取消分配'));
+
+    await waitFor(() => {
+      expect(screen.getByText('该学生当前负责教师已变更，请刷新后重试')).toBeDefined();
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['/api/students'] });
+    });
+  });
+
+  it('calls onTeacherClick when assigned teacher identity row is clicked', async () => {
+    mockUseAuth.mockReturnValue({
+      session: { role: 'admin', token: 'mock_admin_token' },
+    });
+    const onTeacherClick = vi.fn();
+    const assignedStudent: Student = {
+      ...mockStudent,
+      assignedTeacherId: 2,
+      assignedTeacherName: '艾米丽·沃森',
+      assignedTeacherEmployeeNumber: null,
+    };
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve(assignedStudent),
+    });
+
+    renderWithProviders(
+      <StudentDetailsView student={assignedStudent} onTeacherClick={onTeacherClick} />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('工号未登记')).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /查看负责教师 艾米丽·沃森/ }));
+    expect(onTeacherClick).toHaveBeenCalledWith(2);
+
+    // Clicking sibling management buttons does not trigger onTeacherClick
+    fireEvent.click(screen.getAllByText('更换教师')[0]);
+    expect(onTeacherClick).toHaveBeenCalledTimes(1);
   });
 });

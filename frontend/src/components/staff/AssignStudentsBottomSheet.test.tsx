@@ -17,9 +17,13 @@ vi.mock('../../api/students', () => ({
   fetchStudents: vi.fn(),
 }));
 
-vi.mock('../../api/teachers', () => ({
-  assignStudentsToTeacher: vi.fn(),
-}));
+vi.mock('../../api/teachers', async () => {
+  const actual = await vi.importActual<typeof import('../../api/teachers')>('../../api/teachers');
+  return {
+    ...actual,
+    assignStudentsToTeacher: vi.fn(),
+  };
+});
 
 const mockTeacher: teachersApi.TeacherSummaryDto = {
   id: 2,
@@ -188,6 +192,7 @@ describe('AssignStudentsBottomSheet', () => {
       );
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['/api/teachers'] });
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['/api/admin/users'] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['admin', 'users'] });
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['/api/students'] });
       expect(onClose).toHaveBeenCalled();
     });

@@ -1,20 +1,26 @@
 import * as React from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion, AnimatePresence } from 'motion/react';
 import { DetailsSection, ScrollableDetailsLayout } from '../common/DetailsPanel';
 import { GroupedInfoList, GroupedInfoItemProps } from '../common/GroupedInfoList';
-import { OutlinedButton } from '../common/Buttons';
+import { OutlinedButton, PrimaryButton, SecondaryButton } from '../common/Buttons';
 import { ActionFooter } from '../common/ActionFooter';
+import { AvatarBadge } from '../common/AvatarBadge';
+import { GenericDialog } from '../common/GenericDialog';
 import { RISK_LEVEL_STYLES, RISK_LEVEL_LABELS } from '../../config/styleConstants';
 import { useCreationOverlay } from '../../contexts/CreationContext';
 import { ACADEMIC_YEAR_LABELS } from '../../config/referralConstants';
 import { useDetails } from '../../contexts/DetailsContext';
+import { useSnackbar } from '../../contexts/SnackbarContext';
 import { SecondaryTabs } from '../common/Tabs';
 import { PsychometricsTabContent } from '../assessments/PsychometricsTabContent';
 import { AssessmentAssignmentCreationForm } from '../assessments/AssessmentAssignmentCreationForm';
 import { ReferralCreationForm } from '../records/ReferralCreationForm';
 import { Student } from '../../types';
 import { useAuth } from '../../contexts/AuthContext';
+import { invalidateTeacherAssignmentQueries, unassignStudentFromTeacher } from '../../api/teachers';
+import { ApiError } from '../../api/client';
+import { AssignTeacherBottomSheet } from './AssignTeacherBottomSheet';
 import AssessmentHistoryTab from './AssessmentHistoryTab';
 
 export interface StudentDetailsViewProps {
@@ -24,6 +30,7 @@ export interface StudentDetailsViewProps {
   activeTab?: TabType | string;
   onTabChange?: (tabId: TabType | string) => void;
   footer?: React.ReactNode;
+  onTeacherClick?: (teacherId: number) => void;
 }
 
 export const StudentDetailsTabs = {
@@ -77,8 +84,6 @@ function getStudentDemographicItems(student: Student): GroupedInfoItemProps[] {
   ];
 }
 
-const UNASSIGNED_TEACHER_DETAIL_LABEL = '暂未分配';
-
 function getStudentAcademicItems(student: Student): GroupedInfoItemProps[] {
   return [
     {
@@ -105,12 +110,6 @@ function getStudentAcademicItems(student: Student): GroupedInfoItemProps[] {
       icon: 'menu_book',
       label: '就读专业',
       value: student.major,
-    },
-    {
-      id: 'assignedTeacher',
-      icon: 'assignment_ind',
-      label: '负责教师',
-      value: student.assignedTeacherName?.trim() || UNASSIGNED_TEACHER_DETAIL_LABEL,
     },
   ];
 }
@@ -161,10 +160,15 @@ export function StudentDetailsView({
   defaultTab = StudentDetailsTabs.OVERVIEW,
   activeTab: propsActiveTab,
   onTabChange,
-  footer
+  footer,
+  onTeacherClick,
 }: StudentDetailsViewProps) {
   const { session } = useAuth();
+  const { showSnackbar } = useSnackbar();
+  const queryClient = useQueryClient();
   const [internalActiveTab, setInternalActiveTab] = React.useState<TabType>(defaultTab || StudentDetailsTabs.OVERVIEW);
+  const [isUnassignDialogOpen, setIsUnassignDialogOpen] = React.useState(false);
+  const unassignLockRef = React.useRef(false);
 
   React.useEffect(() => {
     if (defaultTab && !propsActiveTab) {
@@ -183,7 +187,7 @@ export function StudentDetailsView({
   const { isFullScreen, setHeaderOverride } = useDetails();
   const tabs = STUDENT_DETAILS_TABS;
 
-  const { data: studentData } = useQuery<Student>({
+  const studentQuery = useQuery<Student>({
     queryKey: ['/api/students', initialStudent?.id, session.token],
     queryFn: async () => {
       const res = await fetch(`${import.meta.env.BASE_URL}/api/students/${initialStudent?.id}`.replace('//api', '/api'), {
@@ -196,8 +200,60 @@ export function StudentDetailsView({
     placeholderData: initialStudent
   });
 
+  const {
+    data: studentData,
+    isPlaceholderData,
+    isFetching,
+    isError,
+  } = studentQuery;
+
   const student = studentData || initialStudent;
   const studentNumber = student?.studentNumber || 'N/A';
+  const canManageTeacher = session.role === 'head-councillor' || session.role === 'admin';
+  const isTeacherHydrating = isPlaceholderData && isFetching && student?.assignedTeacherId === undefined;
+  const isTeacherFetchError = isError && studentData === undefined && initialStudent?.assignedTeacherId === undefined;
+
+  const unassignMutation = useMutation({
+    mutationFn: (teacherId: number) =>
+      unassignStudentFromTeacher(teacherId, student.id, session.token),
+    onSuccess: () => {
+      invalidateTeacherAssignmentQueries(queryClient);
+      setIsUnassignDialogOpen(false);
+      showSnackbar({ message: '已取消负责教师分配' });
+    },
+    onError: (err: unknown) => {
+      setIsUnassignDialogOpen(false);
+      if (err instanceof ApiError && err.status === 409) {
+        invalidateTeacherAssignmentQueries(queryClient);
+      }
+      showSnackbar({
+        message: err instanceof Error ? err.message : '取消分配失败，请重试',
+      });
+    },
+    onSettled: () => {
+      unassignLockRef.current = false;
+    },
+  });
+
+  const handleOpenAssignTeacher = React.useCallback(() => {
+    if (!student || !canManageTeacher || isTeacherHydrating || isTeacherFetchError) return;
+    openCreation(
+      student.assignedTeacherId != null ? '更换负责教师' : '分配负责教师',
+      <AssignTeacherBottomSheet
+        key={`assign-teacher-${student.id}-${student.assignedTeacherId ?? 'unassigned'}`}
+        student={student}
+        onClose={closeCreation}
+      />
+    );
+  }, [student, canManageTeacher, isTeacherHydrating, isTeacherFetchError, openCreation, closeCreation]);
+
+  const handleConfirmUnassign = () => {
+    if (student?.assignedTeacherId == null || unassignLockRef.current || unassignMutation.isPending) {
+      return;
+    }
+    unassignLockRef.current = true;
+    unassignMutation.mutate(student.assignedTeacherId);
+  };
 
   React.useEffect(() => {
     if (setHeaderOverride && student) {
@@ -273,6 +329,31 @@ export function StudentDetailsView({
                 )
               }
             />
+            {canManageTeacher && (
+              student.assignedTeacherId != null && !isTeacherHydrating && !isTeacherFetchError ? (
+                <>
+                  <OutlinedButton
+                    icon="swap_horiz"
+                    label="更换教师"
+                    onClick={handleOpenAssignTeacher}
+                    disabled={unassignMutation.isPending}
+                  />
+                  <OutlinedButton
+                    icon="person_remove"
+                    label="取消分配"
+                    onClick={() => setIsUnassignDialogOpen(true)}
+                    disabled={unassignMutation.isPending}
+                  />
+                </>
+              ) : (
+                <OutlinedButton
+                  icon="person_add"
+                  label="分配教师"
+                  onClick={handleOpenAssignTeacher}
+                  disabled={isTeacherHydrating || isTeacherFetchError}
+                />
+              )
+            )}
           </ActionFooter>
         )
       }
@@ -295,6 +376,107 @@ export function StudentDetailsView({
                 {/* 学籍信息 */}
                 <DetailsSection title="学籍信息" className="border-t-0">
                   <GroupedInfoList items={academicItems} fallbackText="N/A" />
+                </DetailsSection>
+
+                {/* 负责教师 */}
+                <DetailsSection title="负责教师" className="border-t-0">
+                  {isTeacherHydrating ? (
+                    <div className="p-5 rounded-[20px] bg-[var(--md-sys-color-surface-container-low)] flex items-center gap-3 text-[var(--md-sys-color-on-surface-variant)]">
+                      {/* @ts-ignore */}
+                      <md-circular-progress indeterminate class="shrink-0"></md-circular-progress>
+                      <span className="text-[14px]">正在加载负责教师信息...</span>
+                    </div>
+                  ) : isTeacherFetchError ? (
+                    <div className="p-5 rounded-[20px] bg-[var(--md-sys-color-surface-container-low)] flex items-center justify-between gap-4 flex-wrap">
+                      <div className="flex items-center gap-3 text-[var(--md-sys-color-error)]">
+                        <span className="material-symbols-outlined text-[22px] shrink-0">error_outline</span>
+                        <span className="text-[14px]">无法加载负责教师信息</span>
+                      </div>
+                      <SecondaryButton label="重试" icon="refresh" noCollapse onClick={() => void studentQuery.refetch()} />
+                    </div>
+                  ) : student.assignedTeacherId != null ? (
+                    <div className="rounded-[20px] bg-[var(--md-sys-color-surface-container-low)] overflow-hidden">
+                      {(() => {
+                        const teacherDisplayName = student.assignedTeacherName?.trim() || `#${student.assignedTeacherId}`;
+                        const teacherEmployeeText = student.assignedTeacherEmployeeNumber?.trim()
+                          ? `工号：${student.assignedTeacherEmployeeNumber.trim()}`
+                          : '工号未登记';
+                        const assignedTeacherId = student.assignedTeacherId as number;
+                        const rowBody = (
+                          <>
+                            <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                              <AvatarBadge name={teacherDisplayName} size="md" />
+                              <div className="flex flex-col min-w-0 text-left">
+                                <span className="text-sm font-medium text-[var(--md-sys-color-on-surface)] leading-snug truncate">
+                                  {teacherDisplayName}
+                                </span>
+                                <span className="text-xs font-mono text-[var(--md-sys-color-on-surface-variant)] mt-0.5 truncate">
+                                  {teacherEmployeeText}
+                                </span>
+                              </div>
+                            </div>
+                            <span
+                              className="material-symbols-outlined text-[20px] text-[var(--md-sys-color-on-surface-variant)] shrink-0"
+                              aria-hidden="true"
+                            >
+                              chevron_right
+                            </span>
+                          </>
+                        );
+
+                        return onTeacherClick ? (
+                          <button
+                            type="button"
+                            onClick={() => onTeacherClick(assignedTeacherId)}
+                            aria-label={`查看负责教师 ${teacherDisplayName}`}
+                            className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[var(--md-sys-color-surface-container)] transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
+                          >
+                            {rowBody}
+                          </button>
+                        ) : (
+                          <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+                            {rowBody}
+                          </div>
+                        );
+                      })()}
+
+                      {canManageTeacher && (
+                        <div className="px-4 py-3 border-t border-[var(--md-sys-color-outline-variant)]/40 flex items-center justify-end gap-2 flex-wrap">
+                          <OutlinedButton
+                            icon="swap_horiz"
+                            label="更换教师"
+                            noCollapse
+                            onClick={handleOpenAssignTeacher}
+                            disabled={unassignMutation.isPending}
+                          />
+                          <OutlinedButton
+                            icon="person_remove"
+                            label="取消分配"
+                            noCollapse
+                            onClick={() => setIsUnassignDialogOpen(true)}
+                            disabled={unassignMutation.isPending}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="p-5 rounded-[20px] bg-[var(--md-sys-color-surface-container-low)] flex items-center justify-between gap-4 flex-wrap">
+                      <div className="flex items-center gap-3 text-[var(--md-sys-color-on-surface-variant)]">
+                        <span className="material-symbols-outlined text-[22px] opacity-70 shrink-0">
+                          assignment_ind
+                        </span>
+                        <span className="text-[14px]">暂未分配负责教师</span>
+                      </div>
+                      {canManageTeacher && (
+                        <OutlinedButton
+                          icon="person_add"
+                          label="分配教师"
+                          noCollapse
+                          onClick={handleOpenAssignTeacher}
+                        />
+                      )}
+                    </div>
+                  )}
                 </DetailsSection>
 
                 {/* 联系方式 */}
@@ -346,6 +528,39 @@ export function StudentDetailsView({
               </motion.div>
             )}
           </AnimatePresence>
+
+      <GenericDialog
+        open={isUnassignDialogOpen && student.assignedTeacherId != null}
+        onClose={() => {
+          if (!unassignMutation.isPending) setIsUnassignDialogOpen(false);
+        }}
+        title="取消分配确认"
+        isLoading={unassignMutation.isPending}
+        actions={
+          <>
+            <SecondaryButton
+              label="取消"
+              noCollapse
+              onClick={() => {
+                if (!unassignMutation.isPending) setIsUnassignDialogOpen(false);
+              }}
+              disabled={unassignMutation.isPending}
+            />
+            <PrimaryButton
+              label="确认取消分配"
+              noCollapse
+              onClick={handleConfirmUnassign}
+              disabled={unassignMutation.isPending}
+            />
+          </>
+        }
+      >
+        <p className="text-[14px] text-[var(--md-sys-color-on-surface-variant)]">
+          确定取消 <strong className="text-[var(--md-sys-color-on-surface)]">{student.assignedTeacherName || `#${student.assignedTeacherId}`}</strong>
+          {student.assignedTeacherEmployeeNumber ? `（工号：${student.assignedTeacherEmployeeNumber}）` : ''} 对学生{' '}
+          <strong className="text-[var(--md-sys-color-on-surface)]">{student.name}</strong>（{studentNumber}）的负责关系吗？
+        </p>
+      </GenericDialog>
     </ScrollableDetailsLayout>
   );
 }

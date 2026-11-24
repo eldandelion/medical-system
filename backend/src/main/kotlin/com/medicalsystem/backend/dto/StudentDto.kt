@@ -31,5 +31,6 @@ data class StudentDto(
     @field:Valid
     val demographics: DemographicsDto? = null,
     val assignedTeacherId: Long? = null,
-    val assignedTeacherName: String? = null
+    val assignedTeacherName: String? = null,
+    val assignedTeacherEmployeeNumber: String? = null
 )

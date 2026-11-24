@@ -554,4 +554,91 @@ describe('MSW Handlers - Notifications', () => {
   });
 });
 
+describe('MSW Handlers - Student Assigned Teacher EmployeeNumber & 4xx Guard', () => {
+  it('returns and syncs assignedTeacherEmployeeNumber across GET, POST assign, and DELETE unassign', async () => {
+    const student1Res = await fetch('http://localhost:3000/api/students/1', {
+      headers: { Authorization: 'Bearer mock_admin_token' },
+    });
+    expect(student1Res.status).toBe(200);
+    const student1 = await student1Res.json();
+    expect(student1.assignedTeacherId).toBe(2);
+    expect(student1.assignedTeacherEmployeeNumber).toBe('EMP-00001');
+
+    const teacher2Res = await fetch('http://localhost:3000/api/teachers/2', {
+      headers: { Authorization: 'Bearer mock_admin_token' },
+    });
+    expect(teacher2Res.status).toBe(200);
+    const teacher2 = await teacher2Res.json();
+    expect(teacher2.assignedStudents.some((s: any) => s.id === '1' && s.assignedTeacherEmployeeNumber === 'EMP-00001')).toBe(true);
+
+    const activeTeachersRes = await fetch('http://localhost:3000/api/teachers?status=ACTIVE', {
+      headers: { Authorization: 'Bearer mock_head_councillor_token_wang' },
+    });
+    expect(activeTeachersRes.status).toBe(200);
+    const activeTeachers = await activeTeachersRes.json();
+    expect(activeTeachers.some((t: any) => t.id === 12 && t.employeeNumber === 'EMP-00002')).toBe(true);
+
+    // Assign unassigned student 3 to teacher 12
+    const assignRes = await fetch('http://localhost:3000/api/teachers/12/students', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer mock_head_councillor_token_wang',
+      },
+      body: JSON.stringify({ studentIds: [3] }),
+    });
+    expect(assignRes.status).toBe(200);
+
+    const student3AfterAssign = await (
+      await fetch('http://localhost:3000/api/students/3', {
+        headers: { Authorization: 'Bearer mock_admin_token' },
+      })
+    ).json();
+    expect(student3AfterAssign.assignedTeacherId).toBe(12);
+    expect(student3AfterAssign.assignedTeacherName).toBe('李老师');
+    expect(student3AfterAssign.assignedTeacherEmployeeNumber).toBe('EMP-00002');
+
+    // Unassign student 3 from teacher 12
+    const unassignRes = await fetch('http://localhost:3000/api/teachers/12/students/3', {
+      method: 'DELETE',
+      headers: { Authorization: 'Bearer mock_admin_token' },
+    });
+    expect(unassignRes.status).toBe(200);
+
+    const student3AfterUnassign = await (
+      await fetch('http://localhost:3000/api/students/3', {
+        headers: { Authorization: 'Bearer mock_admin_token' },
+      })
+    ).json();
+    expect(student3AfterUnassign.assignedTeacherId).toBeNull();
+    expect(student3AfterUnassign.assignedTeacherName).toBeNull();
+    expect(student3AfterUnassign.assignedTeacherEmployeeNumber).toBeNull();
+  }, 15000);
+
+  it('forwards 4xx client errors from GET /api/students/:id instead of falling back to mock data', async () => {
+    vi.stubEnv('MODE', 'development');
+    server.close();
+    const prevFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ error: 'Forbidden' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    ) as unknown as typeof fetch;
+    server.listen({ onUnhandledRequest: 'error' });
+
+    try {
+      const res = await fetch('http://localhost:3000/api/students/1', {
+        headers: { Authorization: 'Bearer mock_student_token' },
+      });
+      expect(res.status).toBe(403);
+    } finally {
+      vi.unstubAllEnvs();
+      server.close();
+      globalThis.fetch = prevFetch;
+      server.listen({ onUnhandledRequest: 'error' });
+    }
+  });
+});
+
 

@@ -459,6 +459,7 @@ export function AdminPage() {
                   {activePage === AdminTabs.USERS && (
                     selectedItem?.role === 'STUDENT' ? (
                       <StudentDetailsView
+                        key={`user-student-${String(selectedItem.id)}`}
                         student={{
                           id: String(selectedItem.id),
                           studentNumber: selectedItem.employeeOrStudentId || '',
@@ -499,6 +500,7 @@ export function AdminPage() {
                   )}
                   {activePage === AdminTabs.STUDENTS && (
                     <StudentDetailsView
+                      key={String(selectedItem.id)}
                       student={selectedItem}
                       defaultTab={StudentDetailsTabs.OVERVIEW}
                       activeTab={activeTab}
