@@ -72,6 +72,8 @@ describe('StaffManagementView', () => {
 
     await waitFor(() => {
       expect(teachersApi.fetchTeachers).toHaveBeenCalledWith('mock_head_councillor_token_wang');
+      expect(screen.queryByText('教师与导师名录')).toBeNull();
+      expect(screen.queryByText('查看教师详情并分配或调整负责学生')).toBeNull();
       expect(screen.getByText('艾米丽·沃森')).toBeDefined();
       expect(screen.getByText('工号: EMP-00001')).toBeDefined();
       expect(screen.getByText('医学院')).toBeDefined();

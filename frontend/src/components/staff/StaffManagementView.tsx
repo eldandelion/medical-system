@@ -122,15 +122,8 @@ export function StaffManagementView({
   ];
 
   return (
-    <div className="w-full h-full flex flex-col pt-4 overflow-hidden relative">
-      <div className="px-6 mb-2 shrink-0 z-30 bg-[var(--md-sys-color-surface)] pb-2 -mt-4 pt-4 flex flex-col gap-3">
-        <div>
-          <h2 className="text-[22px] font-normal text-[var(--md-sys-color-on-surface)]">教师与导师名录</h2>
-          <p className="text-[14px] text-[var(--md-sys-color-on-surface-variant)]">
-            查看教师详情并分配或调整负责学生
-          </p>
-        </div>
-
+    <div className="w-full h-full flex flex-col pt-5 overflow-hidden relative">
+      <div className="shrink-0 z-30 bg-[var(--md-sys-color-surface)] pb-2 -mt-5 pt-5 px-6 mb-6 flex items-center gap-4">
         <FilterChipSet
           className="flex flex-wrap items-center gap-2 relative z-20"
           chips={[{ label: '状态', options: ['已启用', '待审核', '已禁用'] }]}
@@ -145,7 +138,7 @@ export function StaffManagementView({
         </FilterChipSet>
       </div>
 
-      <div className="flex-1 overflow-hidden mt-1 flex flex-col min-h-0 relative">
+      <div className="flex-1 min-h-0 flex flex-col relative">
         {isLoading && teachers.length === 0 ? (
           <div className="flex-1 flex flex-col items-center justify-center min-h-[200px]">
             {/* @ts-ignore */}
