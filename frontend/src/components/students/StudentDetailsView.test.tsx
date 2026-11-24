@@ -388,14 +388,17 @@ describe('StudentDetailsView Component', () => {
       return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
 
-    renderWithProviders(<StudentDetailsView student={{ ...mockStudent, assignedTeacherId: null }} />);
+    const { container } = renderWithProviders(<StudentDetailsView student={{ ...mockStudent, assignedTeacherId: null }} />);
 
     await waitFor(() => {
       expect(screen.getByText('暂未分配负责教师')).toBeDefined();
-      expect(screen.getAllByText('分配教师').length).toBe(2);
+      expect(screen.getAllByText('分配教师').length).toBe(1);
     });
 
-    fireEvent.click(screen.getAllByText('分配教师')[0]);
+    const footer = container.querySelector('.action-footer-anchor');
+    expect(footer?.textContent).not.toContain('分配教师');
+
+    fireEvent.click(screen.getByText('分配教师'));
     expect(mockOpenCreation).toHaveBeenCalledTimes(1);
     const [title, sheetEl] = mockOpenCreation.mock.calls[0];
     expect(title).toBe('分配负责教师');
@@ -501,13 +504,18 @@ describe('StudentDetailsView Component', () => {
       json: () => Promise.resolve(assignedStudent),
     });
 
-    renderWithProviders(<StudentDetailsView student={assignedStudent} />);
+    const { container } = renderWithProviders(<StudentDetailsView student={assignedStudent} />);
 
     await waitFor(() => {
-      expect(screen.getAllByText('取消分配').length).toBe(2);
+      expect(screen.getAllByText('取消分配').length).toBe(1);
+      expect(screen.getAllByText('更换教师').length).toBe(1);
     });
 
-    fireEvent.click(screen.getAllByText('取消分配')[0]);
+    const footer = container.querySelector('.action-footer-anchor');
+    expect(footer?.textContent).not.toContain('更换教师');
+    expect(footer?.textContent).not.toContain('取消分配');
+
+    fireEvent.click(screen.getByText('取消分配'));
 
     await waitFor(() => {
       expect(screen.getByText('取消分配确认')).toBeDefined();
@@ -531,7 +539,7 @@ describe('StudentDetailsView Component', () => {
     vi.mocked(teachersApi.unassignStudentFromTeacher).mockRejectedValueOnce(
       new ApiError('该学生当前负责教师已变更，请刷新后重试', 409)
     );
-    fireEvent.click(screen.getAllByText('取消分配')[0]);
+    fireEvent.click(screen.getByText('取消分配'));
     await waitFor(() => {
       expect(screen.getByText('取消分配确认')).toBeDefined();
     });
@@ -571,7 +579,7 @@ describe('StudentDetailsView Component', () => {
     expect(onTeacherClick).toHaveBeenCalledWith(2);
 
     // Clicking sibling management buttons does not trigger onTeacherClick
-    fireEvent.click(screen.getAllByText('更换教师')[0]);
+    fireEvent.click(screen.getByText('更换教师'));
     expect(onTeacherClick).toHaveBeenCalledTimes(1);
   });
 });

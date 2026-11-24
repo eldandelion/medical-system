@@ -329,31 +329,6 @@ export function StudentDetailsView({
                 )
               }
             />
-            {canManageTeacher && (
-              student.assignedTeacherId != null && !isTeacherHydrating && !isTeacherFetchError ? (
-                <>
-                  <OutlinedButton
-                    icon="swap_horiz"
-                    label="更换教师"
-                    onClick={handleOpenAssignTeacher}
-                    disabled={unassignMutation.isPending}
-                  />
-                  <OutlinedButton
-                    icon="person_remove"
-                    label="取消分配"
-                    onClick={() => setIsUnassignDialogOpen(true)}
-                    disabled={unassignMutation.isPending}
-                  />
-                </>
-              ) : (
-                <OutlinedButton
-                  icon="person_add"
-                  label="分配教师"
-                  onClick={handleOpenAssignTeacher}
-                  disabled={isTeacherHydrating || isTeacherFetchError}
-                />
-              )
-            )}
           </ActionFooter>
         )
       }
