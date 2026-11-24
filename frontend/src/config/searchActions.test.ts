@@ -164,15 +164,23 @@ describe('searchActions', () => {
       expect(ctx.navigateToTab).toHaveBeenCalledWith('Referral Management');
     });
 
-    it('provides admin specific navigations (users, essentials) and executes onSelect', () => {
+    it('provides admin specific navigations (users, essentials, shared management tabs) and executes onSelect', () => {
       const ctx = createMockContext();
       const navs = getRoleNavigations('admin', ctx);
 
       const users = navs.find((n) => n.id === 'nav-admin-users');
       const essentials = navs.find((n) => n.id === 'nav-admin-essentials');
+      const students = navs.find((n) => n.id === 'nav-students-management');
+      const assessments = navs.find((n) => n.id === 'nav-assessments-management');
+      const referrals = navs.find((n) => n.id === 'nav-referral-management');
+      const security = navs.find((n) => n.id === 'nav-security-consent');
 
-      expect(users).toBeDefined();
-      expect(essentials).toBeDefined();
+      expect(users?.title).toBe('用户管理');
+      expect(essentials?.title).toBe('基础数据');
+      expect(students?.title).toBe('学生管理');
+      expect(assessments?.title).toBe('测评量表');
+      expect(referrals?.title).toBe('转诊管理');
+      expect(security?.title).toBe('隐私安全');
 
       users?.onSelect();
       expect(ctx.navigateToTab).toHaveBeenCalledWith('User Management');

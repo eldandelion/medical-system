@@ -249,7 +249,7 @@ describe('AdminPage - User Management Dynamic Details View Integration', () => {
     renderAdminPage();
 
     // Navigate to User Management tab
-    const userNavBtn = screen.getByText('用户治理');
+    const userNavBtn = screen.getByText('用户管理');
     fireEvent.click(userNavBtn);
 
     // Click on Student row
@@ -283,7 +283,7 @@ describe('AdminPage - User Management Dynamic Details View Integration', () => {
     renderAdminPage();
 
     // Navigate to User Management tab
-    const userNavBtn = screen.getByText('用户治理');
+    const userNavBtn = screen.getByText('用户管理');
     fireEvent.click(userNavBtn);
 
     // Click on Teacher row

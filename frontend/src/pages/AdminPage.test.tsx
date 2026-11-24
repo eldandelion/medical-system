@@ -199,8 +199,8 @@ describe('AdminPage Assessment Dispatch Default Tab Integration', () => {
   it('defaults to overview tab (StudentDetailsTabs.OVERVIEW) when selecting a student in Student Directory', async () => {
     renderAdminPage();
 
-    // Navigate to Students directory ("全校学生")
-    const studentsNavItem = screen.getByText('全校学生');
+    // Navigate to Students directory ("学生管理")
+    const studentsNavItem = screen.getByText('学生管理');
     fireEvent.click(studentsNavItem);
 
     // Wait for the student row in StudentsView table
@@ -233,8 +233,8 @@ describe('AdminPage Assessment Dispatch Default Tab Integration', () => {
     });
     fireEvent.click(screen.getByText('王小明'));
 
-    // 2. Switch page to "全校学生" via left nav
-    const studentsNavItem = screen.getByText('全校学生');
+    // 2. Switch page to "学生管理" via left nav
+    const studentsNavItem = screen.getByText('学生管理');
     fireEvent.click(studentsNavItem);
 
     // DetailsPanel should be closed (selectedItem is null)

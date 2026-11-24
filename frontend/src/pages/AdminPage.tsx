@@ -54,14 +54,14 @@ export const AdminTabs = {
 export type AdminPageName = typeof AdminTabs[keyof typeof AdminTabs];
 
 const ADMIN_TAB_TITLES: Record<AdminPageName, string> = {
-  [AdminTabs.DASHBOARD]: '系统总览',
-  [AdminTabs.USERS]: '用户与账号治理',
-  [AdminTabs.REFERRALS]: '全局转诊管理',
+  [AdminTabs.DASHBOARD]: '控制面板',
+  [AdminTabs.USERS]: '用户管理',
+  [AdminTabs.REFERRALS]: '转诊管理',
   [AdminTabs.ASSESSMENTS]: '测评量表',
-  [AdminTabs.STUDENTS]: '全校学生档案',
-  [AdminTabs.ESSENTIALS]: '基础数据管理',
+  [AdminTabs.STUDENTS]: '学生管理',
+  [AdminTabs.ESSENTIALS]: '基础数据',
   [AdminTabs.NOTIFICATIONS]: '通知中心',
-  [AdminTabs.SECURITY]: '隐私与安全审计',
+  [AdminTabs.SECURITY]: '隐私安全',
 };
 
 export function AdminPage() {
@@ -353,50 +353,50 @@ export function AdminPage() {
       <Sidebar composeButton={composeButton}>
         <NavItem
           icon="dashboard"
-          label="系统总览"
+          label={ADMIN_TAB_TITLES[AdminTabs.DASHBOARD]}
           active={activePage === AdminTabs.DASHBOARD}
           onClick={() => handlePageChange(AdminTabs.DASHBOARD)}
         />
         <NavItem
           icon="manage_accounts"
-          label="用户治理"
+          label={ADMIN_TAB_TITLES[AdminTabs.USERS]}
           active={activePage === AdminTabs.USERS}
           onClick={() => handlePageChange(AdminTabs.USERS)}
         />
         <NavItem
-          icon="assignment"
-          label="转诊管理"
+          icon="assignment_turned_in"
+          label={ADMIN_TAB_TITLES[AdminTabs.REFERRALS]}
           active={activePage === AdminTabs.REFERRALS}
           onClick={() => handlePageChange(AdminTabs.REFERRALS)}
         />
         <NavItem
           icon="fact_check"
-          label="测评量表"
+          label={ADMIN_TAB_TITLES[AdminTabs.ASSESSMENTS]}
           active={activePage === AdminTabs.ASSESSMENTS}
           onClick={() => handlePageChange(AdminTabs.ASSESSMENTS)}
         />
         <NavItem
           icon="group"
-          label="全校学生"
+          label={ADMIN_TAB_TITLES[AdminTabs.STUDENTS]}
           active={activePage === AdminTabs.STUDENTS}
           onClick={() => handlePageChange(AdminTabs.STUDENTS)}
         />
         <NavItem
           icon="category"
-          label="基础数据"
+          label={ADMIN_TAB_TITLES[AdminTabs.ESSENTIALS]}
           active={activePage === AdminTabs.ESSENTIALS}
           onClick={() => handlePageChange(AdminTabs.ESSENTIALS)}
         />
         <NavItem
           icon="notifications"
-          label="通知中心"
+          label={ADMIN_TAB_TITLES[AdminTabs.NOTIFICATIONS]}
           badge={unreadCount > 0}
           active={activePage === AdminTabs.NOTIFICATIONS}
           onClick={() => handlePageChange(AdminTabs.NOTIFICATIONS)}
         />
         {/* <NavItem
           icon="security"
-          label="隐私安全"
+          label={ADMIN_TAB_TITLES[AdminTabs.SECURITY]}
           active={activePage === AdminTabs.SECURITY}
           onClick={() => handlePageChange(AdminTabs.SECURITY)}
         /> */}

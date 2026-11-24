@@ -149,8 +149,8 @@ export function getRoleNavigations(role: Role, context: ActionExecutionContext):
     );
   }
 
-  // Teacher / Head Councillor specific pages
-  if (role === 'teacher' || role === 'head-councillor') {
+  // Teacher / Head Councillor / Admin shared pages
+  if (role === 'teacher' || role === 'head-councillor' || role === 'admin') {
     navs.push(
       {
         id: 'nav-students-management',
@@ -160,7 +160,7 @@ export function getRoleNavigations(role: Role, context: ActionExecutionContext):
         keywords: ['学生', '学生管理', '学生名单', '学生档案', 'students'],
         icon: 'school',
         badge: '系统导航',
-        allowedRoles: ['teacher', 'head-councillor'],
+        allowedRoles: ['teacher', 'head-councillor', 'admin'],
         onSelect: () => {
           context.navigateToTab('Students');
           context.closeSearch();
@@ -169,12 +169,12 @@ export function getRoleNavigations(role: Role, context: ActionExecutionContext):
       {
         id: 'nav-assessments-management',
         type: 'navigation',
-        title: '测评量表中心',
+        title: '测评量表',
         subtitle: '标准化量表库与测评任务派发',
         keywords: ['量表', '测评量表', '量表管理', 'PHQ-9', 'GAD-7', 'assessments'],
         icon: 'quiz',
         badge: '系统导航',
-        allowedRoles: ['teacher', 'head-councillor'],
+        allowedRoles: ['teacher', 'head-councillor', 'admin'],
         onSelect: () => {
           context.navigateToTab('Assessments');
           context.closeSearch();
@@ -188,7 +188,7 @@ export function getRoleNavigations(role: Role, context: ActionExecutionContext):
         keywords: ['转诊', '转诊管理', '就诊记录', '医院', 'referral'],
         icon: 'swap_horiz',
         badge: '系统导航',
-        allowedRoles: ['teacher', 'head-councillor'],
+        allowedRoles: ['teacher', 'head-councillor', 'admin'],
         onSelect: () => {
           context.navigateToTab('Referral Management');
           context.closeSearch();
@@ -219,7 +219,7 @@ export function getRoleNavigations(role: Role, context: ActionExecutionContext):
     navs.push({
       id: 'nav-doctor-referrals',
       type: 'navigation',
-      title: '接诊与排班管理',
+      title: '转诊管理',
       subtitle: '查看分诊至本人的学生转诊案件并录入诊断反馈',
       keywords: ['转诊', '接诊', '排班', '诊断', 'referral'],
       icon: 'medical_services',
@@ -237,7 +237,7 @@ export function getRoleNavigations(role: Role, context: ActionExecutionContext):
     navs.push({
       id: 'nav-trial-admin-triage',
       type: 'navigation',
-      title: '医院分诊调度',
+      title: '转诊管理',
       subtitle: '管理高校流入转诊工单并分配专科医生',
       keywords: ['分诊', '转诊管理', '医院调度', 'referral', 'triage'],
       icon: 'local_hospital',
@@ -256,7 +256,7 @@ export function getRoleNavigations(role: Role, context: ActionExecutionContext):
       {
         id: 'nav-admin-users',
         type: 'navigation',
-        title: '用户与权限管理',
+        title: '用户管理',
         subtitle: '全系统账号、角色分配与账号治理',
         keywords: ['用户', '用户管理', '账号', '权限', 'users'],
         icon: 'group',
@@ -270,7 +270,7 @@ export function getRoleNavigations(role: Role, context: ActionExecutionContext):
       {
         id: 'nav-admin-essentials',
         type: 'navigation',
-        title: '基础字典维护',
+        title: '基础数据',
         subtitle: '高校学院、专业、合作医院与科室字典配置',
         keywords: ['基础数据', '字典', '学院', '专业', '医院', 'essentials'],
         icon: 'database',
@@ -288,7 +288,7 @@ export function getRoleNavigations(role: Role, context: ActionExecutionContext):
   navs.push({
     id: 'nav-security-consent',
     type: 'navigation',
-    title: '隐私安全与知情同意',
+    title: '隐私安全',
     subtitle: '平台数据安全隔离说明与知情协议管理',
     keywords: ['隐私', '安全', '知情同意', '合规', 'security'],
     icon: 'lock',
