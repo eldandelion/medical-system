@@ -303,6 +303,18 @@ describe('StudentDetailsView Component', () => {
     });
   });
 
+  it('preselects the student when clicking 发起转诊 action button', async () => {
+    renderWithProviders(<StudentDetailsView student={mockStudent} />);
+
+    const initiateBtn = screen.getByText('发起转诊');
+    fireEvent.click(initiateBtn);
+
+    expect(mockOpenCreation).toHaveBeenCalledTimes(1);
+    const [, formElement] = mockOpenCreation.mock.calls[0];
+    expect(React.isValidElement(formElement)).toBe(true);
+    expect(formElement.props.initialData).toEqual({ studentId: '1' });
+  });
+
   it('displays assignedTeacherName in 学籍信息 when hydrated from GET /api/students/:id', async () => {
     global.fetch = vi.fn().mockImplementation((url: string) => {
       if (url.includes('/api/students/1')) {

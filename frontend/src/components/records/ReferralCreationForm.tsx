@@ -38,10 +38,14 @@ export function ReferralCreationForm({ onClose, initialData }: { onClose: () => 
     setProgressSlot(document.getElementById('creation-progress-slot'));
   }, []);
 
+  const initialStudentId = initialData?.studentId ? String(initialData.studentId) : '';
+  const initialTitle = initialData?.title || '';
+  const initialReason = initialData?.reason || '';
+
   const [formData, setFormData] = React.useState({
-    studentId: initialData?.studentId || '',
-    title: initialData?.title || '',
-    reason: initialData?.reason || '',
+    studentId: initialStudentId,
+    title: initialTitle,
+    reason: initialReason,
     riskLevel: initialData?.riskLevel || 'LOW',
     clinicalStatus: initialData?.clinicalStatus || (['MEDICATED', 'PRIOR_THERAPY'] as ClinicalStatusType[]),
     severeRiskFactors: initialData?.severeRiskFactors || ([] as SevereRiskFactorType[]),
@@ -88,7 +92,7 @@ export function ReferralCreationForm({ onClose, initialData }: { onClose: () => 
 
   // Replace manual useEffect fetching with react-query
   const { data: students = [], isLoading: loading } = useQuery<Student[]>({
-    queryKey: ['/api/students'],
+    queryKey: ['/api/students', session?.token],
     queryFn: async () => {
       const apiUrl = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/api/students`;
       const res = await fetch(apiUrl, {
@@ -155,7 +159,10 @@ export function ReferralCreationForm({ onClose, initialData }: { onClose: () => 
   React.useEffect(() => {
     setOnCloseInterceptor(() => () => {
       const currentData = formDataRef.current;
-      const isDirty = currentData.studentId !== '' || currentData.title.trim() !== '' || currentData.reason.trim() !== '';
+      const isDirty =
+        currentData.studentId !== initialStudentId ||
+        currentData.title.trim() !== initialTitle.trim() ||
+        currentData.reason.trim() !== initialReason.trim();
       if (isDirty) {
         setIsCloseWarningOpen(true);
         return false; // intercept close
@@ -163,7 +170,15 @@ export function ReferralCreationForm({ onClose, initialData }: { onClose: () => 
       return true; // allow close
     });
     return () => setOnCloseInterceptor(null);
-  }, [setOnCloseInterceptor]);
+  }, [setOnCloseInterceptor, initialStudentId, initialTitle, initialReason]);
+
+  const studentSelectRef = React.useRef<(HTMLElement & { value?: string }) | null>(null);
+
+  React.useEffect(() => {
+    if (studentSelectRef.current && formData.studentId) {
+      studentSelectRef.current.value = String(formData.studentId);
+    }
+  }, [students, formData.studentId]);
 
   React.useEffect(() => {
     if (isFullscreen) {
@@ -181,7 +196,7 @@ export function ReferralCreationForm({ onClose, initialData }: { onClose: () => 
     };
   }, [isFullscreen, setHeaderActions, isSubmitting]);
 
-  const selectedStudent = students.find(s => s.id === formData.studentId);
+  const selectedStudent = students.find(s => String(s.id) === String(formData.studentId));
 
   return (
     <>
@@ -203,6 +218,7 @@ export function ReferralCreationForm({ onClose, initialData }: { onClose: () => 
             </h3>
             <div className="relative">
               <md-outlined-select
+                ref={studentSelectRef as React.RefObject<HTMLElement>}
                 label={loading ? '正在加载学生列表...' : '选择学生'}
                 className="w-full relative"
                 value={formData.studentId}
@@ -217,9 +233,11 @@ export function ReferralCreationForm({ onClose, initialData }: { onClose: () => 
                 error-text="此项为必填项"
               >
                 {students.map((student) => {
-                  const displayId = student.studentNumber || student.id;
+                  const studentIdStr = String(student.id);
+                  const displayId = student.studentNumber || studentIdStr;
+                  const isSelected = studentIdStr === String(formData.studentId);
                   return (
-                    <md-select-option key={student.id} value={student.id}>
+                    <md-select-option key={studentIdStr} value={studentIdStr} selected={isSelected || undefined}>
                       <div slot="headline">{student.name}</div>
                       <div slot="supporting-text" className="text-[12px] opacity-70">
                         {displayId} • {student.major}

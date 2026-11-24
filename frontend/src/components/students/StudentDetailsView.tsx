@@ -247,7 +247,16 @@ export function StudentDetailsView({
             <OutlinedButton
               icon="send_time_extension"
               label="发起转诊"
-              onClick={() => openCreation('拟稿：新转诊', <ReferralCreationForm onClose={closeCreation} />)}
+              onClick={() =>
+                openCreation(
+                  '拟稿：新转诊',
+                  <ReferralCreationForm
+                    key={String(student.id)}
+                    onClose={closeCreation}
+                    initialData={{ studentId: String(student.id) }}
+                  />
+                )
+              }
             />
             <OutlinedButton
               icon="assignment"
