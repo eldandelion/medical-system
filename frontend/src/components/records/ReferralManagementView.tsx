@@ -79,6 +79,7 @@ const columns: ColumnDefinition<Referral>[] = [
     render: (item, isSelected) => (
       <div className="flex items-center">
         <StatusBadge
+          containerClassName={RISK_LEVEL_STYLES[item.riskLevel] || RISK_LEVEL_STYLES.LOW}
           dotColorClass={RISK_LEVEL_DOT_STYLES[item.riskLevel] || RISK_LEVEL_DOT_STYLES.LOW}
           label={RISK_LEVEL_LABELS[item.riskLevel] || item.riskLevel}
           isSelected={isSelected}
@@ -95,6 +96,7 @@ const columns: ColumnDefinition<Referral>[] = [
 
       return (
         <StatusBadge
+          containerClassName={STATUS_STYLES[displayStatus] || STATUS_STYLES.default}
           dotColorClass={STATUS_DOT_STYLES[displayStatus] || STATUS_DOT_STYLES.default}
           label={STATUS_LABELS[displayStatus] || displayStatus}
           isSelected={isSelected}

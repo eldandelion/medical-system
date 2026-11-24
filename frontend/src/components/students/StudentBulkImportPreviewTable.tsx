@@ -141,14 +141,16 @@ export function StudentBulkImportPreviewTable({ rows }: StudentBulkImportPreview
                 <td className="py-2.5 px-3">
                   {row.status === 'READY' && (
                     <StatusBadge
-                      dotColorClass="bg-[#dcfce7] dark:bg-[#14532d]"
+                      containerClassName="bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]"
+                      dotColorClass="bg-[var(--md-sys-color-primary)]"
                       label="待导入"
                     />
                   )}
                   {row.status === 'DUPLICATE' && (
                     <div className="flex flex-col gap-1">
                       <StatusBadge
-                        dotColorClass="bg-[#fef3c7] dark:bg-[#78350f]"
+                        containerClassName="bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]"
+                        dotColorClass="bg-[var(--md-sys-color-tertiary)]"
                         label="已存在 (重复)"
                       />
                     </div>
@@ -156,7 +158,8 @@ export function StudentBulkImportPreviewTable({ rows }: StudentBulkImportPreview
                   {row.status === 'INVALID' && (
                     <div className="flex flex-col gap-1 py-0.5">
                       <StatusBadge
-                        dotColorClass="bg-[#fee2e2] dark:bg-[#7f1d1d]"
+                        containerClassName="bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]"
+                        dotColorClass="bg-[var(--md-sys-color-error)]"
                         label={`格式异常 (${row.errors.length})`}
                       />
                       <div className="text-[11px] text-[var(--md-sys-color-error)] space-y-0.5">

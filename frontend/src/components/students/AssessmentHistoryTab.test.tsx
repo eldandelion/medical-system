@@ -168,11 +168,13 @@ describe('AssessmentHistoryTab', () => {
     expect(screen.getByText(/PHQ-9/)).toBeDefined();
     expect(screen.getByText(/李老师/)).toBeDefined();
 
-    // Status badge (PENDING uses bg-orange-500)
+    // Status badge (PENDING uses tonal tertiary-container with tertiary dot)
     expect(screen.getByText('待测评')).toBeDefined();
     const badgeContainer = screen.getByText('待测评').parentElement;
+    expect(badgeContainer?.className).toContain('bg-[var(--md-sys-color-tertiary-container)]');
+    expect(badgeContainer?.className).not.toContain('border');
     const dot = badgeContainer?.querySelector('span[aria-hidden="true"]');
-    expect(dot?.className).toContain('bg-orange-500');
+    expect(dot?.className).toContain('bg-[var(--md-sys-color-tertiary)]');
   });
 
   it('shows undo icon button for PENDING status for teachers and handles revoke click', async () => {

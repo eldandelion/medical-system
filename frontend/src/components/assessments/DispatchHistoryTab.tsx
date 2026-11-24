@@ -7,6 +7,7 @@ import { ExpandableSearchBar } from '../common/ExpandableSearchBar';
 import { AvatarBadge } from '../common/AvatarBadge';
 import { formatDateToChinese } from '../../utils/dateUtils';
 import { StatusBadge } from '../common/StatusBadge';
+import { TONAL_BADGE_TONES } from '../../config/styleConstants';
 import { getAssessmentName } from '../../constants/assessmentDictionary';
 import { useAssessmentCatalogManagement } from '../../hooks/useAssessmentCatalogManagement';
 
@@ -103,13 +104,17 @@ export const DispatchHistoryTab: React.FC<DispatchHistoryTabProps> = ({ onSelect
       key: 'status', 
       label: '状态', 
       width: 'w-[20%]',
-      render: (item, isSelected) => (
-        <StatusBadge
-          dotColorClass={item.status === 'COMPLETED' ? 'bg-green-500' : 'bg-orange-500'}
-          label={translateStatus(item.status)}
-          isSelected={isSelected}
-        />
-      )
+      render: (item, isSelected) => {
+        const tone = item.status === 'COMPLETED' ? TONAL_BADGE_TONES.positive : TONAL_BADGE_TONES.warning;
+        return (
+          <StatusBadge
+            containerClassName={tone.container}
+            dotColorClass={tone.dot}
+            label={translateStatus(item.status)}
+            isSelected={isSelected}
+          />
+        );
+      }
     }
   ];
 
@@ -151,8 +156,9 @@ export const DispatchHistoryTab: React.FC<DispatchHistoryTabProps> = ({ onSelect
 
       <div className="flex-1 overflow-hidden relative">
         {isLoading && (
-          <div className="absolute top-4 left-1/2 -translate-x-1/2 flex items-center justify-center bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)] shadow-sm rounded-full px-4 py-1.5 z-10 text-sm text-[var(--md-sys-color-on-surface)]">
-            <span className="material-symbols-outlined animate-spin mr-2 text-[16px]">sync</span>
+          <div className="absolute top-4 left-1/2 -translate-x-1/2 flex items-center justify-center bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] shadow-sm rounded-full px-4 py-1.5 z-10 text-sm">
+            <span className="w-2 h-2 rounded-full bg-[var(--md-sys-color-primary)] animate-pulse mr-2 shrink-0" aria-hidden="true" />
+            <span className="material-symbols-outlined animate-spin mr-1.5 text-[16px]">sync</span>
             加载中...
           </div>
         )}

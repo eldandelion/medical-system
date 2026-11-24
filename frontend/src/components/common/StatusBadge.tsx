@@ -4,15 +4,20 @@ export interface StatusBadgeProps {
   children?: React.ReactNode;
   label?: React.ReactNode;
   dotColorClass: string;
+  containerClassName?: string;
   className?: string;
   title?: string;
   isSelected?: boolean;
 }
 
+const DEFAULT_CONTAINER_CLASS =
+  'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]';
+
 export function StatusBadge({
   children,
   label,
   dotColorClass,
+  containerClassName = DEFAULT_CONTAINER_CLASS,
   className = '',
   title,
   isSelected,
@@ -21,10 +26,10 @@ export function StatusBadge({
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[12px] font-medium transition-colors ${
+      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[12px] font-medium transition-colors ${containerClassName} ${
         isSelected
-          ? 'border border-[var(--md-sys-color-outline)] bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface)] shadow-xs'
-          : 'border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface)] group-[.bg-\\[var\\(--md-sys-color-secondary-container\\)\\]]:border-[var(--md-sys-color-outline)] group-[.bg-\\[var\\(--md-sys-color-secondary-container\\)\\]]:bg-[var(--md-sys-color-surface)] group-[.bg-\\[var\\(--md-sys-color-secondary-container\\)\\]]:shadow-xs'
+          ? 'shadow-xs'
+          : 'group-[.bg-\\[var\\(--md-sys-color-secondary-container\\)\\]]:shadow-xs'
       } ${className}`}
       title={title}
     >

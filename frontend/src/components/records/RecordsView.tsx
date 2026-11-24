@@ -85,6 +85,7 @@ export function RecordsView({ onRecordSelect, selectedRecordId, header }: Record
         return (
           <div className="flex items-center">
             <StatusBadge
+              containerClassName={STATUS_STYLES[displayStatus] || STATUS_STYLES.default}
               dotColorClass={STATUS_DOT_STYLES[displayStatus] || STATUS_DOT_STYLES.default}
               label={label}
               isSelected={isSelected}

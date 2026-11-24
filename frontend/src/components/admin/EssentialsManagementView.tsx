@@ -15,6 +15,7 @@ import { DataTable, ColumnDefinition } from '../common/DataTable';
 import { ExpandableSearchBar } from '../common/ExpandableSearchBar';
 import { FilterChip } from '../common/FilterChip';
 import { StatusBadge } from '../common/StatusBadge';
+import { TONAL_BADGE_TONES } from '../../config/styleConstants';
 import { EssentialEditDialog } from './EssentialEditDialog';
 import { EssentialDeleteConfirmDialog } from './EssentialDeleteConfirmDialog';
 import { EssentialBulkImportDialog } from './EssentialBulkImportDialog';
@@ -210,12 +211,14 @@ export function EssentialsManagementView() {
         render: (item) =>
           item.status === 'ACTIVE' ? (
             <StatusBadge
-              dotColorClass="bg-[#dcfce7] dark:bg-[#14532d]"
+              containerClassName={TONAL_BADGE_TONES.positive.container}
+              dotColorClass={TONAL_BADGE_TONES.positive.dot}
               label="正常可用"
             />
           ) : (
             <StatusBadge
-              dotColorClass="bg-[#fef3c7] dark:bg-[#78350f]"
+              containerClassName={TONAL_BADGE_TONES.warning.container}
+              dotColorClass={TONAL_BADGE_TONES.warning.dot}
               label="已停用"
             />
           ),

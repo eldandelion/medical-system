@@ -6,6 +6,7 @@ import { DataTable, ColumnDefinition } from '../common/DataTable';
 import { ExpandableSearchBar } from '../common/ExpandableSearchBar';
 import { StatusBadge } from '../common/StatusBadge';
 import { AvatarBadge } from '../common/AvatarBadge';
+import { TONAL_BADGE_TONES } from '../../config/styleConstants';
 
 interface UserManagementViewProps {
   onSelectUser?: (user: AdminUserSummaryDto) => void;
@@ -58,7 +59,8 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
       case 'ACTIVE':
         return (
           <StatusBadge
-            dotColorClass="bg-[var(--md-sys-color-secondary-container)]"
+            containerClassName={TONAL_BADGE_TONES.positive.container}
+            dotColorClass={TONAL_BADGE_TONES.positive.dot}
             label="已启用"
             isSelected={isSelected}
           />
@@ -66,7 +68,8 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
       case 'PENDING_APPROVAL':
         return (
           <StatusBadge
-            dotColorClass="bg-[var(--md-sys-color-tertiary-container)]"
+            containerClassName={TONAL_BADGE_TONES.warning.container}
+            dotColorClass={TONAL_BADGE_TONES.warning.dot}
             label="待审核"
             isSelected={isSelected}
           />
@@ -74,7 +77,8 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
       case 'DISABLED':
         return (
           <StatusBadge
-            dotColorClass="bg-[var(--md-sys-color-surface-container-high)]"
+            containerClassName={TONAL_BADGE_TONES.neutral.container}
+            dotColorClass={TONAL_BADGE_TONES.neutral.dot}
             label="已禁用"
             isSelected={isSelected}
           />
@@ -82,7 +86,8 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
       case 'DELETED':
         return (
           <StatusBadge
-            dotColorClass="bg-[var(--md-sys-color-error-container)]"
+            containerClassName={TONAL_BADGE_TONES.error.container}
+            dotColorClass={TONAL_BADGE_TONES.error.dot}
             label="已注销"
             isSelected={isSelected}
           />

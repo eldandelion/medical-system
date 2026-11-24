@@ -53,12 +53,32 @@ const AssessmentHistoryTab: React.FC<AssessmentHistoryTabProps> = ({ studentId }
 
   const getStatusDisplay = (status: string) => {
     switch (status) {
-      case 'COMPLETED': return { label: '已完成', dotColor: 'bg-green-500' };
-      case 'PENDING': return { label: '待测评', dotColor: 'bg-orange-500' };
-      case 'IN_PROGRESS': return { label: '进行中', dotColor: 'bg-orange-500' };
-      case 'REVOKED': return { label: '已撤销', dotColor: 'bg-gray-400' };
-      case 'EXPIRED': return { label: '已过期', dotColor: 'bg-red-500' };
-      default: return { label: status, dotColor: 'bg-gray-400' };
+      case 'COMPLETED':
+        return {
+          label: '已完成',
+          container: 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]',
+          dotColor: 'bg-[var(--md-sys-color-primary)]',
+        };
+      case 'PENDING':
+      case 'IN_PROGRESS':
+        return {
+          label: status === 'PENDING' ? '待测评' : '进行中',
+          container: 'bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]',
+          dotColor: 'bg-[var(--md-sys-color-tertiary)]',
+        };
+      case 'EXPIRED':
+        return {
+          label: '已过期',
+          container: 'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]',
+          dotColor: 'bg-[var(--md-sys-color-error)]',
+        };
+      case 'REVOKED':
+      default:
+        return {
+          label: status === 'REVOKED' ? '已撤销' : status,
+          container: 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]',
+          dotColor: 'bg-[var(--md-sys-color-outline)]',
+        };
     }
   };
   
@@ -112,7 +132,11 @@ const AssessmentHistoryTab: React.FC<AssessmentHistoryTabProps> = ({ studentId }
 
                 {/* Trailing Slot: Status Badge + Revoke Action */}
                 <div className="flex items-center gap-2 shrink-0">
-                  <StatusBadge dotColorClass={statusInfo.dotColor} label={statusInfo.label} />
+                  <StatusBadge
+                    containerClassName={statusInfo.container}
+                    dotColorClass={statusInfo.dotColor}
+                    label={statusInfo.label}
+                  />
                   {canRevoke && (
                     <button
                       type="button"

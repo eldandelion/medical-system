@@ -5,6 +5,7 @@ import { AccountStatus } from '../../types/admin';
 import { useAuth } from '../../contexts/AuthContext';
 import { DataTable, ColumnDefinition } from '../common/DataTable';
 import { StatusBadge } from '../common/StatusBadge';
+import { TONAL_BADGE_TONES } from '../../config/styleConstants';
 import { AvatarBadge } from '../common/AvatarBadge';
 import { FilterChipSet } from '../common/FilterChip';
 import { ExpandableSearchBar } from '../common/ExpandableSearchBar';
@@ -23,11 +24,11 @@ const STATUS_LABELS: Record<AccountStatus, string> = {
   DELETED: '已注销',
 };
 
-const STATUS_DOTS: Record<AccountStatus, string> = {
-  ACTIVE: 'bg-[var(--md-sys-color-primary-container)]',
-  PENDING_APPROVAL: 'bg-[var(--md-sys-color-tertiary-container)]',
-  DISABLED: 'bg-[var(--md-sys-color-surface-container-highest)]',
-  DELETED: 'bg-[var(--md-sys-color-error-container)]',
+const STATUS_TONES: Record<AccountStatus, { container: string; dot: string }> = {
+  ACTIVE: TONAL_BADGE_TONES.positive,
+  PENDING_APPROVAL: TONAL_BADGE_TONES.warning,
+  DISABLED: TONAL_BADGE_TONES.neutral,
+  DELETED: TONAL_BADGE_TONES.error,
 };
 
 export function StaffManagementView({
@@ -106,13 +107,17 @@ export function StaffManagementView({
       key: 'status',
       label: '账号状态',
       width: 'w-[120px]',
-      render: (item, isSelected) => (
-        <StatusBadge
-          dotColorClass={STATUS_DOTS[item.status] || STATUS_DOTS.DISABLED}
-          label={STATUS_LABELS[item.status] || item.status}
-          isSelected={isSelected}
-        />
-      ),
+      render: (item, isSelected) => {
+        const tone = STATUS_TONES[item.status] || STATUS_TONES.DISABLED;
+        return (
+          <StatusBadge
+            containerClassName={tone.container}
+            dotColorClass={tone.dot}
+            label={STATUS_LABELS[item.status] || item.status}
+            isSelected={isSelected}
+          />
+        );
+      },
     },
   ];
 

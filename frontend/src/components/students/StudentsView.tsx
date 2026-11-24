@@ -137,11 +137,17 @@ export function StudentsView({ onStudentSelect, selectedStudentId, header, reset
       width: 'w-[14%]',
       render: (item, isSelected) => {
         const risk = item.riskLevel || 'LOW';
+        const containerClass = RISK_LEVEL_STYLES[risk] || RISK_LEVEL_STYLES.LOW;
         const dotColor = RISK_LEVEL_DOT_STYLES[risk] || RISK_LEVEL_DOT_STYLES.Low;
         const label = RISK_LEVEL_LABELS[risk] || '低';
 
         return (
-          <StatusBadge dotColorClass={dotColor} label={label} isSelected={isSelected} />
+          <StatusBadge
+            containerClassName={containerClass}
+            dotColorClass={dotColor}
+            label={label}
+            isSelected={isSelected}
+          />
         );
       }
     }

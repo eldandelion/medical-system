@@ -591,13 +591,11 @@ export function LoginOverlay({
                       <h1 className="text-[36px] leading-[44px] font-normal text-[var(--md-sys-color-on-surface)] tracking-tight">
                         欢迎
                       </h1>
-                      {/* Account Indicator Chip */}
+                      {/* Account Indicator Pill */}
                       <div
-                        className="mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-[var(--md-sys-color-outline-variant)] text-[14px] font-medium text-[var(--md-sys-color-on-surface)] select-none max-w-full text-left"
+                        className="mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-[14px] font-medium select-none max-w-full text-left"
                       >
-                        <span className="material-symbols-outlined text-[18px] text-[var(--md-sys-color-on-surface-variant)] shrink-0">
-                          account_circle
-                        </span>
+                        <span className="w-2 h-2 rounded-full bg-[var(--md-sys-color-primary)] shrink-0" aria-hidden="true" />
                         <span className="truncate max-w-[260px] sm:max-w-[300px]">
                           {identifier || 'warfacealpine10@gmail.com'}
                         </span>

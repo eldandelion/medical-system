@@ -43,8 +43,8 @@ export function RegisterSuccessView({
         </div>
 
         <div className="mt-6">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 text-xs font-medium mb-3">
-            <span className="material-symbols-outlined text-[16px]">hourglass_top</span>
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] text-xs font-medium mb-3">
+            <span className="w-2 h-2 rounded-full bg-[var(--md-sys-color-tertiary)] shrink-0" aria-hidden="true" />
             <span>等待管理员审核</span>
           </div>
 
@@ -86,8 +86,9 @@ export function RegisterSuccessView({
               )}
               <div className="flex items-center justify-between py-1.5">
                 <span className="text-[14px] text-[var(--md-sys-color-on-surface-variant)]">账号状态</span>
-                <span className="text-[13px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-100/60 dark:bg-amber-900/40 px-2.5 py-0.5 rounded-full">
-                  待管理员审核
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[13px] font-semibold bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]">
+                  <span className="w-2 h-2 rounded-full bg-[var(--md-sys-color-tertiary)] shrink-0" aria-hidden="true" />
+                  <span>待管理员审核</span>
                 </span>
               </div>
             </div>

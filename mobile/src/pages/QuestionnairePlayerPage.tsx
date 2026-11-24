@@ -700,8 +700,9 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
               }}
               aria-label="查看题目列表并快速跳转"
               title="点击查看所有题目并快速跳转"
-              className="px-3 py-1 rounded-full bg-transparent border border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-on-primary-container)] text-xs sm:text-sm font-semibold shrink-0 cursor-pointer active:scale-95 transition-all hover:bg-[var(--md-sys-color-surface-container-low)] select-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-xs sm:text-sm font-semibold shrink-0 cursor-pointer active:scale-95 transition-all hover:opacity-90 select-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
             >
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--md-sys-color-primary)] shrink-0" aria-hidden="true" />
               <span>第 {currentIndex + 1} / {totalQuestions} 题</span>
             </button>
 

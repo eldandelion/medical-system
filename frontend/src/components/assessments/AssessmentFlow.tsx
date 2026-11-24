@@ -346,10 +346,10 @@ export function AssessmentFlow({ isOpen, onClose, assessmentId, assessmentTitle,
     </div>
   );
 
-  // Pill-shaped indicator for the question counter
+  // Pill-shaped tonal indicator with dot for the question counter
   const questionActions = (
-    <div className="bg-transparent text-[var(--md-sys-color-primary)] px-4 py-1.5 rounded-full text-sm font-medium flex items-center gap-2 border border-[var(--md-sys-color-outline-variant)] animate-in fade-in zoom-in duration-300">
-      <md-icon style={{ fontSize: '18px' }}>list_alt</md-icon>
+    <div className="bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] px-3.5 py-1.5 rounded-full text-sm font-medium inline-flex items-center gap-2 animate-in fade-in zoom-in duration-300">
+      <span className="w-2 h-2 rounded-full bg-[var(--md-sys-color-primary)] shrink-0" aria-hidden="true" />
       <span>
         {activeSections.slice(0, currentSectionIdx).reduce((acc, section) => acc + section.questions.length, 0) + currentQuestionIdx + 1} / {totalQuestions}
       </span>
