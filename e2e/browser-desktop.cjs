@@ -2,8 +2,8 @@
 // Real desktop/mobile UI actions against an explicitly isolated loopback backend; no mocked responses.
 // Covers: teacher high-risk list + referral creation, assigned doctor diagnosis via UI,
 // persistence after reload, unrelated doctor browser-level denial, student cross-role diagnosis display.
-const {createRequire}=require('node:module');const {resolve}=require('node:path');const assert=require('node:assert/strict');
-const puppeteer=createRequire(resolve(__dirname,'../frontend/package.json'))('puppeteer');
+const assert=require('node:assert/strict');
+const { launchBrowser } = require('./lib/browser.cjs');
 const origin=process.env.E2E_DESKTOP_URL,backend=process.env.E2E_BACKEND_URL,mobile=process.env.E2E_MOBILE_URL;
 for(const v of [origin,backend,mobile]){const u=new URL(v);if(u.protocol!=='http:'||u.hostname!=='127.0.0.1'||u.username||u.password)throw Error('Explicit loopback targets required');}
 const DIAGNOSIS='Browser E2E verified diagnosis 2026-11-02';
@@ -14,7 +14,7 @@ async function clickAny(page,text,selector='button, md-filled-button, md-outline
   await pause(400);
 }
 (async()=>{
- const browser=await puppeteer.launch({executablePath:process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true,args:['--disable-background-networking']});
+ const browser=await launchBrowser();
  try{
   // ---------- Desktop sessions ----------
   async function desktopSession(identifier){

@@ -19,6 +19,7 @@ import { GenericDialog } from '../common/GenericDialog';
 import { RISK_LEVEL_STYLES, RISK_LEVEL_LABELS, REFERRAL_TYPE_LABELS, STATUS_LABELS } from '../../config/styleConstants';
 import { DoctorScheduleCalendar } from '../common/DoctorScheduleCalendar';
 import { useUserProfile } from '../../hooks/useUserProfile';
+import { fetchDoctors, DoctorSummaryDto } from '../../api/doctors';
 
 import { Referral, ReferralDetails } from '../../types';
 
@@ -162,16 +163,10 @@ function ReferralDetailsPresenter({ referral, referralDetails, userRole, hideHea
   const { session } = useAuth();
   const { data: userProfile } = useUserProfile(session?.token);
   
-  const { data: doctors = [] } = useQuery({
-    queryKey: ['/api/doctors'],
-    queryFn: async () => {
-      const res = await fetch(`${import.meta.env.BASE_URL}/api/doctors`.replace('//api', '/api'), {
-        headers: { 'Authorization': `Bearer ${session?.token || ''}` }
-      });
-      if (!res.ok) throw new Error('Failed to fetch doctors');
-      return await res.json();
-    },
-    enabled: state.isAssignDialogOpen,
+  const { data: doctors = [] } = useQuery<DoctorSummaryDto[]>({
+    queryKey: ['/api/doctors', 'ACTIVE', session?.token],
+    queryFn: () => fetchDoctors(session?.token, { status: 'ACTIVE' }),
+    enabled: state.isAssignDialogOpen && Boolean(session?.token),
   });
 
   const { data: hospitals = [] } = useQuery({
@@ -539,10 +534,10 @@ function ReferralDetailsPresenter({ referral, referralDetails, userRole, hideHea
               value={state.selectedDoctorId}
               onChange={(e: any) => state.setSelectedDoctorId(e.target.value)}
             >
-              {doctors.map((doc: any) => (
+              {doctors.map((doc) => (
                 <md-select-option key={doc.id} value={String(doc.id)}>
                   <div slot="headline">{doc.name}</div>
-                  <div slot="supporting-text" className="text-[12px] opacity-70">{doc.departmentName}</div>
+                  <div slot="supporting-text" className="text-[12px] opacity-70">{doc.departmentName || '未分配科室'}</div>
                 </md-select-option>
               ))}
             </md-outlined-select>

@@ -12,11 +12,9 @@ import { DetailsPanel } from '../components/common/DetailsPanel';
 import { DashboardView } from '../components/dashboard/DashboardView';
 import { ReferralDetailsView, REFERRAL_DETAILS_TABS } from '../components/records/ReferralDetailsView';
 import { REFERRAL_TYPE_LABELS } from '../config/styleConstants';
-import { StaffManagementView } from '../components/staff/StaffManagementView';
-import { StaffDetailsView, STAFF_DETAILS_TABS } from '../components/staff/StaffDetailsView';
-import { useCreationOverlay } from '../contexts/CreationContext';
-import { ReferralCreationForm } from '../components/records/ReferralCreationForm';
-import { TertiaryFab } from '../components/common/Buttons';
+import { MedicalStaffManagementView } from '../components/staff/MedicalStaffManagementView';
+import { MedicalStaffDetailsView } from '../components/staff/MedicalStaffDetailsView';
+import { DoctorSummaryDto } from '../api/doctors';
 import { queryClient } from '../utils/queryClient';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../contexts/AuthContext';
@@ -27,7 +25,7 @@ import { ProfileDetailsView } from '../components/profile/ProfileDetailsView';
 import { roleTranslations } from '../utils/roleTranslations';
 
 import { TRIAL_ADMIN_METRICS_CONFIG } from '../config/dashboardConfig';
-import { DashboardResponseDto, TrialAdminMetricsDto } from '../types';
+import { DashboardResponseDto, Referral, TrialAdminMetricsDto } from '../types';
 import { useDashboardActivity } from '../hooks/useDashboardActivity';
 import { mapActivityTypeToUI } from '../utils/activityMapper';
 import { resolveActivityNavigation } from '../utils/activityNavigation';
@@ -50,9 +48,43 @@ const TRIAL_ADMIN_TAB_TITLES: Record<TrialAdminPageName, string> = {
   [TrialAdminTabs.SECURITY]: '隐私安全'
 };
 
+function isDoctorSummary(item: DoctorSummaryDto | Referral | null): item is DoctorSummaryDto {
+  return item !== null && 'employeeNumber' in item && 'activeReferralCount' in item;
+}
+
+function getDetailsPanelTitle(
+  activePage: TrialAdminPageName,
+  selectedItem: DoctorSummaryDto | Referral | null
+): string {
+  if (activePage === TrialAdminTabs.STAFF) return '医护详情';
+  if (!selectedItem || isDoctorSummary(selectedItem)) return '转诊详情';
+  return selectedItem.type ? (REFERRAL_TYPE_LABELS[selectedItem.type] || selectedItem.type) : '转诊详情';
+}
+
+function getDetailsPanelSubtitle(
+  activePage: TrialAdminPageName,
+  selectedItem: DoctorSummaryDto | Referral | null
+): string {
+  if (!selectedItem) return '';
+  if (activePage === TrialAdminTabs.STAFF && isDoctorSummary(selectedItem)) {
+    return [selectedItem.employeeNumber, selectedItem.departmentName].filter(Boolean).join(' • ');
+  }
+  if (isDoctorSummary(selectedItem)) return '';
+  return (
+    selectedItem.studentNumber ||
+    (selectedItem.studentId ? String(selectedItem.studentId) : '') ||
+    (selectedItem.type ? (REFERRAL_TYPE_LABELS[selectedItem.type] || selectedItem.type) : '')
+  );
+}
+
+function getDetailsDisplayName(item: DoctorSummaryDto | Referral | null): string {
+  if (!item) return '';
+  return isDoctorSummary(item) ? item.name : item.studentName;
+}
+
 export function TrialAdminPage() {
   const [activePage, setActivePage] = React.useState<TrialAdminPageName>(TrialAdminTabs.DASHBOARD);
-  const [selectedItem, setSelectedItem] = React.useState<any>(null);
+  const [selectedItem, setSelectedItem] = React.useState<DoctorSummaryDto | Referral | null>(null);
   const [showProfileDetails, setShowProfileDetails] = React.useState(false);
   const [activeTab, setActiveTab] = React.useState('overview');
 
@@ -90,7 +122,7 @@ export function TrialAdminPage() {
             
             if (isMounted) {
               setActiveTab('overview');
-              setSelectedItem(data.baseInfo ? data.baseInfo : data);
+              setSelectedItem((data.baseInfo ? data.baseInfo : data) as Referral);
             }
           } catch (e: unknown) {
             if (isMounted) {
@@ -125,7 +157,6 @@ export function TrialAdminPage() {
     },
     enabled: activePage === TrialAdminTabs.DASHBOARD && !!session?.token
   });
-  const { openCreation, closeCreation, expandToFullscreen } = useCreationOverlay();
   const { data: activityData } = useDashboardActivity();
 
 
@@ -141,8 +172,6 @@ export function TrialAdminPage() {
   // Define tabs configuration for different detail views
   const getTabsForPage = () => {
     switch (activePage) {
-      case TrialAdminTabs.STAFF:
-        return STAFF_DETAILS_TABS;
       case TrialAdminTabs.REFERRAL_MANAGEMENT:
         return REFERRAL_DETAILS_TABS;
       default:
@@ -173,11 +202,23 @@ export function TrialAdminPage() {
         return (
           <>
             <CanvasHeader title={TRIAL_ADMIN_TAB_TITLES[activePage]} />
-            <StaffManagementView resetToken={lastEvent?.timestamp} onStaffSelect={setSelectedItem} selectedStaffId={selectedItem?.id} />
+            <MedicalStaffManagementView
+              resetToken={lastEvent?.timestamp}
+              onStaffSelect={setSelectedItem}
+              selectedStaffId={isDoctorSummary(selectedItem) ? selectedItem.id : undefined}
+            />
           </>
         );
       case TrialAdminTabs.REFERRAL_MANAGEMENT:
-        return <ReferralManagementView resetToken={lastEvent?.timestamp} userRole="trial-admin" onReferralSelect={setSelectedItem} selectedReferralId={selectedItem?.id} header={(loading) => <CanvasHeader title={TRIAL_ADMIN_TAB_TITLES[activePage]} isLoading={loading} />} />;
+        return (
+          <ReferralManagementView
+            resetToken={lastEvent?.timestamp}
+            userRole="trial-admin"
+            onReferralSelect={setSelectedItem}
+            selectedReferralId={selectedItem && !isDoctorSummary(selectedItem) ? selectedItem.id : undefined}
+            header={(loading) => <CanvasHeader title={TRIAL_ADMIN_TAB_TITLES[activePage]} isLoading={loading} />}
+          />
+        );
       case TrialAdminTabs.SECURITY:
         return (
           <>
@@ -276,26 +317,26 @@ export function TrialAdminPage() {
             <DetailsPanel
               isOpen={!!selectedItem}
               onClose={() => setSelectedItem(null)}
-              title={(selectedItem?.employeeNumber || selectedItem?.employeeId) ? '教师详情' : (selectedItem?.name ? '学生详情' : (selectedItem?.type ? (REFERRAL_TYPE_LABELS[selectedItem.type] || selectedItem.type) : '转诊详情'))}
-              subtitle={selectedItem?.studentNumber || (selectedItem?.studentId ? String(selectedItem.studentId) : '') || selectedItem?.collegeName || (selectedItem?.employeeId ? selectedItem?.department : '') || (selectedItem?.type ? REFERRAL_TYPE_LABELS[selectedItem.type] || selectedItem.type : '') || selectedItem?.major || selectedItem?.department || ''}
+              title={getDetailsPanelTitle(activePage, selectedItem)}
+              subtitle={getDetailsPanelSubtitle(activePage, selectedItem)}
               headerAvatar={
-                (selectedItem?.name || selectedItem?.studentName) ? (
+                getDetailsDisplayName(selectedItem) ? (
                   <div className="w-8 h-8 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center text-[14px] font-medium">
-                    {(selectedItem?.name || selectedItem?.studentName || '?').charAt(0)}
+                    {getDetailsDisplayName(selectedItem).charAt(0)}
                   </div>
                 ) : null
               }
-              icon={selectedItem?.name ? 'person' : 'description'}
+              icon={isDoctorSummary(selectedItem) ? 'person' : 'description'}
               tabs={tabs}
               activeTab={activeTab}
               onTabChange={setActiveTab}
             >
               {selectedItem && (
                 <>
-                  {activePage === TrialAdminTabs.STAFF && (
-                    <StaffDetailsView staff={selectedItem} activeTab={activeTab} onTabChange={setActiveTab} />
+                  {activePage === TrialAdminTabs.STAFF && isDoctorSummary(selectedItem) && (
+                    <MedicalStaffDetailsView doctor={selectedItem} />
                   )}
-                  {activePage === TrialAdminTabs.REFERRAL_MANAGEMENT && (
+                  {activePage === TrialAdminTabs.REFERRAL_MANAGEMENT && !isDoctorSummary(selectedItem) && (
                     <ReferralDetailsView 
                       referral={selectedItem} 
                       userRole="trial-admin" 

@@ -167,6 +167,8 @@ export function TertiaryFab({ icon, label, onClick }: ButtonProps) {
     <md-fab
       variant="tertiary"
       label={isCollapsed ? undefined : label}
+      aria-label={label}
+      title={isCollapsed ? label : undefined}
       onClick={onClick}
       className={`transition-all duration-200 ${isCollapsed ? '' : 'w-full'}`}
       style={{

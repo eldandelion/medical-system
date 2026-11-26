@@ -5,6 +5,7 @@ export * from './data/students';
 export * from './data/referrals';
 export * from './data/admin';
 export * from './data/teachers';
+export * from './data/doctors';
 export * from './data/references';
 export * from './data/notifications';
 export { generateTrackerSteps } from './data/referrals';

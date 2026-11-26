@@ -236,6 +236,20 @@ describe('ProfilePage', () => {
 
   it('does not render mentor rows for non-student roles', async () => {
     localStorage.setItem('mh_role', 'TEACHER');
+    const getMyProfileSpy = vi.spyOn(intakeApi, 'getMyProfile');
+    const getUserProfileSpy = vi.spyOn(intakeApi, 'getUserProfile').mockResolvedValue({
+      id: 2,
+      name: '艾米丽·沃森',
+      role: 'TEACHER',
+      email: 'emily@univ.edu.cn',
+      staffProfile: {
+        employeeNumber: 'EMP-00001',
+        organization: '心理学院',
+        department: '心理学院',
+        title: '专任教师 / 班导师',
+        contactNumber: '13800138002',
+      },
+    });
 
     render(
       <AuthProvider>
@@ -244,11 +258,21 @@ describe('ProfilePage', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('个人信息')).toBeDefined();
+      expect(screen.getByText('EMP-00001')).toBeDefined();
     });
 
+    expect(getMyProfileSpy).not.toHaveBeenCalled();
+    expect(getUserProfileSpy).toHaveBeenCalled();
+
+    expect(screen.getByText('艾米丽·沃森')).toBeDefined();
+    expect(screen.getByText('工号')).toBeDefined();
+    expect(screen.getByText('所属机构')).toBeDefined();
+    expect(screen.getByText('emily@univ.edu.cn')).toBeDefined();
+    expect(screen.getByText('专任教师 / 班导师')).toBeDefined();
+    expect(screen.getByText('13800138002')).toBeDefined();
     expect(screen.queryByText('主任辅导员')).toBeNull();
     expect(screen.queryByText('负责教师')).toBeNull();
+    expect(screen.queryByText('学号')).toBeNull();
   });
 
   it('Recovers student role from JWT token when mh_role in localStorage is stale', async () => {
@@ -267,5 +291,42 @@ describe('ProfilePage', () => {
       expect(screen.getByText('负责教师')).toBeDefined();
     });
     expect(localStorage.getItem('mh_role')).toBe('STUDENT');
+  });
+
+  it('shows error snackbar when staff profile loading fails and shows staff logout prompt', async () => {
+    localStorage.setItem('mh_role', 'TEACHER');
+    vi.spyOn(intakeApi, 'getUserProfile').mockRejectedValue(new Error('Network error'));
+
+    render(
+      <SnackbarProvider>
+        <AuthProvider>
+          <ProfilePage />
+        </AuthProvider>
+      </SnackbarProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('无法加载教职工资料，请稍后重试')).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByText('退出登录'));
+    expect(screen.getByText('退出登录后，再次进入需输入工号与密码重新验证。')).toBeDefined();
+  });
+
+  it('shows student identifier prompt in logout dialog for students', async () => {
+    render(
+      <SnackbarProvider>
+        <AuthProvider>
+          <ProfilePage />
+        </AuthProvider>
+      </SnackbarProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('退出登录')).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByText('退出登录'));
+    expect(screen.getByText('退出登录后，再次进入需输入学号与密码重新验证。')).toBeDefined();
   });
 });

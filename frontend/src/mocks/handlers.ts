@@ -20,6 +20,7 @@ import {
   mockDegreeLevelsDb,
   getMockTeachersSummary,
   getMockTeacherDetail,
+  getMockDoctorsSummary,
 } from './db';
 import {
   SchoolDto,
@@ -1602,6 +1603,38 @@ export const handlers = [
     }
 
     return HttpResponse.json({ success: true, newId: targetReferral.id });
+  }),
+
+  http.get(api('/api/doctors'), async ({ request }) => {
+    if (import.meta.env.MODE !== 'test') {
+      await delay(MOCK_DELAY_MS);
+      try {
+        const { bypass } = await import('msw');
+        const res = await fetch(bypass(request));
+        if (res.ok) {
+          return HttpResponse.json(await res.json());
+        }
+        if (res.status >= 400 && res.status < 500) {
+          const errBody = await res.json().catch(() => ({}));
+          return HttpResponse.json(errBody, { status: res.status });
+        }
+      } catch (e) {
+        console.warn("Could not fetch real doctors, falling back to mock", e);
+      }
+    }
+
+    const authHeader = request.headers.get('Authorization') || '';
+    const isTrialAdmin = authHeader.includes('trial_admin');
+    const isSystemAdmin = !isTrialAdmin && authHeader.includes('admin');
+    if (!isTrialAdmin && !isSystemAdmin) {
+      return HttpResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    const url = new URL(request.url);
+    const keyword = url.searchParams.get('keyword') || undefined;
+    const status = url.searchParams.get('status') || undefined;
+    const hospitalName = isTrialAdmin ? '中南大学湘雅医院' : undefined;
+    return HttpResponse.json(getMockDoctorsSummary({ keyword, status, hospitalName }));
   }),
 
   http.get(api('/api/doctors/:id/calendar'), async ({ request, params }) => {

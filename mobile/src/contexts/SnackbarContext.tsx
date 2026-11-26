@@ -51,13 +51,12 @@ export const SnackbarProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 };
 
+const NOOP_SNACKBAR: SnackbarContextType = {
+  showSnackbar: () => {},
+  hideSnackbar: () => {},
+};
+
 export const useSnackbar = (): SnackbarContextType => {
   const context = useContext(SnackbarContext);
-  if (!context) {
-    return {
-      showSnackbar: () => {},
-      hideSnackbar: () => {},
-    };
-  }
-  return context;
+  return context ?? NOOP_SNACKBAR;
 };

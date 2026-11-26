@@ -1,10 +1,8 @@
 #!/usr/bin/env node
 // Browser checks against a disposable, explicitly seeded local H2 environment only.
 // Reuses installed Puppeteer and Chrome; does not download browsers or dependencies.
-const {createRequire}=require('node:module');
-const {resolve}=require('node:path');
 const assert=require('node:assert/strict');
-const puppeteer=createRequire(resolve(__dirname,'../frontend/package.json'))('puppeteer');
+const { launchBrowser } = require('./lib/browser.cjs');
 const mobile=process.env.E2E_MOBILE_URL;
 const backend=process.env.E2E_BACKEND_URL;
 for(const value of [mobile,backend]) {
@@ -20,7 +18,7 @@ async function clickText(page,text){
   await page.evaluate(t=>[...document.querySelectorAll('button,md-filled-button')].find(e=>e.textContent.trim().endsWith(t)).click(),text);
 }
 (async()=>{
- const browser=await puppeteer.launch({executablePath:process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true,args:['--disable-background-networking']});
+ const browser=await launchBrowser();
  try {
   async function session(identifier,password){
    const context=await browser.createBrowserContext();const page=await context.newPage();

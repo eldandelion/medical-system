@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ZERO_SHA="0000000000000000000000000000000000000000"
+has_refs=0
+has_non_delete=0
+
+while read -r _ local_sha _ _; do
+  [ -z "${local_sha:-}" ] && continue
+  has_refs=1
+  if [ "$local_sha" != "$ZERO_SHA" ]; then
+    has_non_delete=1
+  fi
+done
+
+if [ "$has_refs" -eq 1 ] && [ "$has_non_delete" -eq 0 ]; then
+  echo "Remote branch deletion push detected; skipping pre-push verification."
+  exit 0
+fi
+
+ROOT_DIR="$(git rev-parse --show-toplevel)"
+PRE_PUSH_MODE="${PRE_PUSH_MODE:-full}"
+
+echo "Running pre-push verification (PRE_PUSH_MODE=${PRE_PUSH_MODE})..."
+echo "Emergency bypass tip: git push --no-verify"
+
+case "$PRE_PUSH_MODE" in
+  full)
+    "$ROOT_DIR/scripts/verify-before-push.sh"
+    ;;
+  e2e-only)
+    "$ROOT_DIR/scripts/verify-before-push.sh" --e2e-only
+    ;;
+  skip-e2e)
+    "$ROOT_DIR/scripts/verify-before-push.sh" --skip-e2e
+    ;;
+  *)
+    echo "ERROR: Invalid PRE_PUSH_MODE='${PRE_PUSH_MODE}'. Expected one of: full, e2e-only, skip-e2e." >&2
+    exit 1
+    ;;
+esac

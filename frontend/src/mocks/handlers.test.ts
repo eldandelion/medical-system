@@ -153,6 +153,11 @@ describe('MSW Handlers - Teachers & Student Assignment', () => {
       headers: { Authorization: 'Bearer mock_teacher_token_zhang' }
     });
     expect(res.status).toBe(403);
+
+    const trialAdminRes = await fetch('http://localhost:3000/api/teachers', {
+      headers: { Authorization: 'Bearer mock_trial_admin_token' }
+    });
+    expect(trialAdminRes.status).toBe(403);
   });
 
   it('should list teachers with assignedStudentCount and fetch teacher detail caseload', async () => {
@@ -637,6 +642,55 @@ describe('MSW Handlers - Student Assigned Teacher EmployeeNumber & 4xx Guard', (
       server.close();
       globalThis.fetch = prevFetch;
       server.listen({ onUnhandledRequest: 'error' });
+    }
+  });
+});
+
+describe('MSW Handlers - Doctors (Medical Staff)', () => {
+  it('returns doctors scoped to 中南大学湘雅医院 for trial_admin', async () => {
+    const res = await fetch('http://localhost:3000/api/doctors', {
+      headers: { Authorization: 'Bearer mock_trial_admin_token' },
+    });
+    expect(res.status).toBe(200);
+    const doctors = await res.json();
+    expect(Array.isArray(doctors)).toBe(true);
+    const names = doctors.map((d: { name: string }) => d.name);
+    expect(names).toContain('李医生');
+    expect(names).toContain('王医生');
+    expect(names).toContain('刘医生（待审核）');
+    expect(doctors.every((d: { hospitalName: string | null }) => d.hospitalName === '中南大学湘雅医院')).toBe(true);
+  });
+
+  it('returns doctors for system admin and supports status and keyword filtering', async () => {
+    const allRes = await fetch('http://localhost:3000/api/doctors', {
+      headers: { Authorization: 'Bearer mock_admin_token' },
+    });
+    expect(allRes.status).toBe(200);
+    const allDoctors = await allRes.json();
+    expect(allDoctors.length).toBeGreaterThanOrEqual(3);
+
+    const filteredRes = await fetch('http://localhost:3000/api/doctors?status=ACTIVE&keyword=李医生', {
+      headers: { Authorization: 'Bearer mock_admin_token' },
+    });
+    expect(filteredRes.status).toBe(200);
+    const filteredDoctors = await filteredRes.json();
+    expect(filteredDoctors).toHaveLength(1);
+    expect(filteredDoctors[0].name).toBe('李医生');
+    expect(filteredDoctors[0].status).toBe('ACTIVE');
+  });
+
+  it('rejects unauthorized roles and unauthenticated requests with 403', async () => {
+    const unauthorizedHeaders = [
+      { Authorization: 'Bearer mock_teacher_token_zhang' },
+      { Authorization: 'Bearer mock_head_councillor_token_wang' },
+      { Authorization: 'Bearer mock_student_token_zhang' },
+      { Authorization: 'Bearer mock_doctor_token_li' },
+      undefined,
+    ];
+
+    for (const headers of unauthorizedHeaders) {
+      const res = await fetch('http://localhost:3000/api/doctors', headers ? { headers } : undefined);
+      expect(res.status).toBe(403);
     }
   });
 });

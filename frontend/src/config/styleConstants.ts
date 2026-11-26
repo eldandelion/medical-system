@@ -1,3 +1,5 @@
+import { AccountStatus } from '../types/admin';
+
 export const RISK_LEVEL_STYLES: Record<string, string> = {
   HIGH: 'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]',
   MEDIUM: 'bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]',
@@ -73,6 +75,20 @@ export const TONAL_BADGE_TONES = {
     dot: 'bg-[var(--md-sys-color-outline)]',
   },
 } as const;
+
+export const ACCOUNT_STATUS_LABELS: Record<AccountStatus, string> = {
+  ACTIVE: '已启用',
+  PENDING_APPROVAL: '待审核',
+  DISABLED: '已禁用',
+  DELETED: '已注销',
+};
+
+export const ACCOUNT_STATUS_TONES: Record<AccountStatus, { container: string; dot: string }> = {
+  ACTIVE: TONAL_BADGE_TONES.positive,
+  PENDING_APPROVAL: TONAL_BADGE_TONES.warning,
+  DISABLED: TONAL_BADGE_TONES.neutral,
+  DELETED: TONAL_BADGE_TONES.error,
+};
 
 export const STATUS_LABELS: Record<string, string> = {
   APPROVED: '已批准',

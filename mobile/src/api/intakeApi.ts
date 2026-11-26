@@ -269,6 +269,25 @@ export interface StudentProfileDto {
   assignedTeacher?: StaffContactDto | null;
 }
 
+export interface StaffProfileDetailsDto {
+  employeeNumber: string;
+  organization?: string | null;
+  department?: string | null;
+  title?: string | null;
+  contactNumber?: string | null;
+}
+
+export interface UserProfileDto {
+  id: number;
+  name: string;
+  role: string;
+  email: string;
+  avatarInitial?: string | null;
+  avatarBg?: string | null;
+  passwordLastChanged?: string | null;
+  staffProfile?: StaffProfileDetailsDto | null;
+}
+
 export interface SubmitScaleResponse {
   scaleCode: string;
   status: string;
@@ -376,6 +395,8 @@ export const intakeApi = {
   getMe: () => request<StudentDto>('/api/auth/me'),
 
   getMyProfile: () => request<StudentProfileDto>('/api/students/me/profile'),
+
+  getUserProfile: () => request<UserProfileDto>('/api/user/profile'),
 
   // Scales
   getScales: () => request<ScaleSummaryDto[]>('/api/scales'),

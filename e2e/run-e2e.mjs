@@ -100,15 +100,27 @@ async function scaleDetail(token) {
   return json;
 }
 
+const ZERO_RISK_DEFAULTS = {
+  ghq_18: 1,
+  ghq_19: 1,
+  ghq_20: [],
+  ghq_21: 1,
+  ghq_22: 1,
+  ghq_23: 1,
+  ghq_24: 1,
+  G31: 1,
+};
+
 /**
- * Build a full answer set. phq9 / gad7 overrides let scenarios control the
- * clinical score; everything else gets the lowest/minimal valid answer.
+ * Build a full answer set. Overrides let scenarios control clinical scores
+ * or risk factors; otherwise zero-risk defaults or minimal valid answers apply.
  */
 function buildAnswers(detail, overrides = {}) {
   const answers = {};
   for (const q of detail.questions) {
     const code = q.code || q.id;
     if (code in overrides) { answers[code] = overrides[code]; continue; }
+    if (code in ZERO_RISK_DEFAULTS) { answers[code] = ZERO_RISK_DEFAULTS[code]; continue; }
     const opts = q.options || q.customOptions || [];
     if (opts.length) {
       const numeric = opts.filter(o => typeof o.value === 'number');
@@ -140,9 +152,17 @@ async function submit(token, answers) {
   return { status, json };
 }
 
-async function highRisk(hcToken, includeMedium = false) {
-  const { status, json } = await req(hcToken, `/api/students/high-risk${includeMedium ? '?includeMedium=true' : ''}`);
-  return { status, json: json ?? [] };
+async function fetchStudents(token) {
+  const { status, json } = await req(token, '/api/students');
+  return { status, json: Array.isArray(json) ? json : [] };
+}
+
+async function fetchStudent(token, studentId) {
+  return req(token, `/api/students/${studentId}`);
+}
+
+async function fetchPsychometrics(token, studentId) {
+  return req(token, `/api/students/${studentId}/psychometrics`);
 }
 
 // --------------------------------------------------------------- scenarios ---
@@ -169,14 +189,33 @@ scenarios.push(['S1 auth & permission boundaries', async () => {
   const teacherPut = await req(T.teacher, `/api/students/${STUDENTS.high.id}/health-profile`, { method: 'PUT', body: { scidDiagnosis: 'x' } });
   check('teacher cannot write diagnosis (403)', teacherPut.status === 403, `got ${teacherPut.status}`);
 
+  const adminDoctors = await req(T.admin, '/api/doctors');
+  check('trial admin can list doctors (200)', adminDoctors.status === 200 && Array.isArray(adminDoctors.json) && adminDoctors.json.length > 0, `got ${adminDoctors.status}`);
+
+  const adminTeachers = await req(T.admin, '/api/teachers');
+  check('trial admin cannot list teachers (403)', adminTeachers.status === 403, `got ${adminTeachers.status}`);
+
+  const hcTeachers = await req(T.hc, '/api/teachers');
+  check('head counsellor can list teachers (200)', hcTeachers.status === 200 && Array.isArray(hcTeachers.json) && hcTeachers.json.length > 0, `got ${hcTeachers.status}`);
+
+  const hcDoctors = await req(T.hc, '/api/doctors');
+  check('head counsellor cannot list doctors (403)', hcDoctors.status === 403, `got ${hcDoctors.status}`);
+
+  const teacherDoctors = await req(T.teacher, '/api/doctors');
+  check('teacher cannot list doctors (403)', teacherDoctors.status === 403, `got ${teacherDoctors.status}`);
+
   const studentTok = await login(STUDENTS.low.number, STUDENTS.low.password);
-  const studentHr = await req(studentTok, '/api/students/high-risk');
-  // 401/403 outright, or 200 visibility-filtered to empty/self-only (current backend design)
-  const filteredSafe = studentHr.status === 200 &&
-    (studentHr.json || []).every(s => String(s.studentId) === String(STUDENTS.low.id));
-  check('student high-risk access blocked or visibility-filtered',
-    [401, 403].includes(studentHr.status) || filteredSafe,
-    `got ${studentHr.status} body=${JSON.stringify(studentHr.json).slice(0, 120)}`);
+  const studentList = await fetchStudents(studentTok);
+  const selfOnlySafe = studentList.status === 200 &&
+    studentList.json.every(s => String(s.id) === String(STUDENTS.low.id));
+  check('student /api/students is visibility-filtered to self only',
+    selfOnlySafe,
+    `got ${studentList.status} len=${studentList.json.length}`);
+
+  const otherStudent = await fetchStudent(studentTok, STUDENTS.high.id);
+  check('student cannot read another student record (403/404)',
+    [403, 404].includes(otherStudent.status),
+    `got ${otherStudent.status}`);
 }]);
 
 scenarios.push(['S2 teacher dispatch visible to student', async () => {
@@ -204,30 +243,24 @@ scenarios.push(['S3 draft + low-risk submission', async () => {
   const { status, json } = await submit(tok, answers);
   check('low submit -> COMPLETED', status === 200 && json?.status === 'COMPLETED', `${status} ${JSON.stringify(json).slice(0, 120)}`);
 
-  const hr = await highRisk(T.hc, false);
-  const found = hr.json.find(s => s.studentNumber === STUDENTS.low.number);
-  check('low-risk student absent from strict high-risk list', hr.status === 200 && !found,
-    found ? JSON.stringify(found) : '');
+  const stu = await fetchStudent(T.hc, STUDENTS.low.id);
+  check('low-risk student retains LOW risk level',
+    stu.status === 200 && stu.json?.riskLevel === 'LOW',
+    `got ${stu.status} risk=${stu.json?.riskLevel}`);
 }]);
 
-scenarios.push(['S4 medium-risk banding (phq9 = 10)', async () => {
+scenarios.push(['S4 medium-risk banding (ghq12 = 3)', async () => {
   await dispatch(T.hc, STUDENTS.medium.id);
   const tok = await login(STUDENTS.medium.number, STUDENTS.medium.password);
   const detail = await scaleDetail(tok);
-  const overrides = {};
-  for (let i = 1; i <= 9; i++) overrides[`phq9_${i}`] = 0;
-  for (let i = 1; i <= 7; i++) overrides[`gad7_${i}`] = 0;
-  overrides.phq9_1 = 3; overrides.phq9_2 = 3; overrides.phq9_3 = 2; overrides.phq9_4 = 2; // sum = 10, phq9_9 = 0
-  const answers = buildAnswers(detail, overrides);
+  const answers = buildAnswers(detail, { ghq_1: 2, ghq_2: 2, ghq_3: 2 });
   const { status, json } = await submit(tok, answers);
   check('medium submit -> COMPLETED', status === 200 && json?.status === 'COMPLETED', `${status} ${JSON.stringify(json).slice(0, 120)}`);
 
-  const strict = await highRisk(T.hc, false);
-  check('medium student absent when includeMedium=false',
-    !strict.json.find(s => s.studentNumber === STUDENTS.medium.number));
-  const wide = await highRisk(T.hc, true);
-  const inWide = wide.json.find(s => s.studentNumber === STUDENTS.medium.number);
-  check('medium student present when includeMedium=true', !!inWide, JSON.stringify(wide.json.map(s => s.studentNumber)));
+  const stu = await fetchStudent(T.hc, STUDENTS.medium.id);
+  check('medium-risk student attains MEDIUM risk level',
+    stu.status === 200 && stu.json?.riskLevel === 'MEDIUM',
+    `got ${stu.status} risk=${stu.json?.riskLevel}`);
 }]);
 
 scenarios.push(['S5 acute flag forces HIGH (phq9_9 = 1)', async () => {
@@ -241,19 +274,18 @@ scenarios.push(['S5 acute flag forces HIGH (phq9_9 = 1)', async () => {
   const { status, json } = await submit(tok, buildAnswers(detail, overrides));
   check('acute submit -> COMPLETED', status === 200 && json?.status === 'COMPLETED', `${status}`);
 
-  const hr = await highRisk(T.hc, true);
-  const entry = hr.json.find(s => s.studentNumber === STUDENTS.high.number);
-  check('acute student in high-risk list', !!entry, JSON.stringify(hr.json.map(s => s.studentNumber)));
-  check('SUICIDAL_IDEATION flag present', !!(entry?.riskFlags || []).includes('SUICIDAL_IDEATION'),
-    JSON.stringify(entry?.riskFlags));
+  const stu = await fetchStudent(T.hc, STUDENTS.high.id);
+  check('acute student attains HIGH risk level',
+    stu.status === 200 && stu.json?.riskLevel === 'HIGH',
+    `got ${stu.status} risk=${stu.json?.riskLevel}`);
 
-  // HIGH entries must sort before MEDIUM entries
-  const sev = s => (s.riskFlags?.length ? 'HIGH' : 'MEDIUM'); // list orders HIGH first; verify no HIGH after a MEDIUM
-  let firstMedium = hr.json.findIndex(s => s.severityLevel === 'MEDIUM' || (!s.riskFlags?.length && s.studentNumber === STUDENTS.medium.number));
-  let lastHigh = -1;
-  hr.json.forEach((s, i) => { if (s.riskFlags?.length) lastHigh = i; });
-  check('HIGH entries ordered before MEDIUM', firstMedium === -1 || lastHigh < firstMedium,
-    `firstMedium=${firstMedium} lastHigh=${lastHigh}`);
+  const psy = await fetchPsychometrics(T.hc, STUDENTS.high.id);
+  const hasSuicidalFlag = psy.status === 200 &&
+    Array.isArray(psy.json?.riskFlags) &&
+    psy.json.riskFlags.some(f => f.label === 'SUICIDAL_IDEATION' && f.value === true);
+  check('SUICIDAL_IDEATION flag positive in psychometrics',
+    hasSuicidalFlag,
+    `status=${psy.status} flags=${JSON.stringify(psy.json?.riskFlags)}`);
 }]);
 
 let highRiskReferralId = null;
@@ -285,9 +317,9 @@ scenarios.push(['S6 referral lifecycle', async () => {
   if (approve.status === 200) check('HC approves referral', true, approve.json?.status);
   else skip('HC approves referral', `approve returned ${approve.status}: ${JSON.stringify(approve.json).slice(0, 120)} (hospital may lack trial admin)` );
 
-  const doctors = await req(T.hc, '/api/doctors');
-  check('doctors list 200', doctors.status === 200 && doctors.json.length > 0, `${doctors.status}`);
-  const doctor = doctors.json.find(d => d.id) || doctors.json[0];
+  const doctors = await req(T.admin, '/api/doctors');
+  check('doctors list 200', doctors.status === 200 && Array.isArray(doctors.json) && doctors.json.length > 0, `${doctors.status}`);
+  const doctor = (doctors.json || []).find(d => d.employeeNumber === 'DOC-00001') || (doctors.json || [])[0];
 
   const assign = await req(T.admin, `/api/referrals/${referralId}/assign-doctor`, { method: 'POST', body: { doctorId: doctor.id } });
   if (assign.status === 200) check('trial admin assigns doctor', true, assign.json?.status);
@@ -322,9 +354,10 @@ scenarios.push(['S7 doctor diagnosis write + propagation', async () => {
   check('student referral details show diagnosis', det.status === 200 && det.json?.triageInfo?.scidDiagnosis === diagnosis,
     JSON.stringify(det.json?.triageInfo).slice(0, 150));
 
-  const hr = await highRisk(T.hc, false);
-  const entry = hr.json.find(s => s.studentNumber === STUDENTS.high.number);
-  check('high-risk list shows diagnosis', entry?.scidDiagnosis === diagnosis, JSON.stringify(entry?.scidDiagnosis));
+  const psy = await fetchPsychometrics(T.hc, STUDENTS.high.id);
+  check('student psychometrics shows diagnosis',
+    psy.status === 200 && psy.json?.scidDiagnosis === diagnosis,
+    JSON.stringify(psy.json?.scidDiagnosis));
 }]);
 
 scenarios.push(['S8 duplicate id-card regression (no 500)', async () => {

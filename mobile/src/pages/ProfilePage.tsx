@@ -1,12 +1,31 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { intakeApi, StudentProfileDto } from '../api/intakeApi';
+import { useSnackbar } from '../contexts/SnackbarContext';
+import { intakeApi, StudentDto, StudentProfileDto, UserProfileDto } from '../api/intakeApi';
 import { OutlinedButton, PrimaryButton } from '../components/common/Buttons';
 import { StaffContactDialog } from '../components/profile/StaffContactDialog';
 import { setCenteredDialogAnimation } from '../utils/dialogAnimation';
 import { formatStaffContact } from '../utils/staffContact';
 import type { MdDialog } from '@material/web/dialog/dialog';
+
+interface ProfileInfoRow {
+  id: string;
+  icon: string;
+  title: string;
+  value?: React.ReactNode;
+  trailing?: React.ReactNode;
+  onClick?: () => void;
+}
+
+const ICON_22_STYLE = { '--md-icon-size': '22px', fontSize: '22px', width: '22px', height: '22px' } as React.CSSProperties;
+const ICON_20_STYLE = { '--md-icon-size': '20px', fontSize: '20px', width: '20px', height: '20px' } as React.CSSProperties;
+const ICON_18_STYLE = { '--md-icon-size': '18px', fontSize: '18px', width: '18px', height: '18px' } as React.CSSProperties;
+const LOGOUT_DIALOG_STYLE = {
+  maxWidth: 'min(420px, calc(100vw - 32px))',
+  minWidth: '300px',
+  '--md-dialog-container-shape': '28px',
+} as React.CSSProperties;
 
 function formatBirthday(birthday?: string | null): string {
   if (!birthday) return '未填报';
@@ -21,283 +40,257 @@ function formatBirthday(birthday?: string | null): string {
   return trimmed || '未填报';
 }
 
-const getItemCornerRadius = (index: number, total: number): string => {
+function getItemCornerRadius(index: number, total: number): string {
   if (total <= 1) return 'rounded-[20px]';
   if (index === 0) return 'rounded-t-[20px] rounded-b-[4px]';
   if (index === total - 1) return 'rounded-t-[4px] rounded-b-[20px]';
   return 'rounded-[4px]';
-};
+}
 
-export const ProfilePage: React.FC = () => {
-  const { student, token, role, logout } = useAuth();
+function buildAvatarBadge(firstLetter: string): React.ReactNode {
+  return (
+    <div className="w-10 h-10 rounded-full bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] flex items-center justify-center font-bold text-base shrink-0 shadow-xs">
+      {firstLetter}
+    </div>
+  );
+}
+
+function buildStudentInfoRows(
+  student: StudentDto,
+  profile: StudentProfileDto | null,
+  firstLetter: string,
+  onSelectStaff: (role: 'headCounsellor' | 'assignedTeacher') => void,
+): ProfileInfoRow[] {
+  return [
+    { id: 'photo', icon: 'photo_camera', title: '个人资料照片', trailing: buildAvatarBadge(firstLetter) },
+    { id: 'name', icon: 'badge', title: '姓名', value: profile?.fullName || student.fullName },
+    { id: 'studentNumber', icon: 'tag', title: '学号', value: profile?.studentNumber || student.studentNumber },
+    { id: 'headCounsellor', icon: 'supervisor_account', title: '主任辅导员', value: formatStaffContact(profile?.headCounsellor), onClick: () => onSelectStaff('headCounsellor') },
+    { id: 'assignedTeacher', icon: 'assignment_ind', title: '负责教师', value: formatStaffContact(profile?.assignedTeacher), onClick: () => onSelectStaff('assignedTeacher') },
+    { id: 'gender', icon: 'person', title: '性别', value: profile?.demographics?.gender || '未填报' },
+    { id: 'ethnicity', icon: 'groups', title: '民族', value: profile?.demographics?.ethnicity || '未填报' },
+    { id: 'phone', icon: 'call', title: '电话', value: profile?.phone || student.phone },
+    { id: 'email', icon: 'mail', title: '邮箱', value: profile?.demographics?.email || '未填报' },
+    { id: 'birthday', icon: 'cake', title: '生日', value: formatBirthday(profile?.demographics?.birthday) },
+    { id: 'major', icon: 'school', title: '院系专业', value: profile?.demographics?.major || '未填报' },
+    { id: 'address', icon: 'home', title: '住址', value: profile?.demographics?.homeAddress || '未填报' },
+  ];
+}
+
+function buildStaffInfoRows(
+  student: StudentDto,
+  staffUserProfile: UserProfileDto | null,
+  firstLetter: string,
+): ProfileInfoRow[] {
+  const sp = staffUserProfile?.staffProfile;
+  return [
+    { id: 'photo', icon: 'photo_camera', title: '个人资料照片', trailing: buildAvatarBadge(firstLetter) },
+    { id: 'name', icon: 'badge', title: '姓名', value: staffUserProfile?.name || student.fullName },
+    { id: 'employeeNumber', icon: 'tag', title: '工号', value: sp?.employeeNumber || student.studentNumber || '未填报' },
+    { id: 'organization', icon: 'apartment', title: '所属机构', value: sp?.organization || '未填报' },
+    { id: 'department', icon: 'school', title: '所属部门', value: sp?.department || '未填报' },
+    { id: 'title', icon: 'work', title: '职务', value: sp?.title || '未填报' },
+    { id: 'phone', icon: 'call', title: '电话', value: sp?.contactNumber || student.phone || '未填报' },
+    { id: 'email', icon: 'mail', title: '邮箱', value: staffUserProfile?.email || '未填报' },
+  ];
+}
+
+function ProfileInfoRowItem({ row, index, total }: { row: ProfileInfoRow; index: number; total: number }) {
+  const cornerRadius = getItemCornerRadius(index, total);
+  const isInteractive = Boolean(row.onClick);
+  const interactiveClasses = isInteractive
+    ? 'cursor-pointer hover:bg-[var(--md-sys-color-surface-container)] active:bg-[var(--md-sys-color-surface-container-high)] transition-colors'
+    : '';
+  const handleKeyDown = isInteractive
+    ? (e: React.KeyboardEvent<HTMLDivElement>) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          row.onClick?.();
+        }
+      }
+    : undefined;
+
+  return (
+    <div
+      onClick={row.onClick}
+      role={isInteractive ? 'button' : undefined}
+      tabIndex={isInteractive ? 0 : undefined}
+      onKeyDown={handleKeyDown}
+      className={`px-4 py-3.5 flex items-center gap-4 min-h-[56px] bg-[var(--md-sys-color-surface-container-low)] ${cornerRadius} ${interactiveClasses}`}
+    >
+      <md-icon className="text-[var(--md-sys-color-on-surface-variant)] shrink-0" style={ICON_22_STYLE}>
+        {row.icon}
+      </md-icon>
+      <div className="flex-1 min-w-0">
+        <div className="text-sm font-medium text-[var(--md-sys-color-on-surface)] leading-snug">{row.title}</div>
+        {row.value && (
+          <div className="text-xs text-[var(--md-sys-color-on-surface-variant)] mt-0.5 truncate font-normal">
+            {row.value}
+          </div>
+        )}
+      </div>
+      {row.trailing}
+      {isInteractive && (
+        <md-icon className="text-[var(--md-sys-color-on-surface-variant)] shrink-0" style={ICON_20_STYLE}>
+          chevron_right
+        </md-icon>
+      )}
+    </div>
+  );
+}
+
+function PrivacyStatementCard() {
+  return (
+    <div className="p-5 rounded-2xl bg-[var(--md-sys-color-surface-container-low)]">
+      <div className="flex items-center gap-2 text-[var(--md-sys-color-primary)] mb-2">
+        <md-icon style={ICON_18_STYLE}>shield</md-icon>
+        <h4 className="text-xs font-bold uppercase tracking-wider">医疗与数据安全须知</h4>
+      </div>
+      <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+        1. 本系统为中南大学心理健康档案采集专用通道，所有测试题目与回答均经过端到端加密传输。<br />
+        2. 为避免给您带来不必要的心理压力，移动端不展示临床量化评分或诊断性标签；数据导入后由专业心理咨询师或校医院精神科医师进行综合评定。<br />
+        3. 如遇突发情绪困扰或紧急求助，请拨打中南大学心理求助热线或联系您的辅导员老师。
+      </p>
+    </div>
+  );
+}
+
+function LogoutConfirmationDialog({
+  dialogRefCallback,
+  isStudentProfile,
+  onCancel,
+  onConfirm,
+}: {
+  dialogRefCallback: (node: MdDialog | null) => void;
+  isStudentProfile: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  if (typeof document === 'undefined') return null;
+  const identifierLabel = isStudentProfile ? '学号' : '工号';
+  return createPortal(
+    <md-dialog ref={dialogRefCallback} style={LOGOUT_DIALOG_STYLE}>
+      <div slot="headline" className="px-6 pt-6 pb-2 text-xl font-bold text-[var(--md-sys-color-on-surface)]">
+        确认退出登录？
+      </div>
+      <div slot="content" className="px-6 py-2 text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+        {`退出登录后，再次进入需输入${identifierLabel}与密码重新验证。`}
+      </div>
+      <div slot="actions" className="px-6 pb-6 pt-3 flex items-center justify-end gap-3">
+        <OutlinedButton label="取消" className="h-10 min-h-[40px] px-5 text-sm" onClick={onCancel} />
+        <PrimaryButton label="确认退出" className="h-10 min-h-[40px] px-5 text-sm" onClick={onConfirm} />
+      </div>
+    </md-dialog>,
+    document.body
+  );
+}
+
+function useProfileData(
+  studentNumber: string | undefined,
+  token: string | null,
+  hasStudent: boolean,
+  isStudentProfile: boolean,
+) {
+  const { showSnackbar } = useSnackbar();
   const [profile, setProfile] = useState<StudentProfileDto | null>(null);
-  const [selectedStaffRole, setSelectedStaffRole] = useState<
-    'headCounsellor' | 'assignedTeacher' | null
-  >(null);
-  const handleCloseStaffContact = useCallback(() => {
-    setSelectedStaffRole(null);
-  }, []);
-  const logoutDialogRef = useRef<MdDialog>(null);
-  const setLogoutDialogRef = useCallback((node: MdDialog | null) => {
-    (logoutDialogRef as React.MutableRefObject<MdDialog | null>).current = node;
-    if (node) {
-      setCenteredDialogAnimation(node);
-    }
-  }, []);
+  const [staffUserProfile, setStaffUserProfile] = useState<UserProfileDto | null>(null);
 
   useEffect(() => {
     let isMounted = true;
-    intakeApi
-      .getMyProfile()
-      .then((data) => {
-        if (isMounted && data) {
-          setProfile(data);
-        }
-      })
-      .catch((err) => {
-        console.warn('Failed to load profile:', err);
-      });
+    setProfile(null);
+    setStaffUserProfile(null);
+    if (!token && !hasStudent) {
+      return () => {
+        isMounted = false;
+      };
+    }
+
+    const requestPromise = isStudentProfile
+      ? intakeApi.getMyProfile().then((data) => {
+          if (isMounted && data) setProfile(data);
+        })
+      : intakeApi.getUserProfile().then((data) => {
+          if (isMounted && data) setStaffUserProfile(data);
+        });
+
+    requestPromise.catch((err) => {
+      console.warn('Failed to load profile:', err);
+      if (isMounted) {
+        showSnackbar({
+          message: isStudentProfile ? '无法加载个人资料，请稍后重试' : '无法加载教职工资料，请稍后重试',
+          variant: 'error',
+        });
+      }
+    });
 
     return () => {
       isMounted = false;
     };
-  }, [student?.studentNumber, token]);
+  }, [studentNumber, token, hasStudent, isStudentProfile, showSnackbar]);
+
+  return { profile, staffUserProfile };
+}
+
+function useLogoutDialog(logout: () => void) {
+  const logoutDialogRef = useRef<MdDialog>(null);
+  const setLogoutDialogRef = useCallback((node: MdDialog | null) => {
+    (logoutDialogRef as React.MutableRefObject<MdDialog | null>).current = node;
+    if (node) setCenteredDialogAnimation(node);
+  }, []);
+  const openDialog = useCallback(() => logoutDialogRef.current?.show(), []);
+  const closeDialog = useCallback(() => logoutDialogRef.current?.close(), []);
+  const confirmLogout = useCallback(() => {
+    logoutDialogRef.current?.close();
+    logout();
+  }, [logout]);
+  return { setLogoutDialogRef, openDialog, closeDialog, confirmLogout };
+}
+
+export const ProfilePage: React.FC = () => {
+  const { student, token, role, logout } = useAuth();
+  const [selectedStaffRole, setSelectedStaffRole] = useState<'headCounsellor' | 'assignedTeacher' | null>(null);
+  const handleCloseStaffContact = useCallback(() => setSelectedStaffRole(null), []);
+  const { setLogoutDialogRef, openDialog, closeDialog, confirmLogout } = useLogoutDialog(logout);
+
+  const normalizedRole = role?.trim().toUpperCase();
+  const isStudentProfile = !normalizedRole || normalizedRole === 'STUDENT';
+  const { profile, staffUserProfile } = useProfileData(student?.studentNumber, token, Boolean(student), isStudentProfile);
 
   if (!student) return null;
 
-  const firstLetter = student.fullName ? student.fullName.slice(0, 1) : '学';
-  const normalizedRole = role?.trim().toUpperCase();
-  const isStudentProfile = !normalizedRole || normalizedRole === 'STUDENT';
-
-  const infoRows: Array<{
-    id: string;
-    icon: string;
-    title: string;
-    value?: React.ReactNode;
-    trailing?: React.ReactNode;
-    onClick?: () => void;
-  }> = [
-    {
-      id: 'photo',
-      icon: 'photo_camera',
-      title: '个人资料照片',
-      trailing: (
-        <div className="w-10 h-10 rounded-full bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] flex items-center justify-center font-bold text-base shrink-0 shadow-xs">
-          {firstLetter}
-        </div>
-      ),
-    },
-    {
-      id: 'name',
-      icon: 'badge',
-      title: '姓名',
-      value: profile?.fullName || student.fullName,
-    },
-    {
-      id: 'studentNumber',
-      icon: 'tag',
-      title: '学号',
-      value: profile?.studentNumber || student.studentNumber,
-    },
-    ...(isStudentProfile
-      ? [
-          {
-            id: 'headCounsellor',
-            icon: 'supervisor_account',
-            title: '主任辅导员',
-            value: formatStaffContact(profile?.headCounsellor),
-            onClick: () => setSelectedStaffRole('headCounsellor'),
-          },
-          {
-            id: 'assignedTeacher',
-            icon: 'assignment_ind',
-            title: '负责教师',
-            value: formatStaffContact(profile?.assignedTeacher),
-            onClick: () => setSelectedStaffRole('assignedTeacher'),
-          },
-        ]
-      : []),
-    {
-      id: 'gender',
-      icon: 'person',
-      title: '性别',
-      value: profile?.demographics?.gender || '未填报',
-    },
-    {
-      id: 'ethnicity',
-      icon: 'groups',
-      title: '民族',
-      value: profile?.demographics?.ethnicity || '未填报',
-    },
-    {
-      id: 'phone',
-      icon: 'call',
-      title: '电话',
-      value: profile?.phone || student.phone,
-    },
-    {
-      id: 'email',
-      icon: 'mail',
-      title: '邮箱',
-      value: profile?.demographics?.email || '未填报',
-    },
-    {
-      id: 'birthday',
-      icon: 'cake',
-      title: '生日',
-      value: formatBirthday(profile?.demographics?.birthday),
-    },
-    {
-      id: 'major',
-      icon: 'school',
-      title: '院系专业',
-      value: profile?.demographics?.major || '未填报',
-    },
-    {
-      id: 'address',
-      icon: 'home',
-      title: '住址',
-      value: profile?.demographics?.homeAddress || '未填报',
-    },
-  ];
+  const displayName = isStudentProfile ? (profile?.fullName || student.fullName) : (staffUserProfile?.name || student.fullName);
+  const firstLetter = displayName ? displayName.slice(0, 1) : '学';
+  const infoRows = isStudentProfile
+    ? buildStudentInfoRows(student, profile, firstLetter, setSelectedStaffRole)
+    : buildStaffInfoRows(student, staffUserProfile, firstLetter);
+  const selectedContact =
+    selectedStaffRole === 'headCounsellor' ? profile?.headCounsellor
+      : selectedStaffRole === 'assignedTeacher' ? profile?.assignedTeacher : null;
 
   return (
     <div className="space-y-4">
-      {/* Page Title */}
-      <h2 className="text-2xl font-bold text-[var(--md-sys-color-on-surface)] px-1 pt-1">
-        个人信息
-      </h2>
-
-      {/* Personal Info List */}
+      <h2 className="text-2xl font-bold text-[var(--md-sys-color-on-surface)] px-1 pt-1">个人信息</h2>
       <div className="flex flex-col gap-[2px]">
-        {infoRows.map((row, index) => {
-          const cornerRadius = getItemCornerRadius(index, infoRows.length);
-          const isInteractive = Boolean(row.onClick);
-          return (
-            <div
-              key={row.id}
-              onClick={row.onClick}
-              role={isInteractive ? 'button' : undefined}
-              tabIndex={isInteractive ? 0 : undefined}
-              onKeyDown={
-                isInteractive
-                  ? (e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        row.onClick?.();
-                      }
-                    }
-                  : undefined
-              }
-              className={`px-4 py-3.5 flex items-center gap-4 min-h-[56px] bg-[var(--md-sys-color-surface-container-low)] ${cornerRadius} ${
-                isInteractive
-                  ? 'cursor-pointer hover:bg-[var(--md-sys-color-surface-container)] active:bg-[var(--md-sys-color-surface-container-high)] transition-colors'
-                  : ''
-              }`}
-            >
-              <md-icon
-                className="text-[var(--md-sys-color-on-surface-variant)] shrink-0"
-                style={{ '--md-icon-size': '22px', fontSize: '22px', width: '22px', height: '22px' } as React.CSSProperties}
-              >
-                {row.icon}
-              </md-icon>
-              <div className="flex-1 min-w-0">
-                <div className="text-sm font-medium text-[var(--md-sys-color-on-surface)] leading-snug">
-                  {row.title}
-                </div>
-                {row.value && (
-                  <div className="text-xs text-[var(--md-sys-color-on-surface-variant)] mt-0.5 truncate font-normal">
-                    {row.value}
-                  </div>
-                )}
-              </div>
-              {row.trailing}
-              {isInteractive && (
-                <md-icon
-                  className="text-[var(--md-sys-color-on-surface-variant)] shrink-0"
-                  style={{ '--md-icon-size': '20px', fontSize: '20px', width: '20px', height: '20px' } as React.CSSProperties}
-                >
-                  chevron_right
-                </md-icon>
-              )}
-            </div>
-          );
-        })}
+        {infoRows.map((row, index) => (
+          <ProfileInfoRowItem key={row.id} row={row} index={index} total={infoRows.length} />
+        ))}
       </div>
-
       <StaffContactDialog
         open={selectedStaffRole !== null}
         title={selectedStaffRole === 'headCounsellor' ? '主任辅导员' : '负责教师'}
-        contact={
-          selectedStaffRole === 'headCounsellor'
-            ? profile?.headCounsellor
-            : selectedStaffRole === 'assignedTeacher'
-              ? profile?.assignedTeacher
-              : null
-        }
+        contact={selectedContact}
         onClose={handleCloseStaffContact}
       />
-
-      {/* Privacy & Medical Statement Card */}
-      <div className="p-5 rounded-2xl bg-[var(--md-sys-color-surface-container-low)]">
-        <div className="flex items-center gap-2 text-[var(--md-sys-color-primary)] mb-2">
-          <md-icon style={{ '--md-icon-size': '18px', fontSize: '18px', width: '18px', height: '18px' } as React.CSSProperties}>shield</md-icon>
-          <h4 className="text-xs font-bold uppercase tracking-wider">医疗与数据安全须知</h4>
-        </div>
-        <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
-          1. 本系统为中南大学心理健康档案采集专用通道，所有测试题目与回答均经过端到端加密传输。<br />
-          2. 为避免给您带来不必要的心理压力，移动端不展示临床量化评分或诊断性标签；数据导入后由专业心理咨询师或校医院精神科医师进行综合评定。<br />
-          3. 如遇突发情绪困扰或紧急求助，请拨打中南大学心理求助热线或联系您的辅导员老师。
-        </p>
-      </div>
-
-      {/* Logout Action at Bottom */}
+      <PrivacyStatementCard />
       <div className="pt-2 pb-6">
-        <OutlinedButton
-          label="退出登录"
-          icon="logout"
-          className="w-full h-12 text-sm text-[var(--md-sys-color-error)]"
-          onClick={() => logoutDialogRef.current?.show()}
-        />
+        <OutlinedButton label="退出登录" icon="logout" className="w-full h-12 text-sm text-[var(--md-sys-color-error)]" onClick={openDialog} />
       </div>
-
-      {/* Logout Confirmation Dialog (Portalled to body to cover full screen including top/bottom bars) */}
-      {typeof document !== 'undefined'
-        ? createPortal(
-            <md-dialog
-              ref={setLogoutDialogRef}
-              style={{
-                maxWidth: 'min(420px, calc(100vw - 32px))',
-                minWidth: '300px',
-                '--md-dialog-container-shape': '28px',
-              } as React.CSSProperties}
-            >
-              <div slot="headline" className="px-6 pt-6 pb-2 text-xl font-bold text-[var(--md-sys-color-on-surface)]">
-                确认退出登录？
-              </div>
-              <div slot="content" className="px-6 py-2 text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
-                退出登录后，再次进入需输入学号与密码重新验证。
-              </div>
-              <div slot="actions" className="px-6 pb-6 pt-3 flex items-center justify-end gap-3">
-                <OutlinedButton
-                  label="取消"
-                  className="h-10 min-h-[40px] px-5 text-sm"
-                  onClick={() => logoutDialogRef.current?.close()}
-                />
-                <PrimaryButton
-                  label="确认退出"
-                  className="h-10 min-h-[40px] px-5 text-sm"
-                  onClick={() => {
-                    logoutDialogRef.current?.close();
-                    logout();
-                  }}
-                />
-              </div>
-            </md-dialog>,
-            document.body
-          )
-        : null}
-
+      <LogoutConfirmationDialog
+        dialogRefCallback={setLogoutDialogRef}
+        isStudentProfile={isStudentProfile}
+        onCancel={closeDialog}
+        onConfirm={confirmLogout}
+      />
     </div>
   );
 };

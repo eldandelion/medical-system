@@ -111,10 +111,87 @@ jobs:
           path: backend/target/site/jacoco
           if-no-files-found: ignore
 
+  test-e2e-full-stack:
+    name: Full-Stack E2E Quality Gate
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: rootpassword
+          MYSQL_DATABASE: medical_db_e2e
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -prootpassword"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Setup Node.js & Cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: |
+            frontend/package-lock.json
+            mobile/package-lock.json
+
+      - name: Install Dependencies
+        run: npm --prefix frontend ci && npm --prefix mobile ci
+
+      - name: Ensure Chrome for Puppeteer
+        run: |
+          if [ ! -x /usr/bin/google-chrome ] && [ ! -x /usr/bin/google-chrome-stable ] && [ ! -x /usr/bin/chromium ] && [ ! -x /usr/bin/chromium-browser ]; then
+            npx --prefix frontend puppeteer browsers install chrome
+          fi
+
+      - name: Package Backend JAR
+        id: package-backend
+        run: |
+          ./backend/mvnw -f backend/pom.xml -B -DskipTests package
+          jar_path=$(find backend/target -maxdepth 1 -type f -name 'backend-*.jar' ! -name '*.original' | head -n 1)
+          if [ -z "$jar_path" ]; then
+            echo "ERROR: Built backend JAR not found in backend/target" >&2
+            exit 1
+          fi
+          echo "jar_path=$jar_path" >> "$GITHUB_OUTPUT"
+
+      - name: Run Full-Stack API & Role-Crawl E2E
+        env:
+          E2E_DB_URL: jdbc:mysql://127.0.0.1:3306/medical_db_e2e?useSSL=false&allowPublicKeyRetrieval=true&createDatabaseIfNotExist=true
+          E2E_DB_USERNAME: root
+          E2E_DB_PASSWORD: rootpassword
+          E2E_BACKEND_JAR: ${{ steps.package-backend.outputs.jar_path }}
+        run: ./scripts/run-e2e-full-stack.sh
+
+      - name: Upload E2E Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-full-stack-reports
+          path: |
+            e2e/report.md
+            e2e/report.json
+            e2e/role-crawl-report.json
+            e2e/artifacts
+          if-no-files-found: ignore
+
   build-images:
     name: Build & Push (${{ matrix.service }})
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [test-frontend, test-mobile, test-backend]
+    needs: [test-frontend, test-mobile, test-backend, test-e2e-full-stack]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

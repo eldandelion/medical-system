@@ -5,9 +5,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StaffManagementView } from './StaffManagementView';
 import * as teachersApi from '../../api/teachers';
 
+let mockSession = { role: 'head-councillor', token: 'mock_head_councillor_token_wang' };
+
 vi.mock('../../contexts/AuthContext', () => ({
   useAuth: () => ({
-    session: { role: 'head-councillor', token: 'mock_head_councillor_token_wang' },
+    session: mockSession,
   }),
 }));
 
@@ -45,6 +47,7 @@ describe('StaffManagementView', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSession = { role: 'head-councillor', token: 'mock_head_councillor_token_wang' };
     queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
@@ -111,5 +114,20 @@ describe('StaffManagementView', () => {
     await waitFor(() => {
       expect(screen.getByText(/无法加载教师列表/)).toBeDefined();
     });
+  });
+
+  it('does not render md-circular-progress or empty state while loading', () => {
+    vi.mocked(teachersApi.fetchTeachers).mockReturnValue(new Promise(() => {}));
+    renderView();
+
+    expect(document.querySelector('md-circular-progress')).toBeNull();
+    expect(screen.queryByText('暂无符合条件的教师记录')).toBeNull();
+  });
+
+  it('does not call fetchTeachers when session role is trial-admin', () => {
+    mockSession = { role: 'trial-admin', token: 'mock_trial_admin_token' };
+    renderView();
+
+    expect(teachersApi.fetchTeachers).not.toHaveBeenCalled();
   });
 });
