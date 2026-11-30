@@ -6,6 +6,7 @@ export interface ActionExecutionContext {
   openCreation?: (title: string, content: React.ReactNode) => void;
   closeCreation?: () => void;
   setTheme: (theme: 'light' | 'dark' | 'system') => void;
+  openHelp?: () => void;
   onLogout?: () => void;
   closeSearch: () => void;
 }
@@ -73,6 +74,20 @@ export function getRoleActions(role: Role, context: ActionExecutionContext): Sea
       onSelect: () => {
         context.setTheme('system');
         context.closeSearch();
+      },
+    },
+    {
+      id: 'action-open-help',
+      type: 'action',
+      title: '打开帮助中心 / Help',
+      subtitle: 'Browse role-specific documentation and workflow guides',
+      keywords: ['help', 'docs', 'guide', 'documentation', '帮助', '文档', '指南', '?'],
+      icon: 'help',
+      badge: '快捷操作',
+      allowedRoles: ['student', 'teacher', 'head-councillor', 'trial-admin', 'doctor', 'admin'],
+      onSelect: () => {
+        context.closeSearch();
+        context.openHelp?.();
       },
     }
   );

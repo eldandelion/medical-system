@@ -90,8 +90,12 @@ export function TrialAdminPage() {
 
   const { session } = useAuth();
   const { unreadCount } = useNotifications(session?.token);
-  const { lastEvent, navigateToTab } = useNavigation();
+  const { lastEvent, navigateToTab, setCurrentTab } = useNavigation();
   const { showSnackbar } = useSnackbar();
+
+  React.useEffect(() => {
+    setCurrentTab(activePage);
+  }, [activePage, setCurrentTab]);
 
   React.useEffect(() => {
     if (!lastEvent) return;

@@ -1,4 +1,5 @@
 import { Role } from '../contexts/AuthContext';
+import type { HelpIndexEntry } from '../docs/schema';
 
 export interface StudentSearchResultDto {
   id: number;
@@ -61,4 +62,5 @@ export type FlatSearchItem =
   | { kind: 'navigation'; item: SearchActionItem }
   | { kind: 'student'; item: StudentSearchResultDto }
   | { kind: 'referral'; item: ReferralSearchResultDto }
-  | { kind: 'assessment'; item: AssessmentSearchResultDto };
+  | { kind: 'assessment'; item: AssessmentSearchResultDto }
+  | { kind: 'help'; item: HelpIndexEntry };

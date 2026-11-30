@@ -73,7 +73,9 @@ describe('GlobalSearch Auto-Selection Navigation', () => {
     // Mock the useNavigation hook to simulate a search selection
     vi.spyOn(NavigationContext, 'useNavigation').mockReturnValue({
       lastEvent: { tab: 'Students', entityId: 123, timestamp: Date.now() },
+      currentTab: 'Students',
       navigateToTab: vi.fn(),
+      setCurrentTab: vi.fn(),
     });
 
     render(
@@ -99,7 +101,9 @@ describe('GlobalSearch Auto-Selection Navigation', () => {
   it('fetches referral entity and correctly extracts baseInfo for details panel', async () => {
     vi.spyOn(NavigationContext, 'useNavigation').mockReturnValue({
       lastEvent: { tab: 'Referral Management', entityId: 456, timestamp: Date.now() },
+      currentTab: 'Referral Management',
       navigateToTab: vi.fn(),
+      setCurrentTab: vi.fn(),
     });
     
     // Add referral mock response

@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { helpDocsPlugin } from './vite-plugin-help-docs';
 
 export default defineConfig(({ mode }) => {
     const env = loadEnv(mode || 'development', process.cwd(), '');
@@ -10,7 +11,7 @@ export default defineConfig(({ mode }) => {
 
     return {
         base: '/medical-system/',
-        plugins: [react(), tailwindcss()],
+        plugins: [react(), tailwindcss(), helpDocsPlugin()],
         resolve: {
             alias: {
                 '@': path.resolve(__dirname, '.'),

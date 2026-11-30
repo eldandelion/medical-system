@@ -4,6 +4,7 @@ import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/re
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GlobalSearchProvider, useGlobalSearch } from '../../contexts/GlobalSearchContext';
 import { NavigationProvider, useNavigation } from '../../contexts/NavigationContext';
+import { HelpProvider, useHelp } from '../../contexts/HelpContext';
 import { ThemeProvider } from '../../contexts/ThemeContext';
 import { AuthContext, Role } from '../../contexts/AuthContext';
 import { CommandPalette } from './CommandPalette';
@@ -77,6 +78,11 @@ describe('CommandPalette Component', () => {
   afterEach(() => {
     cleanup();
     document.body.innerHTML = '';
+    try {
+      localStorage.removeItem('app-help-locale');
+    } catch {
+      // ignore
+    }
   });
 
   it('renders command palette when opened with input and default action sections', () => {
@@ -627,6 +633,79 @@ describe('CommandPalette Component', () => {
     const listbox = screen.getByRole('listbox');
     expect(listbox.getAttribute('id')).toBe('command-palette-listbox');
     expect(listbox.getAttribute('aria-label')).toBe('搜索结果列表');
+  });
+
+  it('searches role-scoped help docs in Chinese and English and opens selected guide in HelpContext', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({ query: '批量导入', students: [], referrals: [], assessments: [] }),
+    } as Response);
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    function IntegratedHarness({ role }: { role: Role }) {
+      const { openSearch } = useGlobalSearch();
+      const { mode, activeArticleId, locale } = useHelp();
+      React.useEffect(() => {
+        openSearch();
+      }, [openSearch]);
+      return (
+        <div>
+          <span data-testid="help-state">{`${mode}|${activeArticleId ?? ''}|${locale}`}</span>
+          <CommandPalette />
+        </div>
+      );
+    }
+
+    const renderIntegrated = (role: Role) =>
+      render(
+        <QueryClientProvider client={queryClient}>
+          <ThemeProvider>
+            <AuthContext.Provider
+              value={{
+                session: { role, token: `mock-${role}-token` },
+                setRole: vi.fn(),
+                loginWithSession: vi.fn(),
+              } as any}
+            >
+              <NavigationProvider>
+                <GlobalSearchProvider>
+                  <HelpProvider>
+                    <IntegratedHarness role={role} />
+                  </HelpProvider>
+                </GlobalSearchProvider>
+              </NavigationProvider>
+            </AuthContext.Provider>
+          </ThemeProvider>
+        </QueryClientProvider>
+      );
+
+    renderIntegrated('teacher');
+
+    const input = screen.getByPlaceholderText(/搜索学生、转诊记录/i);
+    fireEvent.change(input, { target: { value: '批量导入' } });
+
+    expect(screen.getByText('帮助文档')).toBeDefined();
+    const zhGuide = screen.getByText('学生管理、档案查看与批量导入');
+    fireEvent.click(zhGuide);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('help-state').textContent).toBe(
+        'popover|teacher-students-management|zh-CN'
+      );
+      expect(screen.queryByPlaceholderText(/搜索学生、转诊记录/i)).toBeNull();
+    });
+
+    cleanup();
+
+    // Student role must never see admin or trial-admin help docs in CommandPalette search
+    renderIntegrated('student');
+    const studentInput = screen.getByPlaceholderText(/搜索学生、转诊记录/i);
+    fireEvent.change(studentInput, { target: { value: 'hospital triage' } });
+
+    expect(screen.queryByText('Hospital Triage, Doctor Assignment & Medical Staff')).toBeNull();
   });
 });
 

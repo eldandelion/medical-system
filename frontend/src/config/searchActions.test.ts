@@ -8,6 +8,7 @@ describe('searchActions', () => {
     openCreation: vi.fn(),
     closeCreation: vi.fn(),
     setTheme: vi.fn(),
+    openHelp: vi.fn(),
     onLogout: vi.fn(),
     closeSearch: vi.fn(),
   });
@@ -60,6 +61,12 @@ describe('searchActions', () => {
 
         systemAction?.onSelect();
         expect(ctx.setTheme).toHaveBeenCalledWith('system');
+
+        const helpAction = actions.find((a) => a.id === 'action-open-help');
+        expect(helpAction).toBeDefined();
+        helpAction?.onSelect();
+        expect(ctx.closeSearch).toHaveBeenCalled();
+        expect(ctx.openHelp).toHaveBeenCalled();
       }
     });
   });

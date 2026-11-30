@@ -11,6 +11,8 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import { SnackbarProvider } from './contexts/SnackbarContext';
 import { NavigationProvider } from './contexts/NavigationContext';
 import { GlobalSearchProvider } from './contexts/GlobalSearchContext';
+import { HelpProvider } from './contexts/HelpContext';
+import { HelpDrawer } from './components/help/HelpDrawer';
 import { CommandPalette } from './components/search/CommandPalette';
 import { useAuth } from './contexts/AuthContext';
 
@@ -23,26 +25,29 @@ export default function App() {
       <SnackbarProvider>
         <NavigationProvider>
           <GlobalSearchProvider>
-            <CreationOverlayProvider>
-              <div className="relative w-full h-full">
-                {role === 'student' ? (
-                  <StudentPage />
-                ) : role === 'teacher' ? (
-                  <TeacherPage />
-                ) : role === 'head-councillor' ? (
-                  <HeadCouncillorPage />
-                ) : role === 'trial-admin' ? (
-                  <TrialAdminPage />
-                ) : role === 'doctor' ? (
-                  <DoctorPage />
-                ) : (
-                  <AdminPage />
-                )}
+            <HelpProvider>
+              <CreationOverlayProvider>
+                <div className="relative w-full h-full">
+                  {role === 'student' ? (
+                    <StudentPage />
+                  ) : role === 'teacher' ? (
+                    <TeacherPage />
+                  ) : role === 'head-councillor' ? (
+                    <HeadCouncillorPage />
+                  ) : role === 'trial-admin' ? (
+                    <TrialAdminPage />
+                  ) : role === 'doctor' ? (
+                    <DoctorPage />
+                  ) : (
+                    <AdminPage />
+                  )}
 
-                <CreationRoot />
-                <CommandPalette />
-              </div>
-            </CreationOverlayProvider>
+                  <CreationRoot />
+                  <CommandPalette />
+                  <HelpDrawer />
+                </div>
+              </CreationOverlayProvider>
+            </HelpProvider>
           </GlobalSearchProvider>
         </NavigationProvider>
       </SnackbarProvider>

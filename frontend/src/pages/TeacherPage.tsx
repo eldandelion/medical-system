@@ -68,9 +68,13 @@ export function TeacherPage() {
   const [activeTab, setActiveTab] = React.useState('overview');
   const { session } = useAuth();
   const { unreadCount } = useNotifications(session?.token);
-  const { lastEvent, navigateToTab } = useNavigation();
+  const { lastEvent, navigateToTab, setCurrentTab } = useNavigation();
   const { showSnackbar } = useSnackbar();
   const activeQueryClient = useQueryClient();
+
+  React.useEffect(() => {
+    setCurrentTab(activePage);
+  }, [activePage, setCurrentTab]);
 
   React.useEffect(() => {
     if (!lastEvent) return;

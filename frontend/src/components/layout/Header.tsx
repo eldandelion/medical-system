@@ -5,6 +5,8 @@ import { useTheme } from '../../contexts/ThemeContext';
 import { GlobalSearch } from './GlobalSearch';
 import { useAuth, type Role } from '../../contexts/AuthContext';
 import { useUserProfile } from '../../hooks/useUserProfile';
+import { useHelp } from '../../contexts/HelpContext';
+import { HelpPopover } from '../help/HelpPopover';
 
 interface HeaderProps {
   searchPlaceholder?: string;
@@ -27,6 +29,13 @@ export function Header({ searchPlaceholder, onProfileClick }: HeaderProps) {
   const [isRoleMenuOpen, setIsRoleMenuOpen] = React.useState(false);
   const [isLoginOpen, setIsLoginOpen] = React.useState(false);
   const { theme, setTheme } = useTheme();
+  const { mode: helpMode, togglePopover, closeHelp } = useHelp();
+
+  const closePopoverIfOpen = () => {
+    if (helpMode === 'popover') {
+      closeHelp();
+    }
+  };
 
   const { data: userProfile } = useUserProfile(session?.token);
 
@@ -44,7 +53,12 @@ export function Header({ searchPlaceholder, onProfileClick }: HeaderProps) {
       <div className="relative flex items-center ml-3 shrink-0">
         <button
           id="role-switcher-anchor"
-          onClick={() => setIsRoleMenuOpen(v => !v)}
+          onClick={() => {
+            closePopoverIfOpen();
+            setIsThemeMenuOpen(false);
+            setIsAccountMenuOpen(false);
+            setIsRoleMenuOpen(v => !v);
+          }}
           className="flex items-center gap-1.5 h-9 px-3 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-xs font-medium hover:brightness-95 transition-all shrink-0"
           title="切换账号类型"
         >
@@ -87,12 +101,35 @@ export function Header({ searchPlaceholder, onProfileClick }: HeaderProps) {
 
       {/* Right Action Icons */}
       <div className="flex items-center ml-2">
+        {/* Help Menu */}
+        <div className="relative flex items-center mx-1">
+          <md-icon-button
+            id="help-anchor"
+            aria-label="Help"
+            title="Help"
+            onClick={() => {
+              setIsThemeMenuOpen(false);
+              setIsAccountMenuOpen(false);
+              setIsRoleMenuOpen(false);
+              togglePopover();
+            }}
+          >
+            <md-icon>help</md-icon>
+          </md-icon-button>
+          <HelpPopover />
+        </div>
+
         {/* Settings Menu */}
         <div className="relative flex items-center mx-1">
           <md-icon-button
             id="settings-anchor"
             aria-label="Settings"
-            onClick={() => setIsThemeMenuOpen(!isThemeMenuOpen)}
+            onClick={() => {
+              closePopoverIfOpen();
+              setIsAccountMenuOpen(false);
+              setIsRoleMenuOpen(false);
+              setIsThemeMenuOpen(!isThemeMenuOpen);
+            }}
             title="Settings"
           >
             <md-icon>settings</md-icon>
@@ -144,7 +181,12 @@ export function Header({ searchPlaceholder, onProfileClick }: HeaderProps) {
           <div
             className="w-8 h-8 rounded-full text-white flex items-center justify-center text-sm font-medium cursor-pointer shadow-sm hover:opacity-90 ring-2 ring-transparent hover:ring-[var(--md-sys-color-outline-variant)] transition-all shrink-0"
             style={{ backgroundColor: displayAvatarBg }}
-            onClick={() => setIsAccountMenuOpen(!isAccountMenuOpen)}
+            onClick={() => {
+              closePopoverIfOpen();
+              setIsThemeMenuOpen(false);
+              setIsRoleMenuOpen(false);
+              setIsAccountMenuOpen(!isAccountMenuOpen);
+            }}
             title={displayTitle}
           >
             {displayAvatarInitial}

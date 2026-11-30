@@ -8,13 +8,16 @@ export interface NavigationEvent {
 
 interface NavigationContextValue {
   lastEvent: NavigationEvent | null;
+  currentTab: string;
   navigateToTab: (tab: string, entityId?: string | number) => void;
+  setCurrentTab: (tab: string) => void;
 }
 
 const NavigationContext = createContext<NavigationContextValue | undefined>(undefined);
 
 export function NavigationProvider({ children }: { children: React.ReactNode }) {
   const [lastEvent, setLastEvent] = useState<NavigationEvent | null>(null);
+  const [currentTab, setCurrentTabState] = useState<string>('Dashboard');
 
   const navigateToTab = useCallback((tab: string, entityId?: string | number) => {
     setLastEvent({
@@ -24,8 +27,12 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
     });
   }, []);
 
+  const setCurrentTab = useCallback((tab: string) => {
+    setCurrentTabState(tab);
+  }, []);
+
   return (
-    <NavigationContext.Provider value={{ lastEvent, navigateToTab }}>
+    <NavigationContext.Provider value={{ lastEvent, currentTab, navigateToTab, setCurrentTab }}>
       {children}
     </NavigationContext.Provider>
   );
@@ -33,7 +40,9 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
 
 const defaultNavigationValue: NavigationContextValue = {
   lastEvent: null,
+  currentTab: 'Dashboard',
   navigateToTab: () => {},
+  setCurrentTab: () => {},
 };
 
 export function useNavigation(): NavigationContextValue {

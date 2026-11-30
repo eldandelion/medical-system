@@ -5,8 +5,12 @@ import { useGlobalSearch } from '../../contexts/GlobalSearchContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useNavigation } from '../../contexts/NavigationContext';
+import { useHelp } from '../../contexts/HelpContext';
 import { useGlobalSearchQuery } from '../../hooks/useGlobalSearchQuery';
 import { getRoleActions, getRoleNavigations } from '../../config/searchActions';
+import { helpIndex } from 'virtual:help-index';
+import { searchHelpEntries } from '../../docs/search';
+import { HELP_CATEGORY_LABELS_BY_LOCALE, HELP_UI_STRINGS } from '../../docs/schema';
 import { FlatSearchItem, SearchActionItem } from '../../types/search';
 import { STATUS_STYLES, STATUS_LABELS, RISK_LEVEL_STYLES, RISK_LEVEL_LABELS } from '../../config/styleConstants';
 
@@ -14,7 +18,8 @@ export function CommandPalette() {
   const { isOpen, query, setQuery, closeSearch } = useGlobalSearch();
   const { session } = useAuth();
   const { setTheme } = useTheme();
-  const { navigateToTab } = useNavigation();
+  const { currentTab, navigateToTab } = useNavigation();
+  const { openPopover, locale: helpLocale } = useHelp();
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -27,12 +32,13 @@ export function CommandPalette() {
     () => ({
       navigateToTab,
       setTheme,
+      openHelp: () => openPopover(),
       closeSearch: () => {
         inputRef.current?.blur();
         closeSearch();
       },
     }),
-    [navigateToTab, setTheme, closeSearch]
+    [navigateToTab, setTheme, openPopover, closeSearch]
   );
 
   const roleActions = useMemo(
@@ -70,6 +76,20 @@ export function CommandPalette() {
 
   const hasQuery = query.trim().length > 0;
 
+  const matchedHelpDocs = useMemo(() => {
+    if (!hasQuery) return [];
+    return searchHelpEntries({
+      entries: helpIndex,
+      query,
+      role: session.role,
+      currentTab,
+      preferredLocale: helpLocale,
+      includeAllRoles: false,
+      preferQueryLocale: true,
+      limit: 5,
+    });
+  }, [hasQuery, query, session.role, currentTab, helpLocale]);
+
   // Flatten all items for linear keyboard navigation
   const flatItems: FlatSearchItem[] = useMemo(() => {
     const items: FlatSearchItem[] = [];
@@ -94,6 +114,9 @@ export function CommandPalette() {
 
       // 5. Navigations (if any matched)
       matchedNavigations.forEach((item) => items.push({ kind: 'navigation', item }));
+
+      // 6. Role-scoped Help documentation (if any matched)
+      matchedHelpDocs.forEach((item) => items.push({ kind: 'help', item }));
     } else {
       // Default empty query view: actions and navigations first
       matchedActions.forEach((item) => items.push({ kind: 'action', item }));
@@ -106,7 +129,7 @@ export function CommandPalette() {
     }
 
     return items;
-  }, [hasQuery, matchedActions, matchedNavigations, searchResults, query]);
+  }, [hasQuery, matchedActions, matchedNavigations, matchedHelpDocs, searchResults, query]);
 
   // Keep selected index within bounds
   useEffect(() => {
@@ -203,6 +226,9 @@ export function CommandPalette() {
         break;
       case 'assessment':
         navigateToTab('Assessments', item.item.id);
+        break;
+      case 'help':
+        openPopover(item.item.id, item.item.locale);
         break;
     }
   };
@@ -499,6 +525,61 @@ export function CommandPalette() {
     );
   };
 
+  const renderHelpDocs = () => {
+    if (matchedHelpDocs.length === 0) return null;
+    return (
+      <div>
+        <div className="px-3 py-1 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] tracking-wider">
+          帮助文档
+        </div>
+        <div className="space-y-0.5 mt-1">
+          {matchedHelpDocs.map((doc) => {
+            const itemIndex = flatItems.findIndex(
+              (fi) => fi.kind === 'help' && fi.item.id === doc.id && fi.item.locale === doc.locale
+            );
+            const isSelected = itemIndex === selectedIndex;
+            const categoryLabel = HELP_CATEGORY_LABELS_BY_LOCALE[doc.locale][doc.category];
+            const localeLabel = HELP_UI_STRINGS[doc.locale].languageShortLabel;
+            return (
+              <div
+                key={`help-${doc.locale}-${doc.id}`}
+                id={`search-item-${itemIndex}`}
+                role="option"
+                aria-selected={isSelected}
+                data-selected={isSelected}
+                onClick={() => handleSelectItem({ kind: 'help', item: doc })}
+                onMouseEnter={() => setSelectedIndex(itemIndex)}
+                className={`flex items-center justify-between px-3 py-2.5 rounded-xl cursor-pointer transition-colors ${
+                  isSelected
+                    ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]'
+                    : 'hover:bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)]'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="material-symbols-outlined text-[var(--md-sys-color-primary)] text-xl shrink-0">
+                    {doc.icon || 'article'}
+                  </span>
+                  <div className="truncate">
+                    <div className="text-sm font-medium truncate">{doc.title}</div>
+                    <div className="text-xs opacity-75 truncate">{doc.summary}</div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-medium">
+                    {localeLabel}
+                  </span>
+                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--md-sys-color-surface-container-highest)] text-[var(--md-sys-color-on-surface-variant)] font-medium">
+                    {categoryLabel}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
   if (typeof document === 'undefined') return null;
 
   return createPortal(
@@ -545,7 +626,7 @@ export function CommandPalette() {
                 }
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="搜索学生、转诊记录、测评量表或快捷操作 (支持 ↑ ↓ 键与回车)..."
+                placeholder="搜索学生、转诊记录、测评量表、帮助文档或快捷操作 (支持 ↑ ↓ 键与回车)..."
                 className="bg-transparent outline-none border-none ring-0 flex-1 placeholder:text-[var(--md-sys-color-on-surface-variant)] text-[var(--md-sys-color-on-surface)] text-base font-normal"
               />
 
@@ -595,6 +676,7 @@ export function CommandPalette() {
                   {renderAssessments()}
                   {renderActions()}
                   {renderNavigations()}
+                  {renderHelpDocs()}
                 </>
               ) : (
                 <>
