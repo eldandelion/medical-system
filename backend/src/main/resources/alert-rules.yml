@@ -1,0 +1,28 @@
+# 可配置告警规则（服务端评估；AI/外部系统绝不直接写入告警状态）。
+# 本默认规则集与既有 ClinicalRiskEvaluator 硬编码逻辑等价（行为保持重构）。
+#
+# 编码约定（甲方文档）：
+#   - GHQ 附加是非题（ghq_22/23 等）："是"=0、"否"=1 -> IS_YES 判定。
+#   - PHQ-9/GAD-7：0..3；phq9_9 >= 1 即有自伤/自杀想法。
+#   - 自伤行为问卷 nssi_1..5：0次=0、1~2次=1、3~5次=2、6次及以上=3；任一条 >=1 为阳性（nssi_* 通配）。
+rules:
+  - code: SUICIDAL_IDEATION
+    description: 自杀意念（GHQ附加题ghq_23"是" 或 PHQ-9第9题>=1）
+    scaleCodes: []            # 空 = 对所有量表/来源生效
+    condition: "ghq_23 IS_YES OR phq9_9 >= 1"
+    resultingRiskLevel: HIGH
+    resultingFlags: [SUICIDAL_IDEATION]
+
+  - code: SUICIDE_ATTEMPT
+    description: 自杀企图史（GHQ附加题ghq_22"是"）
+    scaleCodes: []
+    condition: "ghq_22 IS_YES"
+    resultingRiskLevel: HIGH
+    resultingFlags: [SUICIDE_ATTEMPT]
+
+  - code: SELF_HARM
+    description: 自伤行为（NSSI问卷 nssi_1..5 任一条>=1次）
+    scaleCodes: []
+    condition: "nssi_* >= 1"
+    resultingRiskLevel: HIGH
+    resultingFlags: [SELF_HARM]
