@@ -39,6 +39,9 @@ class ResearchSubjectService(
 
         /** 允许查看别名列表（不含身份）的角色。 */
         val LIST_ROLES = setOf(UserRole.TEACHER, UserRole.HEAD_COUNSELLOR, UserRole.TRIAL_ADMIN)
+
+        /** 外部系统操作者在审计日志中的 operatorId 占位。 */
+        const val EXTERNAL_OPERATOR_ID = 0L
     }
 
     /**
@@ -78,6 +81,26 @@ class ResearchSubjectService(
                 studyCode = studyCode
             )
         )
+        return mapping.studentId
+    }
+
+    /**
+     * 外部系统（MIST）路径的 studyCode -> studentId 解析。
+     * 与 resolveToStudent 一样，每一次解析尝试（含失败/未命中）都写入审计日志；
+     * 操作者不是内部用户，审计 operatorId 记为 0（EXTERNAL_SYSTEM）。
+     * 未命中抛 NotFoundException（UNKNOWN_SUBJECT）。
+     */
+    @Transactional
+    fun resolveToStudentForExternalSystem(studyCode: String): Long {
+        auditRepository.save(
+            ResearchAccessAuditEntity(
+                operatorId = EXTERNAL_OPERATOR_ID,
+                operation = "EXTERNAL_RESOLVE_TO_STUDENT",
+                studyCode = studyCode
+            )
+        )
+        val mapping = identityMapRepository.findByStudyCode(studyCode)
+            ?: throw NotFoundException("UNKNOWN_SUBJECT: 研究编号 $studyCode 无对应身份映射")
         return mapping.studentId
     }
 
