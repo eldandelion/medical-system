@@ -106,11 +106,7 @@ class StudentRiskStatusChangedListener(
     }
 
     private fun notifyHighRisk(event: StudentRiskStatusChangedEvent, referralId: Long?) {
-        val payload = mapOf<String, Any>(
-            "studentId" to event.studentId.toString(),
-            "riskStatus" to event.newStatus.name,
-            "riskFlags" to event.riskFlags,
-            "scaleCode" to (event.scaleCode ?: ""),
+        val payload = defaultPayload(event) + mapOf<String, Any>(
             "level" to "HIGH",
             "referralId" to (referralId?.toString() ?: "")
         )
@@ -157,10 +153,18 @@ class StudentRiskStatusChangedListener(
         }
     }
 
-    private fun defaultPayload(event: StudentRiskStatusChangedEvent): Map<String, Any> = mapOf(
-        "studentId" to event.studentId.toString(),
-        "riskStatus" to event.newStatus.name,
-        "riskFlags" to event.riskFlags,
-        "scaleCode" to (event.scaleCode ?: "")
-    )
+    private fun defaultPayload(event: StudentRiskStatusChangedEvent): Map<String, Any> {
+        // 与 ClinicalRiskEvaluator 的通知 payload 保持一致：
+        // 补充 studentNumber/studentName，避免与评估器自身的同码通知在
+        // createdAt 相同时因查询顺序产生 payload 缺字段的回归（STU_RISK_001）。
+        val student = studentJpaRepository.findById(event.studentId).orElse(null)
+        return mapOf(
+            "studentId" to event.studentId.toString(),
+            "studentNumber" to (student?.studentNumber ?: ""),
+            "studentName" to (student?.name ?: ""),
+            "riskStatus" to event.newStatus.name,
+            "riskFlags" to event.riskFlags,
+            "scaleCode" to (event.scaleCode ?: "")
+        )
+    }
 }
