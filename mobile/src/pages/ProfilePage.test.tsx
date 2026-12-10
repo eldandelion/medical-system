@@ -178,7 +178,8 @@ describe('ProfilePage', () => {
     fireEvent.keyDown(hcRow, { key: 'Enter' });
     const hcDialog = screen.getByRole('dialog');
     expect(hcDialog).toBeDefined();
-    expect(screen.getByText('13800138003')).toBeDefined();
+    // waitFor guards against async re-render timing while dialog content mounts
+    await waitFor(() => expect(screen.getByText('13800138003')).toBeDefined());
     expect(screen.getByText('wang_head@univ.edu.cn')).toBeDefined();
 
     fireEvent.click(screen.getByLabelText('复制手机号码'));
