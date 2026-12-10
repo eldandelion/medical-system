@@ -194,11 +194,18 @@ function useProfileData(
   const { showSnackbar } = useSnackbar();
   const [profile, setProfile] = useState<StudentProfileDto | null>(null);
   const [staffUserProfile, setStaffUserProfile] = useState<UserProfileDto | null>(null);
+  // The effect runs once before AuthProvider resolves getMe (token set, student not yet
+  // loaded) and again once it does; only reset cached profile data when the identity
+  // (token) actually changes, otherwise the just-loaded profile flickers back to 暂未分配.
+  const loadedForTokenRef = useRef<string | null | undefined>(undefined);
 
   useEffect(() => {
     let isMounted = true;
-    setProfile(null);
-    setStaffUserProfile(null);
+    if (loadedForTokenRef.current !== token) {
+      loadedForTokenRef.current = token;
+      setProfile(null);
+      setStaffUserProfile(null);
+    }
     if (!token && !hasStudent) {
       return () => {
         isMounted = false;
