@@ -94,6 +94,12 @@ export function getNotificationText(notification?: NotificationTextParams): stri
         ? `${assignerName} 已将学生 ${studentInfo} 分配给您负责，请关注该学生的健康与学业动态。`
         : `学生 ${studentInfo} 已分配给您负责，请关注该学生的健康与学业动态。`;
     }
+    case 'DAILY_LOG_REMINDER': {
+      const dayNumber = notification.payload?.dayNumber;
+      return dayNumber
+        ? `【试验第${dayNumber}天】请花30-60秒完成今日短测：总体心情（0-10）；若今日有交往机会，请记录尝试/回避及该次紧张程度（0-10）。`
+        : (notification.payload?.text as string) || '请完成今日的试验短测（约30-60秒）。';
+    }
     default:
       return notification.messageCode.replace(/_/g, ' ');
   }
