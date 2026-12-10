@@ -3,6 +3,8 @@ package com.medicalsystem.backend.service
 import com.medicalsystem.backend.entity.RiskFlagEntity
 import com.medicalsystem.backend.model.*
 import com.medicalsystem.backend.repository.*
+import com.medicalsystem.backend.service.alerts.AlertRuleEngine
+import com.medicalsystem.backend.service.alerts.evaluate
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -30,7 +32,8 @@ class ClinicalRiskEvaluator(
     private val studentJpaRepository: StudentJpaRepository,
     private val userJpaRepository: UserJpaRepository,
     private val notificationService: NotificationService,
-    private val eventPublisher: com.medicalsystem.backend.event.DomainEventPublisher
+    private val eventPublisher: com.medicalsystem.backend.event.DomainEventPublisher,
+    private val alertRuleEngine: AlertRuleEngine
 ) {
     private val logger = LoggerFactory.getLogger(ClinicalRiskEvaluator::class.java)
     private val threeTierScreeningEvaluator = ThreeTierScreeningEvaluator()
@@ -41,49 +44,35 @@ class ClinicalRiskEvaluator(
         answers: Map<String, Any>,
         completedTests: List<PsychometricTest> = emptyList()
     ): ClinicalRiskAssessmentResult {
-        val flags = mutableSetOf<RiskFlagName>()
-
-        val isSuicidalIdeation = threeTierScreeningEvaluator.isYes(answers["ghq_23"]) ||
-            ((answers["phq9_9"]?.toString()?.toIntOrNull() ?: -1) >= 1)
-        val isSuicideAttempt = threeTierScreeningEvaluator.isYes(answers["ghq_22"])
-
-        var isAcute = false
-
-        // ghq_23: Suicidal ideation ("过去任何时候您是否想过自杀或故意伤害自己")，甲方编码"是"=0
-        // phq9_9 >= 1: Thoughts of hurting oneself
-        if (isSuicidalIdeation) {
-            flags.add(RiskFlagName.SUICIDAL_IDEATION)
-            isAcute = true
-        }
-
-        // ghq_22: Suicide attempt history ("过去任何时候您是否有过喝药、割腕等自伤或自杀行为")，甲方编码"是"=0
-        if (isSuicideAttempt) {
-            flags.add(RiskFlagName.SUICIDE_ATTEMPT)
-            isAcute = true
-        }
-
-        // NSSI 甲方文档编码: 0 = "0次", 1 = "1~2次", 2 = "3~5次", 3 = "6次及以上"；编码>=1 即为有自伤行为
-        val hasSelfHarm = (1..5).any { i ->
-            (answers["nssi_$i"]?.toString()?.toIntOrNull() ?: 0) >= 1
-        }
-        if (hasSelfHarm) {
-            flags.add(RiskFlagName.SELF_HARM)
-            isAcute = true
-        }
-
+        // 风险标记与急性风险判定由可配置告警规则引擎评估（默认 alert-rules.yml 与原硬编码逻辑等价）。
+        // 铁律：AI/外部系统绝不直接写入告警状态，规则只在服务端评估。
         val phq9Score = threeTierScreeningEvaluator.phq9Total(answers)
         val gad7Score = threeTierScreeningEvaluator.gad7Total(answers)
+        val totals = mapOf(
+            "phq9_total" to phq9Score,
+            "gad7_total" to gad7Score,
+            "ghq12_binary_total" to threeTierScreeningEvaluator.ghq12BinaryTotal(answers)
+        )
+        val scaleCodes = completedTests.map { it.testType.name }.toSet()
+        val ruleMatches = alertRuleEngine.evaluate(answers, totals, scaleCodes)
+        val flags = ruleMatches.flatMapTo(mutableSetOf()) { it.flags }
+        val isAcute = ruleMatches.any { it.riskLevel == RiskStatus.HIGH }
 
         // 甲方三层筛查判别：第一层危险分级 + 第二层临床筛选 + 第三层筛选理由 + 独立 ADHD 名单。
         val student = studentJpaRepository.findById(studentId).orElse(null)
         val screening = threeTierScreeningEvaluator.screen(answers, student?.studentNumber ?: "")
 
-        // 危险分级（第一层）决定风险状态：高危/中危/低危 -> HIGH/MEDIUM/LOW。
-        // 急性风险（自杀意念/自杀企图）直接判定为高危（HIGH）。
-        val evaluatedRisk: RiskStatus = when {
-            isAcute -> RiskStatus.HIGH
-            screening.dangerLevel == ThreeTierScreeningEvaluator.DangerLevel.HIGH -> RiskStatus.HIGH
-            screening.dangerLevel == ThreeTierScreeningEvaluator.DangerLevel.MEDIUM -> RiskStatus.MEDIUM
+        // 风险状态：规则命中等级与三层筛查第一层危险分级取高者；
+        // 急性风险（规则等级为 HIGH）直接判定为高危（HIGH）。
+        val rulePriority = ruleMatches.maxOfOrNull { riskPriority(it.riskLevel) } ?: 0
+        val dangerPriority = when (screening.dangerLevel) {
+            ThreeTierScreeningEvaluator.DangerLevel.HIGH -> 3
+            ThreeTierScreeningEvaluator.DangerLevel.MEDIUM -> 2
+            ThreeTierScreeningEvaluator.DangerLevel.LOW -> 1
+        }
+        val evaluatedRisk: RiskStatus = when (maxOf(rulePriority, dangerPriority)) {
+            3 -> RiskStatus.HIGH
+            2 -> RiskStatus.MEDIUM
             else -> RiskStatus.LOW
         }
 
