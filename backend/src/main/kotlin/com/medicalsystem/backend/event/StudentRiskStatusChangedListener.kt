@@ -1,7 +1,5 @@
 package com.medicalsystem.backend.event
 
-import com.medicalsystem.backend.model.ReferralStatus
-import com.medicalsystem.backend.model.ReferralType
 import com.medicalsystem.backend.model.RiskStatus
 import com.medicalsystem.backend.model.UserRole
 import com.medicalsystem.backend.repository.ReferralRepository
@@ -18,9 +16,13 @@ import org.springframework.transaction.annotation.Transactional
 /**
  * StudentRiskStatusChangedEvent 的服务端规则链（无 @Async，同步加入发布方事务）：
  *
- * - HIGH：幂等创建自动转介（发起人以 HEAD_COUNSELLOR 系统身份）并通知
- *   HEAD_COUNSELLOR 与带教老师 —— 与 ClinicalRiskEvaluator 的高危路径保持一致；
- *   该学生已有未关闭转介时跳过（幂等，不重复转介）。
+ * - HIGH：无条件通知 HEAD_COUNSELLOR 与带教老师（与 ClinicalRiskEvaluator
+ *   的高危路径保持一致），payload 附带既有未关闭转介的 id（若有）。
+ *   本监听器不创建转介 —— 自动转介的唯一创建者（single owner）是
+ *   StudentHealthProfileRiskListener（幂等 checks-and-creates）。
+ *   E2E 行为仿真 F2 教训：两个监听器同时创建转介会在幂等检查上竞态，
+ *   且 "已有转介则跳过" 分支会吞掉后续通知 —— 因此本监听器只负责通知，
+ *   且通知绝不因转介幂等结果而被跳过。
  * - MEDIUM/LOW：仅通知带教老师（若有），不创建转介。
  *
  * 铁律：转介决策只发生在服务端事件链，外部系统只提交信号。
@@ -31,79 +33,25 @@ class StudentRiskStatusChangedListener(
     private val referralRepository: ReferralRepository,
     private val studentJpaRepository: StudentJpaRepository,
     private val userRepository: UserRepository,
-    private val notificationService: NotificationService,
-    private val eventPublisher: org.springframework.context.ApplicationEventPublisher
+    private val notificationService: NotificationService
 ) {
     private val logger = LoggerFactory.getLogger(StudentRiskStatusChangedListener::class.java)
 
     @EventListener
     fun onStudentRiskStatusChanged(event: StudentRiskStatusChangedEvent) {
         if (event.newStatus == RiskStatus.HIGH) {
-            handleHighRisk(event)
+            // 通知无条件发送：即使该学生已有未关闭转介（转介创建被幂等跳过），
+            // HC/带教老师仍必须收到本次 HIGH 事件的富化通知。
+            notifyHighRisk(event, openReferralId(event.studentId))
         } else {
             notifyAssignedTeacher(event)
         }
     }
 
-    private fun handleHighRisk(event: StudentRiskStatusChangedEvent) {
-        // 幂等：该学生已有未关闭的转介则不再重复创建
-        val openReferrals = referralRepository.findStudentIdsWithOpenReferral(listOf(event.studentId))
-        if (event.studentId in openReferrals) {
-            logger.info(
-                "Student ${event.studentId} already has an open referral; skip auto-referral"
-            )
-            return
-        }
-
-        val initiator = userRepository.findAll().firstOrNull { it.role == UserRole.HEAD_COUNSELLOR }
-        if (initiator == null) {
-            logger.error("No HEAD_COUNSELLOR user found; cannot create auto-referral for student ${event.studentId}")
-            return
-        }
-
-        val referral = com.medicalsystem.backend.model.ReferralFactory.createDraft(
-            studentId = event.studentId,
-            title = "自动转介：外部风险信号触发（${event.scaleCode ?: "EXTERNAL"}）",
-            reason = buildString {
-                append("学生风险状态由 ")
-                append(event.oldStatus)
-                append(" 升至 HIGH")
-                if (event.riskFlags.isNotEmpty()) {
-                    append("；风险标志：")
-                    append(event.riskFlags.joinToString(","))
-                }
-            },
-            riskLevel = RiskStatus.HIGH,
-            referredById = initiator.id,
-            severeRiskFactors = event.riskFlags.mapNotNull { flag ->
-                runCatching { com.medicalsystem.backend.model.RiskFlagName.valueOf(flag) }.getOrNull()
-            }
-        )
-        referral.submit(UserRole.HEAD_COUNSELLOR, initiator.id)
-        val saved = referralRepository.save(referral)
-
-        logger.info(
-            "Auto-referral ${saved.id} created for student ${event.studentId} " +
-                "(oldStatus=${event.oldStatus}, newStatus=${event.newStatus})"
-        )
-        publishReferralInitiated(saved)
-        notifyHighRisk(event, saved.id)
-    }
-
-    private fun publishReferralInitiated(referral: com.medicalsystem.backend.model.Referral) {
-        val referralId = referral.id ?: return
-        try {
-            eventPublisher.publishEvent(
-                ReferralInitiatedEvent(
-                    referralId = referralId,
-                    studentId = referral.studentId,
-                    initiatorId = referral.referredById
-                )
-            )
-        } catch (e: Exception) {
-            logger.error("Failed to publish ReferralInitiatedEvent for referral $referralId: ${e.message}")
-        }
-    }
+    /** 该学生当前未关闭转介的 id（若有）；仅用于 payload 富化，不做任何转介决策。 */
+    private fun openReferralId(studentId: Long): Long? =
+        referralRepository.findAll()
+            .firstOrNull { it.studentId == studentId && !it.status.isTerminal }?.id
 
     private fun notifyHighRisk(event: StudentRiskStatusChangedEvent, referralId: Long?) {
         val payload = defaultPayload(event) + mapOf<String, Any>(

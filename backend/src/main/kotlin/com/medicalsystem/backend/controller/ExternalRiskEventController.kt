@@ -2,6 +2,7 @@ package com.medicalsystem.backend.controller
 
 import com.medicalsystem.backend.service.ExternalRiskEventResult
 import com.medicalsystem.backend.service.ExternalRiskEventService
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController
  * 本控制器不得引入 @CurrentUser（外部系统无用户上下文）。
  */
 @RestController
+@ConditionalOnProperty(name = ["research.enabled"], havingValue = "true", matchIfMissing = true)
 @RequestMapping("/api/external")
 class ExternalRiskEventController(
     private val externalRiskEventService: ExternalRiskEventService

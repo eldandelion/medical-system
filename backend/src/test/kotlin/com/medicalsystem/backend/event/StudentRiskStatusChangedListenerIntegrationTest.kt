@@ -8,6 +8,7 @@ import com.medicalsystem.backend.entity.TeacherEntity
 import com.medicalsystem.backend.entity.UserEntity
 import com.medicalsystem.backend.model.AccountStatus
 import com.medicalsystem.backend.model.EmailAddress
+import com.medicalsystem.backend.model.NotificationMessageCode
 import com.medicalsystem.backend.model.ReferralStatus
 import com.medicalsystem.backend.model.RiskStatus
 import com.medicalsystem.backend.model.UserRole
@@ -149,10 +150,60 @@ class StudentRiskStatusChangedListenerIntegrationTest {
         assertEquals(RiskStatus.HIGH, referral.riskLevel)
         assertEquals(ReferralStatus.AWAITING_APPROVAL, referral.status)
 
-        val teacherNotifications = notificationService.getNotificationsForUser(
+        // F2 回归：即使第二次 HIGH 事件因幂等被跳过转介创建，
+        // HC 与带教老师的富化通知也必须送达（不得被 skip 分支吞掉）。
+        val teacherUserId =
             studentJpaRepository.findById(studentId).orElseThrow().assignedTeacher!!.userId
+        val teacherNotifications = notificationService.getNotificationsForUser(teacherUserId)
+        assertTrue(
+            teacherNotifications.any { it.messageCode == NotificationMessageCode.ASSESSMENT_HIGH_RISK_ALERT_TEACHER },
+            "带教老师应收到 ASSESSMENT_HIGH_RISK_ALERT_TEACHER 富化通知"
         )
-        assertTrue(teacherNotifications.isNotEmpty(), "带教老师应收到通知")
+        val hcUser = userRepository.findAll().first { it.role == UserRole.HEAD_COUNSELLOR }
+        val hcNotifications = notificationService.getNotificationsForUser(hcUser.id)
+        assertTrue(
+            hcNotifications.any { it.messageCode == NotificationMessageCode.ASSESSMENT_HIGH_RISK_ALERT_HC },
+            "HEAD_COUNSELLOR 应收到 ASSESSMENT_HIGH_RISK_ALERT_HC 富化通知"
+        )
+    }
+
+    @Test
+    fun `Given second HIGH event with existing open referral, When published, Then still one referral and notifications repeat`() {
+        val studentId = seedStudentWithTeacher()
+
+        eventPublisher.publishEvent(
+            StudentRiskStatusChangedEvent(
+                studentId = studentId,
+                oldStatus = RiskStatus.LOW,
+                newStatus = RiskStatus.HIGH,
+                riskFlags = listOf("MIST_SELF_HARM_MENTION"),
+                scaleCode = "MIST_EXTERNAL"
+            )
+        )
+        val teacherUserId =
+            studentJpaRepository.findById(studentId).orElseThrow().assignedTeacher!!.userId
+        val firstTeacherCount = notificationService.getNotificationsForUser(teacherUserId)
+            .count { it.messageCode == NotificationMessageCode.ASSESSMENT_HIGH_RISK_ALERT_TEACHER }
+
+        eventPublisher.publishEvent(
+            StudentRiskStatusChangedEvent(
+                studentId = studentId,
+                oldStatus = RiskStatus.HIGH,
+                newStatus = RiskStatus.HIGH,
+                riskFlags = listOf("MIST_SELF_HARM_MENTION"),
+                scaleCode = "MIST_EXTERNAL"
+            )
+        )
+
+        // 转介仍只有一个（幂等创建不重复）
+        assertEquals(1, referralRepository.findAll().count { it.studentId == studentId })
+        // 选择的语义：通知可重复 —— 每次 HIGH 事件都独立送达
+        val secondTeacherCount = notificationService.getNotificationsForUser(teacherUserId)
+            .count { it.messageCode == NotificationMessageCode.ASSESSMENT_HIGH_RISK_ALERT_TEACHER }
+        assertTrue(
+            secondTeacherCount > firstTeacherCount,
+            "第二次 HIGH 事件应再次通知带教老师（通知不因转介幂等而跳过）"
+        )
     }
 
     @Test

@@ -23,6 +23,12 @@ class StudentHealthProfileRiskListenerTest {
     @Mock
     private lateinit var referralRepository: ReferralRepository
 
+    @Mock
+    private lateinit var userRepository: com.medicalsystem.backend.repository.UserRepository
+
+    @Mock
+    private lateinit var referralService: com.medicalsystem.backend.service.ReferralService
+
     @InjectMocks
     private lateinit var listener: StudentHealthProfileRiskListener
 

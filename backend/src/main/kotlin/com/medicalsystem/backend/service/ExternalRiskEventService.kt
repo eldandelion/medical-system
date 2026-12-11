@@ -9,6 +9,7 @@ import com.medicalsystem.backend.model.RiskStatus
 import com.medicalsystem.backend.repository.ExternalRiskEventRepository
 import com.medicalsystem.backend.repository.StudentHealthProfileJpaRepository
 import org.slf4j.LoggerFactory
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -30,6 +31,7 @@ data class ExternalRiskEventResult(
  * 与 ClinicalRiskEvaluator 一致：@Transactional 内发布事件，监听器同步加入同一事务。
  */
 @Service
+@ConditionalOnProperty(name = ["research.enabled"], havingValue = "true", matchIfMissing = true)
 class ExternalRiskEventService(
     private val externalRiskEventRepository: ExternalRiskEventRepository,
     private val researchSubjectService: ResearchSubjectService,
