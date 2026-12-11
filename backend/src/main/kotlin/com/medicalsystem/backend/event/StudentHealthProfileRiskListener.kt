@@ -17,7 +17,11 @@ class StudentHealthProfileRiskListener(
 ) {
     private val logger = LoggerFactory.getLogger(StudentHealthProfileRiskListener::class.java)
 
-    @Async
+    // Synchronous on purpose (F3 fix): the event is published inside the referral-creation
+    // transaction, so this listener runs on the SAME thread/transaction and sees the
+    // uncommitted referral row. As @Async it raced the commit on a worker thread,
+    // found no referral (findById empty), and silently returned — the profile risk was
+    // never raised. This is a same-aggregate consistency update, not a side effect.
     @EventListener
     fun onReferralInitiated(event: ReferralInitiatedEvent) {
         val referral = referralRepository.findById(event.referralId).orElse(null) ?: return
