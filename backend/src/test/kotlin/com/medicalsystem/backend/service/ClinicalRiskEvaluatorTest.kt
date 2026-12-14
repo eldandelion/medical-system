@@ -1,13 +1,16 @@
 package com.medicalsystem.backend.service
 
 import com.medicalsystem.backend.entity.*
+import com.medicalsystem.backend.event.DomainEventPublisher
 import com.medicalsystem.backend.model.*
 import com.medicalsystem.backend.repository.*
+import com.medicalsystem.backend.service.alerts.AlertRuleEngine
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.core.io.ByteArrayResource
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDate
 
@@ -38,6 +41,12 @@ class ClinicalRiskEvaluatorTest {
 
     @Autowired
     private lateinit var teacherJpaRepository: TeacherJpaRepository
+
+    @Autowired
+    private lateinit var notificationService: NotificationService
+
+    @Autowired
+    private lateinit var eventPublisher: DomainEventPublisher
 
     private lateinit var studentUser: UserEntity
     private lateinit var headCouncillorUser: UserEntity
@@ -275,5 +284,84 @@ class ClinicalRiskEvaluatorTest {
 
         val profile = studentHealthProfileJpaRepository.findByStudentId(studentUser.id).get()
         assertEquals(RiskStatus.LOW, profile.riskStatus)
+    }
+
+    @Test
+    fun `testEvaluateRisk_withCompletedTestsPopulated_PHQ9AndGHQ12`() {
+        val completedTests = listOf(
+            PsychometricTest(
+                studentId = studentUser.id,
+                testType = PsychometricTestType.PHQ_9,
+                score = Score(points = 6, max = 27),
+                testDate = LocalDate.now()
+            ),
+            PsychometricTest(
+                studentId = studentUser.id,
+                testType = PsychometricTestType.GHQ_12,
+                score = Score(points = 1, max = 12),
+                testDate = LocalDate.now()
+            )
+        )
+        val answers = mapOf<String, Any>("phq9_9" to 1, "ghq_23" to 1)
+
+        val result = clinicalRiskEvaluator.evaluateRisk(studentUser.id, answers, completedTests)
+
+        assertEquals(RiskStatus.HIGH, result.riskStatus)
+        assertTrue(result.isAcuteRisk)
+        assertTrue(result.flags.contains(RiskFlagName.SUICIDAL_IDEATION))
+
+        val hcNotif = notificationRepository.findByUserIdOrderByCreatedAtDesc(headCouncillorUser.id)
+            .firstOrNull { it.messageCode == NotificationMessageCode.ASSESSMENT_HIGH_RISK_ALERT_HC }
+        assertNotNull(hcNotif)
+        assertEquals("PHQ_9,GHQ_12", hcNotif!!.payload["scaleCode"])
+    }
+
+    @Test
+    fun `testEvaluateRisk_withCustomMediumRule_elevatesToMediumWithoutAcuteAlert`() {
+        val customYaml = """
+            rules:
+              - code: PHQ9_MODERATE
+                scaleCodes: [PHQ_9]
+                condition: "phq9_total >= 10"
+                resultingRiskLevel: MEDIUM
+                resultingFlags: [SELF_HARM]
+        """.trimIndent()
+        val customEvaluator = ClinicalRiskEvaluator(
+            studentHealthProfileJpaRepository,
+            studentJpaRepository,
+            userJpaRepository,
+            notificationService,
+            eventPublisher,
+            AlertRuleEngine(ByteArrayResource(customYaml.toByteArray()))
+        )
+
+        val completedPhq9 = listOf(
+            PsychometricTest(
+                studentId = studentUser.id,
+                testType = PsychometricTestType.PHQ_9,
+                score = Score(points = 10, max = 27),
+                testDate = LocalDate.now()
+            )
+        )
+        // PHQ-9 总分 10 >= 10，GHQ 为低危，无急性 HIGH 规则命中
+        val answers = (1..5).associate { "phq9_$it" to 2 }
+
+        // 先验证未包含 PHQ_9 completedTests 时不命中该限定量表的规则
+        val skippedResult = customEvaluator.evaluateRisk(studentUser.id, answers, emptyList())
+        assertEquals(RiskStatus.LOW, skippedResult.riskStatus)
+        assertTrue(skippedResult.flags.isEmpty())
+
+        // 包含 PHQ_9 时命中 MEDIUM 规则，但不触发急性高危通知
+        val matchedResult = customEvaluator.evaluateRisk(studentUser.id, answers, completedPhq9)
+        assertEquals(RiskStatus.MEDIUM, matchedResult.riskStatus)
+        assertFalse(matchedResult.isAcuteRisk)
+        assertEquals(setOf(RiskFlagName.SELF_HARM), matchedResult.flags)
+
+        val profile = studentHealthProfileJpaRepository.findByStudentId(studentUser.id).get()
+        assertEquals(RiskStatus.MEDIUM, profile.riskStatus)
+        assertTrue(profile.riskFlags.any { it.name == RiskFlagName.SELF_HARM })
+        val hcAlerts = notificationRepository.findByUserIdOrderByCreatedAtDesc(headCouncillorUser.id)
+            .filter { it.messageCode == NotificationMessageCode.ASSESSMENT_HIGH_RISK_ALERT_HC }
+        assertTrue(hcAlerts.isEmpty())
     }
 }
