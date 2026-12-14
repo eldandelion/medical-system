@@ -1,5 +1,6 @@
 package com.medicalsystem.backend.service
 
+import com.medicalsystem.backend.dto.TrialDailyLogSubmitDto
 import com.medicalsystem.backend.dto.TrialEnrollRequestDto
 import com.medicalsystem.backend.entity.DailyShortMeasureEntity
 import com.medicalsystem.backend.entity.TrialEnrollmentEntity
@@ -99,6 +100,8 @@ class TrialDailyPushServiceTest {
             eq(e.studentId), eq(NotificationMessageCode.DAILY_LOG_REMINDER), check {
                 assertEquals(3, it["dayNumber"])
                 assertTrue((it["text"] as String).contains("第3天"))
+                assertTrue((it["text"] as String).contains("5道题"))
+                assertTrue((it["text"] as String).contains("约1分钟"))
             }, any(), isNull()
         )
     }
@@ -210,6 +213,125 @@ class TrialDailyPushServiceTest {
         verify(dailyShortMeasureRepository).save(check { assertEquals(shanghaiDate, it.logDate) })
     }
 
+    // ---------- official A2a 5-item measure content ----------
+
+    @Test
+    fun `measure definition contains exactly the 5 verbatim A2a items`() {
+        val def = service.getDailyMeasureDefinition()
+        assertEquals("A2a_v1", def.measureVersion)
+        assertEquals(listOf("q1", "q2", "q3", "q4", "q5"), def.items.map { it.id })
+        assertEquals(
+            "此时此刻，你的心情怎么样？请圈出一个数字。",
+            def.items[0].prompt
+        )
+        assertEquals(0, def.items[0].min)
+        assertEquals(10, def.items[0].max)
+        assertEquals("今天做事情时，你是否感到提不起劲或没有兴趣？", def.items[1].prompt)
+        assertEquals(0, def.items[1].min)
+        assertEquals(4, def.items[1].max)
+        assertEquals("今天你是否感到心情低落、沮丧或绝望？", def.items[2].prompt)
+        assertEquals("今天你实际参与了多少次与他人的社交互动？", def.items[3].prompt)
+        assertEquals(
+            "今天有多少次你原本想要或需要与他人交流，却因为紧张、害怕或担心他人评价而放弃了交流？",
+            def.items[4].prompt
+        )
+        assertTrue(def.countingGuidance.contains("只算今天截至填答时与真人的交流"))
+        assertTrue(def.countingGuidance.contains("模拟练习、填问卷、浏览信息不算"))
+    }
+
+    // ---------- answer ingestion ----------
+
+    private fun assignedMeasure(
+        studentId: Long = 100L,
+        date: LocalDate = pushDate
+    ): DailyShortMeasureEntity =
+        DailyShortMeasureEntity(
+            id = 50L, studentId = studentId, enrollmentId = 1L, logDate = date,
+            trialDay = 1, trialArm = TrialArm.MIST, studyCode = studyCode
+        )
+
+    private fun stubAssignedMeasure(studentId: Long = 100L, date: LocalDate = pushDate) {
+        whenever(dailyShortMeasureRepository.findByStudentIdAndLogDate(studentId, date)).thenReturn(assignedMeasure(studentId, date))
+        whenever(dailyShortMeasureRepository.save(any<DailyShortMeasureEntity>())).thenAnswer { inv -> inv.getArgument(0) }
+    }
+
+    @Test
+    fun `partial submit is accepted and marks measure completed`() {
+        stubAssignedMeasure()
+        val dto = service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q1MoodScore = 6))
+        assertEquals("COMPLETED", dto.status)
+        assertEquals(6, dto.q1MoodScore)
+        assertEquals("A2a_v1", dto.measureVersion)
+        assertNull(dto.q2Anhedonia)
+        assertNull(dto.q4SocialInteractions)
+    }
+
+    @Test
+    fun `submitting all-null answers is rejected`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto())
+        }
+    }
+
+    @Test
+    fun `q1 boundary validation rejects -1 and 11`() {
+        stubAssignedMeasure()
+        assertThrows(IllegalArgumentException::class.java) {
+            service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q1MoodScore = -1))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q1MoodScore = 11))
+        }
+        assertEquals(0, service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q1MoodScore = 0)).q1MoodScore)
+        assertEquals(10, service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q1MoodScore = 10)).q1MoodScore)
+    }
+
+    @Test
+    fun `q2 and q3 reject out-of-range frequency values`() {
+        stubAssignedMeasure()
+        assertThrows(IllegalArgumentException::class.java) {
+            service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q2Anhedonia = 5))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q3LowMood = -1))
+        }
+        assertEquals(4, service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q3LowMood = 4)).q3LowMood)
+    }
+
+    @Test
+    fun `q4 and q5 reject negative counts but accept zero`() {
+        stubAssignedMeasure()
+        assertThrows(IllegalArgumentException::class.java) {
+            service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q4SocialInteractions = -1))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q5AvoidedExchanges = -3))
+        }
+        val dto = service.submitDailyLog(
+            100L, pushDate,
+            TrialDailyLogSubmitDto(q4SocialInteractions = 0, q5AvoidedExchanges = 2)
+        )
+        assertEquals(0, dto.q4SocialInteractions)
+        assertEquals(2, dto.q5AvoidedExchanges)
+    }
+
+    @Test
+    fun `resubmitting the same (student, date) is an idempotent upsert`() {
+        stubAssignedMeasure()
+        service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q1MoodScore = 3))
+        val dto = service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q1MoodScore = 8))
+        assertEquals(8, dto.q1MoodScore)
+        verify(dailyShortMeasureRepository, times(2)).save(any<DailyShortMeasureEntity>())
+    }
+
+    @Test
+    fun `submit without an assigned measure is rejected`() {
+        whenever(dailyShortMeasureRepository.findByStudentIdAndLogDate(100L, pushDate)).thenReturn(null)
+        assertThrows(IllegalArgumentException::class.java) {
+            service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q1MoodScore = 5))
+        }
+    }
+
     // ---------- cohort management ----------
 
     @Test
@@ -253,8 +375,8 @@ class TrialDailyPushServiceTest {
         whenever(trialEnrollmentRepository.findByStudyCode(studyCode)).thenReturn(listOf(e1, e2))
         whenever(dailyShortMeasureRepository.findByStudyCode(studyCode)).thenReturn(
             listOf(
-                DailyShortMeasureEntity(11L, 100L, 1L, pushDate.minusDays(1), 1, TrialArm.MIST, studyCode, "COMPLETED", 7, true, true, 4, null),
-                DailyShortMeasureEntity(12L, 100L, 1L, pushDate, 2, TrialArm.MIST, studyCode, "ASSIGNED", null, null, null, null, null)
+                DailyShortMeasureEntity(11L, 100L, 1L, pushDate.minusDays(1), 1, TrialArm.MIST, studyCode, "COMPLETED", "A2a_v1", 7, 2, 1, 3, 1, null),
+                DailyShortMeasureEntity(12L, 100L, 1L, pushDate, 2, TrialArm.MIST, studyCode, "ASSIGNED", "A2a_v1", null, null, null, null, null, null)
             )
         )
 
@@ -266,8 +388,9 @@ class TrialDailyPushServiceTest {
         assertEquals(2L, student100.assignedCount)
         assertEquals(1L, student100.completedCount)
         assertEquals(2, student100.logs.size)
-        assertEquals(7, student100.logs[0].moodScore)
-        assertEquals(true, student100.logs[0].tried)
+        assertEquals(7, student100.logs[0].q1MoodScore)
+        assertEquals(3, student100.logs[0].q4SocialInteractions)
+        assertEquals("A2a_v1", student100.logs[0].measureVersion)
         val student200 = results.students.first { it.studentId == 200L }
         assertEquals(0L, student200.assignedCount)
         assertEquals(0L, student200.completedCount)

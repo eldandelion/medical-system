@@ -13,8 +13,9 @@ import java.time.LocalDateTime
  *   enforced by the unique (student_id, log_date) constraint).
  * - Updated to COMPLETED once the student submits answers.
  *
- * Items: 总体心情 0-10 (moodScore); if the student had a social-interaction opportunity:
- * 是否尝试/回避 (tried) + 该次紧张程度 0-10 (tensionScore).
+ * Items: official MIST A2a 5-item set (measureVersion 'A2a_v1'):
+ * q1 mood NRS 0-10; q2/q3 frequency 0-4; q4/q5 non-negative interaction counts.
+ * All answers nullable (partial submits allowed); at least one answer required on submit.
  */
 @Entity
 @Table(
@@ -55,21 +56,29 @@ class DailyShortMeasureEntity(
     @Column(nullable = false)
     var status: String = "ASSIGNED",
 
-    /** 总体心情 0-10 (0=很差, 10=很好). */
-    @Column(name = "mood_score")
-    var moodScore: Int? = null,
+    /** Version marker of the measure content (official A2a set = 'A2a_v1'). */
+    @Column(name = "measure_version", nullable = false, length = 32)
+    var measureVersion: String = "A2a_v1",
 
-    /** Whether the student had a social-interaction opportunity that day. */
-    @Column(name = "had_opportunity")
-    var hadOpportunity: Boolean? = null,
+    /** Q1 此刻: 此时此刻，你的心情怎么样？请圈出一个数字。(0=很差, 10=很好). */
+    @Column(name = "q1_mood_score")
+    var q1MoodScore: Int? = null,
 
-    /** If opportunity: true=尝试, false=回避. Null when no opportunity. */
-    @Column(name = "tried")
-    var tried: Boolean? = null,
+    /** Q2 今天: 今天做事情时，你是否感到提不起劲或没有兴趣？(0 从不 - 4 总是). */
+    @Column(name = "q2_anhedonia")
+    var q2Anhedonia: Int? = null,
 
-    /** If opportunity: 该次紧张程度 0-10. Null when no opportunity. */
-    @Column(name = "tension_score")
-    var tensionScore: Int? = null,
+    /** Q3 今天: 今天你是否感到心情低落、沮丧或绝望？(0 从不 - 4 总是). */
+    @Column(name = "q3_low_mood")
+    var q3LowMood: Int? = null,
+
+    /** Q4 今天: 今天你实际参与了多少次与他人的社交互动？(non-negative count). */
+    @Column(name = "q4_social_interactions")
+    var q4SocialInteractions: Int? = null,
+
+    /** Q5 今天: 今天有多少次你原本想要或需要与他人交流，却因为紧张、害怕或担心他人评价而放弃了交流？(non-negative count). */
+    @Column(name = "q5_avoided_exchanges")
+    var q5AvoidedExchanges: Int? = null,
 
     @Column(name = "answered_at")
     var answeredAt: LocalDateTime? = null

@@ -7,8 +7,12 @@ import com.medicalsystem.backend.dto.TrialResultsDto
 import com.medicalsystem.backend.dto.TrialStudentResultsDto
 import com.medicalsystem.backend.entity.DailyShortMeasureEntity
 import com.medicalsystem.backend.entity.TrialEnrollmentEntity
+import com.medicalsystem.backend.model.DailyShortMeasureContent
 import com.medicalsystem.backend.model.NotificationMessageCode
 import com.medicalsystem.backend.model.TrialArm
+import com.medicalsystem.backend.dto.TrialDailyLogSubmitDto
+import com.medicalsystem.backend.dto.TrialDailyMeasureDefinitionDto
+import com.medicalsystem.backend.dto.TrialDailyMeasureItemDto
 import com.medicalsystem.backend.repository.DailyShortMeasureJpaRepository
 import com.medicalsystem.backend.repository.TrialEnrollmentJpaRepository
 import org.slf4j.LoggerFactory
@@ -105,6 +109,7 @@ class TrialDailyPushService(
     private fun createShortMeasure(enrollment: TrialEnrollmentEntity, logDate: LocalDate, trialDay: Int) {
         val measure = dailyShortMeasureRepository.save(
             DailyShortMeasureEntity(
+                measureVersion = DailyShortMeasureContent.MEASURE_VERSION,
                 studentId = enrollment.studentId,
                 enrollmentId = enrollment.id!!,
                 logDate = logDate,
@@ -113,7 +118,7 @@ class TrialDailyPushService(
                 studyCode = enrollment.studyCode
             )
         )
-        val text = "【试验第${trialDay}天】请花30-60秒完成今日短测：总体心情（0-10）；若今日有交往机会，请记录尝试/回避及该次紧张程度（0-10）。"
+        val text = "【试验第${trialDay}天】请完成今日每日心情记录（${DailyShortMeasureContent.PUSH_GUIDANCE}）：1题此刻心情（0-10）、2题今日状态（0-4）、2题今日社交互动次数。"
         notificationService.createNotification(
             userId = enrollment.studentId,
             messageCode = NotificationMessageCode.DAILY_LOG_REMINDER,
@@ -125,6 +130,58 @@ class TrialDailyPushService(
             )
         )
         logger.info("Trial short measure dispatched: student={} day={} date={}", enrollment.studentId, trialDay, logDate)
+    }
+
+    // ---------- measure definition (official A2a content) ----------
+
+    fun getDailyMeasureDefinition(): TrialDailyMeasureDefinitionDto = TrialDailyMeasureDefinitionDto(
+        measureVersion = DailyShortMeasureContent.MEASURE_VERSION,
+        items = DailyShortMeasureContent.ITEMS.map {
+            TrialDailyMeasureItemDto(
+                id = it.id, scope = it.scope, prompt = it.prompt, type = it.type.name,
+                min = it.min, max = it.max, anchors = it.anchors
+            )
+        },
+        countingGuidance = DailyShortMeasureContent.COUNTING_GUIDANCE,
+        guidance = DailyShortMeasureContent.PUSH_GUIDANCE
+    )
+
+    // ---------- answer ingestion ----------
+
+    /**
+     * Validates and stores answers for today's daily short measure (A2a 5-item set).
+     * Partial submits are allowed (all 5 nullable) but at least one answer is required.
+     * Idempotent upsert on (student_id, log_date): resubmitting overwrites the same row.
+     */
+    @Transactional
+    fun submitDailyLog(studentId: Long, logDate: LocalDate, request: TrialDailyLogSubmitDto): TrialDailyLogDto {
+        val answers = listOf(
+            "q1" to request.q1MoodScore,
+            "q2" to request.q2Anhedonia,
+            "q3" to request.q3LowMood,
+            "q4" to request.q4SocialInteractions,
+            "q5" to request.q5AvoidedExchanges
+        )
+        if (answers.all { it.second == null }) {
+            throw IllegalArgumentException("At least one answer is required")
+        }
+        for ((itemId, value) in answers) {
+            if (value == null) continue
+            val item = DailyShortMeasureContent.ITEMS.first { it.id == itemId }
+            if (value < item.min || value > item.max) {
+                throw IllegalArgumentException("Answer out of range for $itemId: must be between ${item.min} and ${item.max}")
+            }
+        }
+        val measure = dailyShortMeasureRepository.findByStudentIdAndLogDate(studentId, logDate)
+            ?: throw IllegalArgumentException("No daily measure assigned for student $studentId on $logDate")
+        measure.q1MoodScore = request.q1MoodScore
+        measure.q2Anhedonia = request.q2Anhedonia
+        measure.q3LowMood = request.q3LowMood
+        measure.q4SocialInteractions = request.q4SocialInteractions
+        measure.q5AvoidedExchanges = request.q5AvoidedExchanges
+        measure.status = "COMPLETED"
+        measure.answeredAt = java.time.LocalDateTime.now(java.time.Clock.systemDefaultZone())
+        return dailyShortMeasureRepository.save(measure).toDto()
     }
 
     // ---------- researcher results ----------
@@ -156,7 +213,8 @@ class TrialDailyPushService(
 
     private fun DailyShortMeasureEntity.toDto() = TrialDailyLogDto(
         studentId = studentId, trialDay = trialDay, logDate = logDate, trialArm = trialArm,
-        status = status, moodScore = moodScore, hadOpportunity = hadOpportunity,
-        tried = tried, tensionScore = tensionScore
+        status = status, measureVersion = measureVersion,
+        q1MoodScore = q1MoodScore, q2Anhedonia = q2Anhedonia, q3LowMood = q3LowMood,
+        q4SocialInteractions = q4SocialInteractions, q5AvoidedExchanges = q5AvoidedExchanges
     )
 }
