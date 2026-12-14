@@ -94,6 +94,11 @@ export function getNotificationText(notification?: NotificationTextParams): stri
         ? `${assignerName} 已将学生 ${studentInfo} 分配给您负责，请关注该学生的健康与学业动态。`
         : `学生 ${studentInfo} 已分配给您负责，请关注该学生的健康与学业动态。`;
     }
+    case 'DAILY_LOG_REMINDER': {
+      const dayNumber = notification.payload?.dayNumber;
+      const prefix = dayNumber != null && dayNumber !== '' ? `【试验第${dayNumber}天】` : '';
+      return `${prefix}请完成今日每日心情记录（共5道题，约1分钟）：1题此刻心情（0-10）、2题今日状态（0-4）、2题今日社交互动次数。`;
+    }
     default:
       return notification.messageCode.replace(/_/g, ' ');
   }
