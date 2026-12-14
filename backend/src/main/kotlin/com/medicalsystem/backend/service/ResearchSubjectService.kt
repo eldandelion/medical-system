@@ -138,11 +138,12 @@ class ResearchSubjectService(
     /**
      * Resolves studyCode -> studentId. Both hits and misses are durably audited.
      */
-    @Transactional(readOnly = true)
     fun resolveToStudent(studyCode: String, operator: User): Long {
         requireRoles(operator, RESOLVE_ROLES)
         val normalizedCode = normalizeStudyCode(studyCode)
-        val mapping = identityMapRepository.findByStudyCode(normalizedCode)
+        val mapping = lookupTransaction.execute {
+            identityMapRepository.findByStudyCode(normalizedCode)
+        }
         auditService.record(
             operatorId = operator.id,
             operation = ResearchAuditOperation.RESOLVE_TO_STUDENT,
@@ -159,11 +160,13 @@ class ResearchSubjectService(
     /**
      * Reverse-resolves studentId -> alias DTO. Both hits and misses are durably audited.
      */
-    @Transactional(readOnly = true)
     fun resolveToAlias(studentId: Long, operator: User): ResearchSubjectDto {
         requireRoles(operator, RESOLVE_ROLES)
-        val mapping = identityMapRepository.findByStudentId(studentId)
-        val subject = mapping?.let { subjectRepository.findByStudyCode(it.studyCode) }
+        val (mapping, subject) = lookupTransaction.execute {
+            val foundMapping = identityMapRepository.findByStudentId(studentId)
+            val foundSubject = foundMapping?.let { subjectRepository.findByStudyCode(it.studyCode) }
+            foundMapping to foundSubject
+        } ?: (null to null)
         val found = mapping != null && subject != null
         auditService.record(
             operatorId = operator.id,
