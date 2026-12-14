@@ -2,12 +2,16 @@ package com.medicalsystem.backend.service
 
 import com.medicalsystem.backend.entity.*
 import com.medicalsystem.backend.event.DomainEventPublisher
+import com.medicalsystem.backend.event.StudentRiskStatusChangedEvent
 import com.medicalsystem.backend.model.*
 import com.medicalsystem.backend.repository.*
 import com.medicalsystem.backend.service.alerts.AlertRuleEngine
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.core.io.ByteArrayResource
@@ -47,6 +51,9 @@ class ClinicalRiskEvaluatorTest {
 
     @Autowired
     private lateinit var eventPublisher: DomainEventPublisher
+
+    @Autowired
+    private lateinit var alertRuleEngine: AlertRuleEngine
 
     private lateinit var studentUser: UserEntity
     private lateinit var headCouncillorUser: UserEntity
@@ -363,5 +370,53 @@ class ClinicalRiskEvaluatorTest {
         val hcAlerts = notificationRepository.findByUserIdOrderByCreatedAtDesc(headCouncillorUser.id)
             .filter { it.messageCode == NotificationMessageCode.ASSESSMENT_HIGH_RISK_ALERT_HC }
         assertTrue(hcAlerts.isEmpty())
+    }
+
+    @Test
+    fun `testEvaluateRisk_withDeferRiskEventPublishTrue_returnsPendingEventWithoutPublishingInline`() {
+        val mockPublisher = mock<DomainEventPublisher>()
+        val evaluator = ClinicalRiskEvaluator(
+            studentHealthProfileJpaRepository,
+            studentJpaRepository,
+            userJpaRepository,
+            notificationService,
+            mockPublisher,
+            alertRuleEngine
+        )
+        val completedPhq9 = listOf(
+            PsychometricTest(
+                studentId = studentUser.id,
+                testType = PsychometricTestType.PHQ_9,
+                score = Score(points = 6, max = 27),
+                testDate = LocalDate.now()
+            )
+        )
+        val answers = mapOf<String, Any>("phq9_9" to 2)
+
+        val deferredResult = evaluator.evaluateRisk(
+            studentId = studentUser.id,
+            answers = answers,
+            completedTests = completedPhq9,
+            deferRiskEventPublish = true
+        )
+
+        assertEquals(RiskStatus.HIGH, deferredResult.riskStatus)
+        verifyNoInteractions(mockPublisher)
+        val pendingEvent = deferredResult.pendingRiskStatusChangedEvent
+        assertNotNull(pendingEvent)
+        assertEquals(studentUser.id, pendingEvent!!.studentId)
+        assertEquals(RiskStatus.HIGH, pendingEvent.newStatus)
+        assertTrue(pendingEvent.riskFlags.contains(RiskFlagName.SUICIDAL_IDEATION.name))
+        assertEquals("PHQ_9", pendingEvent.scaleCode)
+        assertTrue(pendingEvent.notificationsAlreadySent)
+
+        val inlineResult = evaluator.evaluateRisk(
+            studentId = studentUser.id,
+            answers = answers,
+            completedTests = completedPhq9,
+            deferRiskEventPublish = false
+        )
+        assertNull(inlineResult.pendingRiskStatusChangedEvent)
+        verify(mockPublisher).publish(org.mockito.kotlin.any<StudentRiskStatusChangedEvent>())
     }
 }

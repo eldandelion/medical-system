@@ -15,6 +15,7 @@ import com.medicalsystem.backend.model.UserRole
 import com.medicalsystem.backend.repository.CollegeJpaRepository
 import com.medicalsystem.backend.repository.MajorJpaRepository
 import com.medicalsystem.backend.repository.ReferralJpaRepository
+import com.medicalsystem.backend.repository.ReferralRepository
 import com.medicalsystem.backend.repository.SchoolJpaRepository
 import com.medicalsystem.backend.repository.StudentJpaRepository
 import com.medicalsystem.backend.repository.TeacherJpaRepository
@@ -74,6 +75,9 @@ class StudentRiskStatusChangedListenerIntegrationTest {
 
     @MockitoSpyBean
     private lateinit var notificationService: NotificationService
+
+    @MockitoSpyBean
+    private lateinit var referralDomainRepository: ReferralRepository
 
     private val seq = AtomicLong(System.nanoTime())
 
@@ -377,5 +381,31 @@ class StudentRiskStatusChangedListenerIntegrationTest {
 
         val referrals = referralRepository.findAll().filter { it.studentId == studentId }
         assertEquals(1, referrals.size, "通知失败不应影响后续自动转介创建")
+    }
+
+    @Test
+    fun `Given HIGH event, When notification readOnlyTransaction fails, Then does not throw and auto-referral still succeeds`() {
+        val (studentId, _, _) = seedStudentWithTeacher()
+
+        doThrow(RuntimeException("simulated read-only transaction failure"))
+            .`when`(referralDomainRepository)
+            .findFirstOpenReferralIdByStudentId(eq(studentId))
+
+        assertDoesNotThrow {
+            eventPublisher.publishEvent(
+                StudentRiskStatusChangedEvent(
+                    studentId = studentId,
+                    oldStatus = RiskStatus.LOW,
+                    newStatus = RiskStatus.HIGH,
+                    riskFlags = listOf("MIST_SELF_HARM_MENTION"),
+                    scaleCode = "MIST_EXTERNAL",
+                    notificationsAlreadySent = false
+                )
+            )
+        }
+
+        val referrals = referralRepository.findAll().filter { it.studentId == studentId }
+        assertEquals(1, referrals.size, "notifyHighRisk 只读查询异常不得阻断 StudentHealthProfileRiskListener 自动转介")
+        assertEquals(ReferralStatus.AWAITING_APPROVAL, referrals[0].status)
     }
 }

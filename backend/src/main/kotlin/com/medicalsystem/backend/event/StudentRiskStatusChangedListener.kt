@@ -73,23 +73,32 @@ class StudentRiskStatusChangedListener(
     }
 
     private fun notifyHighRisk(event: StudentRiskStatusChangedEvent) {
-        val context = readOnlyTransaction.execute {
-            val student = studentJpaRepository.findById(event.studentId).orElse(null)
-            val referralId = referralRepository.findFirstOpenReferralIdByStudentId(event.studentId)
-            val payload = defaultPayload(event, student?.studentNumber, student?.name) + mapOf<String, Any>(
-                "level" to "HIGH",
-                "referralId" to (referralId?.toString() ?: "")
+        val context = try {
+            readOnlyTransaction.execute<NotificationContext?> {
+                val student = studentJpaRepository.findById(event.studentId).orElse(null)
+                val referralId = referralRepository.findFirstOpenReferralIdByStudentId(event.studentId)
+                val payload = defaultPayload(event, student?.studentNumber, student?.name) + mapOf<String, Any>(
+                    "level" to "HIGH",
+                    "referralId" to (referralId?.toString() ?: "")
+                )
+                val headCouncillorIds = userJpaRepository.findByRoleAndStatusAndDeletedAtIsNullOrderByIdAsc(
+                    UserRole.HEAD_COUNSELLOR,
+                    AccountStatus.ACTIVE
+                ).map { it.id }
+                NotificationContext(
+                    payload = payload,
+                    headCouncillorIds = headCouncillorIds,
+                    teacherUserId = student?.assignedTeacher?.userId
+                )
+            }
+        } catch (e: Exception) {
+            logger.error(
+                "Failed to load high-risk notification context for student {}: {}",
+                event.studentId,
+                e.javaClass.simpleName
             )
-            val headCouncillorIds = userJpaRepository.findByRoleAndStatusAndDeletedAtIsNullOrderByIdAsc(
-                UserRole.HEAD_COUNSELLOR,
-                AccountStatus.ACTIVE
-            ).map { it.id }
-            NotificationContext(
-                payload = payload,
-                headCouncillorIds = headCouncillorIds,
-                teacherUserId = student?.assignedTeacher?.userId
-            )
-        }!!
+            return
+        } ?: return
 
         for (hcId in context.headCouncillorIds) {
             try {
@@ -110,14 +119,23 @@ class StudentRiskStatusChangedListener(
     }
 
     private fun notifyMediumRisk(event: StudentRiskStatusChangedEvent) {
-        val context = readOnlyTransaction.execute {
-            val student = studentJpaRepository.findById(event.studentId).orElse(null)
-            NotificationContext(
-                payload = defaultPayload(event, student?.studentNumber, student?.name),
-                headCouncillorIds = emptyList(),
-                teacherUserId = student?.assignedTeacher?.userId
+        val context = try {
+            readOnlyTransaction.execute<NotificationContext?> {
+                val student = studentJpaRepository.findById(event.studentId).orElse(null)
+                NotificationContext(
+                    payload = defaultPayload(event, student?.studentNumber, student?.name),
+                    headCouncillorIds = emptyList(),
+                    teacherUserId = student?.assignedTeacher?.userId
+                )
+            }
+        } catch (e: Exception) {
+            logger.error(
+                "Failed to load medium-risk notification context for student {}: {}",
+                event.studentId,
+                e.javaClass.simpleName
             )
-        }!!
+            return
+        } ?: return
         sendTeacherNotification(event.studentId, context.teacherUserId, context.payload, highRisk = false)
     }
 
