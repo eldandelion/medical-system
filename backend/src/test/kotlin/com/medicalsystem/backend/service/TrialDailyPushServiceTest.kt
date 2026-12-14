@@ -236,7 +236,10 @@ class TrialDailyPushServiceTest {
             def.items[4].prompt
         )
         assertTrue(def.countingGuidance.contains("只算今天截至填答时与真人的交流"))
-        assertTrue(def.countingGuidance.contains("模拟练习、填问卷、浏览信息不算"))
+        assertTrue(def.countingGuidance.contains("模拟练习、填问卷和浏览信息都不算"))
+        assertTrue(def.countingGuidance.contains("同一次机会只记一次"))
+        assertTrue(def.countingGuidance.contains("起初紧张但最终参与了交流，只计入Q4"))
+        assertTrue(def.countingGuidance.contains("记不清可以留空"))
     }
 
     // ---------- answer ingestion ----------

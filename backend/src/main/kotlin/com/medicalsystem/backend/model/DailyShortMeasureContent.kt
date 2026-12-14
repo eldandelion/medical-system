@@ -77,7 +77,7 @@ object DailyShortMeasureContent {
 
     /** Counting-rule guidance for Q4/Q5 (verbatim from the source document). */
     const val COUNTING_GUIDANCE =
-        "只算今天截至填答时与真人的交流。模拟练习、填问卷、浏览信息不算。"
+        "只算今天截至填答时与真人的交流，包括面对面、电话、语音和文字聊天。一段连续对话算1次，不按消息条数或人数累加。模拟练习、填问卷和浏览信息都不算。同一次机会只记一次。起初紧张但最终参与了交流，只计入Q4。因紧张、害怕或担心评价而完全放弃交流，计入Q5。因没时间等其他原因没有交流，两项都不计。例如，今天和室友连续聊了几句，又因紧张放弃向同学提问，Q4和Q5就各填1次。哪一项没发生就填0。没有相关机会时两项都填0。记不清可以留空。"
 
     const val PUSH_GUIDANCE = "共5道题，约1分钟"
 }
