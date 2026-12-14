@@ -252,6 +252,22 @@ describe('notificationText', () => {
       ).toBe('学生 蒋十七 的心理测评结果触发高危预警，请及时关注并干预处理。');
     });
 
+    it('formats EXTERNAL_RISK_ALERT_TEACHER with and without riskFlags', () => {
+      expect(
+        getNotificationText({
+          messageCode: 'EXTERNAL_RISK_ALERT_TEACHER',
+          payload: { studentName: '蒋十七', riskFlags: ['SUICIDAL_IDEATION', 'SELF_HARM'] },
+        })
+      ).toBe('学生 蒋十七 在外部追踪中触发中度风险预警（自杀意念、自残行为），请及时关注并跟进。');
+
+      expect(
+        getNotificationText({
+          messageCode: 'EXTERNAL_RISK_ALERT_TEACHER',
+          payload: { studentName: '蒋十七' },
+        })
+      ).toBe('学生 蒋十七 在外部追踪中触发中度风险预警，请及时关注并跟进。');
+    });
+
     it('formats ASSESSMENT_ASSIGNED_STUDENT and ASSESSMENT_COMPLETED_TEACHER', () => {
       expect(
         getNotificationText({

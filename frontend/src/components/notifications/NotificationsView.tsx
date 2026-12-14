@@ -16,6 +16,7 @@ interface NotificationsViewProps {
 
 const getNotificationTitle = (notification: NotificationDto) => {
   if (notification.messageCode === 'ASSESSMENT_HIGH_RISK_ALERT_HC' || notification.messageCode === 'ASSESSMENT_HIGH_RISK_ALERT_TEACHER') return '高危心理测评预警';
+  if (notification.messageCode === 'EXTERNAL_RISK_ALERT_TEACHER') return '外部风险预警';
   if (notification.messageCode === 'ASSESSMENT_ASSIGNED_STUDENT') return '新测评任务提醒';
   if (notification.messageCode === 'ASSESSMENT_COMPLETED_TEACHER') return '学生已完成测评';
   if (notification.messageCode === 'STUDENT_ASSIGNED_TEACHER') return '学生分配通知';
@@ -40,6 +41,7 @@ const getNotificationTitle = (notification: NotificationDto) => {
 
 const getNotificationIcon = (notification: NotificationDto) => {
   if (notification.messageCode === 'ASSESSMENT_HIGH_RISK_ALERT_HC' || notification.messageCode === 'ASSESSMENT_HIGH_RISK_ALERT_TEACHER') return 'warning';
+  if (notification.messageCode === 'EXTERNAL_RISK_ALERT_TEACHER') return 'notification_important';
   if (notification.messageCode.startsWith('ASSESSMENT_')) return 'assignment';
   if (notification.actionType === 'REVIEW_REFERRAL') return 'assignment_turned_in';
   if (notification.actionType === 'ASSIGN_DOCTOR') return 'person_add';

@@ -362,4 +362,187 @@ class AssessmentServiceTest {
             assessmentService.recordProgress(1L, request, studentUser)
         }
     }
+
+    @Test
+    fun `submitAssessment commits transaction before publishing pendingRiskStatusChangedEvent`() {
+        val clinicalRiskEvaluator = org.mockito.kotlin.mock<ClinicalRiskEvaluator>()
+        val transactionManager = org.mockito.kotlin.mock<org.springframework.transaction.PlatformTransactionManager>()
+        val txStatus = org.springframework.transaction.support.SimpleTransactionStatus()
+        `when`(transactionManager.getTransaction(any())).thenReturn(txStatus)
+
+        val serviceWithTx = AssessmentService(
+            assignmentRepository,
+            studentRepository,
+            userRepository,
+            scaleRepository,
+            scaleSettingRepository,
+            dispatchRepository,
+            clock,
+            scaleDraftService = scaleDraftService,
+            clinicalRiskEvaluator = clinicalRiskEvaluator,
+            domainEventPublisher = domainEventPublisher,
+            transactionManager = transactionManager
+        )
+
+        val assignment = AssessmentAssignment(
+            id = 1L,
+            studentId = 10L,
+            assignedByUserId = 101L,
+            batteryCode = BatteryId("MENTAL_HEALTH_ASSESSMENT"),
+            status = AssessmentStatus.PENDING
+        )
+        val answers = (1..9).map { AnswerSubmissionDto("phq9_$it", 2) }
+        val request = SubmitAssessmentRequest(answers = answers)
+
+        val pendingRiskEvent = com.medicalsystem.backend.event.StudentRiskStatusChangedEvent(
+            studentId = 10L,
+            oldStatus = RiskStatus.LOW,
+            newStatus = RiskStatus.HIGH,
+            riskFlags = listOf("SUICIDAL_IDEATION"),
+            scaleCode = "PHQ_9",
+            notificationsAlreadySent = true
+        )
+        val adhdResult = ThreeTierScreeningEvaluator.AdhdScreeningResult(
+            isAdhdList = false,
+            adScore = 0,
+            hdScore = 0,
+            asrsTotal = 0,
+            childhoodScore = 0,
+            phq9Score = 18,
+            metTotalThreshold = false,
+            metDimensionThreshold = false,
+            metChildhoodThreshold = false,
+            metPhqExclusion = false
+        )
+        val riskResult = ClinicalRiskAssessmentResult(
+            riskStatus = RiskStatus.HIGH,
+            flags = setOf(RiskFlagName.SUICIDAL_IDEATION),
+            phq9Score = 18,
+            gad7Score = 0,
+            isAcuteRisk = true,
+            dangerLevel = ThreeTierScreeningEvaluator.DangerLevel.HIGH,
+            ghq12BinaryTotal = 0,
+            otherRiskFactorCount = 0,
+            layer2Positive = false,
+            screeningReasons = emptyList(),
+            screeningReasonsJoined = "",
+            scidInterview = false,
+            adhd = adhdResult,
+            pendingRiskStatusChangedEvent = pendingRiskEvent
+        )
+
+        `when`(assignmentRepository.findById(1L)).thenReturn(Optional.of(assignment))
+        `when`(scaleRepository.findByBatteryCode("MENTAL_HEALTH_ASSESSMENT")).thenReturn(Optional.of(sampleScale))
+        `when`(assignmentRepository.save(any())).thenAnswer { it.arguments[0] as AssessmentAssignment }
+        `when`(
+            clinicalRiskEvaluator.evaluateRisk(
+                org.mockito.kotlin.eq(10L),
+                any(),
+                any(),
+                org.mockito.kotlin.eq(true)
+            )
+        ).thenReturn(riskResult)
+
+        val response = serviceWithTx.submitAssessment(1L, request, studentUser)
+
+        assertTrue(response.success)
+        val ordered = org.mockito.kotlin.inOrder(clinicalRiskEvaluator, transactionManager, domainEventPublisher)
+        ordered.verify(clinicalRiskEvaluator).evaluateRisk(
+            org.mockito.kotlin.eq(10L),
+            any(),
+            any(),
+            org.mockito.kotlin.eq(true)
+        )
+        ordered.verify(domainEventPublisher).publish(any<com.medicalsystem.backend.event.AssessmentCompletedEvent>())
+        ordered.verify(transactionManager).commit(txStatus)
+        ordered.verify(domainEventPublisher).publish(pendingRiskEvent)
+    }
+
+    @Test
+    fun `submitAssessment remains resilient when publishing pendingRiskStatusChangedEvent throws`() {
+        val clinicalRiskEvaluator = org.mockito.kotlin.mock<ClinicalRiskEvaluator>()
+        val transactionManager = org.mockito.kotlin.mock<org.springframework.transaction.PlatformTransactionManager>()
+        val txStatus = org.springframework.transaction.support.SimpleTransactionStatus()
+        `when`(transactionManager.getTransaction(any())).thenReturn(txStatus)
+
+        val serviceWithTx = AssessmentService(
+            assignmentRepository,
+            studentRepository,
+            userRepository,
+            scaleRepository,
+            scaleSettingRepository,
+            dispatchRepository,
+            clock,
+            scaleDraftService = scaleDraftService,
+            clinicalRiskEvaluator = clinicalRiskEvaluator,
+            domainEventPublisher = domainEventPublisher,
+            transactionManager = transactionManager
+        )
+
+        val assignment = AssessmentAssignment(
+            id = 1L,
+            studentId = 10L,
+            assignedByUserId = 101L,
+            batteryCode = BatteryId("MENTAL_HEALTH_ASSESSMENT"),
+            status = AssessmentStatus.PENDING
+        )
+        val answers = (1..9).map { AnswerSubmissionDto("phq9_$it", 2) }
+        val request = SubmitAssessmentRequest(answers = answers)
+
+        val pendingRiskEvent = com.medicalsystem.backend.event.StudentRiskStatusChangedEvent(
+            studentId = 10L,
+            oldStatus = RiskStatus.LOW,
+            newStatus = RiskStatus.HIGH,
+            riskFlags = listOf("SUICIDAL_IDEATION"),
+            scaleCode = "PHQ_9",
+            notificationsAlreadySent = true
+        )
+        val adhdResult = ThreeTierScreeningEvaluator.AdhdScreeningResult(
+            isAdhdList = false,
+            adScore = 0,
+            hdScore = 0,
+            asrsTotal = 0,
+            childhoodScore = 0,
+            phq9Score = 18,
+            metTotalThreshold = false,
+            metDimensionThreshold = false,
+            metChildhoodThreshold = false,
+            metPhqExclusion = false
+        )
+        val riskResult = ClinicalRiskAssessmentResult(
+            riskStatus = RiskStatus.HIGH,
+            flags = setOf(RiskFlagName.SUICIDAL_IDEATION),
+            phq9Score = 18,
+            gad7Score = 0,
+            isAcuteRisk = true,
+            dangerLevel = ThreeTierScreeningEvaluator.DangerLevel.HIGH,
+            ghq12BinaryTotal = 0,
+            otherRiskFactorCount = 0,
+            layer2Positive = false,
+            screeningReasons = emptyList(),
+            screeningReasonsJoined = "",
+            scidInterview = false,
+            adhd = adhdResult,
+            pendingRiskStatusChangedEvent = pendingRiskEvent
+        )
+
+        `when`(assignmentRepository.findById(1L)).thenReturn(Optional.of(assignment))
+        `when`(scaleRepository.findByBatteryCode("MENTAL_HEALTH_ASSESSMENT")).thenReturn(Optional.of(sampleScale))
+        `when`(assignmentRepository.save(any())).thenAnswer { it.arguments[0] as AssessmentAssignment }
+        `when`(
+            clinicalRiskEvaluator.evaluateRisk(
+                org.mockito.kotlin.eq(10L),
+                any(),
+                any(),
+                org.mockito.kotlin.eq(true)
+            )
+        ).thenReturn(riskResult)
+        org.mockito.Mockito.lenient()
+            .doThrow(RuntimeException("simulated listener failure"))
+            .`when`(domainEventPublisher).publish(pendingRiskEvent)
+
+        val response = serviceWithTx.submitAssessment(1L, request, studentUser)
+        assertTrue(response.success)
+        org.mockito.kotlin.verify(transactionManager).commit(txStatus)
+    }
 }

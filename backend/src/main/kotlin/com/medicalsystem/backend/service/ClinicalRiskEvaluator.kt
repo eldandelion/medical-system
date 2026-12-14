@@ -1,6 +1,7 @@
 package com.medicalsystem.backend.service
 
 import com.medicalsystem.backend.entity.RiskFlagEntity
+import com.medicalsystem.backend.event.StudentRiskStatusChangedEvent
 import com.medicalsystem.backend.model.*
 import com.medicalsystem.backend.repository.*
 import com.medicalsystem.backend.service.alerts.AlertRuleEngine
@@ -23,7 +24,8 @@ data class ClinicalRiskAssessmentResult(
     val screeningReasons: List<String>,
     val screeningReasonsJoined: String,
     val scidInterview: Boolean,
-    val adhd: ThreeTierScreeningEvaluator.AdhdScreeningResult
+    val adhd: ThreeTierScreeningEvaluator.AdhdScreeningResult,
+    val pendingRiskStatusChangedEvent: StudentRiskStatusChangedEvent? = null
 )
 
 @Service
@@ -42,7 +44,8 @@ class ClinicalRiskEvaluator(
     fun evaluateRisk(
         studentId: Long,
         answers: Map<String, Any>,
-        completedTests: List<PsychometricTest> = emptyList()
+        completedTests: List<PsychometricTest> = emptyList(),
+        deferRiskEventPublish: Boolean = false
     ): ClinicalRiskAssessmentResult {
         // 风险标记与急性风险判定由可配置告警规则引擎评估（默认 alert-rules.yml 与原硬编码逻辑等价）。
         // 铁律：AI/外部系统绝不直接写入告警状态，规则只在服务端评估。
@@ -101,6 +104,7 @@ class ClinicalRiskEvaluator(
             studentHealthProfileJpaRepository.save(profile)
         }
 
+        var pendingRiskStatusChangedEvent: StudentRiskStatusChangedEvent? = null
         if (evaluatedRisk == RiskStatus.HIGH) {
             val studentName = student?.name ?: ""
             val scaleCode = completedTests.map { it.testType.name }.distinct().joinToString(",")
@@ -159,19 +163,23 @@ class ClinicalRiskEvaluator(
                 logger.error("No recipient notified for high-risk alert for student $studentId")
             }
 
-            // Publish StudentRiskStatusChangedEvent for downstream listeners
-            try {
-                eventPublisher.publish(
-                    com.medicalsystem.backend.event.StudentRiskStatusChangedEvent(
-                        studentId = studentId,
-                        oldStatus = oldStatus,
-                        newStatus = evaluatedRisk,
-                        riskFlags = riskFlagNames,
-                        scaleCode = scaleCode.ifEmpty { null }
-                    )
-                )
-            } catch (e: Exception) {
-                logger.error("Failed to publish StudentRiskStatusChangedEvent for student {}: {}", studentId, e.javaClass.simpleName)
+            val riskEvent = StudentRiskStatusChangedEvent(
+                studentId = studentId,
+                oldStatus = oldStatus,
+                newStatus = evaluatedRisk,
+                riskFlags = riskFlagNames,
+                scaleCode = scaleCode.ifEmpty { null },
+                notificationsAlreadySent = true
+            )
+            if (deferRiskEventPublish) {
+                pendingRiskStatusChangedEvent = riskEvent
+            } else {
+                // Publish StudentRiskStatusChangedEvent for downstream listeners
+                try {
+                    eventPublisher.publish(riskEvent)
+                } catch (e: Exception) {
+                    logger.error("Failed to publish StudentRiskStatusChangedEvent for student {}: {}", studentId, e.javaClass.simpleName)
+                }
             }
         }
 
@@ -188,7 +196,8 @@ class ClinicalRiskEvaluator(
             screeningReasons = screening.screeningReasons,
             screeningReasonsJoined = screening.screeningReasonsJoined,
             scidInterview = screening.scidInterview,
-            adhd = screening.adhd
+            adhd = screening.adhd,
+            pendingRiskStatusChangedEvent = pendingRiskStatusChangedEvent
         )
     }
 

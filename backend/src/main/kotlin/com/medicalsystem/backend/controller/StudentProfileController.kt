@@ -15,8 +15,11 @@ import com.medicalsystem.backend.model.UserRole
 import com.medicalsystem.backend.exception.ForbiddenException
 import com.medicalsystem.backend.security.CurrentUser
 import com.medicalsystem.backend.service.StudentStaffContactResolver
+import org.slf4j.LoggerFactory
 import org.springframework.http.ResponseEntity
+import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
@@ -30,15 +33,16 @@ class StudentProfileController(
     private val studentHealthProfileJpaRepository: StudentHealthProfileJpaRepository,
     private val studentRepository: com.medicalsystem.backend.repository.StudentRepository,
     private val eventPublisher: com.medicalsystem.backend.event.DomainEventPublisher,
-    private val studentStaffContactResolver: StudentStaffContactResolver
+    private val studentStaffContactResolver: StudentStaffContactResolver,
+    private val transactionManager: PlatformTransactionManager? = null
 ) {
+    private val logger = LoggerFactory.getLogger(StudentProfileController::class.java)
 
     data class UpdateHealthProfileDto(
         val scidDiagnosis: String?,
         val riskStatus: RiskStatus? = null
     )
 
-    @Transactional
     @org.springframework.web.bind.annotation.PutMapping("/{id}/health-profile")
     fun updateHealthProfile(
         @org.springframework.web.bind.annotation.PathVariable id: Long,
@@ -49,33 +53,51 @@ class StudentProfileController(
         if (currentUser.role !in listOf(UserRole.DOCTOR, UserRole.HEAD_COUNSELLOR, UserRole.SYSTEM_ADMIN)) {
             throw ForbiddenException("Only doctors and head counsellors can update clinical diagnosis")
         }
-        // Reuse the same scoped policy as student detail reads. Do not reveal
-        // whether an out-of-scope student exists, or touch their clinical data.
-        if (studentRepository.findByIdAndVisibleTo(id, currentUser).isEmpty) {
-            throw ForbiddenException("Student is not visible to this user")
-        }
-        val profile = studentHealthProfileJpaRepository.findByStudentId(id).orElseGet {
-            com.medicalsystem.backend.entity.StudentHealthProfileEntity(studentId = id, riskStatus = RiskStatus.LOW)
-        }
-        val previousRisk = profile.riskStatus
-        dto.scidDiagnosis?.let { profile.scidDiagnosis = it }
-        dto.riskStatus?.let { profile.riskStatus = it }
-        studentHealthProfileJpaRepository.save(profile)
 
-        if (dto.riskStatus != null && dto.riskStatus != previousRisk) {
-            try {
-                eventPublisher.publish(
-                    com.medicalsystem.backend.event.StudentRiskStatusChangedEvent(
-                        studentId = id,
-                        oldStatus = previousRisk,
-                        newStatus = dto.riskStatus
-                    )
+        val (responseBody, pendingEvent) = executeInTransaction {
+            // Reuse the same scoped policy as student detail reads. Do not reveal
+            // whether an out-of-scope student exists, or touch their clinical data.
+            if (studentRepository.findByIdAndVisibleTo(id, currentUser).isEmpty) {
+                throw ForbiddenException("Student is not visible to this user")
+            }
+            val profile = studentHealthProfileJpaRepository.findByStudentId(id).orElseGet {
+                com.medicalsystem.backend.entity.StudentHealthProfileEntity(studentId = id, riskStatus = RiskStatus.LOW)
+            }
+            val previousRisk = profile.riskStatus
+            dto.scidDiagnosis?.let { profile.scidDiagnosis = it }
+            dto.riskStatus?.let { profile.riskStatus = it }
+            studentHealthProfileJpaRepository.save(profile)
+
+            val event = if (dto.riskStatus != null && dto.riskStatus != previousRisk) {
+                com.medicalsystem.backend.event.StudentRiskStatusChangedEvent(
+                    studentId = id,
+                    oldStatus = previousRisk,
+                    newStatus = dto.riskStatus,
+                    notificationsAlreadySent = false
                 )
+            } else {
+                null
+            }
+            Pair(mapOf("status" to "updated"), event)
+        }
+
+        if (pendingEvent != null) {
+            try {
+                eventPublisher.publish(pendingEvent)
             } catch (e: Exception) {
-                // Log and keep endpoint resilient
+                logger.error(
+                    "Failed to publish StudentRiskStatusChangedEvent for student {}: {}",
+                    id,
+                    e.javaClass.simpleName
+                )
             }
         }
-        return ResponseEntity.ok(mapOf("status" to "updated"))
+        return ResponseEntity.ok(responseBody)
+    }
+
+    private fun <T> executeInTransaction(block: () -> T): T {
+        val tm = transactionManager ?: return block()
+        return TransactionTemplate(tm).execute { block() }!!
     }
 
     // Uses a fetch-join query: spring.jpa.open-in-view=false and `major` is a LAZY @ManyToOne,

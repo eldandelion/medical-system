@@ -53,6 +53,7 @@ class ResearchSubjectService(
     }
 
     companion object {
+        const val EXTERNAL_OPERATOR_ID = 0L
         const val ERROR_UNAUTHORIZED = "UNAUTHORIZED"
         const val ERROR_ACCESS_DENIED = "RESEARCH_ACCESS_DENIED"
         const val ERROR_RESEARCH_SUBJECT_NOT_FOUND = "RESEARCH_SUBJECT_NOT_FOUND"
@@ -152,6 +153,31 @@ class ResearchSubjectService(
             found = mapping != null
         )
         if (mapping == null) {
+            throw NotFoundException(ERROR_RESEARCH_SUBJECT_NOT_FOUND)
+        }
+        return mapping.studentId
+    }
+
+    /**
+     * Resolves studyCode -> studentId for an authenticated external system (e.g. MIST).
+     * Requires an active research subject; both hits and misses are durably audited.
+     */
+    fun resolveToStudentForExternalSystem(studyCode: String): Long {
+        val normalizedCode = normalizeStudyCode(studyCode)
+        val (mapping, subject) = lookupTransaction.execute {
+            val foundMapping = identityMapRepository.findByStudyCode(normalizedCode)
+            val foundSubject = foundMapping?.let { subjectRepository.findByStudyCode(it.studyCode) }
+            foundMapping to foundSubject
+        }
+        val activeMapping = mapping != null && subject != null && subject.active
+        auditService.record(
+            operatorId = EXTERNAL_OPERATOR_ID,
+            operation = ResearchAuditOperation.RESOLVE_TO_STUDENT_EXTERNAL,
+            studyCode = normalizedCode,
+            targetStudentId = mapping?.studentId,
+            found = activeMapping
+        )
+        if (mapping == null || subject == null || !subject.active) {
             throw NotFoundException(ERROR_RESEARCH_SUBJECT_NOT_FOUND)
         }
         return mapping.studentId

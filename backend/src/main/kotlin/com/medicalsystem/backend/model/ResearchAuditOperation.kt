@@ -5,5 +5,6 @@ package com.medicalsystem.backend.model
  */
 enum class ResearchAuditOperation {
     RESOLVE_TO_STUDENT,
-    RESOLVE_TO_ALIAS
+    RESOLVE_TO_ALIAS,
+    RESOLVE_TO_STUDENT_EXTERNAL
 }

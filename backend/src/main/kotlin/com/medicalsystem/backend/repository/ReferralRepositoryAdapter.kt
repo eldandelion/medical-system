@@ -95,4 +95,11 @@ class ReferralRepositoryAdapter(
             com.medicalsystem.backend.model.ReferralStatus.TERMINAL_STATUSES
         )
     }
+
+    override fun findFirstOpenReferralIdByStudentId(studentId: Long): Long? {
+        return jpaRepository.findOpenReferralIdsByStudentId(
+            studentId,
+            com.medicalsystem.backend.model.ReferralStatus.TERMINAL_STATUSES
+        ).firstOrNull()
+    }
 }

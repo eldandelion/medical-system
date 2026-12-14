@@ -12,13 +12,15 @@ import com.medicalsystem.backend.repository.AssessmentAssignmentRepository
 import com.medicalsystem.backend.repository.AssessmentCohortSpecification
 import com.medicalsystem.backend.repository.StudentRepository
 import com.medicalsystem.backend.repository.UserRepository
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
+import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 import java.time.LocalDateTime
 
 @Service
-@Transactional
 class AssessmentService(
     private val assignmentRepository: AssessmentAssignmentRepository,
     private val studentRepository: StudentRepository,
@@ -30,8 +32,10 @@ class AssessmentService(
     private val scaleDraftService: ScaleDraftService? = null,
     private val clinicalRiskEvaluator: ClinicalRiskEvaluator? = null,
     private val domainEventPublisher: com.medicalsystem.backend.event.DomainEventPublisher? = null,
-    private val demographicsProjectionService: DemographicsProjectionService? = null
+    private val demographicsProjectionService: DemographicsProjectionService? = null,
+    private val transactionManager: PlatformTransactionManager? = null
 ) {
+    private val logger = LoggerFactory.getLogger(AssessmentService::class.java)
     @Transactional(readOnly = true)
     fun getAssessmentsForUser(user: User): List<AssessmentListItemDto> {
         val assignments = when (user.role) {
@@ -79,6 +83,7 @@ class AssessmentService(
         }
     }
 
+    @Transactional
     fun toggleScaleAvailability(batteryCode: String, isAvailable: Boolean, adminUser: User): AssessmentCatalogItemDto {
         if (adminUser.role != UserRole.SYSTEM_ADMIN) {
             throw ForbiddenException("Only administrators can manage assessment scale availability")
@@ -95,6 +100,7 @@ class AssessmentService(
         return scale.toCatalogItemDto().copy(isEnabled = isAvailable)
     }
 
+    @Transactional
     fun assignToStudent(request: AssignAssessmentRequest, assigner: User): BatchAssignResultDto {
         if (assigner.role !in listOf(UserRole.TEACHER, UserRole.HEAD_COUNSELLOR, UserRole.SYSTEM_ADMIN)) {
             throw ForbiddenException("Only educators and administrators can assign assessments")
@@ -148,6 +154,7 @@ class AssessmentService(
         )
     }
 
+    @Transactional
     fun assignToCohort(request: AssignCohortAssessmentRequest, assigner: User): BatchAssignResultDto {
         if (assigner.role !in listOf(UserRole.TEACHER, UserRole.HEAD_COUNSELLOR, UserRole.SYSTEM_ADMIN)) {
             throw ForbiddenException("Only educators and administrators can assign assessments")
@@ -223,82 +230,112 @@ class AssessmentService(
         request: SubmitAssessmentRequest,
         currentUser: User
     ): AssessmentSubmissionResponseDto {
-        val assignment = assignmentRepository.findById(assignmentId).orElseThrow {
-            NotFoundException("Assessment assignment with id $assignmentId not found")
-        }
+        val (response, pendingRiskEvent) = executeInTransaction {
+            val assignment = assignmentRepository.findById(assignmentId).orElseThrow {
+                NotFoundException("Assessment assignment with id $assignmentId not found")
+            }
 
-        if (assignment.studentId != currentUser.id) {
-            throw ForbiddenException("You can only submit your own assessments")
-        }
+            if (assignment.studentId != currentUser.id) {
+                throw ForbiddenException("You can only submit your own assessments")
+            }
 
-        val scale = scaleRepository.findByBatteryCode(assignment.batteryCode.value).orElseThrow {
-            NotFoundException("Assessment scale definition not found for ${assignment.batteryCode.value}")
-        }
-        val answersMap: Map<String, Any> = when (val a = request.answers) {
-            is Map<*, *> -> a.entries.filter { it.key != null && it.value != null }.associate { it.key.toString() to it.value!! }
-            is List<*> -> {
-                a.mapNotNull { item ->
-                    when (item) {
-                        is AnswerSubmissionDto -> item.questionId to item.selectedValue
-                        is Map<*, *> -> {
-                            val qId = (item["questionId"] ?: item["id"])?.toString()
-                            val value = item["selectedValue"] ?: item["value"]
-                            if (qId != null && value != null) qId to value else null
+            val scale = scaleRepository.findByBatteryCode(assignment.batteryCode.value).orElseThrow {
+                NotFoundException("Assessment scale definition not found for ${assignment.batteryCode.value}")
+            }
+            val answersMap: Map<String, Any> = when (val a = request.answers) {
+                is Map<*, *> -> a.entries.filter { it.key != null && it.value != null }.associate { it.key.toString() to it.value!! }
+                is List<*> -> {
+                    a.mapNotNull { item ->
+                        when (item) {
+                            is AnswerSubmissionDto -> item.questionId to item.selectedValue
+                            is Map<*, *> -> {
+                                val qId = (item["questionId"] ?: item["id"])?.toString()
+                                val value = item["selectedValue"] ?: item["value"]
+                                if (qId != null && value != null) qId to value else null
+                            }
+                            else -> null
                         }
-                        else -> null
-                    }
-                }.toMap()
+                    }.toMap()
+                }
+                else -> emptyMap()
             }
-            else -> emptyMap()
-        }
 
-        if (answersMap.isEmpty()) {
-            throw com.medicalsystem.backend.exception.ValidationException("answers cannot be empty")
-        }
-        
-        AssessmentScoringEngine.validateAnswers(scale, answersMap)
-        
-        val completedTests = scale.sections.mapNotNull { section ->
-            AssessmentScoringEngine.scoreSectionOrNull(assignment.studentId, section, answersMap, assignment.id)
-        }
-
-        assignment.complete(
-            responses = answersMap,
-            completedTests = completedTests
-        )
-        assignment.completedAt = LocalDateTime.now(clock) // override to use clock
-
-        // saveAndFlush + optimistic @Version on the assignment row guarantees exactly one submit
-        // transaction can transition an assignment to COMPLETED; a concurrent loser gets a 409.
-        val savedAssignment = saveAssignmentOrConflict(assignment)
-
-        // 1. Purge draft
-        scaleDraftService?.purgeDraft(assignment.studentId, assignment.batteryCode.value)
-
-        // 2. Optional projection must not mutate managed entities in this transaction.
-        // The separate service waits for commit, then reloads in REQUIRES_NEW.
-        demographicsProjectionService?.afterSubmission(assignment.studentId, answersMap)
-
-        // 3. Clinical Risk Evaluation (runs before event publishing so AFTER_COMMIT listeners see updated riskStatus)
-        val riskResult = clinicalRiskEvaluator?.evaluateRisk(assignment.studentId, answersMap, completedTests)
-        if (riskResult != null) {
-            savedAssignment.severity = when (riskResult.riskStatus) {
-                RiskStatus.HIGH -> ResultSeverity.HIGH
-                RiskStatus.MEDIUM -> ResultSeverity.MODERATE
-                RiskStatus.LOW -> ResultSeverity.LOW
+            if (answersMap.isEmpty()) {
+                throw com.medicalsystem.backend.exception.ValidationException("answers cannot be empty")
             }
-            saveAssignmentOrConflict(savedAssignment)
+
+            AssessmentScoringEngine.validateAnswers(scale, answersMap)
+
+            val completedTests = scale.sections.mapNotNull { section ->
+                AssessmentScoringEngine.scoreSectionOrNull(assignment.studentId, section, answersMap, assignment.id)
+            }
+
+            assignment.complete(
+                responses = answersMap,
+                completedTests = completedTests
+            )
+            assignment.completedAt = LocalDateTime.now(clock) // override to use clock
+
+            // saveAndFlush + optimistic @Version on the assignment row guarantees exactly one submit
+            // transaction can transition an assignment to COMPLETED; a concurrent loser gets a 409.
+            val savedAssignment = saveAssignmentOrConflict(assignment)
+
+            // 1. Purge draft
+            scaleDraftService?.purgeDraft(assignment.studentId, assignment.batteryCode.value)
+
+            // 2. Optional projection must not mutate managed entities in this transaction.
+            // The separate service waits for commit, then reloads in REQUIRES_NEW.
+            demographicsProjectionService?.afterSubmission(assignment.studentId, answersMap)
+
+            // 3. Clinical Risk Evaluation (runs inside transaction so DB state is persisted;
+            // risk status change event is deferred until after commit releases conn_1)
+            val riskResult = clinicalRiskEvaluator?.evaluateRisk(
+                studentId = assignment.studentId,
+                answers = answersMap,
+                completedTests = completedTests,
+                deferRiskEventPublish = true
+            )
+            if (riskResult != null) {
+                savedAssignment.severity = when (riskResult.riskStatus) {
+                    RiskStatus.HIGH -> ResultSeverity.HIGH
+                    RiskStatus.MEDIUM -> ResultSeverity.MODERATE
+                    RiskStatus.LOW -> ResultSeverity.LOW
+                }
+                saveAssignmentOrConflict(savedAssignment)
+            }
+
+            assignment.getDomainEvents().forEach { domainEventPublisher?.publish(it) }
+            assignment.clearDomainEvents()
+
+            Pair(
+                AssessmentSubmissionResponseDto(
+                    success = true,
+                    assignmentId = savedAssignment.id ?: assignmentId,
+                    totalQuestionsAnswered = answersMap.size,
+                    completedAt = savedAssignment.completedAt ?: LocalDateTime.now(clock)
+                ),
+                riskResult?.pendingRiskStatusChangedEvent
+            )
         }
 
-        assignment.getDomainEvents().forEach { domainEventPublisher?.publish(it) }
-        assignment.clearDomainEvents()
+        if (pendingRiskEvent != null) {
+            try {
+                domainEventPublisher?.publish(pendingRiskEvent)
+            } catch (e: Exception) {
+                logger.error(
+                    "Failed to publish StudentRiskStatusChangedEvent for student {}: {}",
+                    pendingRiskEvent.studentId,
+                    e.javaClass.simpleName
+                )
+            }
+        }
 
-        return AssessmentSubmissionResponseDto(
-            success = true,
-            assignmentId = savedAssignment.id ?: assignmentId,
-            totalQuestionsAnswered = answersMap.size,
-            completedAt = savedAssignment.completedAt ?: LocalDateTime.now(clock)
-        )
+        return response
+    }
+
+    private fun <T> executeInTransaction(block: () -> T): T {
+        val tm = transactionManager ?: return block()
+        return TransactionTemplate(tm).execute { block() }!!
     }
 
     /**
@@ -314,6 +351,7 @@ class AssessmentService(
         }
     }
 
+    @Transactional
     fun getDraftForAssignment(assignmentId: Long, currentUser: User): ScaleDraftDto? {
         val assignment = assignmentRepository.findById(assignmentId).orElseThrow {
             NotFoundException("Assessment assignment with id $assignmentId not found")
@@ -324,6 +362,7 @@ class AssessmentService(
         return scaleDraftService?.getDraft(assignment.studentId, assignment.batteryCode.value)
     }
 
+    @Transactional
     fun saveDraftForAssignment(assignmentId: Long, request: SaveDraftRequest, currentUser: User) {
         val assignment = assignmentRepository.findById(assignmentId).orElseThrow {
             NotFoundException("Assessment assignment with id $assignmentId not found")
@@ -334,6 +373,7 @@ class AssessmentService(
         scaleDraftService?.saveDraft(assignment.studentId, assignment.batteryCode.value, request)
     }
 
+    @Transactional
     fun recordProgress(
         assignmentId: Long,
         request: RecordProgressRequest,
