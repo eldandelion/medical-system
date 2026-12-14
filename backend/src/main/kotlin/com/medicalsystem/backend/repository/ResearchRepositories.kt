@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository
 @Repository
 interface ResearchSubjectRepository : JpaRepository<ResearchSubjectEntity, Long> {
     fun findByStudyCode(studyCode: String): ResearchSubjectEntity?
+    fun findAllByStudyCodeIn(studyCodes: Collection<String>): List<ResearchSubjectEntity>
     fun findByAliasDisplay(aliasDisplay: String): ResearchSubjectEntity?
     fun findAllByOrderByAliasSeqAsc(): List<ResearchSubjectEntity>
 
