@@ -99,8 +99,8 @@ object AlertConditionEvaluator {
     }
 
     private fun toNumber(value: Any?): Double? = when (value) {
-        is Number -> value.toDouble()
-        is String -> value.trim().toDoubleOrNull()
+        is Number -> value.toDouble().takeIf { it.isFinite() }
+        is String -> value.trim().toDoubleOrNull()?.takeIf { it.isFinite() }
         else -> null
     }
 
@@ -123,8 +123,8 @@ object AlertRuleLoader {
     private val logger = LoggerFactory.getLogger(AlertRuleLoader::class.java)
 
     fun load(resource: Resource): List<AlertRule> {
-        val raw: Any = try {
-            resource.inputStream.use { Yaml(SafeConstructor(LoaderOptions())).load<Any>(it) }
+        val raw: Any? = try {
+            resource.inputStream.use { Yaml(SafeConstructor(LoaderOptions())).load<Any?>(it) }
         } catch (e: Exception) {
             throw AlertRuleParseException("告警规则文件解析失败 (${resource.description}): ${e.message}", e)
         }

@@ -508,4 +508,40 @@ class AlertRuleEngineTest {
         mutable.clear()
         assertEquals(1, engine.rulesSnapshot().size)
     }
+
+    @Test
+    fun `testInvalidYaml_emptyOrCommentOnlyThrowsParseExceptionWithoutNpe`() {
+        for (emptyYaml in listOf("", "   \n  ", "# comment only\n")) {
+            val ex = assertThrows(AlertRuleParseException::class.java) {
+                engineOf(emptyYaml)
+            }
+            assertNull(ex.cause, "空/仅注释 YAML 应走顶层映射校验而非抛出 NPE")
+        }
+    }
+
+    @Test
+    fun `testNonFiniteNumericStringsIgnoredAsNumbers`() {
+        // 答案中的 "NaN" / "Infinity" 不应被当作数值参与比较（包括 != 和 >）
+        val numEngine = engineOf(
+            """
+            rules:
+              - code: NUM_CHECK
+                condition: "a > 0 OR b != 0"
+                resultingRiskLevel: HIGH
+                resultingFlags: [SELF_HARM]
+            """.trimIndent()
+        )
+        assertTrue(numEngine.evaluate(mapOf("a" to "Infinity", "b" to "NaN")).isEmpty())
+        assertTrue(numEngine.evaluate(mapOf("a" to Double.POSITIVE_INFINITY, "b" to Double.NaN)).isEmpty())
+
+        // 条件字面量中的 NaN / Infinity 应被解析为字符串字面量而非 Double.NaN / Infinity
+        val strCond = AlertConditionParser.parse("a == NaN")
+        assertTrue(strCond is AlertCondition.Comparison && strCond.literal is Literal.Str)
+        assertTrue(strCond.evaluate(AlertEvaluationContext(mapOf("a" to "NaN"))))
+        assertFalse(strCond.evaluate(AlertEvaluationContext(mapOf("a" to 0))))
+
+        val infCond = AlertConditionParser.parse("a == Infinity")
+        assertTrue(infCond is AlertCondition.Comparison && infCond.literal is Literal.Str)
+        assertTrue(infCond.evaluate(AlertEvaluationContext(mapOf("a" to "Infinity"))))
+    }
 }

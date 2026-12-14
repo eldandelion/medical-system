@@ -116,7 +116,7 @@ object AlertConditionParser {
             if (isDoubleQuoted || isSingleQuoted) {
                 return Literal.Str(litToken.substring(1, litToken.length - 1))
             }
-            return litToken.toDoubleOrNull()?.let { Literal.Num(it) } ?: Literal.Str(litToken)
+            return litToken.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { Literal.Num(it) } ?: Literal.Str(litToken)
         }
     }
 }
