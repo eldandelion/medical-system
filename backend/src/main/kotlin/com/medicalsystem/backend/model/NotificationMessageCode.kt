@@ -35,7 +35,8 @@ enum class NotificationMessageCode(val code: Int) {
     ASSESSMENT_COMPLETED_TEACHER(32),
     ASSESSMENT_HIGH_RISK_ALERT_HC(33),
     ASSESSMENT_HIGH_RISK_ALERT_TEACHER(34),
-    STUDENT_ASSIGNED_TEACHER(35);
+    STUDENT_ASSIGNED_TEACHER(35),
+    DAILY_LOG_REMINDER(36);
 
     companion object {
         fun fromCode(code: Int): NotificationMessageCode = entries.find { it.code == code }

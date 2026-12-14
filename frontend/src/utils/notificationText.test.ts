@@ -289,6 +289,31 @@ describe('notificationText', () => {
         })
       ).toBe('学生 林小夕 已分配给您负责，请关注该学生的健康与学业动态。');
     });
+
+    it('formats DAILY_LOG_REMINDER with canonical A2a_v1 copy when dayNumber is present or absent', () => {
+      expect(
+        getNotificationText({
+          messageCode: 'DAILY_LOG_REMINDER',
+          payload: {
+            dayNumber: 3,
+            measureId: 42,
+            studyCode: 'MIST-2025-01',
+            measureVersion: 'A2a_v1',
+          },
+        })
+      ).toBe(
+        '【试验第3天】请完成今日每日心情记录（共5道题，约1分钟）：1题此刻心情（0-10）、2题今日状态（0-4）、2题今日社交互动次数。'
+      );
+
+      expect(
+        getNotificationText({
+          messageCode: 'DAILY_LOG_REMINDER',
+          payload: { text: 'stale text should be ignored' },
+        })
+      ).toBe(
+        '请完成今日每日心情记录（共5道题，约1分钟）：1题此刻心情（0-10）、2题今日状态（0-4）、2题今日社交互动次数。'
+      );
+    });
   });
 
   describe('edge cases and fallbacks', () => {
