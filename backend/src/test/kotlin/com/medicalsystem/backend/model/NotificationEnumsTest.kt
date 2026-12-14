@@ -37,6 +37,16 @@ class NotificationEnumsTest {
     }
 
     @Test
+    fun testNotificationMessageCodeExternalRiskAlertTeacher() {
+        val code = NotificationMessageCode.EXTERNAL_RISK_ALERT_TEACHER
+        assertEquals(37, code.code)
+        assertEquals(code, NotificationMessageCode.fromCode(37))
+
+        val allCodes = NotificationMessageCode.entries.map { it.code }
+        assertEquals(allCodes.size, allCodes.toSet().size)
+    }
+
+    @Test
     fun testNotificationActionTypeViewStudent() {
         val action = NotificationActionType.VIEW_STUDENT
         assertEquals(11, action.code)

@@ -304,8 +304,28 @@ scenarios.push(['S6 referral lifecycle', async () => {
       attachments: [],
     },
   });
-  check('HC creates referral (201)', create.status === 201 && !!create.json?.id, `${create.status} ${JSON.stringify(create.json).slice(0, 150)}`);
-  const referralId = create.json?.id;
+  let referralId;
+  if (create.status === 201 && create.json?.id) {
+    check('HC creates referral (201)', true, `id=${create.json.id}`);
+    referralId = create.json.id;
+  } else if (create.status === 409) {
+    const refList = await req(T.hc, '/api/referrals');
+    const existing = refList.status === 200 && Array.isArray(refList.json)
+      ? refList.json.find(
+          r => String(r.studentId) === String(STUDENTS.high.id) && r.status === 'AWAITING_APPROVAL'
+        )
+      : null;
+    check(
+      'HC reuses auto-created open referral on 409',
+      !!existing && existing.riskLevel === 'HIGH',
+      existing
+        ? `id=${existing.id} risk=${existing.riskLevel}`
+        : `listStatus=${refList.status} count=${Array.isArray(refList.json) ? refList.json.length : 'n/a'}`
+    );
+    referralId = existing?.id;
+  } else {
+    check('HC creates referral (201 or 409)', false, `${create.status} ${JSON.stringify(create.json).slice(0, 150)}`);
+  }
   highRiskReferralId = referralId;
 
   const hospitals = await req(T.hc, '/api/hospitals');

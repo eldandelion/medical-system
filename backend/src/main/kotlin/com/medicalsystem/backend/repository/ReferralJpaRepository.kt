@@ -57,4 +57,10 @@ interface ReferralJpaRepository : JpaRepository<ReferralEntity, Long>, JpaSpecif
         studentId: Long,
         statuses: Collection<ReferralStatus>
     ): Boolean
+
+    @Query("SELECT r.id FROM ReferralEntity r WHERE r.studentId = :studentId AND r.status NOT IN :terminalStatuses ORDER BY r.id ASC")
+    fun findOpenReferralIdsByStudentId(
+        @Param("studentId") studentId: Long,
+        @Param("terminalStatuses") terminalStatuses: Collection<ReferralStatus>
+    ): List<Long>
 }

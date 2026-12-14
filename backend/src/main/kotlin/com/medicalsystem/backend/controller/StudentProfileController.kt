@@ -68,7 +68,8 @@ class StudentProfileController(
                     com.medicalsystem.backend.event.StudentRiskStatusChangedEvent(
                         studentId = id,
                         oldStatus = previousRisk,
-                        newStatus = dto.riskStatus
+                        newStatus = dto.riskStatus,
+                        notificationsAlreadySent = false
                     )
                 )
             } catch (e: Exception) {

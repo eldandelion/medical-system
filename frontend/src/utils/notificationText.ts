@@ -82,6 +82,12 @@ export function getNotificationText(notification?: NotificationTextParams): stri
       const flags = formattedFlags ? `（${formattedFlags}）` : '';
       return `学生 ${studentName} 的心理测评结果触发高危预警${flags}，请及时关注并干预处理。`;
     }
+    case 'EXTERNAL_RISK_ALERT_TEACHER': {
+      const rawFlags = notification.payload?.riskFlags || notification.payload?.crisisFlags;
+      const formattedFlags = formatCrisisFlags(rawFlags);
+      const flags = formattedFlags ? `（${formattedFlags}）` : '';
+      return `学生 ${studentName} 在外部追踪中触发中度风险预警${flags}，请及时关注并跟进。`;
+    }
     case 'ASSESSMENT_ASSIGNED_STUDENT':
       return '您收到了一项新的心理健康测评任务，请及时前往完成测评。';
     case 'ASSESSMENT_COMPLETED_TEACHER':

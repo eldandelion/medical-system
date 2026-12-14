@@ -167,7 +167,8 @@ class ClinicalRiskEvaluator(
                         oldStatus = oldStatus,
                         newStatus = evaluatedRisk,
                         riskFlags = riskFlagNames,
-                        scaleCode = scaleCode.ifEmpty { null }
+                        scaleCode = scaleCode.ifEmpty { null },
+                        notificationsAlreadySent = true
                     )
                 )
             } catch (e: Exception) {
