@@ -5,6 +5,7 @@ import com.medicalsystem.backend.entity.ExternalRiskEventEntity
 import com.medicalsystem.backend.entity.StudentHealthProfileEntity
 import com.medicalsystem.backend.event.DomainEventPublisher
 import com.medicalsystem.backend.event.StudentRiskStatusChangedEvent
+import com.medicalsystem.backend.exception.ConflictException
 import com.medicalsystem.backend.exception.ValidationException
 import com.medicalsystem.backend.model.RiskStatus
 import com.medicalsystem.backend.repository.ExternalRiskEventRepository
@@ -106,62 +107,15 @@ class ExternalRiskEventService(
         val studentId = researchSubjectService.resolveToStudentForExternalSystem(normalizedStudyCode)
 
         // ---- 事务内幂等落库 + 风险档案只升不降 ----
-        val outcome = try {
-            transactionTemplate.execute {
-                val existingInTx = externalRiskEventRepository.findByEventId(normalizedEventId)
-                if (existingInTx != null) {
-                    return@execute SubmitOutcome(
-                        duplicate = true,
-                        resolvedRiskStatus = RiskStatus.valueOf(existingInTx.resolvedRiskStatus),
-                        oldStatus = RiskStatus.LOW
-                    )
-                }
-
-                externalRiskEventRepository.saveAndFlush(
-                    ExternalRiskEventEntity(
-                        eventId = normalizedEventId,
-                        studyCode = normalizedStudyCode,
-                        studentId = studentId,
-                        signalType = normalizedSignalType,
-                        severity = normalizedSeverity,
-                        resolvedRiskStatus = resolvedStatus.name,
-                        note = normalizedNote
-                    )
-                )
-
-                val profile = studentHealthProfileJpaRepository.findByStudentId(studentId).orElse(null)
-                val oldStatus = profile?.riskStatus ?: RiskStatus.LOW
-                if (resolvedStatus != RiskStatus.LOW) {
-                    if (profile != null) {
-                        if (riskPriority(resolvedStatus) > riskPriority(oldStatus)) {
-                            profile.riskStatus = resolvedStatus
-                            studentHealthProfileJpaRepository.save(profile)
-                        }
-                    } else {
-                        studentHealthProfileJpaRepository.save(
-                            StudentHealthProfileEntity(
-                                studentId = studentId,
-                                riskStatus = resolvedStatus
-                            )
-                        )
-                    }
-                }
-
-                SubmitOutcome(
-                    duplicate = false,
-                    resolvedRiskStatus = resolvedStatus,
-                    oldStatus = oldStatus
-                )
-            }
-        } catch (ex: DataIntegrityViolationException) {
-            val existing = externalRiskEventRepository.findByEventId(normalizedEventId)
-                ?: throw ex
-            SubmitOutcome(
-                duplicate = true,
-                resolvedRiskStatus = RiskStatus.valueOf(existing.resolvedRiskStatus),
-                oldStatus = RiskStatus.LOW
-            )
-        }
+        val outcome = executeWithProfileRaceRetry(
+            normalizedEventId = normalizedEventId,
+            normalizedStudyCode = normalizedStudyCode,
+            studentId = studentId,
+            normalizedSignalType = normalizedSignalType,
+            normalizedSeverity = normalizedSeverity,
+            resolvedStatus = resolvedStatus,
+            normalizedNote = normalizedNote
+        )
 
         // ---- 事务提交后发布事件：由服务端规则链决定通知与自动转介 ----
         if (!outcome.duplicate && (resolvedStatus != RiskStatus.LOW || riskPriority(resolvedStatus) > riskPriority(outcome.oldStatus))) {
@@ -186,6 +140,114 @@ class ExternalRiskEventService(
             duplicate = outcome.duplicate,
             resolvedRiskStatus = outcome.resolvedRiskStatus
         )
+    }
+
+    private fun executeWithProfileRaceRetry(
+        normalizedEventId: String,
+        normalizedStudyCode: String,
+        studentId: Long,
+        normalizedSignalType: String,
+        normalizedSeverity: String,
+        resolvedStatus: RiskStatus,
+        normalizedNote: String?
+    ): SubmitOutcome {
+        return try {
+            executeSubmitTransaction(
+                normalizedEventId = normalizedEventId,
+                normalizedStudyCode = normalizedStudyCode,
+                studentId = studentId,
+                normalizedSignalType = normalizedSignalType,
+                normalizedSeverity = normalizedSeverity,
+                resolvedStatus = resolvedStatus,
+                normalizedNote = normalizedNote
+            )
+        } catch (ex: DataIntegrityViolationException) {
+            externalRiskEventRepository.findByEventId(normalizedEventId)?.let { existing ->
+                return SubmitOutcome(
+                    duplicate = true,
+                    resolvedRiskStatus = RiskStatus.valueOf(existing.resolvedRiskStatus),
+                    oldStatus = RiskStatus.LOW
+                )
+            }
+            // Concurrent student_health_profiles creation for distinct eventIds: retry once.
+            try {
+                executeSubmitTransaction(
+                    normalizedEventId = normalizedEventId,
+                    normalizedStudyCode = normalizedStudyCode,
+                    studentId = studentId,
+                    normalizedSignalType = normalizedSignalType,
+                    normalizedSeverity = normalizedSeverity,
+                    resolvedStatus = resolvedStatus,
+                    normalizedNote = normalizedNote
+                )
+            } catch (retryEx: DataIntegrityViolationException) {
+                externalRiskEventRepository.findByEventId(normalizedEventId)?.let { existing ->
+                    return SubmitOutcome(
+                        duplicate = true,
+                        resolvedRiskStatus = RiskStatus.valueOf(existing.resolvedRiskStatus),
+                        oldStatus = RiskStatus.LOW
+                    )
+                }
+                throw ConflictException("EXTERNAL_RISK_CONFLICT")
+            }
+        }
+    }
+
+    private fun executeSubmitTransaction(
+        normalizedEventId: String,
+        normalizedStudyCode: String,
+        studentId: Long,
+        normalizedSignalType: String,
+        normalizedSeverity: String,
+        resolvedStatus: RiskStatus,
+        normalizedNote: String?
+    ): SubmitOutcome {
+        return transactionTemplate.execute {
+            val existingInTx = externalRiskEventRepository.findByEventId(normalizedEventId)
+            if (existingInTx != null) {
+                return@execute SubmitOutcome(
+                    duplicate = true,
+                    resolvedRiskStatus = RiskStatus.valueOf(existingInTx.resolvedRiskStatus),
+                    oldStatus = RiskStatus.LOW
+                )
+            }
+
+            externalRiskEventRepository.saveAndFlush(
+                ExternalRiskEventEntity(
+                    eventId = normalizedEventId,
+                    studyCode = normalizedStudyCode,
+                    studentId = studentId,
+                    signalType = normalizedSignalType,
+                    severity = normalizedSeverity,
+                    resolvedRiskStatus = resolvedStatus.name,
+                    note = normalizedNote
+                )
+            )
+
+            val profile = studentHealthProfileJpaRepository.findByStudentId(studentId).orElse(null)
+            val oldStatus = profile?.riskStatus ?: RiskStatus.LOW
+            if (resolvedStatus != RiskStatus.LOW) {
+                if (profile != null) {
+                    if (riskPriority(resolvedStatus) > riskPriority(oldStatus)) {
+                        profile.riskStatus = resolvedStatus
+                        studentHealthProfileJpaRepository.save(profile)
+                    }
+                } else {
+                    studentHealthProfileJpaRepository.save(
+                        StudentHealthProfileEntity(
+                            studentId = studentId,
+                            riskStatus = resolvedStatus
+                        )
+                    )
+                }
+            }
+
+            SubmitOutcome(
+                duplicate = false,
+                resolvedRiskStatus = resolvedStatus,
+                oldStatus = oldStatus
+            )
+        }!!
     }
 
     private fun riskPriority(status: RiskStatus): Int = when (status) {

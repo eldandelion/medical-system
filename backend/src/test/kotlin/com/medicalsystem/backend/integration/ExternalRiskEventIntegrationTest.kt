@@ -37,24 +37,32 @@ import com.medicalsystem.backend.security.ExternalApiKeyFilter
 import com.medicalsystem.backend.security.MockAuthenticationFilter
 import com.medicalsystem.backend.service.ClinicalRiskEvaluator
 import com.medicalsystem.backend.service.NotificationService
+import com.medicalsystem.backend.service.ReferralService
 import com.medicalsystem.backend.service.ResearchSubjectService
+import com.medicalsystem.backend.exception.ConflictException
 import jakarta.servlet.Filter
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.doThrow
+import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.core.annotation.AnnotationAwareOrderComparator
 import org.springframework.http.MediaType
 import org.springframework.test.annotation.DirtiesContext
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.web.context.WebApplicationContext
 import java.net.URI
 import java.time.LocalDate
@@ -136,6 +144,12 @@ class ExternalRiskEventIntegrationTest {
 
     @Autowired
     private lateinit var clinicalRiskEvaluator: ClinicalRiskEvaluator
+
+    @Autowired
+    private lateinit var transactionManager: PlatformTransactionManager
+
+    @MockitoSpyBean
+    private lateinit var referralService: ReferralService
 
     private lateinit var mockMvc: MockMvc
     private val objectMapper = jacksonObjectMapper()
@@ -497,6 +511,82 @@ class ExternalRiskEventIntegrationTest {
         val referrals = referralJpaRepository.findAll().filter { it.studentId == studentUser.id }
         assertEquals(1, referrals.size)
         assertEquals(ReferralStatus.AWAITING_APPROVAL, referrals[0].status)
+
+        val hcAlerts = notificationService.getNotificationsForUser(hcUser.id)
+            .filter {
+                it.messageCode == NotificationMessageCode.ASSESSMENT_HIGH_RISK_ALERT_HC &&
+                    it.actionTargetId == studentUser.id
+            }
+        assertEquals(1, hcAlerts.size)
+
+        val teacherAlerts = notificationService.getNotificationsForUser(teacherUser.id)
+            .filter {
+                it.messageCode == NotificationMessageCode.ASSESSMENT_HIGH_RISK_ALERT_TEACHER &&
+                    it.actionTargetId == studentUser.id
+            }
+        assertEquals(1, teacherAlerts.size)
+    }
+
+    @Test
+    fun `HIGH external risk event stays fail-open and delivers notifications when initiateReferral fails`() {
+        doThrow(ConflictException("REFERRAL_ALREADY_OPEN"))
+            .whenever(referralService)
+            .initiateReferral(any(), any())
+
+        val eventId = "evt-fail-open-${seq.incrementAndGet()}"
+        val payload = validRequestJson(
+            eventId = eventId,
+            signalType = "MIST_SELF_HARM_MENTION",
+            severity = "HIGH"
+        )
+
+        mockMvc.perform(
+            post("/api/external/risk-events")
+                .header(ExternalApiKeyFilter.API_KEY_HEADER, VALID_API_KEY)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(payload)
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.eventId").value(eventId))
+            .andExpect(jsonPath("$.duplicate").value(false))
+            .andExpect(jsonPath("$.resolvedRiskStatus").value("HIGH"))
+
+        val persistedEvent = externalRiskEventRepository.findByEventId(eventId)
+        assertTrue(persistedEvent != null, "external risk event must remain persisted")
+        val profile = studentHealthProfileJpaRepository.findByStudentId(studentUser.id).orElseThrow()
+        assertEquals(RiskStatus.HIGH, profile.riskStatus)
+        assertEquals(0, referralJpaRepository.findAll().count { it.studentId == studentUser.id })
+
+        val hcAlerts = notificationService.getNotificationsForUser(hcUser.id)
+            .filter {
+                it.messageCode == NotificationMessageCode.ASSESSMENT_HIGH_RISK_ALERT_HC &&
+                    it.actionTargetId == studentUser.id
+            }
+        assertEquals(1, hcAlerts.size)
+
+        val teacherAlerts = notificationService.getNotificationsForUser(teacherUser.id)
+            .filter {
+                it.messageCode == NotificationMessageCode.ASSESSMENT_HIGH_RISK_ALERT_TEACHER &&
+                    it.actionTargetId == studentUser.id
+            }
+        assertEquals(1, teacherAlerts.size)
+    }
+
+    @Test
+    fun `outer transactional ClinicalRiskEvaluator commits cleanly without UnexpectedRollbackException when initiateReferral fails`() {
+        doThrow(RuntimeException("simulated referral failure"))
+            .whenever(referralService)
+            .initiateReferral(any(), any())
+
+        val result = TransactionTemplate(transactionManager).execute {
+            clinicalRiskEvaluator.evaluateRisk(studentUser.id, mapOf("phq9_9" to 1))
+        }!!
+
+        assertEquals(RiskStatus.HIGH, result.riskStatus)
+
+        val profile = studentHealthProfileJpaRepository.findByStudentId(studentUser.id).orElseThrow()
+        assertEquals(RiskStatus.HIGH, profile.riskStatus)
+        assertEquals(0, referralJpaRepository.findAll().count { it.studentId == studentUser.id })
 
         val hcAlerts = notificationService.getNotificationsForUser(hcUser.id)
             .filter {

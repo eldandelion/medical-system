@@ -18,11 +18,21 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.*
+import org.springframework.transaction.TransactionDefinition
+import org.springframework.transaction.support.AbstractPlatformTransactionManager
+import org.springframework.transaction.support.DefaultTransactionStatus
 import java.time.LocalDateTime
 import java.util.Optional
 
 @ExtendWith(MockitoExtension::class)
 class StudentHealthProfileRiskListenerTest {
+
+    private class NoOpTransactionManager : AbstractPlatformTransactionManager() {
+        override fun doGetTransaction(): Any = Any()
+        override fun doBegin(transaction: Any, definition: TransactionDefinition) {}
+        override fun doCommit(status: DefaultTransactionStatus) {}
+        override fun doRollback(status: DefaultTransactionStatus) {}
+    }
 
     @Mock
     private lateinit var healthProfileRepository: StudentHealthProfileRepository
@@ -50,7 +60,8 @@ class StudentHealthProfileRiskListenerTest {
             referralRepository = referralRepository,
             userJpaRepository = userJpaRepository,
             userMapper = userMapper,
-            referralService = referralService
+            referralService = referralService,
+            transactionManager = NoOpTransactionManager()
         )
     }
 
@@ -214,5 +225,35 @@ class StudentHealthProfileRiskListenerTest {
         verify(referralRepository, never()).hasOpenReferralForStudent(any())
         verifyNoInteractions(userJpaRepository)
         verify(referralService, never()).initiateReferral(any(), any())
+    }
+
+    @Test
+    fun `onStudentRiskStatusChanged HIGH catches initiateReferral exception and remains fail-open`() {
+        val counsellorEntity = UserEntity(
+            id = 99L,
+            name = "Head Counsellor",
+            role = UserRole.HEAD_COUNSELLOR,
+            email = EmailAddress("hc@example.com"),
+            status = AccountStatus.ACTIVE
+        )
+        whenever(referralRepository.hasOpenReferralForStudent(studentId)).thenReturn(false)
+        whenever(
+            userJpaRepository.findByRoleAndStatusAndDeletedAtIsNullOrderByIdAsc(
+                UserRole.HEAD_COUNSELLOR,
+                AccountStatus.ACTIVE
+            )
+        ).thenReturn(listOf(counsellorEntity))
+        whenever(referralService.initiateReferral(any(), any()))
+            .thenThrow(RuntimeException("simulated initiateReferral failure"))
+
+        assertDoesNotThrow {
+            listener.onStudentRiskStatusChanged(
+                StudentRiskStatusChangedEvent(
+                    studentId = studentId,
+                    oldStatus = RiskStatus.LOW,
+                    newStatus = RiskStatus.HIGH
+                )
+            )
+        }
     }
 }

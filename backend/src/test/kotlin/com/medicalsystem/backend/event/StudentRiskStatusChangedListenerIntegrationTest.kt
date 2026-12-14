@@ -20,13 +20,18 @@ import com.medicalsystem.backend.repository.StudentJpaRepository
 import com.medicalsystem.backend.repository.TeacherJpaRepository
 import com.medicalsystem.backend.repository.UserJpaRepository
 import com.medicalsystem.backend.service.NotificationService
+import org.junit.jupiter.api.Assertions.assertDoesNotThrow
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.doThrow
+import org.mockito.kotlin.eq
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.test.annotation.DirtiesContext
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicLong
 
@@ -67,7 +72,7 @@ class StudentRiskStatusChangedListenerIntegrationTest {
     @Autowired
     private lateinit var teacherJpaRepository: TeacherJpaRepository
 
-    @Autowired
+    @MockitoSpyBean
     private lateinit var notificationService: NotificationService
 
     private val seq = AtomicLong(System.nanoTime())
@@ -310,5 +315,67 @@ class StudentRiskStatusChangedListenerIntegrationTest {
                     it.actionTargetId == studentId
             }
         assertEquals(0, teacherAlerts.size, "notificationsAlreadySent=true 时 StudentRiskStatusChangedListener 不得重复发送教师告警")
+    }
+
+    @Test
+    fun `Given two active HCs and one teacher, When first HC notification fails, Then sibling HC, teacher notifications, and auto-referral still commit`() {
+        val (studentId, teacherUserId, hcUserId) = seedStudentWithTeacher()
+        val sfx = seq.incrementAndGet()
+        val secondHc = userRepository.save(
+            UserEntity(
+                name = "listenerHC2-$sfx",
+                role = UserRole.HEAD_COUNSELLOR,
+                email = EmailAddress("listener-hc2-$sfx@univ.edu.cn"),
+                status = AccountStatus.ACTIVE,
+                phone = "1360000${sfx.toString().takeLast(4)}"
+            )
+        )
+
+        doThrow(RuntimeException("simulated first HC notification failure"))
+            .`when`(notificationService)
+            .createNotification(
+                userId = eq(hcUserId),
+                messageCode = eq(NotificationMessageCode.ASSESSMENT_HIGH_RISK_ALERT_HC),
+                payload = any(),
+                actionType = any(),
+                actionTargetId = eq(studentId)
+            )
+
+        assertDoesNotThrow {
+            eventPublisher.publishEvent(
+                StudentRiskStatusChangedEvent(
+                    studentId = studentId,
+                    oldStatus = RiskStatus.LOW,
+                    newStatus = RiskStatus.HIGH,
+                    riskFlags = listOf("MIST_SELF_HARM_MENTION"),
+                    scaleCode = "MIST_EXTERNAL",
+                    notificationsAlreadySent = false
+                )
+            )
+        }
+
+        val firstHcAlerts = notificationService.getNotificationsForUser(hcUserId)
+            .filter {
+                it.messageCode == NotificationMessageCode.ASSESSMENT_HIGH_RISK_ALERT_HC &&
+                    it.actionTargetId == studentId
+            }
+        assertEquals(0, firstHcAlerts.size)
+
+        val secondHcAlerts = notificationService.getNotificationsForUser(secondHc.id)
+            .filter {
+                it.messageCode == NotificationMessageCode.ASSESSMENT_HIGH_RISK_ALERT_HC &&
+                    it.actionTargetId == studentId
+            }
+        assertEquals(1, secondHcAlerts.size, "第一个 HC 通知失败不应回滚同批第二个 HC 通知")
+
+        val teacherAlerts = notificationService.getNotificationsForUser(teacherUserId)
+            .filter {
+                it.messageCode == NotificationMessageCode.ASSESSMENT_HIGH_RISK_ALERT_TEACHER &&
+                    it.actionTargetId == studentId
+            }
+        assertEquals(1, teacherAlerts.size, "第一个 HC 通知失败不应回滚教师通知")
+
+        val referrals = referralRepository.findAll().filter { it.studentId == studentId }
+        assertEquals(1, referrals.size, "通知失败不应影响后续自动转介创建")
     }
 }

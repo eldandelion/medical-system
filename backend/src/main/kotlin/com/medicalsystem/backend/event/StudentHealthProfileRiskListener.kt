@@ -11,20 +11,30 @@ import com.medicalsystem.backend.repository.UserJpaRepository
 import com.medicalsystem.backend.service.ReferralService
 import org.slf4j.LoggerFactory
 import org.springframework.context.event.EventListener
+import org.springframework.core.Ordered
+import org.springframework.core.annotation.Order
 import org.springframework.scheduling.annotation.Async
 import org.springframework.stereotype.Component
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.event.TransactionPhase
+import org.springframework.transaction.event.TransactionalEventListener
+import org.springframework.transaction.support.TransactionTemplate
 
 @Component
-@Transactional
 class StudentHealthProfileRiskListener(
     private val healthProfileRepository: StudentHealthProfileRepository,
     private val referralRepository: ReferralRepository,
     private val userJpaRepository: UserJpaRepository,
     private val userMapper: UserMapper,
-    private val referralService: ReferralService
+    private val referralService: ReferralService,
+    transactionManager: PlatformTransactionManager
 ) {
     private val logger = LoggerFactory.getLogger(StudentHealthProfileRiskListener::class.java)
+    private val autoReferralTransaction = TransactionTemplate(transactionManager).apply {
+        propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW
+    }
 
     companion object {
         private const val AUTO_REFERRAL_TITLE = "高风险学生自动转介 (Auto referral: HIGH risk)"
@@ -35,6 +45,7 @@ class StudentHealthProfileRiskListener(
     // uncommitted referral row. As @Async it raced the commit on a worker thread,
     // found no referral (findById empty), and silently returned — the profile risk was
     // never raised. This is a same-aggregate consistency update, not a side effect.
+    @Transactional
     @EventListener
     fun onReferralInitiated(event: ReferralInitiatedEvent) {
         val referral = referralRepository.findById(event.referralId).orElse(null) ?: return
@@ -47,14 +58,19 @@ class StudentHealthProfileRiskListener(
      * risk status becomes HIGH (acute flags such as SUICIDAL_IDEATION/SELF_HARM or an overall HIGH
      * three-tier screening result).
      *
-     * Fail-open by design: any failure here must NEVER fail the assessment submission — the caller
-     * (ClinicalRiskEvaluator, inside the submit transaction) only requires that we do not throw.
+     * Fail-open by design: runs AFTER_COMMIT (with fallbackExecution for non-transactional publishers)
+     * in an isolated REQUIRES_NEW transaction so any failure inside referralService.initiateReferral(...)
+     * rolls back only the auto-referral transaction and never poisons the outer submission transaction
+     * or sibling notification listeners.
      */
-    @EventListener
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    @Order(Ordered.LOWEST_PRECEDENCE)
     fun onStudentRiskStatusChanged(event: StudentRiskStatusChangedEvent) {
         if (event.newStatus != RiskStatus.HIGH) return
         try {
-            createAutoReferral(event)
+            autoReferralTransaction.executeWithoutResult {
+                createAutoReferral(event)
+            }
         } catch (e: Exception) {
             logger.warn(
                 "Auto-referral failed for student {} (submission is unaffected): {}",

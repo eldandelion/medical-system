@@ -6,6 +6,7 @@ import com.medicalsystem.backend.entity.StudentHealthProfileEntity
 import com.medicalsystem.backend.event.DomainEvent
 import com.medicalsystem.backend.event.DomainEventPublisher
 import com.medicalsystem.backend.event.StudentRiskStatusChangedEvent
+import com.medicalsystem.backend.exception.ConflictException
 import com.medicalsystem.backend.exception.NotFoundException
 import com.medicalsystem.backend.exception.ValidationException
 import com.medicalsystem.backend.model.RiskStatus
@@ -157,6 +158,42 @@ class ExternalRiskEventServiceTest {
 
         assertTrue(result.duplicate)
         assertEquals(RiskStatus.HIGH, result.resolvedRiskStatus)
+        assertTrue(eventPublisher.published.isEmpty())
+    }
+
+    @Test
+    fun `Given concurrent StudentHealthProfile creation DataIntegrityViolationException with distinct eventId, When retried once, Then succeeds`() {
+        val committedProfile = StudentHealthProfileEntity(id = 10L, studentId = 42L, riskStatus = RiskStatus.HIGH)
+        `when`(externalRiskEventRepository.findByEventId("evt-profile-race"))
+            .thenReturn(null)
+        `when`(researchSubjectService.resolveToStudentForExternalSystem("SUB-ABC")).thenReturn(42L)
+        `when`(studentHealthProfileJpaRepository.findByStudentId(42L))
+            .thenReturn(Optional.empty(), Optional.of(committedProfile))
+        `when`(studentHealthProfileJpaRepository.save(any<StudentHealthProfileEntity>()))
+            .thenThrow(DataIntegrityViolationException("uk_student_health_profiles_student_id"))
+
+        val result = service.submit("SUB-ABC", "evt-profile-race", "MIST_DISTRESS", "MEDIUM", null)
+
+        assertFalse(result.duplicate)
+        assertEquals(RiskStatus.MEDIUM, result.resolvedRiskStatus)
+        val event = eventPublisher.published.filterIsInstance<StudentRiskStatusChangedEvent>().single()
+        assertEquals(RiskStatus.HIGH, event.oldStatus)
+        assertEquals(RiskStatus.MEDIUM, event.newStatus)
+    }
+
+    @Test
+    fun `Given repeated DataIntegrityViolationException with findByEventId still null, When submitted, Then throws ConflictException EXTERNAL_RISK_CONFLICT`() {
+        `when`(externalRiskEventRepository.findByEventId("evt-conflict"))
+            .thenReturn(null)
+        `when`(researchSubjectService.resolveToStudentForExternalSystem("SUB-ABC")).thenReturn(42L)
+        `when`(studentHealthProfileJpaRepository.findByStudentId(42L)).thenReturn(Optional.empty())
+        `when`(studentHealthProfileJpaRepository.save(any<StudentHealthProfileEntity>()))
+            .thenThrow(DataIntegrityViolationException("uk_student_health_profiles_student_id"))
+
+        val ex = assertThrows(ConflictException::class.java) {
+            service.submit("SUB-ABC", "evt-conflict", "MIST_DISTRESS", "MEDIUM", null)
+        }
+        assertEquals("EXTERNAL_RISK_CONFLICT", ex.message)
         assertTrue(eventPublisher.published.isEmpty())
     }
 
