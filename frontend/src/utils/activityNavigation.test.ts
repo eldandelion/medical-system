@@ -219,6 +219,20 @@ describe('activityNavigation', () => {
       expect(result.viewStudentId).toBe(1);
     });
 
+    it('does not fall back to referenceId for HIGH_RISK_ASSESSMENT_SUBMITTED when studentId and actionTargetId are missing', () => {
+      const activity: DashboardActivityDto = {
+        id: 'hr-3',
+        type: 'HIGH_RISK_ASSESSMENT_SUBMITTED',
+        timestamp: '2026-11-10T10:00:00Z',
+        referenceId: 999,
+      };
+
+      const result = resolveActivityNavigation(activity, 'teacher');
+      expect(result.tab).toBe('Students');
+      expect(result.entityId).toBeUndefined();
+      expect(result.viewStudentId).toBeUndefined();
+    });
+
     it('routes USER_APPROVAL_PENDING to User Management for admin and Staff for head-councillor', () => {
       const activity: DashboardActivityDto = {
         id: 'user-1',

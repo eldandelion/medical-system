@@ -143,7 +143,8 @@ class ClinicalRiskEvaluator(
                     )
                     notifiedCount++
                 } catch (e: Exception) {
-                    logger.error("Failed to notify Head Councillor ${hc.id}: ${e.message}")
+                    // Log exception type only: message can embed notification payload (student PII)
+                    logger.error("Failed to notify Head Councillor {}: {}", hc.id, e.javaClass.simpleName)
                 }
             }
 
@@ -160,7 +161,8 @@ class ClinicalRiskEvaluator(
                     )
                     notifiedCount++
                 } catch (e: Exception) {
-                    logger.error("Failed to notify Teacher $teacherUserId: ${e.message}")
+                    // Log exception type only: message can embed notification payload (student PII)
+                    logger.error("Failed to notify Teacher {}: {}", teacherUserId, e.javaClass.simpleName)
                 }
             }
 
@@ -180,7 +182,7 @@ class ClinicalRiskEvaluator(
                     )
                 )
             } catch (e: Exception) {
-                logger.error("Failed to publish StudentRiskStatusChangedEvent for student $studentId: ${e.message}")
+                logger.error("Failed to publish StudentRiskStatusChangedEvent for student {}: {}", studentId, e.javaClass.simpleName)
             }
         }
 

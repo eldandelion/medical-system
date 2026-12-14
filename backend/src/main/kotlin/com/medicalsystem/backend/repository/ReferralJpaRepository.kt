@@ -52,4 +52,9 @@ interface ReferralJpaRepository : JpaRepository<ReferralEntity, Long>, JpaSpecif
         @Param("doctorIds") doctorIds: Collection<Long>,
         @Param("terminalStatuses") terminalStatuses: Collection<ReferralStatus>
     ): List<DoctorReferralCountProjection>
+
+    fun existsByStudentIdAndStatusNotIn(
+        studentId: Long,
+        statuses: Collection<ReferralStatus>
+    ): Boolean
 }
