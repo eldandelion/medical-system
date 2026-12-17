@@ -201,7 +201,12 @@ describe('StudentApp', () => {
     // Click on 自主训练 tab
     fireEvent.click(tabs[1]);
     await screen.findByText('中南大学 · 自主训练');
-    expect(screen.getByText('MIST 7天社交沟通训练')).toBeDefined();
+    const heroSection = screen.getByText('MIST 7天社交沟通训练').closest('section');
+    expect(heroSection?.className).toContain('rounded-2xl');
+    expect(heroSection?.className).not.toContain('border');
+    const dailyMeasureSection = screen.getByLabelText('今日每日短测');
+    expect(dailyMeasureSection.className).toContain('rounded-2xl');
+    expect(dailyMeasureSection.className).not.toContain('border');
 
     // Click on 消息通知 tab
     fireEvent.click(tabs[2]);

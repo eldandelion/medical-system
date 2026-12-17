@@ -146,7 +146,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
       <h2 className="sr-only">自主训练</h2>
 
       {/* Hero Summary Card */}
-      <section className="rounded-[24px] p-5 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 space-y-3">
+      <section className="rounded-2xl p-5 bg-[var(--md-sys-color-surface-container-low)] space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-11 h-11 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
@@ -197,7 +197,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
       {/* Prominent Daily Short Measure Card */}
       <section
         aria-label="今日每日短测"
-        className="rounded-[22px] p-4 bg-[var(--md-sys-color-secondary-container)]/50 border border-[var(--md-sys-color-primary)]/30 space-y-3"
+        className="rounded-2xl p-4 bg-[var(--md-sys-color-secondary-container)]/50 space-y-3"
       >
         <div className="flex items-start justify-between gap-2">
           <div className="space-y-0.5 min-w-0">
@@ -258,7 +258,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
       {!loading && onboarding && !isRandomized && (
         <section
           aria-label="尚未完成入组引导"
-          className="rounded-[22px] p-5 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 space-y-3"
+          className="rounded-2xl p-5 bg-[var(--md-sys-color-surface-container-low)] space-y-3"
         >
           {onboarding.status === 'SCREENED_INELIGIBLE' ? (
             <>
@@ -322,7 +322,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
           </div>
 
           {/* Day 1 Baseline Card */}
-          <div className="rounded-[20px] p-4 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 space-y-2.5">
+          <div className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
@@ -373,10 +373,10 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
             return (
               <div
                 key={slot.practiceNumber}
-                className={`rounded-[20px] p-4 border space-y-2.5 ${
+                className={`rounded-2xl p-4 space-y-2.5 ${
                   isCurrentDay && slot.unlocked
-                    ? 'bg-[var(--md-sys-color-secondary-container)]/35 border-[var(--md-sys-color-primary)]/40'
-                    : 'bg-[var(--md-sys-color-surface-container-low)] border-[var(--md-sys-color-outline-variant)]/60'
+                    ? 'bg-[var(--md-sys-color-secondary-container)]/35'
+                    : 'bg-[var(--md-sys-color-surface-container-low)]'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -436,7 +436,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
           })}
 
           {/* Day 7 Endpoint Card */}
-          <div className="rounded-[20px] p-4 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 space-y-3">
+          <div className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]">
