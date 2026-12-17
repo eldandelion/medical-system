@@ -174,21 +174,47 @@ describe('TrialHubPage', () => {
     expect(baselineRow?.textContent).toContain('已完成');
     expect(baselineRow?.parentElement?.parentElement?.className).toContain('pt-1');
 
+    // Day 1 header uses a complete icon in the upper-right corner instead of text
+    const day1Card = screen
+      .getByText('基线评估与迁移任务')
+      .closest('div[class*="rounded-"]') as HTMLElement;
+    const day1Header = day1Card.firstElementChild as HTMLElement;
+    const day1CompleteIcon = within(day1Header).getByRole('img', { name: '已完成' });
+    expect(day1CompleteIcon).toBeDefined();
+    expect(day1CompleteIcon.firstElementChild?.className).toContain('text-[16px]');
+    expect(within(day1Header).queryByText('已完成')).toBeNull();
+
     // Current-day practice card keeps its highlighted background
     const currentDayCard = screen
       .getByText('课堂讨论主动加入陌生小组')
-      .closest('div[class*="rounded-"]');
+      .closest('div[class*="rounded-"]') as HTMLElement;
     expectAssessmentCardStyle(currentDayCard);
-    expect(currentDayCard?.className).toContain(
+    expect(currentDayCard.className).toContain(
       'bg-[var(--md-sys-color-secondary-container)]/35'
     );
+    expect(
+      within(currentDayCard.firstElementChild as HTMLElement).getByText('未开始')
+    ).toBeDefined();
 
-    expectAssessmentCardStyle(
-      screen.getByText('向合租室友明确表达具体需要').closest('div[class*="rounded-"]')
-    );
-    expectAssessmentCardStyle(
-      screen.getByText('终点行为迁移任务与结项评估').closest('div[class*="rounded-"]')
-    );
+    // Locked practice card shows only a lock icon in the upper-right corner
+    const lockedPracticeCard = screen
+      .getByText('向合租室友明确表达具体需要')
+      .closest('div[class*="rounded-"]') as HTMLElement;
+    expectAssessmentCardStyle(lockedPracticeCard);
+    const lockedPracticeHeader = lockedPracticeCard.firstElementChild as HTMLElement;
+    expect(within(lockedPracticeHeader).getByRole('img', { name: '尚未解锁' })).toBeDefined();
+    expect(screen.queryByText('尚未解锁')).toBeNull();
+    expect(screen.queryByText(/第 4 天开放/)).toBeNull();
+    expect(within(lockedPracticeCard).queryByRole('button')).toBeNull();
+
+    // Locked Day 7 header shows a lock icon in the upper-right corner instead of text
+    const day7Card = screen
+      .getByText('终点行为迁移任务与结项评估')
+      .closest('div[class*="rounded-"]') as HTMLElement;
+    expectAssessmentCardStyle(day7Card);
+    const day7Header = day7Card.firstElementChild as HTMLElement;
+    expect(within(day7Header).getByRole('img', { name: '尚未解锁' })).toBeDefined();
+    expect(within(day7Header).queryByText('第 7 天解锁')).toBeNull();
 
     // Day 7 inner containers rendered as grouped personal-details list rows
     const endpointTaskRow = screen
@@ -228,6 +254,110 @@ describe('TrialHubPage', () => {
     expect(within(dailySection).queryByText('今日待完成')).toBeNull();
     expect(within(dailySection).getByText('查看记录')).toBeDefined();
     expect(within(dailySection).queryByText('开始填写')).toBeNull();
+  });
+
+  it('shows a complete icon on the upper right of a completed practice card instead of text', async () => {
+    (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...randomizedTimeline,
+      practiceSlots: [
+        {
+          dayNumber: 2,
+          practiceNumber: 1,
+          theme: '主动沟通',
+          scenarioTitle: '课堂讨论主动加入陌生小组',
+          unlocked: true,
+          session: {
+            id: 11,
+            studyCode: 'STUDY-001',
+            trialArm: 'MIST',
+            trialDay: 2,
+            practiceNumber: 1,
+            sessionDate: '2026-12-16',
+            scenarioTitle: '课堂讨论主动加入陌生小组',
+            state: 'COMPLETED',
+            transcript: [],
+            coachingHistory: [],
+            repracticeCount: 0,
+            activeSeconds: 120,
+            technicalIssueSeconds: 0,
+            hadTechnicalIssue: false,
+            createdAt: '2026-12-16T09:00:00',
+            updatedAt: '2026-12-16T09:05:00',
+          },
+        },
+        randomizedTimeline.practiceSlots[1],
+      ],
+    });
+    (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
+
+    render(<TrialHubPage />);
+
+    const scenario = await screen.findByText('课堂讨论主动加入陌生小组');
+    const card = scenario.closest('div[class*="rounded-"]') as HTMLElement;
+    const header = card.firstElementChild as HTMLElement;
+    expect(within(header).getByRole('img', { name: '已完成' })).toBeDefined();
+    expect(within(header).queryByText('已完成')).toBeNull();
+    expect(within(card).getByText('查看复盘')).toBeDefined();
+  });
+
+  it('shows complete icons in the Day 7 endpoint rows instead of trailing status text', async () => {
+    (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...randomizedTimeline,
+      currentTrialDay: 7,
+      endpointUnlocked: true,
+      behavioralTasks: [
+        randomizedTimeline.behavioralTasks[0],
+        { ...randomizedTimeline.behavioralTasks[1], unlocked: true, status: 'SUBMITTED' },
+      ],
+      endpointAssessments: [
+        { timepoint: 'ENDPOINT', scaleCode: 'trial_endpoint_feedback', status: 'COMPLETED' },
+      ],
+    });
+    (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
+
+    render(<TrialHubPage />);
+
+    const endpointTaskRow = (await screen.findByText('第 7 天终点行为迁移任务')).closest(
+      '.grouped-info-row'
+    ) as HTMLElement;
+    const endpointTaskTrailing = endpointTaskRow.lastElementChild as HTMLElement;
+    expect(within(endpointTaskTrailing).getByRole('img', { name: '已完成' })).toBeDefined();
+    expect(within(endpointTaskTrailing).queryByText('已完成')).toBeNull();
+
+    const endpointSurveyRow = screen
+      .getByText('7 天训练体验与反馈问卷')
+      .closest('.grouped-info-row') as HTMLElement;
+    const endpointSurveyTrailing = endpointSurveyRow.lastElementChild as HTMLElement;
+    expect(within(endpointSurveyTrailing).getByRole('img', { name: '已完成' })).toBeDefined();
+    expect(within(endpointSurveyTrailing).queryByText('已完成')).toBeNull();
+  });
+
+  it('keeps text statuses for pending Day 1, unlocked Day 7, and not-started practice cards', async () => {
+    (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...randomizedTimeline,
+      endpointUnlocked: true,
+      behavioralTasks: [
+        { ...randomizedTimeline.behavioralTasks[0], status: null },
+        randomizedTimeline.behavioralTasks[1],
+      ],
+    });
+    (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
+
+    render(<TrialHubPage />);
+
+    const day1Card = (await screen.findByText('基线评估与迁移任务')).closest(
+      'div[class*="rounded-"]'
+    ) as HTMLElement;
+    const day1Header = day1Card.firstElementChild as HTMLElement;
+    expect(within(day1Header).getByText('待完成')).toBeDefined();
+    expect(within(day1Header).queryByRole('img', { name: '已完成' })).toBeNull();
+
+    const day7Card = screen
+      .getByText('终点行为迁移任务与结项评估')
+      .closest('div[class*="rounded-"]') as HTMLElement;
+    const day7Header = day7Card.firstElementChild as HTMLElement;
+    expect(within(day7Header).getByText('已解锁')).toBeDefined();
+    expect(within(day7Header).queryByRole('img', { name: '尚未解锁' })).toBeNull();
   });
 
   it('renders onboarding gate container borderless with assessment-matched rounded-2xl corners and hides study info row without assignment', async () => {

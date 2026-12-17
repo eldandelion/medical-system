@@ -57,6 +57,29 @@ function getSessionActionLabel(state?: TrialSessionState | null): string {
   return '查看详情';
 }
 
+function StatusCornerIcon({
+  icon,
+  label,
+  className,
+}: {
+  icon: 'lock' | 'task_alt';
+  label: string;
+  className: string;
+}) {
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      className={`inline-flex items-center shrink-0 ${className}`}
+    >
+      <span className="material-symbols-outlined text-[16px] leading-none" aria-hidden="true">
+        {icon}
+      </span>
+    </span>
+  );
+}
+
 export const TrialHubPage: React.FC<TrialHubPageProps> = ({
   openDailyMeasureOnMount = false,
   onDailyMeasureHandled,
@@ -159,9 +182,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
       label: endpointBehavioral.title,
       value: isSubmitted ? '已完成提交' : '2 轮情境迁移任务',
       trailing: isSubmitted ? (
-        <span className="text-xs font-semibold text-[var(--md-sys-color-primary)] shrink-0">
-          已完成
-        </span>
+        <StatusCornerIcon icon="task_alt" label="已完成" className="text-[var(--md-sys-color-primary)]" />
       ) : (
         <SecondaryButton
           label="开始任务"
@@ -182,9 +203,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
       label: SCALE_TITLES[item.scaleCode] || item.scaleCode,
       value: isDone ? '已完成' : '终点评估问卷',
       trailing: isDone ? (
-        <span className="text-xs font-semibold text-[var(--md-sys-color-primary)] shrink-0">
-          已完成
-        </span>
+        <StatusCornerIcon icon="task_alt" label="已完成" className="text-[var(--md-sys-color-primary)]" />
       ) : (
         <OutlinedButton
           label="开始填写"
@@ -350,9 +369,17 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
                   基线评估与迁移任务
                 </span>
               </div>
-              <span className="text-xs font-semibold text-[var(--md-sys-color-primary)]">
-                {baselineBehavioral?.status === 'SUBMITTED' ? '已完成' : '待完成'}
-              </span>
+              {baselineBehavioral?.status === 'SUBMITTED' ? (
+                <StatusCornerIcon
+                  icon="task_alt"
+                  label="已完成"
+                  className="text-[var(--md-sys-color-primary)]"
+                />
+              ) : (
+                <span className="text-xs font-semibold text-[var(--md-sys-color-primary)]">
+                  待完成
+                </span>
+              )}
             </div>
 
             {timeline.baselineAssessments.length > 0 && (
@@ -412,13 +439,23 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
                     </h4>
                   </div>
 
-                  <span className="text-[11px] font-semibold text-[var(--md-sys-color-on-surface-variant)] shrink-0">
-                    {!slot.unlocked
-                      ? '尚未解锁'
-                      : sessionState
-                        ? SESSION_STATE_LABELS[sessionState]
-                        : '未开始'}
-                  </span>
+                  {!slot.unlocked ? (
+                    <StatusCornerIcon
+                      icon="lock"
+                      label="尚未解锁"
+                      className="text-[var(--md-sys-color-on-surface-variant)]"
+                    />
+                  ) : sessionState === 'COMPLETED' ? (
+                    <StatusCornerIcon
+                      icon="task_alt"
+                      label="已完成"
+                      className="text-[var(--md-sys-color-primary)]"
+                    />
+                  ) : (
+                    <span className="text-[11px] font-semibold text-[var(--md-sys-color-on-surface-variant)] shrink-0">
+                      {sessionState ? SESSION_STATE_LABELS[sessionState] : '未开始'}
+                    </span>
+                  )}
                 </div>
 
                 {slot.session && (
@@ -430,8 +467,8 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
                   </div>
                 )}
 
-                <div className="flex justify-end pt-0.5">
-                  {slot.unlocked ? (
+                {slot.unlocked && (
+                  <div className="flex justify-end pt-0.5">
                     <PrimaryButton
                       label={isStarting ? '进入中...' : getSessionActionLabel(sessionState)}
                       icon={sessionState === 'COMPLETED' ? 'visibility' : 'play_arrow'}
@@ -440,15 +477,8 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
                       disabled={isStarting}
                       onClick={() => void handleLaunchSlot(slot)}
                     />
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                      <md-icon style={{ '--md-icon-size': '16px' } as React.CSSProperties}>
-                        lock
-                      </md-icon>
-                      第 {slot.dayNumber} 天开放
-                    </span>
-                  )}
-                </div>
+                  </div>
+                )}
               </div>
             );
           })}
@@ -464,9 +494,17 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
                   终点行为迁移任务与结项评估
                 </span>
               </div>
-              <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
-                {timeline.endpointUnlocked ? '已解锁' : '第 7 天解锁'}
-              </span>
+              {timeline.endpointUnlocked ? (
+                <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                  已解锁
+                </span>
+              ) : (
+                <StatusCornerIcon
+                  icon="lock"
+                  label="尚未解锁"
+                  className="text-[var(--md-sys-color-on-surface-variant)]"
+                />
+              )}
             </div>
 
             {endpointItems.length > 0 && (
