@@ -25,6 +25,16 @@ function simulateInput(element: Element, value: string) {
   });
 }
 
+function createDeferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
 const controlSession: TrialPracticeSessionDto = {
   id: 202,
   studyCode: 'STUDY-002',
@@ -94,9 +104,11 @@ const controlSession: TrialPracticeSessionDto = {
 describe('ControlTrainingWorkspace', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    localStorage.clear();
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -201,6 +213,57 @@ describe('ControlTrainingWorkspace', () => {
     const player = screen.getByTestId('mock-questionnaire-player');
     expect(player.textContent).toContain('trial_post_session_check');
     expect(player.textContent).toContain('DAY_4');
+  });
+
+  it('renders no manual technical-wait toggle and auto-pauses the timer during an in-flight turn', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'],
+    });
+    const deferred = createDeferred<TrialPracticeSessionDto>();
+    vi.spyOn(intakeApi, 'submitTrialTurn').mockImplementation(() => deferred.promise);
+
+    renderWorkspace();
+
+    expect(document.querySelector('md-filter-chip[label="技术故障/等待"]')).toBeNull();
+    expect(document.querySelector('md-filter-chip[label="结束故障等待"]')).toBeNull();
+    expect(screen.getByTestId('active-timer').textContent).toContain('00:00');
+    expect(screen.getByTestId('tech-wait-timer').textContent).toContain('00:00');
+
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(screen.getByTestId('active-timer').textContent).toContain('00:02');
+
+    const presetChip = document.querySelector('md-filter-chip[label="客观陈述影响并提出时段"]')!;
+    fireEvent.click(presetChip);
+    fireEvent.click(screen.getByText('提交本轮回应'));
+
+    act(() => {
+      vi.advanceTimersByTime(4000);
+    });
+    expect(screen.getByTestId('active-timer').textContent).toContain('00:02');
+    expect(screen.getByTestId('tech-wait-timer').textContent).toContain('00:00');
+
+    await act(async () => {
+      deferred.resolve({
+        ...controlSession,
+        transcript: [
+          {
+            turnNumber: 1,
+            userText: '最近两天晚上十一点半后客厅还有通话声，我比较浅睡，想跟你商量下休息时间。',
+            npcText: '不好意思吵到你了，你平时大概几点需要休息？',
+            presetOptionId: 'd4_opt_1',
+            timestamp: '2026-12-15T10:02:00Z',
+          },
+        ],
+      });
+    });
+
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(screen.getByTestId('active-timer').textContent).toContain('00:04');
+    expect(screen.getByTestId('tech-wait-timer').textContent).toContain('00:00');
   });
 
   it('submits separated 人工求助 fullscreen help page without triggering turn API', async () => {

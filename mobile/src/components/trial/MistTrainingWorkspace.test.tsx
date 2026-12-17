@@ -25,6 +25,16 @@ function simulateInput(element: Element, value: string) {
   });
 }
 
+function createDeferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
 const baseSession: TrialPracticeSessionDto = {
   id: 101,
   studyCode: 'STUDY-001',
@@ -64,6 +74,7 @@ const baseSession: TrialPracticeSessionDto = {
 describe('MistTrainingWorkspace', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    localStorage.clear();
   });
 
   afterEach(() => {
@@ -156,39 +167,126 @@ describe('MistTrainingWorkspace', () => {
     );
   });
 
-  it('toggles technical-wait timer separately from active practice timer', () => {
-    vi.useFakeTimers();
+  it('auto-pauses active timer during in-flight turn, removes the manual toggle, and resumes on response', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'],
+    });
+    const deferred = createDeferred<TrialPracticeSessionDto>();
+    vi.spyOn(intakeApi, 'submitTrialTurn').mockImplementation(() => deferred.promise);
+
     renderWorkspace();
 
     expect(screen.getByTestId('active-timer').textContent).toContain('00:10');
     expect(screen.getByTestId('tech-wait-timer').textContent).toContain('00:00');
+    expect(document.querySelector('md-filter-chip[label="技术故障/等待"]')).toBeNull();
+    expect(document.querySelector('md-filter-chip[label="结束故障等待"]')).toBeNull();
 
     // Advance 3s in active mode
     act(() => {
       vi.advanceTimersByTime(3000);
     });
     expect(screen.getByTestId('active-timer').textContent).toContain('00:13');
-    expect(screen.getByTestId('tech-wait-timer').textContent).toContain('00:00');
 
-    // Toggle technical-wait timer ON
-    const techChip = document.querySelector('md-filter-chip[label="技术故障/等待"]')!;
-    fireEvent.click(techChip);
+    const textField = document.querySelector('md-outlined-text-field[label="输入您的沟通回复"]')!;
+    simulateInput(textField, '可以加我一个吗？');
+    fireEvent.click(screen.getByText('发送'));
 
+    expect(screen.getByText('AI 角色正在思考回复...')).toBeDefined();
+    expect(screen.getByText('若等待超过 15 秒，本次等待将自动计入“故障/等待”')).toBeDefined();
+
+    // 5s pending < 15s threshold: active frozen, tech unchanged
     act(() => {
-      vi.advanceTimersByTime(4000);
+      vi.advanceTimersByTime(5000);
     });
     expect(screen.getByTestId('active-timer').textContent).toContain('00:13');
-    expect(screen.getByTestId('tech-wait-timer').textContent).toContain('00:04');
+    expect(screen.getByTestId('tech-wait-timer').textContent).toContain('00:00');
 
-    // Toggle back OFF
-    const endChip = document.querySelector('md-filter-chip[label="结束故障等待"]')!;
-    fireEvent.click(endChip);
+    await act(async () => {
+      deferred.resolve({
+        ...baseSession,
+        transcript: [
+          ...baseSession.transcript,
+          {
+            turnNumber: 2,
+            userText: '可以加我一个吗？',
+            npcText: '没问题！',
+            timestamp: '2026-12-15T10:02:00Z',
+          },
+        ],
+      });
+    });
 
     act(() => {
       vi.advanceTimersByTime(2000);
     });
     expect(screen.getByTestId('active-timer').textContent).toContain('00:15');
+    expect(screen.getByTestId('tech-wait-timer').textContent).toContain('00:00');
+  });
+
+  it('counts >15s response waits into technical-wait timer without inflating active time', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'],
+    });
+    const deferred = createDeferred<TrialPracticeSessionDto>();
+    vi.spyOn(intakeApi, 'submitTrialTurn').mockImplementation(() => deferred.promise);
+
+    renderWorkspace();
+
+    const textField = document.querySelector('md-outlined-text-field[label="输入您的沟通回复"]')!;
+    simulateInput(textField, '可以加我一个吗？');
+    fireEvent.click(screen.getByText('发送'));
+
+    act(() => {
+      vi.advanceTimersByTime(16000);
+    });
+    expect(screen.getByTestId('active-timer').textContent).toContain('00:10');
+    expect(screen.getByTestId('tech-wait-timer').textContent).toContain('00:00');
+
+    await act(async () => {
+      deferred.resolve({
+        ...baseSession,
+        transcript: [
+          ...baseSession.transcript,
+          {
+            turnNumber: 2,
+            userText: '可以加我一个吗？',
+            npcText: '没问题！',
+            timestamp: '2026-12-15T10:02:00Z',
+          },
+        ],
+      });
+    });
+
+    expect(screen.getByTestId('tech-wait-timer').textContent).toContain('00:16');
+    expect(screen.getByTestId('active-timer').textContent).toContain('00:10');
+  });
+
+  it('counts failed turn waits into technical-wait timer and shows the retry panel', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'],
+    });
+    const deferred = createDeferred<TrialPracticeSessionDto>();
+    vi.spyOn(intakeApi, 'submitTrialTurn').mockImplementation(() => deferred.promise);
+
+    renderWorkspace();
+
+    const textField = document.querySelector('md-outlined-text-field[label="输入您的沟通回复"]')!;
+    simulateInput(textField, '可以加我一个吗？');
+    fireEvent.click(screen.getByText('发送'));
+
+    act(() => {
+      vi.advanceTimersByTime(4000);
+    });
+
+    await act(async () => {
+      deferred.reject(new Error('网络中断'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(screen.getByText(/发送失败：网络中断/)).toBeDefined();
     expect(screen.getByTestId('tech-wait-timer').textContent).toContain('00:04');
+    expect(screen.getByTestId('active-timer').textContent).toContain('00:10');
   });
 
   it('shows optimistic loading and reuses exact same idempotencyKey on retry after transient error', async () => {

@@ -744,28 +744,46 @@ export interface TrialHelpRequestDto {
 
 const TOKEN_KEY = 'mobile_intake_token';
 
+export const TRIAL_SESSION_REQUEST_TIMEOUT_MS = 60_000;
+
+type RequestOptions = RequestInit & { timeoutMs?: number };
+
 export const tokenStorage = {
   get: (): string | null => localStorage.getItem(TOKEN_KEY),
   set: (token: string) => localStorage.setItem(TOKEN_KEY, token),
   clear: () => localStorage.removeItem(TOKEN_KEY),
 };
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { timeoutMs, ...init } = options;
   const token = tokenStorage.get();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    ...(options.headers as Record<string, string> || {}),
+    ...(init.headers as Record<string, string> || {}),
   };
 
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const res = await fetch(path, {
-    ...options,
-    headers,
-    keepalive: options.keepalive,
-  });
+  const controller = timeoutMs ? new AbortController() : null;
+  const timeoutId = timeoutMs ? setTimeout(() => controller!.abort(), timeoutMs) : null;
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      ...init,
+      headers,
+      keepalive: init.keepalive,
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+  } catch (err) {
+    if (controller?.signal.aborted) {
+      throw new Error('请求超时，请稍后重试');
+    }
+    throw err;
+  } finally {
+    if (timeoutId !== null) clearTimeout(timeoutId);
+  }
 
   if (!res.ok) {
     let errorMsg = '网络请求失败';
@@ -975,18 +993,21 @@ export const intakeApi = {
     request<TrialPracticeSessionDto>(`/api/trial/sessions/${sessionId}/turn`, {
       method: 'POST',
       body: JSON.stringify(payload),
+      timeoutMs: TRIAL_SESSION_REQUEST_TIMEOUT_MS,
     }),
 
   requestTrialCoaching: (sessionId: number, payload?: TrialSessionCoachingRequestDto) =>
     request<TrialPracticeSessionDto>(`/api/trial/sessions/${sessionId}/coaching`, {
       method: 'POST',
       body: JSON.stringify(payload ?? {}),
+      timeoutMs: TRIAL_SESSION_REQUEST_TIMEOUT_MS,
     }),
 
   requestTrialReport: (sessionId: number, payload?: TrialSessionReportRequestDto) =>
     request<TrialPracticeSessionDto>(`/api/trial/sessions/${sessionId}/report`, {
       method: 'POST',
       body: JSON.stringify(payload ?? {}),
+      timeoutMs: TRIAL_SESSION_REQUEST_TIMEOUT_MS,
     }),
 
   recordTrialRepractice: (
@@ -1000,12 +1021,14 @@ export const intakeApi = {
         ...(outcome !== undefined ? { repracticeOutcome: outcome } : {}),
         ...(payload ?? {}),
       }),
+      timeoutMs: TRIAL_SESSION_REQUEST_TIMEOUT_MS,
     }),
 
   updateTrialSessionState: (sessionId: number, payload: TrialSessionStateRequestDto) =>
     request<TrialPracticeSessionDto>(`/api/trial/sessions/${sessionId}/state`, {
       method: 'POST',
       body: JSON.stringify(payload),
+      timeoutMs: TRIAL_SESSION_REQUEST_TIMEOUT_MS,
     }),
 
   // Daily Short Measure

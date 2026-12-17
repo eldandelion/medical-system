@@ -63,12 +63,12 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
   const {
     activeSeconds,
     technicalIssueSeconds,
-    isTechnicalWait,
-    toggleTechnicalWait,
+    runTrackedRequest,
   } = useSessionTimers(
     session.activeSeconds,
     session.technicalIssueSeconds,
-    session.state
+    session.state,
+    session.id
   );
 
   const applySessionUpdate = (updated: TrialPracticeSessionDto) => {
@@ -123,19 +123,21 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
 
     setSendingTurn(true);
     try {
-      const updated = await intakeApi.submitTrialTurn(session.id, {
-        ...(trimmed ? { userText: trimmed } : {}),
-        ...(selectedPresetId ? { presetOptionId: selectedPresetId } : {}),
-        firstResponse:
-          session.transcript.length === 0
-            ? trimmed ||
-              presetOptionsForTurn.find((o) => o.id === selectedPresetId)?.text
-            : undefined,
-        activeSeconds,
-        technicalIssueSeconds,
-        clientEventAt: new Date().toISOString(),
-        idempotencyKey: createIdempotencyKey(),
-      });
+      const updated = await runTrackedRequest(() =>
+        intakeApi.submitTrialTurn(session.id, {
+          ...(trimmed ? { userText: trimmed } : {}),
+          ...(selectedPresetId ? { presetOptionId: selectedPresetId } : {}),
+          firstResponse:
+            session.transcript.length === 0
+              ? trimmed ||
+                presetOptionsForTurn.find((o) => o.id === selectedPresetId)?.text
+              : undefined,
+          activeSeconds,
+          technicalIssueSeconds,
+          clientEventAt: new Date().toISOString(),
+          idempotencyKey: createIdempotencyKey(),
+        })
+      );
       applySessionUpdate(updated);
       setReflectionText('');
       setSelectedPresetId(null);
@@ -151,12 +153,14 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
     if (!isActive || !hasDialogue || syncingChecklist) return;
     setSyncingChecklist(true);
     try {
-      const updated = await intakeApi.requestTrialCoaching(session.id, {
-        activeSeconds,
-        technicalIssueSeconds,
-        clientEventAt: new Date().toISOString(),
-        idempotencyKey: createIdempotencyKey(),
-      });
+      const updated = await runTrackedRequest(() =>
+        intakeApi.requestTrialCoaching(session.id, {
+          activeSeconds,
+          technicalIssueSeconds,
+          clientEventAt: new Date().toISOString(),
+          idempotencyKey: createIdempotencyKey(),
+        })
+      );
       applySessionUpdate(updated);
       showSnackbar({ message: '已记录自查清单状态', icon: 'checklist' });
     } catch (err: unknown) {
@@ -171,14 +175,16 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
     if (!hasDialogue || isTerminal || loadingReport) return;
     setLoadingReport(true);
     try {
-      const updated = await intakeApi.requestTrialReport(session.id, {
-        postMood,
-        postBurden,
-        activeSeconds,
-        technicalIssueSeconds,
-        clientEventAt: new Date().toISOString(),
-        idempotencyKey: createIdempotencyKey(),
-      });
+      const updated = await runTrackedRequest(() =>
+        intakeApi.requestTrialReport(session.id, {
+          postMood,
+          postBurden,
+          activeSeconds,
+          technicalIssueSeconds,
+          clientEventAt: new Date().toISOString(),
+          idempotencyKey: createIdempotencyKey(),
+        })
+      );
       applySessionUpdate(updated);
       showSnackbar({ message: '已完成本次标准化脚本练习小结', icon: 'task_alt' });
     } catch (err: unknown) {
@@ -193,12 +199,14 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
     if (isTerminal || repracticing) return;
     setRepracticing(true);
     try {
-      const updated = await intakeApi.recordTrialRepractice(session.id, 'COMPLETED', {
-        note: repracticeNote.trim() || undefined,
-        activeSeconds,
-        technicalIssueSeconds,
-        clientEventAt: new Date().toISOString(),
-      });
+      const updated = await runTrackedRequest(() =>
+        intakeApi.recordTrialRepractice(session.id, 'COMPLETED', {
+          note: repracticeNote.trim() || undefined,
+          activeSeconds,
+          technicalIssueSeconds,
+          clientEventAt: new Date().toISOString(),
+        })
+      );
       applySessionUpdate(updated);
       setRepracticeNote('');
       showSnackbar({
@@ -217,12 +225,14 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
     if (stateUpdating) return;
     setStateUpdating(true);
     try {
-      const updated = await intakeApi.updateTrialSessionState(session.id, {
-        action,
-        activeSeconds,
-        technicalIssueSeconds,
-        clientEventAt: new Date().toISOString(),
-      });
+      const updated = await runTrackedRequest(() =>
+        intakeApi.updateTrialSessionState(session.id, {
+          action,
+          activeSeconds,
+          technicalIssueSeconds,
+          clientEventAt: new Date().toISOString(),
+        })
+      );
       applySessionUpdate(updated);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : '更新练习状态失败';
@@ -236,14 +246,16 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
     if (savingRatings) return;
     setSavingRatings(true);
     try {
-      const updated = await intakeApi.updateTrialSessionState(session.id, {
-        action: 'COMPLETE',
-        postMood,
-        postBurden,
-        activeSeconds,
-        technicalIssueSeconds,
-        clientEventAt: new Date().toISOString(),
-      });
+      const updated = await runTrackedRequest(() =>
+        intakeApi.updateTrialSessionState(session.id, {
+          action: 'COMPLETE',
+          postMood,
+          postBurden,
+          activeSeconds,
+          technicalIssueSeconds,
+          clientEventAt: new Date().toISOString(),
+        })
+      );
       applySessionUpdate(updated);
       showSnackbar({ message: '已保存练习后心情与负担评分', icon: 'check_circle' });
     } catch (err: unknown) {
@@ -261,9 +273,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
         armLabel="标准化书面练习"
         activeSeconds={activeSeconds}
         technicalIssueSeconds={technicalIssueSeconds}
-        isTechnicalWait={isTechnicalWait}
         stateUpdating={stateUpdating}
-        onToggleTechnicalWait={toggleTechnicalWait}
         onStateAction={(action) => void handleStateAction(action)}
         onOpenHelp={() => setHelpModalOpen(true)}
         onBack={onBack}

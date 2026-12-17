@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { intakeApi, tokenStorage } from './intakeApi';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { intakeApi, tokenStorage, TRIAL_SESSION_REQUEST_TIMEOUT_MS } from './intakeApi';
 
 describe('intakeApi referral methods', () => {
   beforeEach(() => {
@@ -150,5 +150,95 @@ describe('intakeApi referral methods', () => {
     } as Response);
 
     await expect(intakeApi.getReferrals()).rejects.toThrow('未授权访问此转诊记录');
+  });
+});
+
+describe('intakeApi request timeout', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+    tokenStorage.set('test-jwt-token');
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('keeps fetch options unchanged when timeoutMs is not passed', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      text: async () => JSON.stringify([]),
+      json: async () => [],
+    } as Response);
+
+    await intakeApi.getReferrals();
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const init = fetchSpy.mock.calls[0][1] as RequestInit & { timeoutMs?: number };
+    expect(init).not.toHaveProperty('signal');
+    expect(init).not.toHaveProperty('timeoutMs');
+  });
+
+  it('submitTrialTurn aborts after TRIAL_SESSION_REQUEST_TIMEOUT_MS and throws a Chinese timeout error', async () => {
+    vi.useFakeTimers();
+    let capturedSignal: AbortSignal | null | undefined;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((_input, init) => {
+      capturedSignal = init?.signal;
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () =>
+          reject(new DOMException('Aborted', 'AbortError'))
+        );
+      });
+    });
+
+    const promise = intakeApi.submitTrialTurn(101, { userText: '你好' });
+    const assertion = expect(promise).rejects.toThrow('请求超时，请稍后重试');
+
+    expect(capturedSignal).toBeInstanceOf(AbortSignal);
+    expect(capturedSignal?.aborted).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(TRIAL_SESSION_REQUEST_TIMEOUT_MS - 1);
+    expect(capturedSignal?.aborted).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1);
+    await assertion;
+
+    expect(capturedSignal?.aborted).toBe(true);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/trial/sessions/101/turn',
+      expect.objectContaining({
+        method: 'POST',
+        signal: capturedSignal,
+      })
+    );
+    expect(fetchSpy.mock.calls[0][1]).not.toHaveProperty('timeoutMs');
+  });
+
+  it('passes the timeout signal to all trial session mutation endpoints', async () => {
+    vi.useFakeTimers();
+    const signals: Array<AbortSignal | null | undefined> = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((_input, init) => {
+      signals.push(init?.signal);
+      return Promise.resolve({
+        ok: true,
+        status: 204,
+        headers: new Headers(),
+        text: async () => '',
+      } as Response);
+    });
+
+    await intakeApi.submitTrialTurn(1, { userText: 'a' });
+    await intakeApi.requestTrialCoaching(2, {});
+    await intakeApi.requestTrialReport(3, {});
+    await intakeApi.recordTrialRepractice(4, 'COMPLETED', {});
+    await intakeApi.updateTrialSessionState(5, { action: 'PAUSE' });
+
+    expect(signals).toHaveLength(5);
+    for (const signal of signals) {
+      expect(signal).toBeInstanceOf(AbortSignal);
+    }
   });
 });

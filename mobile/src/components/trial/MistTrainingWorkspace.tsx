@@ -173,12 +173,12 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
   const {
     activeSeconds,
     technicalIssueSeconds,
-    isTechnicalWait,
-    toggleTechnicalWait,
+    runTrackedRequest,
   } = useSessionTimers(
     session.activeSeconds,
     session.technicalIssueSeconds,
-    session.state
+    session.state,
+    session.id
   );
 
   const applySessionUpdate = (updated: TrialPracticeSessionDto) => {
@@ -215,15 +215,17 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
     setPendingUserText(text);
     setFailedTurn(null);
     try {
-      const updated = await intakeApi.submitTrialTurn(session.id, {
-        userText: text,
-        firstResponse: session.transcript.length === 0 ? text : undefined,
-        promptAdopted: adopted,
-        activeSeconds,
-        technicalIssueSeconds,
-        clientEventAt: new Date().toISOString(),
-        idempotencyKey,
-      });
+      const updated = await runTrackedRequest(() =>
+        intakeApi.submitTrialTurn(session.id, {
+          userText: text,
+          firstResponse: session.transcript.length === 0 ? text : undefined,
+          promptAdopted: adopted,
+          activeSeconds,
+          technicalIssueSeconds,
+          clientEventAt: new Date().toISOString(),
+          idempotencyKey,
+        })
+      );
       applySessionUpdate(updated);
       setInputText('');
       setPromptAdopted(false);
@@ -262,12 +264,14 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
     if (loadingCoaching || !isActive || !hasDialogue) return;
     setLoadingCoaching(true);
     try {
-      const updated = await intakeApi.requestTrialCoaching(session.id, {
-        activeSeconds,
-        technicalIssueSeconds,
-        clientEventAt: new Date().toISOString(),
-        idempotencyKey: createIdempotencyKey(),
-      });
+      const updated = await runTrackedRequest(() =>
+        intakeApi.requestTrialCoaching(session.id, {
+          activeSeconds,
+          technicalIssueSeconds,
+          clientEventAt: new Date().toISOString(),
+          idempotencyKey: createIdempotencyKey(),
+        })
+      );
       applySessionUpdate(updated);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : '获取策略建议失败';
@@ -286,19 +290,20 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
 
   const handleRequestReport = async () => {
     if (loadingReport || !hasDialogue || isTerminal) return;
-    if (!reportIdempotencyKeyRef.current) {
-      reportIdempotencyKeyRef.current = createIdempotencyKey();
-    }
+    const reportKey = reportIdempotencyKeyRef.current ?? createIdempotencyKey();
+    reportIdempotencyKeyRef.current = reportKey;
     setLoadingReport(true);
     try {
-      const updated = await intakeApi.requestTrialReport(session.id, {
-        postMood,
-        postBurden,
-        activeSeconds,
-        technicalIssueSeconds,
-        clientEventAt: new Date().toISOString(),
-        idempotencyKey: reportIdempotencyKeyRef.current,
-      });
+      const updated = await runTrackedRequest(() =>
+        intakeApi.requestTrialReport(session.id, {
+          postMood,
+          postBurden,
+          activeSeconds,
+          technicalIssueSeconds,
+          clientEventAt: new Date().toISOString(),
+          idempotencyKey: reportKey,
+        })
+      );
       reportIdempotencyKeyRef.current = null;
       applySessionUpdate(updated);
       showSnackbar({ message: '已生成复盘报告', icon: 'task_alt' });
@@ -314,12 +319,14 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
     if (repracticing || isTerminal) return;
     setRepracticing(true);
     try {
-      const updated = await intakeApi.recordTrialRepractice(session.id, 'COMPLETED', {
-        note: repracticeNote.trim() || undefined,
-        activeSeconds,
-        technicalIssueSeconds,
-        clientEventAt: new Date().toISOString(),
-      });
+      const updated = await runTrackedRequest(() =>
+        intakeApi.recordTrialRepractice(session.id, 'COMPLETED', {
+          note: repracticeNote.trim() || undefined,
+          activeSeconds,
+          technicalIssueSeconds,
+          clientEventAt: new Date().toISOString(),
+        })
+      );
       applySessionUpdate(updated);
       setRepracticeNote('');
       showSnackbar({
@@ -338,12 +345,14 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
     if (stateUpdating) return;
     setStateUpdating(true);
     try {
-      const updated = await intakeApi.updateTrialSessionState(session.id, {
-        action,
-        activeSeconds,
-        technicalIssueSeconds,
-        clientEventAt: new Date().toISOString(),
-      });
+      const updated = await runTrackedRequest(() =>
+        intakeApi.updateTrialSessionState(session.id, {
+          action,
+          activeSeconds,
+          technicalIssueSeconds,
+          clientEventAt: new Date().toISOString(),
+        })
+      );
       applySessionUpdate(updated);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : '更新练习状态失败';
@@ -357,14 +366,16 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
     if (savingRatings) return;
     setSavingRatings(true);
     try {
-      const updated = await intakeApi.updateTrialSessionState(session.id, {
-        action: 'COMPLETE',
-        postMood,
-        postBurden,
-        activeSeconds,
-        technicalIssueSeconds,
-        clientEventAt: new Date().toISOString(),
-      });
+      const updated = await runTrackedRequest(() =>
+        intakeApi.updateTrialSessionState(session.id, {
+          action: 'COMPLETE',
+          postMood,
+          postBurden,
+          activeSeconds,
+          technicalIssueSeconds,
+          clientEventAt: new Date().toISOString(),
+        })
+      );
       applySessionUpdate(updated);
       showSnackbar({ message: '已保存练习后心情与负担评分', icon: 'check_circle' });
     } catch (err: unknown) {
@@ -382,9 +393,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
         armLabel="MIST AI 沟通训练"
         activeSeconds={activeSeconds}
         technicalIssueSeconds={technicalIssueSeconds}
-        isTechnicalWait={isTechnicalWait}
         stateUpdating={stateUpdating}
-        onToggleTechnicalWait={toggleTechnicalWait}
         onStateAction={(action) => void handleStateAction(action)}
         onOpenHelp={() => setHelpModalOpen(true)}
         onBack={onBack}
@@ -479,7 +488,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
                     <div className="space-y-0.5">
                       <div className="font-semibold">AI 角色正在思考回复...</div>
                       <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                        若等待超过 15 秒，可开启“技术故障/等待”计时
+                        若等待超过 15 秒，本次等待将自动计入“故障/等待”
                       </div>
                     </div>
                   </div>
