@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { TrialHubPage } from './TrialHubPage';
 import { intakeApi } from '../api/intakeApi';
 import type {
@@ -150,19 +150,29 @@ describe('TrialHubPage', () => {
     expect(screen.getByText('研究编号：STUDY-001')).toBeDefined();
     expect(studyRow.textContent).not.toContain('研究分组信息');
 
+    // Daily self-evaluation card now sits above the study info row
+    const dailySection = screen.getByLabelText('今日每日短测');
+    expect(
+      dailySection.compareDocumentPosition(studyRow) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+
     // Copy icon button copies the research number
     fireEvent.click(screen.getByLabelText('复制研究编号'));
     expect(writeTextMock).toHaveBeenCalledWith('STUDY-001');
     await screen.findByText('已复制到剪贴板');
 
-    // Daily short measure card remains borderless rounded-2xl
-    expectAssessmentCardStyle(screen.getByLabelText('今日每日短测'));
+    // Daily short measure card remains borderless rounded-2xl with a short button and no red pending chip
+    expectAssessmentCardStyle(dailySection);
+    expect(within(dailySection).getByText('开始填写')).toBeDefined();
+    expect(within(dailySection).queryByText('今日待完成')).toBeNull();
+    expect(within(dailySection).queryByText('今日已完成')).toBeNull();
 
     // Day 1 baseline assessments rendered as personal-details list rows (not chips)
     await screen.findByText('基线评估与迁移任务');
     const baselineRow = screen.getByText('LSAS-SR 社交焦虑量表').closest('.grouped-info-row');
     expectPersonalDetailsRowStyle(baselineRow, 'rounded-[20px]');
     expect(baselineRow?.textContent).toContain('已完成');
+    expect(baselineRow?.parentElement?.parentElement?.className).toContain('pt-1');
 
     // Current-day practice card keeps its highlighted background
     const currentDayCard = screen
@@ -194,6 +204,30 @@ describe('TrialHubPage', () => {
     expectPersonalDetailsRowStyle(endpointSurveyRow, 'rounded-t-[4px] rounded-b-[20px]');
     expect(endpointSurveyRow?.textContent).toContain('终点评估问卷');
     expect(endpointSurveyRow?.textContent).toContain('开始填写');
+    expect(endpointTaskRow?.parentElement?.parentElement?.className).toContain('pt-1');
+  });
+
+  it('shows 查看记录 with the completed chip on the daily measure card and never the red pending chip', async () => {
+    (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue(randomizedTimeline);
+    (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
+    (intakeApi.getTodayDailyMeasure as ReturnType<typeof vi.fn>).mockResolvedValue({
+      id: 1,
+      studentId: 1,
+      trialDay: 2,
+      logDate: '2026-12-16',
+      trialArm: 'MIST',
+      status: 'COMPLETED',
+      measureVersion: 'v1',
+    });
+
+    render(<TrialHubPage />);
+
+    await screen.findByText('MIST AI 沟通训练组');
+    const dailySection = screen.getByLabelText('今日每日短测');
+    expect(within(dailySection).getByText('今日已完成')).toBeDefined();
+    expect(within(dailySection).queryByText('今日待完成')).toBeNull();
+    expect(within(dailySection).getByText('查看记录')).toBeDefined();
+    expect(within(dailySection).queryByText('开始填写')).toBeNull();
   });
 
   it('renders onboarding gate container borderless with assessment-matched rounded-2xl corners and hides study info row without assignment', async () => {

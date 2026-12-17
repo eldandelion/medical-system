@@ -200,6 +200,40 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
     <div className="space-y-4">
       <h2 className="sr-only">自主训练</h2>
 
+      {/* Prominent Daily Short Measure Card */}
+      <section
+        aria-label="今日每日短测"
+        className="rounded-2xl p-4 bg-[var(--md-sys-color-secondary-container)]/50 space-y-3"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="space-y-0.5 min-w-0">
+            <div className="flex items-center gap-2">
+              <h4 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+                今日心情与沟通记录
+              </h4>
+              {isTodayCompleted && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+                  今日已完成
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+              每日短测（共4道题，约30秒）
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <PrimaryButton
+            label={isTodayCompleted ? '查看记录' : '开始填写'}
+            icon="edit_note"
+            className="h-10 min-h-[40px] px-4 text-xs font-medium rounded-full"
+            iconSize="18px"
+            onClick={() => setDailyMeasureOpen(true)}
+          />
+        </div>
+      </section>
+
       {showStudyInfo && (
         <GroupedInfoList
           items={[
@@ -215,44 +249,6 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
           ]}
         />
       )}
-
-      {/* Prominent Daily Short Measure Card */}
-      <section
-        aria-label="今日每日短测"
-        className="rounded-2xl p-4 bg-[var(--md-sys-color-secondary-container)]/50 space-y-3"
-      >
-        <div className="flex items-start justify-between gap-2">
-          <div className="space-y-0.5 min-w-0">
-            <div className="flex items-center gap-2">
-              <h4 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
-                今日心情与沟通记录
-              </h4>
-              <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                  isTodayCompleted
-                    ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
-                    : 'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]'
-                }`}
-              >
-                {isTodayCompleted ? '今日已完成' : '今日待完成'}
-              </span>
-            </div>
-            <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-              每日短测（共4道题，约30秒）
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <PrimaryButton
-            label={isTodayCompleted ? '查看或更新今日记录' : '今日心情与沟通记录'}
-            icon="edit_note"
-            className="h-10 min-h-[40px] px-4 text-xs font-medium rounded-full"
-            iconSize="18px"
-            onClick={() => setDailyMeasureOpen(true)}
-          />
-        </div>
-      </section>
 
       {/* Loading / Error State */}
       {loading && (
@@ -360,15 +356,17 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
             </div>
 
             {timeline.baselineAssessments.length > 0 && (
-              <GroupedInfoList
-                rowClassName="bg-[var(--md-sys-color-surface)]"
-                items={timeline.baselineAssessments.map((item) => ({
-                  id: item.scaleCode,
-                  icon: 'fact_check',
-                  label: SCALE_TITLES[item.scaleCode] || item.scaleCode,
-                  value: item.status === 'COMPLETED' ? '已完成' : '待填写',
-                }))}
-              />
+              <div className="pt-1">
+                <GroupedInfoList
+                  rowClassName="bg-[var(--md-sys-color-surface)]"
+                  items={timeline.baselineAssessments.map((item) => ({
+                    id: item.scaleCode,
+                    icon: 'fact_check',
+                    label: SCALE_TITLES[item.scaleCode] || item.scaleCode,
+                    value: item.status === 'COMPLETED' ? '已完成' : '待填写',
+                  }))}
+                />
+              </div>
             )}
 
             {baselineBehavioral && baselineBehavioral.status !== 'SUBMITTED' && (
@@ -472,10 +470,12 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
             </div>
 
             {endpointItems.length > 0 && (
-              <GroupedInfoList
-                rowClassName="bg-[var(--md-sys-color-surface)]"
-                items={endpointItems}
-              />
+              <div className="pt-1">
+                <GroupedInfoList
+                  rowClassName="bg-[var(--md-sys-color-surface)]"
+                  items={endpointItems}
+                />
+              </div>
             )}
           </div>
         </section>
