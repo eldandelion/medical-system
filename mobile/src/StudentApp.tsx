@@ -61,6 +61,7 @@ export function AppContent() {
   const { isDark, toggleTheme } = useTheme();
   const [activeTab, setActiveTab] = useState(0);
   const [dailyMeasureDeepLinkOpen, setDailyMeasureDeepLinkOpen] = useState(false);
+  const [helpModalOpen, setHelpModalOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
   const navBarRef = useRef<HTMLElement | null>(null);
 
@@ -80,6 +81,7 @@ export function AppContent() {
     setActiveTab(tab);
     setIsAssessmentScrolled(false);
     setIsReferralScrolled(false);
+    setHelpModalOpen(false);
     if (mainRef.current) {
       if (typeof mainRef.current.scrollTo === 'function') {
         mainRef.current.scrollTo({ top: 0 });
@@ -215,7 +217,7 @@ export function AppContent() {
                     ) : isTeacher && activeTab === 1 ? (
                       '发放普查问卷'
                     ) : !isTeacher && activeTab === 1 ? (
-                      '自主沟通训练'
+                      'MIST 7天社交沟通训练'
                     ) : !isTeacher && activeTab === 2 ? (
                       unreadCount > 0 ? `还有 ${unreadCount} 条未读消息` : '消息通知'
                     ) : activeTab === referralTabIndex ? (
@@ -237,6 +239,16 @@ export function AppContent() {
               <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] hidden sm:inline">
                 {student.fullName} ({student.studentNumber})
               </span>
+              {activeTab === 1 && !isTeacher && (
+                <md-outlined-icon-button
+                  onClick={() => setHelpModalOpen(true)}
+                  aria-label="人工求助"
+                  title="人工求助"
+                  className="cursor-pointer"
+                >
+                  <md-icon>support_agent</md-icon>
+                </md-outlined-icon-button>
+              )}
               <md-outlined-icon-button
                 onClick={toggleTheme}
                 aria-label={isDark ? '切换为浅色模式' : '切换为深色模式'}
@@ -281,6 +293,8 @@ export function AppContent() {
           <TrialHubPage
             openDailyMeasureOnMount={dailyMeasureDeepLinkOpen}
             onDailyMeasureHandled={() => setDailyMeasureDeepLinkOpen(false)}
+            helpModalOpen={helpModalOpen}
+            onHelpModalClose={() => setHelpModalOpen(false)}
           />
         ) : !isTeacher && activeTab === 2 ? (
           <NotificationsPage

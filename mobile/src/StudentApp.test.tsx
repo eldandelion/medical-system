@@ -201,9 +201,12 @@ describe('StudentApp', () => {
     // Click on 自主训练 tab
     fireEvent.click(tabs[1]);
     await screen.findByText('中南大学 · 自主训练');
-    const heroSection = screen.getByText('MIST 7天社交沟通训练').closest('section');
-    expect(heroSection?.className).toContain('rounded-2xl');
-    expect(heroSection?.className).not.toContain('border');
+    const header = document.querySelector('header')!;
+    expect(within(header).getByRole('heading', { level: 1 }).textContent).toBe(
+      'MIST 7天社交沟通训练'
+    );
+    const main = document.querySelector('main')!;
+    expect(within(main).queryByText('MIST 7天社交沟通训练')).toBeNull();
     const dailyMeasureSection = screen.getByLabelText('今日每日短测');
     expect(dailyMeasureSection.className).toContain('rounded-2xl');
     expect(dailyMeasureSection.className).not.toContain('border');
@@ -227,6 +230,35 @@ describe('StudentApp', () => {
     fireEvent.click(tabs[0]);
     await screen.findByText('中南大学 · 心理普查');
     expect(screen.getByText('中南大学学生心身健康综合调查问卷')).toBeDefined();
+  });
+
+  it('shows circular 人工求助 top-bar icon button next to theme toggle on 自主训练 tab and opens help dialog', async () => {
+    renderWithProviders({});
+
+    const tabs = document.querySelectorAll('md-navigation-tab');
+    const header = document.querySelector('header')!;
+
+    // Hidden outside the 自主训练 tab
+    expect(within(header).queryByLabelText('人工求助')).toBeNull();
+
+    fireEvent.click(tabs[1]);
+    await screen.findByText('中南大学 · 自主训练');
+
+    const helpBtn = within(header).getByLabelText('人工求助');
+    expect(helpBtn.tagName.toLowerCase()).toBe('md-outlined-icon-button');
+    expect(helpBtn.getAttribute('title')).toBe('人工求助');
+    const themeBtn = within(header).getByLabelText(/切换为(浅色|深色)模式/);
+    expect(themeBtn.tagName.toLowerCase()).toBe('md-outlined-icon-button');
+    expect(helpBtn.parentElement).toBe(themeBtn.parentElement);
+
+    fireEvent.click(helpBtn);
+    const dialog = await screen.findByRole('dialog', { name: '人工求助' });
+    expect(dialog).toBeDefined();
+
+    // Leaving 自主训练 hides the button
+    fireEvent.click(tabs[0]);
+    await screen.findByText('中南大学 · 心理普查');
+    expect(within(header).queryByLabelText('人工求助')).toBeNull();
   });
 
   it('routes OPEN_DAILY_MEASURE notification CTA to Tab 1 and triggers daily measure state', async () => {

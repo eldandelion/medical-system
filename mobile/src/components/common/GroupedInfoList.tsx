@@ -8,6 +8,7 @@ export interface GroupedInfoItemProps {
   value: React.ReactNode;
   copyable?: boolean;
   copyValue?: string;
+  copyLabel?: string;
   trailing?: React.ReactNode;
   className?: string;
   valueClassName?: string;
@@ -18,6 +19,7 @@ export interface GroupedInfoItemProps {
 export interface GroupedInfoListProps {
   items: GroupedInfoItemProps[];
   className?: string;
+  rowClassName?: string;
   fallbackText?: string;
   layout?: 'stacked' | 'horizontal';
   onCopyResult?: (ok: boolean, text: string) => void;
@@ -45,6 +47,7 @@ export const getGroupedItemCornerRadius = (index: number, total: number): string
 export function GroupedInfoList({
   items,
   className = '',
+  rowClassName = '',
   fallbackText = '未填报',
   layout = 'stacked',
   onCopyResult,
@@ -116,12 +119,14 @@ export function GroupedInfoList({
           const displayValue = isValueEmpty ? fallbackText : rawValue;
           const textToCopy = item.copyValue || (typeof rawValue === 'string' ? rawValue : undefined);
           const showCopyButton = item.copyable && Boolean(textToCopy);
+          const copyAriaLabel = `复制${item.copyLabel || item.label}`;
+          const rowBgClass = rowClassName || 'bg-[var(--md-sys-color-surface-container-low)]';
 
           if (layout === 'horizontal') {
             return (
               <div
                 key={item.id || `${item.label}-${index}`}
-                className={`grouped-info-row px-4 py-3 bg-[var(--md-sys-color-surface-container-low)] flex items-center justify-between gap-3 min-h-[48px] sm:min-h-[52px] ${cornerRadius} ${
+                className={`grouped-info-row px-4 py-3 ${rowBgClass} flex items-center justify-between gap-3 min-h-[48px] sm:min-h-[52px] ${cornerRadius} ${
                   item.className || ''
                 }`}
               >
@@ -161,8 +166,8 @@ export function GroupedInfoList({
                       type="button"
                       onClick={() => handleCopy(textToCopy)}
                       className="w-7 h-7 rounded-full hover:bg-[var(--md-sys-color-surface-variant)] text-[var(--md-sys-color-on-surface-variant)] focus-visible:outline-2 focus-visible:outline-[var(--md-sys-color-primary)] focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] transition-colors flex items-center justify-center shrink-0 cursor-pointer"
-                      title={`复制${item.label}`}
-                      aria-label={`复制${item.label}`}
+                      title={copyAriaLabel}
+                      aria-label={copyAriaLabel}
                     >
                       <span className="material-symbols-outlined text-[14px] leading-none" aria-hidden="true">
                         content_copy
@@ -180,7 +185,7 @@ export function GroupedInfoList({
           return (
             <div
               key={item.id || `${item.label}-${index}`}
-              className={`grouped-info-row px-4 py-3.5 bg-[var(--md-sys-color-surface-container-low)] flex items-center gap-4 min-h-[56px] ${cornerRadius} ${
+              className={`grouped-info-row px-4 py-3.5 ${rowBgClass} flex items-center gap-4 min-h-[56px] ${cornerRadius} ${
                 item.className || ''
               }`}
             >
@@ -221,8 +226,8 @@ export function GroupedInfoList({
                     type="button"
                     onClick={() => handleCopy(textToCopy)}
                     className="w-7 h-7 rounded-full hover:bg-[var(--md-sys-color-surface-variant)] text-[var(--md-sys-color-on-surface-variant)] focus-visible:outline-2 focus-visible:outline-[var(--md-sys-color-primary)] focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] transition-colors flex items-center justify-center shrink-0 cursor-pointer"
-                    title={`复制${item.label}`}
-                    aria-label={`复制${item.label}`}
+                    title={copyAriaLabel}
+                    aria-label={copyAriaLabel}
                   >
                     <span className="material-symbols-outlined text-[14px] leading-none" aria-hidden="true">
                       content_copy

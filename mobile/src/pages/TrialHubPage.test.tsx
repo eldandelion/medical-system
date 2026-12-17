@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { TrialHubPage } from './TrialHubPage';
 import { intakeApi } from '../api/intakeApi';
 import type {
@@ -90,27 +90,81 @@ const expectAssessmentCardStyle = (el: Element | null): void => {
   expect(card.className).not.toMatch(/rounded-\[/);
 };
 
+const expectPersonalDetailsRowStyle = (row: Element | null, radiusClass: string): void => {
+  expect(row).not.toBeNull();
+  const el = row as HTMLElement;
+  expect(el.className).toContain('grouped-info-row');
+  expect(el.className).toContain('bg-[var(--md-sys-color-surface)]');
+  expect(el.className).toContain('px-4');
+  expect(el.className).toContain('py-3.5');
+  expect(el.className).toContain('min-h-[56px]');
+  expect(el.className).toContain(radiusClass);
+  expect(el.className).not.toContain('border');
+};
+
 describe('TrialHubPage', () => {
+  const writeTextMock = vi.fn().mockResolvedValue(undefined);
+  let originalClipboardDesc: PropertyDescriptor | undefined;
+
   beforeEach(() => {
     vi.clearAllMocks();
     (intakeApi.getTodayDailyMeasure as ReturnType<typeof vi.fn>).mockResolvedValue(null);
+    originalClipboardDesc = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    writeTextMock.mockReset().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    });
   });
 
-  it('renders randomized 自主训练 outer containers borderless with assessment-matched rounded-2xl corners', async () => {
+  afterEach(() => {
+    if (originalClipboardDesc) {
+      Object.defineProperty(navigator, 'clipboard', originalClipboardDesc);
+    } else {
+      delete (navigator as unknown as Record<string, unknown>).clipboard;
+    }
+  });
+
+  it('replaces the hero card with a study info row and renders roadmap containers in personal-details list style', async () => {
     (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue(randomizedTimeline);
     (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
 
     render(<TrialHubPage />);
 
-    const heroTitle = await screen.findByText('MIST 7天社交沟通训练');
-    expectAssessmentCardStyle(heroTitle.closest('section'));
+    await screen.findByText('MIST AI 沟通训练组');
+
+    // Hero card removed from the page body (title lives in top bar, help button moved to top bar)
+    expect(screen.queryByText('MIST 7天社交沟通训练')).toBeNull();
+    expect(screen.queryByText('人工求助')).toBeNull();
+
+    // Study info row uses the personal-details list container design:
+    // title is the actual group name, subtitle is the research number
+    const studyRow = screen.getByText('MIST AI 沟通训练组').closest('.grouped-info-row') as HTMLElement;
+    expect(studyRow).not.toBeNull();
+    expect(studyRow.className).toContain('rounded-[20px]');
+    expect(studyRow.className).toContain('bg-[var(--md-sys-color-surface-container-low)]');
+    expect(studyRow.className).toContain('px-4');
+    expect(studyRow.className).toContain('py-3.5');
+    expect(studyRow.className).toContain('min-h-[56px]');
+    expect(studyRow.className).not.toContain('border');
+    expect(screen.getByText('研究编号：STUDY-001')).toBeDefined();
+    expect(studyRow.textContent).not.toContain('研究分组信息');
+
+    // Copy icon button copies the research number
+    fireEvent.click(screen.getByLabelText('复制研究编号'));
+    expect(writeTextMock).toHaveBeenCalledWith('STUDY-001');
+    await screen.findByText('已复制到剪贴板');
+
+    // Daily short measure card remains borderless rounded-2xl
     expectAssessmentCardStyle(screen.getByLabelText('今日每日短测'));
 
+    // Day 1 baseline assessments rendered as personal-details list rows (not chips)
     await screen.findByText('基线评估与迁移任务');
-    expectAssessmentCardStyle(
-      screen.getByText('基线评估与迁移任务').closest('div[class*="rounded-"]')
-    );
+    const baselineRow = screen.getByText('LSAS-SR 社交焦虑量表').closest('.grouped-info-row');
+    expectPersonalDetailsRowStyle(baselineRow, 'rounded-[20px]');
+    expect(baselineRow?.textContent).toContain('已完成');
 
+    // Current-day practice card keeps its highlighted background
     const currentDayCard = screen
       .getByText('课堂讨论主动加入陌生小组')
       .closest('div[class*="rounded-"]');
@@ -122,15 +176,30 @@ describe('TrialHubPage', () => {
     expectAssessmentCardStyle(
       screen.getByText('向合租室友明确表达具体需要').closest('div[class*="rounded-"]')
     );
-
     expectAssessmentCardStyle(
       screen.getByText('终点行为迁移任务与结项评估').closest('div[class*="rounded-"]')
     );
+
+    // Day 7 inner containers rendered as grouped personal-details list rows
+    const endpointTaskRow = screen
+      .getByText('第 7 天终点行为迁移任务')
+      .closest('.grouped-info-row');
+    expectPersonalDetailsRowStyle(endpointTaskRow, 'rounded-t-[20px] rounded-b-[4px]');
+    expect(endpointTaskRow?.textContent).toContain('2 轮情境迁移任务');
+    expect(endpointTaskRow?.textContent).toContain('开始任务');
+
+    const endpointSurveyRow = screen
+      .getByText('7 天训练体验与反馈问卷')
+      .closest('.grouped-info-row');
+    expectPersonalDetailsRowStyle(endpointSurveyRow, 'rounded-t-[4px] rounded-b-[20px]');
+    expect(endpointSurveyRow?.textContent).toContain('终点评估问卷');
+    expect(endpointSurveyRow?.textContent).toContain('开始填写');
   });
 
-  it('renders onboarding gate container borderless with assessment-matched rounded-2xl corners', async () => {
+  it('renders onboarding gate container borderless with assessment-matched rounded-2xl corners and hides study info row without assignment', async () => {
     (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
       ...randomizedTimeline,
+      studyCode: null,
       enrolled: false,
       candidateStatus: 'CONSENTED',
       trialArm: null,
@@ -147,5 +216,27 @@ describe('TrialHubPage', () => {
 
     const onboardingSection = await screen.findByLabelText('尚未完成入组引导');
     expectAssessmentCardStyle(onboardingSection);
+    expect(screen.queryByText('尚未分组')).toBeNull();
+  });
+
+  it('shows 尚未分组 fallback in the study info row before randomization when studyCode is assigned', async () => {
+    (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...randomizedTimeline,
+      enrolled: false,
+      candidateStatus: 'CONSENTED',
+      trialArm: null,
+      onboardingCompleted: false,
+      practiceSlots: [],
+      behavioralTasks: [],
+      baselineAssessments: [],
+      endpointAssessments: [],
+    });
+    (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
+
+    render(<TrialHubPage />);
+
+    const studyRow = (await screen.findByText('尚未分组')).closest('.grouped-info-row');
+    expect(studyRow?.textContent).toContain('尚未分组');
+    expect(screen.getByText('研究编号：STUDY-001')).toBeDefined();
   });
 });

@@ -17,6 +17,8 @@ import {
   TrialTimelinePracticeSlotDto,
 } from '../api/intakeApi';
 import { OutlinedButton, PrimaryButton, SecondaryButton } from '../components/common/Buttons';
+import { GroupedInfoList } from '../components/common/GroupedInfoList';
+import type { GroupedInfoItemProps } from '../components/common/GroupedInfoList';
 import { BehavioralTaskPlayer } from '../components/trial/BehavioralTaskPlayer';
 import { ControlTrainingWorkspace } from '../components/trial/ControlTrainingWorkspace';
 import { DailyShortMeasureSheet } from '../components/trial/DailyShortMeasureSheet';
@@ -31,6 +33,8 @@ export interface TrialHubPageProps {
   openDailyMeasureOnMount?: boolean;
   onDailyMeasureHandled?: () => void;
   onNavigateToAssessments?: () => void;
+  helpModalOpen?: boolean;
+  onHelpModalClose?: () => void;
 }
 
 const SCALE_TITLES: Record<string, string> = {
@@ -57,6 +61,8 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
   openDailyMeasureOnMount = false,
   onDailyMeasureHandled,
   onNavigateToAssessments,
+  helpModalOpen = false,
+  onHelpModalClose,
 }) => {
   const auth = useOptionalAuth();
   const student = auth?.student ?? null;
@@ -75,7 +81,6 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
   const [activeBehavioralTimepoint, setActiveBehavioralTimepoint] =
     useState<BehavioralTaskTimepoint | null>(null);
   const [activeEndpointScale, setActiveEndpointScale] = useState<string | null>(null);
-  const [helpModalOpen, setHelpModalOpen] = useState(false);
 
   const refreshData = useCallback(async () => {
     setLoading(true);
@@ -140,59 +145,76 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
   const endpointBehavioral = timeline?.behavioralTasks?.find(
     (t) => t.timepoint === 'ENDPOINT'
   );
+  const studyCode = timeline?.studyCode || onboarding?.studyCode || null;
+  const showStudyInfo = isRandomized || Boolean(studyCode);
+  const studyTitle = effectiveArm ? ARM_LABELS[effectiveArm] || effectiveArm : '尚未分组';
+  const studySubtitle = studyCode ? `研究编号：${studyCode}` : '暂无研究编号';
+
+  const endpointItems: GroupedInfoItemProps[] = [];
+  if (endpointBehavioral) {
+    const isSubmitted = endpointBehavioral.status === 'SUBMITTED';
+    endpointItems.push({
+      id: 'endpointBehavioral',
+      icon: 'assignment',
+      label: endpointBehavioral.title,
+      value: isSubmitted ? '已完成提交' : '2 轮情境迁移任务',
+      trailing: isSubmitted ? (
+        <span className="text-xs font-semibold text-[var(--md-sys-color-primary)] shrink-0">
+          已完成
+        </span>
+      ) : (
+        <SecondaryButton
+          label="开始任务"
+          icon="play_arrow"
+          className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+          iconSize="16px"
+          disabled={!timeline?.endpointUnlocked}
+          onClick={() => setActiveBehavioralTimepoint('ENDPOINT')}
+        />
+      ),
+    });
+  }
+  for (const item of timeline?.endpointAssessments ?? []) {
+    const isDone = item.status === 'COMPLETED';
+    endpointItems.push({
+      id: item.scaleCode,
+      icon: 'fact_check',
+      label: SCALE_TITLES[item.scaleCode] || item.scaleCode,
+      value: isDone ? '已完成' : '终点评估问卷',
+      trailing: isDone ? (
+        <span className="text-xs font-semibold text-[var(--md-sys-color-primary)] shrink-0">
+          已完成
+        </span>
+      ) : (
+        <OutlinedButton
+          label="开始填写"
+          className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+          disabled={!timeline?.endpointUnlocked}
+          onClick={() => setActiveEndpointScale(item.scaleCode)}
+        />
+      ),
+    });
+  }
 
   return (
     <div className="space-y-4">
       <h2 className="sr-only">自主训练</h2>
 
-      {/* Hero Summary Card */}
-      <section className="rounded-2xl p-5 bg-[var(--md-sys-color-surface-container-low)] space-y-3">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
-              <md-icon style={{ '--md-icon-size': '24px' } as React.CSSProperties}>
-                psychology
-              </md-icon>
-            </div>
-            <div className="min-w-0">
-              <h3 className="text-base font-bold text-[var(--md-sys-color-on-surface)]">
-                MIST 7天社交沟通训练
-              </h3>
-              <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] mt-0.5">
-                {isRandomized && timeline
-                  ? `第 ${timeline.currentTrialDay} / 7 天 · ${
-                      effectiveArm ? ARM_LABELS[effectiveArm] || effectiveArm : '已入组'
-                    }`
-                  : '包含知情入组、每日短测记录与情景模拟练习'}
-              </p>
-            </div>
-          </div>
-
-          <md-outlined-button
-            role="button"
-            className="h-9 min-h-[36px] px-3 text-xs shrink-0"
-            onClick={() => setHelpModalOpen(true)}
-          >
-            <md-icon slot="icon" style={{ '--md-icon-size': '16px' } as React.CSSProperties}>
-              support_agent
-            </md-icon>
-            人工求助
-          </md-outlined-button>
-        </div>
-
-        {(timeline?.studyCode || onboarding?.studyCode) && (
-          <div className="flex flex-wrap items-center gap-2 text-[11px]">
-            <span className="px-2.5 py-1 rounded-full bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)]/60 font-mono font-semibold text-[var(--md-sys-color-on-surface)]">
-              研究编号：{timeline?.studyCode || onboarding?.studyCode}
-            </span>
-            {timeline && (
-              <span className="px-2.5 py-1 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] font-semibold">
-                每日记录 {timeline.dailyMeasuresCompleted} / {Math.max(timeline.dailyMeasuresAssigned, 1)} 天
-              </span>
-            )}
-          </div>
-        )}
-      </section>
+      {showStudyInfo && (
+        <GroupedInfoList
+          items={[
+            {
+              id: 'studyGroup',
+              icon: 'science',
+              label: studyTitle,
+              value: studySubtitle,
+              copyable: Boolean(studyCode),
+              copyValue: studyCode ?? undefined,
+              copyLabel: '研究编号',
+            },
+          ]}
+        />
+      )}
 
       {/* Prominent Daily Short Measure Card */}
       <section
@@ -338,17 +360,15 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
             </div>
 
             {timeline.baselineAssessments.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {timeline.baselineAssessments.map((item) => (
-                  <span
-                    key={item.scaleCode}
-                    className="px-2 py-0.5 rounded-full text-[11px] bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)]/50 text-[var(--md-sys-color-on-surface-variant)]"
-                  >
-                    {SCALE_TITLES[item.scaleCode] || item.scaleCode}：
-                    {item.status === 'COMPLETED' ? '已完成' : '待填写'}
-                  </span>
-                ))}
-              </div>
+              <GroupedInfoList
+                rowClassName="bg-[var(--md-sys-color-surface)]"
+                items={timeline.baselineAssessments.map((item) => ({
+                  id: item.scaleCode,
+                  icon: 'fact_check',
+                  label: SCALE_TITLES[item.scaleCode] || item.scaleCode,
+                  value: item.status === 'COMPLETED' ? '已完成' : '待填写',
+                }))}
+              />
             )}
 
             {baselineBehavioral && baselineBehavioral.status !== 'SUBMITTED' && (
@@ -451,66 +471,11 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
               </span>
             </div>
 
-            {endpointBehavioral && (
-              <div className="rounded-xl p-3 bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)]/50 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] truncate">
-                    {endpointBehavioral.title}
-                  </div>
-                  <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                    {endpointBehavioral.status === 'SUBMITTED' ? '已完成提交' : '2 轮情境迁移任务'}
-                  </div>
-                </div>
-                {endpointBehavioral.status === 'SUBMITTED' ? (
-                  <span className="text-xs font-semibold text-[var(--md-sys-color-primary)] shrink-0">
-                    已完成
-                  </span>
-                ) : (
-                  <SecondaryButton
-                    label="开始任务"
-                    icon="play_arrow"
-                    className="h-8 min-h-[32px] px-3 text-xs rounded-full"
-                    iconSize="16px"
-                    disabled={!timeline.endpointUnlocked}
-                    onClick={() => setActiveBehavioralTimepoint('ENDPOINT')}
-                  />
-                )}
-              </div>
-            )}
-
-            {timeline.endpointAssessments.length > 0 && (
-              <div className="space-y-2">
-                {timeline.endpointAssessments.map((item) => {
-                  const isDone = item.status === 'COMPLETED';
-                  return (
-                    <div
-                      key={item.scaleCode}
-                      className="rounded-xl p-3 bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)]/50 flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-[var(--md-sys-color-on-surface)] truncate">
-                          {SCALE_TITLES[item.scaleCode] || item.scaleCode}
-                        </div>
-                        <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                          {isDone ? '已完成' : '终点评估问卷'}
-                        </div>
-                      </div>
-                      {isDone ? (
-                        <span className="text-xs font-semibold text-[var(--md-sys-color-primary)] shrink-0">
-                          已完成
-                        </span>
-                      ) : (
-                        <OutlinedButton
-                          label="开始填写"
-                          className="h-8 min-h-[32px] px-3 text-xs rounded-full"
-                          disabled={!timeline.endpointUnlocked}
-                          onClick={() => setActiveEndpointScale(item.scaleCode)}
-                        />
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+            {endpointItems.length > 0 && (
+              <GroupedInfoList
+                rowClassName="bg-[var(--md-sys-color-surface)]"
+                items={endpointItems}
+              />
             )}
           </div>
         </section>
@@ -531,7 +496,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
       <TrialHelpModal
         open={helpModalOpen}
         trialDay={timeline?.currentTrialDay ?? 1}
-        onClose={() => setHelpModalOpen(false)}
+        onClose={() => onHelpModalClose?.()}
       />
 
       {/* Active MIST or Control Workspace */}
