@@ -33,12 +33,51 @@ describe('Buttons Component', () => {
       const btn = screen.getByText('禁用').closest('md-filled-button');
       expect(btn?.hasAttribute('disabled')).toBe(true);
     });
+
+    it('applies iconColor to the slotted icon and defaults to inherit', () => {
+      render(
+        <PrimaryButton
+          label="开始任务"
+          icon="play_arrow"
+          iconColor="var(--md-sys-color-on-surface-variant)"
+        />
+      );
+      const icon = screen.getByText('开始任务').closest('md-filled-button')?.querySelector('md-icon');
+      expect(icon?.getAttribute('style')).toContain(
+        'color: var(--md-sys-color-on-surface-variant)'
+      );
+
+      cleanup();
+      render(<PrimaryButton label="默认色" icon="play_arrow" />);
+      const defaultIcon = screen
+        .getByText('默认色')
+        .closest('md-filled-button')
+        ?.querySelector('md-icon');
+      expect(defaultIcon?.getAttribute('style')).toContain('color: inherit');
+    });
   });
 
   describe('SecondaryButton and FilledTonalButton', () => {
     it('renders correctly', () => {
       render(<SecondaryButton label="次要" />);
       expect(screen.getByText('次要')).toBeDefined();
+    });
+
+    it('applies iconColor to the slotted icon', () => {
+      render(
+        <SecondaryButton
+          label="开始任务"
+          icon="play_arrow"
+          iconColor="var(--md-sys-color-on-surface-variant)"
+        />
+      );
+      const icon = screen
+        .getByText('开始任务')
+        .closest('md-filled-tonal-button')
+        ?.querySelector('md-icon');
+      expect(icon?.getAttribute('style')).toContain(
+        'color: var(--md-sys-color-on-surface-variant)'
+      );
     });
 
     it('aliases FilledTonalButton', () => {

@@ -102,6 +102,33 @@ const expectPersonalDetailsRowStyle = (row: Element | null, radiusClass: string)
   expect(el.className).not.toContain('border');
 };
 
+const expectRowButtonDisabled = (
+  container: Element | null,
+  label: string,
+  buttonTag: string,
+  disabled: boolean
+): void => {
+  expect(container).not.toBeNull();
+  const buttonEl = within(container as HTMLElement).getByText(label).closest(buttonTag);
+  expect(buttonEl).not.toBeNull();
+  expect(buttonEl?.hasAttribute('disabled')).toBe(disabled);
+};
+
+const expectNeutralTaskIcon = (
+  container: Element | null,
+  label: string,
+  buttonTag: string
+): void => {
+  expect(container).not.toBeNull();
+  const buttonEl = within(container as HTMLElement).getByText(label).closest(buttonTag);
+  expect(buttonEl).not.toBeNull();
+  const iconEl = buttonEl?.querySelector('md-icon[slot="icon"]');
+  expect(iconEl).not.toBeNull();
+  expect(iconEl?.getAttribute('style')).toContain(
+    'color: var(--md-sys-color-on-surface-variant)'
+  );
+};
+
 describe('TrialHubPage', () => {
   const writeTextMock = vi.fn().mockResolvedValue(undefined);
   let originalClipboardDesc: PropertyDescriptor | undefined;
@@ -163,28 +190,58 @@ describe('TrialHubPage', () => {
 
     // Daily short measure card remains borderless rounded-2xl with a short button and no red pending chip
     expectAssessmentCardStyle(dailySection);
-    expect(within(dailySection).getByText('开始填写')).toBeDefined();
+    const dailyIcon = dailySection.querySelector('.material-symbols-outlined') as HTMLElement | null;
+    expect(dailyIcon?.textContent).toBe('calendar_month');
+    expect(dailyIcon?.getAttribute('aria-hidden')).toBe('true');
+    expect(dailyIcon?.className).toContain('text-[22px]');
+    expect(dailyIcon?.className).toContain('text-[var(--md-sys-color-on-surface-variant)]');
+    expect(dailyIcon?.className).toContain('shrink-0');
+    expect(dailyIcon?.parentElement?.className).toContain('items-center');
+    expect(dailyIcon?.parentElement?.className).toContain('gap-4');
+    expect(
+      (dailyIcon as HTMLElement).compareDocumentPosition(
+        within(dailySection).getByText('今日心情与沟通记录')
+      ) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      (dailyIcon as HTMLElement).compareDocumentPosition(
+        within(dailySection).getByText('每日短测（共4道题，约30秒）')
+      ) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(within(dailySection).getByText('开始填写').closest('md-filled-button')).not.toBeNull();
+    expect(dailySection.querySelector('md-outlined-button')).toBeNull();
     expect(within(dailySection).queryByText('今日待完成')).toBeNull();
     expect(within(dailySection).queryByText('今日已完成')).toBeNull();
 
-    // Day 1 baseline assessments rendered as personal-details list rows (not chips)
-    await screen.findByText('基线评估与迁移任务');
-    const baselineRow = screen.getByText('LSAS-SR 社交焦虑量表').closest('.grouped-info-row');
-    expectPersonalDetailsRowStyle(baselineRow, 'rounded-[20px]');
-    expect(baselineRow?.textContent).toContain('已完成');
-    expect(baselineRow?.parentElement?.parentElement?.className).toContain('pt-1');
+    // No corner lock/complete icons remain anywhere on the roadmap
+    expect(screen.queryByRole('img', { name: '已完成' })).toBeNull();
+    expect(screen.queryByRole('img', { name: '尚未解锁' })).toBeNull();
 
-    // Day 1 header uses a complete icon in the upper-right corner instead of text
+    // Day 1 baseline tasks render like the Day 7 layout: one list row per task with its own button
+    await screen.findByText('基线评估与迁移任务');
     const day1Card = screen
       .getByText('基线评估与迁移任务')
       .closest('div[class*="rounded-"]') as HTMLElement;
     const day1Header = day1Card.firstElementChild as HTMLElement;
-    const day1CompleteIcon = within(day1Header).getByRole('img', { name: '已完成' });
-    expect(day1CompleteIcon).toBeDefined();
-    expect(day1CompleteIcon.firstElementChild?.className).toContain('text-[16px]');
-    expect(within(day1Header).queryByText('已完成')).toBeNull();
+    expect(day1Header.querySelector('[role="img"]')).toBeNull();
+    expect(within(day1Header).queryByText('待完成')).toBeNull();
+    expect(screen.queryByText('完成第 1 天行为任务')).toBeNull();
 
-    // Current-day practice card keeps its highlighted background
+    const baselineTaskRow = screen
+      .getByText('第 1 天基线行为迁移任务')
+      .closest('.grouped-info-row');
+    expectPersonalDetailsRowStyle(baselineTaskRow, 'rounded-t-[20px] rounded-b-[4px]');
+    expect(baselineTaskRow?.textContent).toContain('已完成提交');
+    expectRowButtonDisabled(baselineTaskRow, '开始任务', 'md-filled-tonal-button', true);
+    expectNeutralTaskIcon(baselineTaskRow, '开始任务', 'md-filled-tonal-button');
+
+    const baselineRow = screen.getByText('LSAS-SR 社交焦虑量表').closest('.grouped-info-row');
+    expectPersonalDetailsRowStyle(baselineRow, 'rounded-t-[4px] rounded-b-[20px]');
+    expect(baselineRow?.textContent).toContain('已完成');
+    expectRowButtonDisabled(baselineRow, '开始填写', 'md-outlined-button', true);
+    expect(baselineRow?.parentElement?.parentElement?.className).toContain('pt-1');
+
+    // Current-day practice card keeps its highlighted background and has an enabled 开始任务 button
     const currentDayCard = screen
       .getByText('课堂讨论主动加入陌生小组')
       .closest('div[class*="rounded-"]') as HTMLElement;
@@ -192,29 +249,31 @@ describe('TrialHubPage', () => {
     expect(currentDayCard.className).toContain(
       'bg-[var(--md-sys-color-secondary-container)]/35'
     );
-    expect(
-      within(currentDayCard.firstElementChild as HTMLElement).getByText('未开始')
-    ).toBeDefined();
+    expect(currentDayCard.firstElementChild?.querySelector('[role="img"]')).toBeNull();
+    expect(within(currentDayCard).queryByText('未开始')).toBeNull();
+    expectRowButtonDisabled(currentDayCard, '开始任务', 'md-filled-button', false);
+    expectNeutralTaskIcon(currentDayCard, '开始任务', 'md-filled-button');
 
-    // Locked practice card shows only a lock icon in the upper-right corner
+    // Locked practice card renders a disabled 开始任务 button instead of a lock icon/footer note
     const lockedPracticeCard = screen
       .getByText('向合租室友明确表达具体需要')
       .closest('div[class*="rounded-"]') as HTMLElement;
     expectAssessmentCardStyle(lockedPracticeCard);
-    const lockedPracticeHeader = lockedPracticeCard.firstElementChild as HTMLElement;
-    expect(within(lockedPracticeHeader).getByRole('img', { name: '尚未解锁' })).toBeDefined();
+    expect(lockedPracticeCard.firstElementChild?.querySelector('[role="img"]')).toBeNull();
     expect(screen.queryByText('尚未解锁')).toBeNull();
     expect(screen.queryByText(/第 4 天开放/)).toBeNull();
-    expect(within(lockedPracticeCard).queryByRole('button')).toBeNull();
+    expectRowButtonDisabled(lockedPracticeCard, '开始任务', 'md-filled-button', true);
+    expectNeutralTaskIcon(lockedPracticeCard, '开始任务', 'md-filled-button');
 
-    // Locked Day 7 header shows a lock icon in the upper-right corner instead of text
+    // Locked Day 7 header shows no corner status icon; rows render disabled per-task buttons
     const day7Card = screen
       .getByText('终点行为迁移任务与结项评估')
       .closest('div[class*="rounded-"]') as HTMLElement;
     expectAssessmentCardStyle(day7Card);
     const day7Header = day7Card.firstElementChild as HTMLElement;
-    expect(within(day7Header).getByRole('img', { name: '尚未解锁' })).toBeDefined();
+    expect(day7Header.querySelector('[role="img"]')).toBeNull();
     expect(within(day7Header).queryByText('第 7 天解锁')).toBeNull();
+    expect(within(day7Header).queryByText('尚未解锁')).toBeNull();
 
     // Day 7 inner containers rendered as grouped personal-details list rows
     const endpointTaskRow = screen
@@ -222,18 +281,19 @@ describe('TrialHubPage', () => {
       .closest('.grouped-info-row');
     expectPersonalDetailsRowStyle(endpointTaskRow, 'rounded-t-[20px] rounded-b-[4px]');
     expect(endpointTaskRow?.textContent).toContain('2 轮情境迁移任务');
-    expect(endpointTaskRow?.textContent).toContain('开始任务');
+    expectRowButtonDisabled(endpointTaskRow, '开始任务', 'md-filled-tonal-button', true);
+    expectNeutralTaskIcon(endpointTaskRow, '开始任务', 'md-filled-tonal-button');
 
     const endpointSurveyRow = screen
       .getByText('7 天训练体验与反馈问卷')
       .closest('.grouped-info-row');
     expectPersonalDetailsRowStyle(endpointSurveyRow, 'rounded-t-[4px] rounded-b-[20px]');
     expect(endpointSurveyRow?.textContent).toContain('终点评估问卷');
-    expect(endpointSurveyRow?.textContent).toContain('开始填写');
+    expectRowButtonDisabled(endpointSurveyRow, '开始填写', 'md-outlined-button', true);
     expect(endpointTaskRow?.parentElement?.parentElement?.className).toContain('pt-1');
   });
 
-  it('shows 查看记录 with the completed chip on the daily measure card and never the red pending chip', async () => {
+  it('shows 查看记录 without a completed chip on the daily measure card and never the red pending chip', async () => {
     (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue(randomizedTimeline);
     (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
     (intakeApi.getTodayDailyMeasure as ReturnType<typeof vi.fn>).mockResolvedValue({
@@ -250,13 +310,20 @@ describe('TrialHubPage', () => {
 
     await screen.findByText('MIST AI 沟通训练组');
     const dailySection = screen.getByLabelText('今日每日短测');
-    expect(within(dailySection).getByText('今日已完成')).toBeDefined();
+    expect(within(dailySection).queryByText('今日已完成')).toBeNull();
     expect(within(dailySection).queryByText('今日待完成')).toBeNull();
-    expect(within(dailySection).getByText('查看记录')).toBeDefined();
     expect(within(dailySection).queryByText('开始填写')).toBeNull();
+
+    // Completed daily measure reuses the submitted-assessment button look:
+    // outlined pill container with dimmed (opacity-80) text and no icon
+    const recordButton = within(dailySection).getByText('查看记录').closest('md-outlined-button');
+    expect(recordButton).not.toBeNull();
+    expect(recordButton?.className).toContain('opacity-80');
+    expect(recordButton?.querySelector('md-icon')).toBeNull();
+    expect(dailySection.querySelector('md-filled-button')).toBeNull();
   });
 
-  it('shows a complete icon on the upper right of a completed practice card instead of text', async () => {
+  it('disables the 开始任务 button on a completed practice card without status icons', async () => {
     (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
       ...randomizedTimeline,
       practiceSlots: [
@@ -294,13 +361,14 @@ describe('TrialHubPage', () => {
 
     const scenario = await screen.findByText('课堂讨论主动加入陌生小组');
     const card = scenario.closest('div[class*="rounded-"]') as HTMLElement;
-    const header = card.firstElementChild as HTMLElement;
-    expect(within(header).getByRole('img', { name: '已完成' })).toBeDefined();
-    expect(within(header).queryByText('已完成')).toBeNull();
-    expect(within(card).getByText('查看复盘')).toBeDefined();
+    expect(card.firstElementChild?.querySelector('[role="img"]')).toBeNull();
+    expect(within(card).queryByText('已完成')).toBeNull();
+    expect(within(card).queryByText('查看复盘')).toBeNull();
+    expectRowButtonDisabled(card, '开始任务', 'md-filled-button', true);
+    expectNeutralTaskIcon(card, '开始任务', 'md-filled-button');
   });
 
-  it('shows complete icons in the Day 7 endpoint rows instead of trailing status text', async () => {
+  it('keeps Day 7 endpoint buttons rendered but disabled when tasks are done', async () => {
     (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
       ...randomizedTimeline,
       currentTrialDay: 7,
@@ -317,28 +385,39 @@ describe('TrialHubPage', () => {
 
     render(<TrialHubPage />);
 
-    const endpointTaskRow = (await screen.findByText('第 7 天终点行为迁移任务')).closest(
-      '.grouped-info-row'
+    const day7Card = (await screen.findByText('终点行为迁移任务与结项评估')).closest(
+      'div[class*="rounded-"]'
     ) as HTMLElement;
-    const endpointTaskTrailing = endpointTaskRow.lastElementChild as HTMLElement;
-    expect(within(endpointTaskTrailing).getByRole('img', { name: '已完成' })).toBeDefined();
-    expect(within(endpointTaskTrailing).queryByText('已完成')).toBeNull();
+    expect(within(day7Card).queryByText('已解锁')).toBeNull();
+    expect(day7Card.firstElementChild?.querySelector('[role="img"]')).toBeNull();
+
+    const endpointTaskRow = screen
+      .getByText('第 7 天终点行为迁移任务')
+      .closest('.grouped-info-row') as HTMLElement;
+    expect(within(endpointTaskRow).queryByRole('img', { name: '已完成' })).toBeNull();
+    expect(within(endpointTaskRow).getByText('已完成提交')).toBeDefined();
+    expectRowButtonDisabled(endpointTaskRow, '开始任务', 'md-filled-tonal-button', true);
+    expectNeutralTaskIcon(endpointTaskRow, '开始任务', 'md-filled-tonal-button');
 
     const endpointSurveyRow = screen
       .getByText('7 天训练体验与反馈问卷')
       .closest('.grouped-info-row') as HTMLElement;
-    const endpointSurveyTrailing = endpointSurveyRow.lastElementChild as HTMLElement;
-    expect(within(endpointSurveyTrailing).getByRole('img', { name: '已完成' })).toBeDefined();
-    expect(within(endpointSurveyTrailing).queryByText('已完成')).toBeNull();
+    expect(within(endpointSurveyRow).queryByRole('img', { name: '已完成' })).toBeNull();
+    expect(within(endpointSurveyRow).getByText('已完成')).toBeDefined();
+    expectRowButtonDisabled(endpointSurveyRow, '开始填写', 'md-outlined-button', true);
   });
 
-  it('keeps text statuses for pending Day 1, unlocked Day 7, and not-started practice cards', async () => {
+  it('enables pending Day 1 and unlocked Day 7 task buttons and shows no corner status texts', async () => {
     (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
       ...randomizedTimeline,
       endpointUnlocked: true,
       behavioralTasks: [
         { ...randomizedTimeline.behavioralTasks[0], status: null },
         randomizedTimeline.behavioralTasks[1],
+      ],
+      baselineAssessments: [
+        randomizedTimeline.baselineAssessments[0],
+        { timepoint: 'BASELINE', scaleCode: 'comm_self_efficacy', status: 'NOT_STARTED' },
       ],
     });
     (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
@@ -349,15 +428,35 @@ describe('TrialHubPage', () => {
       'div[class*="rounded-"]'
     ) as HTMLElement;
     const day1Header = day1Card.firstElementChild as HTMLElement;
-    expect(within(day1Header).getByText('待完成')).toBeDefined();
-    expect(within(day1Header).queryByRole('img', { name: '已完成' })).toBeNull();
+    expect(within(day1Header).queryByText('待完成')).toBeNull();
+    expect(day1Header.querySelector('[role="img"]')).toBeNull();
+
+    const baselineTaskRow = screen
+      .getByText('第 1 天基线行为迁移任务')
+      .closest('.grouped-info-row');
+    expect(baselineTaskRow?.textContent).toContain('2 轮情境迁移任务');
+    expectRowButtonDisabled(baselineTaskRow, '开始任务', 'md-filled-tonal-button', false);
+    expectNeutralTaskIcon(baselineTaskRow, '开始任务', 'md-filled-tonal-button');
+
+    const baselinePendingRow = screen
+      .getByText('社交沟通自我效能感量表')
+      .closest('.grouped-info-row');
+    expect(baselinePendingRow?.textContent).toContain('待填写');
+    expectRowButtonDisabled(baselinePendingRow, '开始填写', 'md-outlined-button', false);
 
     const day7Card = screen
       .getByText('终点行为迁移任务与结项评估')
       .closest('div[class*="rounded-"]') as HTMLElement;
     const day7Header = day7Card.firstElementChild as HTMLElement;
-    expect(within(day7Header).getByText('已解锁')).toBeDefined();
-    expect(within(day7Header).queryByRole('img', { name: '尚未解锁' })).toBeNull();
+    expect(within(day7Header).queryByText('已解锁')).toBeNull();
+    expect(day7Header.querySelector('[role="img"]')).toBeNull();
+
+    const endpointTaskRow = screen
+      .getByText('第 7 天终点行为迁移任务')
+      .closest('.grouped-info-row');
+    expect(endpointTaskRow?.textContent).toContain('2 轮情境迁移任务');
+    expectRowButtonDisabled(endpointTaskRow, '开始任务', 'md-filled-tonal-button', false);
+    expectNeutralTaskIcon(endpointTaskRow, '开始任务', 'md-filled-tonal-button');
   });
 
   it('renders onboarding gate container borderless with assessment-matched rounded-2xl corners and hides study info row without assignment', async () => {

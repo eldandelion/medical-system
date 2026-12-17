@@ -12,7 +12,6 @@ import {
   TrialDailyLogDto,
   TrialOnboardingStatusDto,
   TrialPracticeSessionDto,
-  TrialSessionState,
   TrialTimelineDto,
   TrialTimelinePracticeSlotDto,
 } from '../api/intakeApi';
@@ -24,7 +23,6 @@ import { ControlTrainingWorkspace } from '../components/trial/ControlTrainingWor
 import { DailyShortMeasureSheet } from '../components/trial/DailyShortMeasureSheet';
 import { MistTrainingWorkspace } from '../components/trial/MistTrainingWorkspace';
 import { TrialHelpModal } from '../components/trial/TrialHelpModal';
-import { SESSION_STATE_LABELS } from '../components/trial/trialSessionShared';
 import { useOptionalAuth } from '../contexts/AuthContext';
 import { useSnackbar } from '../contexts/SnackbarContext';
 import { QuestionnairePlayerPage } from './QuestionnairePlayerPage';
@@ -49,37 +47,6 @@ const ARM_LABELS: Record<string, string> = {
   CONTROL: '标准化书面练习对照组',
 };
 
-function getSessionActionLabel(state?: TrialSessionState | null): string {
-  if (!state) return '开始练习';
-  if (state === 'PAUSED') return '继续练习';
-  if (state === 'COMPLETED') return '查看复盘';
-  if (state === 'ACTIVE') return '进入练习';
-  return '查看详情';
-}
-
-function StatusCornerIcon({
-  icon,
-  label,
-  className,
-}: {
-  icon: 'lock' | 'task_alt';
-  label: string;
-  className: string;
-}) {
-  return (
-    <span
-      role="img"
-      aria-label={label}
-      title={label}
-      className={`inline-flex items-center shrink-0 ${className}`}
-    >
-      <span className="material-symbols-outlined text-[16px] leading-none" aria-hidden="true">
-        {icon}
-      </span>
-    </span>
-  );
-}
-
 export const TrialHubPage: React.FC<TrialHubPageProps> = ({
   openDailyMeasureOnMount = false,
   onDailyMeasureHandled,
@@ -103,7 +70,10 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
   const [startingSlotDay, setStartingSlotDay] = useState<number | null>(null);
   const [activeBehavioralTimepoint, setActiveBehavioralTimepoint] =
     useState<BehavioralTaskTimepoint | null>(null);
-  const [activeEndpointScale, setActiveEndpointScale] = useState<string | null>(null);
+  const [activeTrialScale, setActiveTrialScale] = useState<{
+    scaleCode: string;
+    timepoint: 'BASELINE' | 'ENDPOINT';
+  } | null>(null);
 
   const refreshData = useCallback(async () => {
     setLoading(true);
@@ -138,6 +108,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
 
   const handleLaunchSlot = async (slot: TrialTimelinePracticeSlotDto) => {
     if (!slot.unlocked || startingSlotDay !== null) return;
+    if (slot.session?.state === 'COMPLETED') return;
     if (slot.session && slot.session.state !== 'ABANDONED') {
       setActiveSession(slot.session);
       return;
@@ -173,6 +144,45 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
   const studyTitle = effectiveArm ? ARM_LABELS[effectiveArm] || effectiveArm : '尚未分组';
   const studySubtitle = studyCode ? `研究编号：${studyCode}` : '暂无研究编号';
 
+  const baselineItems: GroupedInfoItemProps[] = [];
+  if (baselineBehavioral) {
+    const isSubmitted = baselineBehavioral.status === 'SUBMITTED';
+    baselineItems.push({
+      id: 'baselineBehavioral',
+      icon: 'assignment',
+      label: baselineBehavioral.title,
+      value: isSubmitted ? '已完成提交' : '2 轮情境迁移任务',
+      trailing: (
+        <SecondaryButton
+          label="开始任务"
+          icon="play_arrow"
+          iconColor="var(--md-sys-color-on-surface-variant)"
+          className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+          iconSize="16px"
+          disabled={isSubmitted || !baselineBehavioral.unlocked}
+          onClick={() => setActiveBehavioralTimepoint('BASELINE')}
+        />
+      ),
+    });
+  }
+  for (const item of timeline?.baselineAssessments ?? []) {
+    const isDone = item.status === 'COMPLETED';
+    baselineItems.push({
+      id: item.scaleCode,
+      icon: 'fact_check',
+      label: SCALE_TITLES[item.scaleCode] || item.scaleCode,
+      value: isDone ? '已完成' : '待填写',
+      trailing: (
+        <OutlinedButton
+          label="开始填写"
+          className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+          disabled={isDone}
+          onClick={() => setActiveTrialScale({ scaleCode: item.scaleCode, timepoint: 'BASELINE' })}
+        />
+      ),
+    });
+  }
+
   const endpointItems: GroupedInfoItemProps[] = [];
   if (endpointBehavioral) {
     const isSubmitted = endpointBehavioral.status === 'SUBMITTED';
@@ -181,15 +191,14 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
       icon: 'assignment',
       label: endpointBehavioral.title,
       value: isSubmitted ? '已完成提交' : '2 轮情境迁移任务',
-      trailing: isSubmitted ? (
-        <StatusCornerIcon icon="task_alt" label="已完成" className="text-[var(--md-sys-color-primary)]" />
-      ) : (
+      trailing: (
         <SecondaryButton
           label="开始任务"
           icon="play_arrow"
+          iconColor="var(--md-sys-color-on-surface-variant)"
           className="h-8 min-h-[32px] px-3 text-xs rounded-full"
           iconSize="16px"
-          disabled={!timeline?.endpointUnlocked}
+          disabled={!timeline?.endpointUnlocked || isSubmitted}
           onClick={() => setActiveBehavioralTimepoint('ENDPOINT')}
         />
       ),
@@ -202,14 +211,12 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
       icon: 'fact_check',
       label: SCALE_TITLES[item.scaleCode] || item.scaleCode,
       value: isDone ? '已完成' : '终点评估问卷',
-      trailing: isDone ? (
-        <StatusCornerIcon icon="task_alt" label="已完成" className="text-[var(--md-sys-color-primary)]" />
-      ) : (
+      trailing: (
         <OutlinedButton
           label="开始填写"
           className="h-8 min-h-[32px] px-3 text-xs rounded-full"
-          disabled={!timeline?.endpointUnlocked}
-          onClick={() => setActiveEndpointScale(item.scaleCode)}
+          disabled={!timeline?.endpointUnlocked || isDone}
+          onClick={() => setActiveTrialScale({ scaleCode: item.scaleCode, timepoint: 'ENDPOINT' })}
         />
       ),
     });
@@ -225,31 +232,40 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
         className="rounded-2xl p-4 bg-[var(--md-sys-color-secondary-container)]/50 space-y-3"
       >
         <div className="flex items-start justify-between gap-2">
-          <div className="space-y-0.5 min-w-0">
-            <div className="flex items-center gap-2">
+          <div className="flex items-center gap-4 min-w-0">
+            <span
+              className="material-symbols-outlined text-[22px] text-[var(--md-sys-color-on-surface-variant)] shrink-0"
+              aria-hidden="true"
+            >
+              calendar_month
+            </span>
+            <div className="space-y-0.5 min-w-0">
               <h4 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
                 今日心情与沟通记录
               </h4>
-              {isTodayCompleted && (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
-                  今日已完成
-                </span>
-              )}
+              <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                每日短测（共4道题，约30秒）
+              </p>
             </div>
-            <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-              每日短测（共4道题，约30秒）
-            </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <PrimaryButton
-            label={isTodayCompleted ? '查看记录' : '开始填写'}
-            icon="edit_note"
-            className="h-10 min-h-[40px] px-4 text-xs font-medium rounded-full"
-            iconSize="18px"
-            onClick={() => setDailyMeasureOpen(true)}
-          />
+          {isTodayCompleted ? (
+            <OutlinedButton
+              label="查看记录"
+              className="h-10 min-h-[40px] px-4 text-xs font-medium rounded-full opacity-80"
+              onClick={() => setDailyMeasureOpen(true)}
+            />
+          ) : (
+            <PrimaryButton
+              label="开始填写"
+              icon="edit_note"
+              className="h-10 min-h-[40px] px-4 text-xs font-medium rounded-full"
+              iconSize="18px"
+              onClick={() => setDailyMeasureOpen(true)}
+            />
+          )}
         </div>
       </section>
 
@@ -369,41 +385,13 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
                   基线评估与迁移任务
                 </span>
               </div>
-              {baselineBehavioral?.status === 'SUBMITTED' ? (
-                <StatusCornerIcon
-                  icon="task_alt"
-                  label="已完成"
-                  className="text-[var(--md-sys-color-primary)]"
-                />
-              ) : (
-                <span className="text-xs font-semibold text-[var(--md-sys-color-primary)]">
-                  待完成
-                </span>
-              )}
             </div>
 
-            {timeline.baselineAssessments.length > 0 && (
+            {baselineItems.length > 0 && (
               <div className="pt-1">
                 <GroupedInfoList
                   rowClassName="bg-[var(--md-sys-color-surface)]"
-                  items={timeline.baselineAssessments.map((item) => ({
-                    id: item.scaleCode,
-                    icon: 'fact_check',
-                    label: SCALE_TITLES[item.scaleCode] || item.scaleCode,
-                    value: item.status === 'COMPLETED' ? '已完成' : '待填写',
-                  }))}
-                />
-              </div>
-            )}
-
-            {baselineBehavioral && baselineBehavioral.status !== 'SUBMITTED' && (
-              <div className="pt-1 flex justify-end">
-                <SecondaryButton
-                  label="完成第 1 天行为任务"
-                  icon="play_circle"
-                  className="h-9 min-h-[36px] px-4 text-xs rounded-full"
-                  iconSize="16px"
-                  onClick={() => setActiveBehavioralTimepoint('BASELINE')}
+                  items={baselineItems}
                 />
               </div>
             )}
@@ -414,6 +402,14 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
             const sessionState = slot.session?.state ?? null;
             const isStarting = startingSlotDay === slot.dayNumber;
             const isCurrentDay = timeline.currentTrialDay === slot.dayNumber;
+            const isPracticeDone = sessionState === 'COMPLETED';
+            const actionLabel = isStarting
+              ? '进入中...'
+              : sessionState === 'PAUSED'
+              ? '继续练习'
+              : sessionState === 'ACTIVE'
+              ? '进入练习'
+              : '开始任务';
 
             return (
               <div
@@ -438,24 +434,6 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
                       {slot.scenarioTitle}
                     </h4>
                   </div>
-
-                  {!slot.unlocked ? (
-                    <StatusCornerIcon
-                      icon="lock"
-                      label="尚未解锁"
-                      className="text-[var(--md-sys-color-on-surface-variant)]"
-                    />
-                  ) : sessionState === 'COMPLETED' ? (
-                    <StatusCornerIcon
-                      icon="task_alt"
-                      label="已完成"
-                      className="text-[var(--md-sys-color-primary)]"
-                    />
-                  ) : (
-                    <span className="text-[11px] font-semibold text-[var(--md-sys-color-on-surface-variant)] shrink-0">
-                      {sessionState ? SESSION_STATE_LABELS[sessionState] : '未开始'}
-                    </span>
-                  )}
                 </div>
 
                 {slot.session && (
@@ -467,18 +445,17 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
                   </div>
                 )}
 
-                {slot.unlocked && (
-                  <div className="flex justify-end pt-0.5">
-                    <PrimaryButton
-                      label={isStarting ? '进入中...' : getSessionActionLabel(sessionState)}
-                      icon={sessionState === 'COMPLETED' ? 'visibility' : 'play_arrow'}
-                      className="h-9 min-h-[36px] px-4 text-xs rounded-full"
-                      iconSize="16px"
-                      disabled={isStarting}
-                      onClick={() => void handleLaunchSlot(slot)}
-                    />
-                  </div>
-                )}
+                <div className="flex justify-end pt-0.5">
+                  <PrimaryButton
+                    label={actionLabel}
+                    icon="play_arrow"
+                    iconColor="var(--md-sys-color-on-surface-variant)"
+                    className="h-9 min-h-[36px] px-4 text-xs rounded-full"
+                    iconSize="16px"
+                    disabled={isStarting || !slot.unlocked || isPracticeDone}
+                    onClick={() => void handleLaunchSlot(slot)}
+                  />
+                </div>
               </div>
             );
           })}
@@ -494,17 +471,6 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
                   终点行为迁移任务与结项评估
                 </span>
               </div>
-              {timeline.endpointUnlocked ? (
-                <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
-                  已解锁
-                </span>
-              ) : (
-                <StatusCornerIcon
-                  icon="lock"
-                  label="尚未解锁"
-                  className="text-[var(--md-sys-color-on-surface-variant)]"
-                />
-              )}
             </div>
 
             {endpointItems.length > 0 && (
@@ -592,14 +558,14 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
         </div>
       )}
 
-      {/* Endpoint Questionnaire Overlay */}
-      {activeEndpointScale && (
+      {/* Trial Questionnaire Overlay */}
+      {activeTrialScale && (
         <QuestionnairePlayerPage
-          scaleCode={activeEndpointScale}
+          scaleCode={activeTrialScale.scaleCode}
           studentNumber={student?.studentNumber || ''}
-          trialTimepoint="ENDPOINT"
+          trialTimepoint={activeTrialScale.timepoint}
           onClose={(completed) => {
-            setActiveEndpointScale(null);
+            setActiveTrialScale(null);
             if (completed) {
               void refreshData();
             }

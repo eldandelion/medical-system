@@ -3,6 +3,7 @@ import * as React from 'react';
 interface ButtonProps {
   id?: string;
   icon?: string;
+  iconColor?: string;
   label: string;
   className?: string;
   onClick?: () => void;
@@ -15,6 +16,7 @@ interface ButtonProps {
 export function PrimaryButton({
   id,
   icon,
+  iconColor,
   label,
   className = "h-12 min-h-[48px] px-6 text-base font-medium rounded-full",
   onClick,
@@ -38,7 +40,7 @@ export function PrimaryButton({
         ...style
       } as React.CSSProperties}
     >
-      {icon && <md-icon slot="icon" style={{ color: 'inherit', '--md-icon-size': iconSize } as React.CSSProperties}>{icon}</md-icon>}
+      {icon && <md-icon slot="icon" style={{ color: iconColor ?? 'inherit', '--md-icon-size': iconSize } as React.CSSProperties}>{icon}</md-icon>}
       {label}
     </md-filled-button>
   );
@@ -47,6 +49,7 @@ export function PrimaryButton({
 export function SecondaryButton({
   id,
   icon,
+  iconColor,
   label,
   className = "h-12 min-h-[48px] px-6 text-base font-medium rounded-full",
   onClick,
@@ -68,7 +71,7 @@ export function SecondaryButton({
         ...style
       } as React.CSSProperties}
     >
-      {icon && <md-icon slot="icon" style={{ color: 'inherit', '--md-icon-size': iconSize } as React.CSSProperties}>{icon}</md-icon>}
+      {icon && <md-icon slot="icon" style={{ color: iconColor ?? 'inherit', '--md-icon-size': iconSize } as React.CSSProperties}>{icon}</md-icon>}
       {label}
     </md-filled-tonal-button>
   );
@@ -79,6 +82,7 @@ export const FilledTonalButton = SecondaryButton;
 export function OutlinedButton({
   id,
   icon,
+  iconColor,
   label,
   className = "h-12 min-h-[48px] px-6 text-base font-medium rounded-full",
   onClick,
@@ -100,7 +104,7 @@ export function OutlinedButton({
         ...style
       } as React.CSSProperties}
     >
-      {icon && <md-icon slot="icon" style={{ color: 'inherit', '--md-icon-size': iconSize } as React.CSSProperties}>{icon}</md-icon>}
+      {icon && <md-icon slot="icon" style={{ color: iconColor ?? 'inherit', '--md-icon-size': iconSize } as React.CSSProperties}>{icon}</md-icon>}
       {label}
     </md-outlined-button>
   );
@@ -109,6 +113,7 @@ export function OutlinedButton({
 export function TertiaryButton({
   id,
   icon,
+  iconColor,
   label,
   className = "h-12 min-h-[48px] px-4 text-base font-medium",
   onClick,
@@ -130,7 +135,7 @@ export function TertiaryButton({
         ...style
       } as React.CSSProperties}
     >
-      {icon && <md-icon slot="icon" style={{ color: 'inherit', '--md-icon-size': iconSize } as React.CSSProperties}>{icon}</md-icon>}
+      {icon && <md-icon slot="icon" style={{ color: iconColor ?? 'inherit', '--md-icon-size': iconSize } as React.CSSProperties}>{icon}</md-icon>}
       {label}
     </md-text-button>
   );
