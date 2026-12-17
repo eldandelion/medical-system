@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { motion } from 'motion/react';
 import { useAuth } from '../contexts/AuthContext';
 import { useSnackbar } from '../contexts/SnackbarContext';
 import { intakeApi, StudentDto, StudentProfileDto, UserProfileDto } from '../api/intakeApi';
 import { OutlinedButton, PrimaryButton } from '../components/common/Buttons';
+import { ProfileAvatar, getProfileAvatarInitial } from '../components/common/ProfileAvatar';
 import { StaffContactDialog } from '../components/profile/StaffContactDialog';
 import { setCenteredDialogAnimation } from '../utils/dialogAnimation';
 import { formatStaffContact } from '../utils/staffContact';
@@ -47,14 +49,6 @@ function getItemCornerRadius(index: number, total: number): string {
   return 'rounded-[4px]';
 }
 
-function buildAvatarBadge(firstLetter: string): React.ReactNode {
-  return (
-    <div className="w-10 h-10 rounded-full bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)] flex items-center justify-center font-bold text-base shrink-0 shadow-xs">
-      {firstLetter}
-    </div>
-  );
-}
-
 function buildStudentInfoRows(
   student: StudentDto,
   profile: StudentProfileDto | null,
@@ -62,7 +56,7 @@ function buildStudentInfoRows(
   onSelectStaff: (role: 'headCounsellor' | 'assignedTeacher') => void,
 ): ProfileInfoRow[] {
   return [
-    { id: 'photo', icon: 'photo_camera', title: '个人资料照片', trailing: buildAvatarBadge(firstLetter) },
+    { id: 'photo', icon: 'photo_camera', title: '个人资料照片', trailing: <ProfileAvatar initial={firstLetter} /> },
     { id: 'name', icon: 'badge', title: '姓名', value: profile?.fullName || student.fullName },
     { id: 'studentNumber', icon: 'tag', title: '学号', value: profile?.studentNumber || student.studentNumber },
     { id: 'headCounsellor', icon: 'supervisor_account', title: '主任辅导员', value: formatStaffContact(profile?.headCounsellor), onClick: () => onSelectStaff('headCounsellor') },
@@ -84,7 +78,7 @@ function buildStaffInfoRows(
 ): ProfileInfoRow[] {
   const sp = staffUserProfile?.staffProfile;
   return [
-    { id: 'photo', icon: 'photo_camera', title: '个人资料照片', trailing: buildAvatarBadge(firstLetter) },
+    { id: 'photo', icon: 'photo_camera', title: '个人资料照片', trailing: <ProfileAvatar initial={firstLetter} /> },
     { id: 'name', icon: 'badge', title: '姓名', value: staffUserProfile?.name || student.fullName },
     { id: 'employeeNumber', icon: 'tag', title: '工号', value: sp?.employeeNumber || student.studentNumber || '未填报' },
     { id: 'organization', icon: 'apartment', title: '所属机构', value: sp?.organization || '未填报' },
@@ -253,7 +247,11 @@ function useLogoutDialog(logout: () => void) {
   return { setLogoutDialogRef, openDialog, closeDialog, confirmLogout };
 }
 
-export const ProfilePage: React.FC = () => {
+export interface ProfilePageProps {
+  onClose?: () => void;
+}
+
+export const ProfilePage: React.FC<ProfilePageProps> = ({ onClose }) => {
   const { student, token, role, logout } = useAuth();
   const [selectedStaffRole, setSelectedStaffRole] = useState<'headCounsellor' | 'assignedTeacher' | null>(null);
   const handleCloseStaffContact = useCallback(() => setSelectedStaffRole(null), []);
@@ -266,7 +264,7 @@ export const ProfilePage: React.FC = () => {
   if (!student) return null;
 
   const displayName = isStudentProfile ? (profile?.fullName || student.fullName) : (staffUserProfile?.name || student.fullName);
-  const firstLetter = displayName ? displayName.slice(0, 1) : '学';
+  const firstLetter = getProfileAvatarInitial(displayName);
   const infoRows = isStudentProfile
     ? buildStudentInfoRows(student, profile, firstLetter, setSelectedStaffRole)
     : buildStaffInfoRows(student, staffUserProfile, firstLetter);
@@ -274,30 +272,55 @@ export const ProfilePage: React.FC = () => {
     selectedStaffRole === 'headCounsellor' ? profile?.headCounsellor
       : selectedStaffRole === 'assignedTeacher' ? profile?.assignedTeacher : null;
 
-  return (
-    <div className="space-y-4">
-      <h2 className="text-2xl font-bold text-[var(--md-sys-color-on-surface)] px-1 pt-1">个人信息</h2>
-      <div className="flex flex-col gap-[2px]">
-        {infoRows.map((row, index) => (
-          <ProfileInfoRowItem key={row.id} row={row} index={index} total={infoRows.length} />
-        ))}
-      </div>
-      <StaffContactDialog
-        open={selectedStaffRole !== null}
-        title={selectedStaffRole === 'headCounsellor' ? '主任辅导员' : '负责教师'}
-        contact={selectedContact}
-        onClose={handleCloseStaffContact}
-      />
-      <PrivacyStatementCard />
-      <div className="pt-2 pb-6">
-        <OutlinedButton label="退出登录" icon="logout" className="w-full h-12 text-sm text-[var(--md-sys-color-error)]" onClick={openDialog} />
-      </div>
-      <LogoutConfirmationDialog
-        dialogRefCallback={setLogoutDialogRef}
-        isStudentProfile={isStudentProfile}
-        onCancel={closeDialog}
-        onConfirm={confirmLogout}
-      />
-    </div>
+  const pageContent = (
+    <motion.div
+      role="dialog"
+      aria-modal="true"
+      aria-label="个人信息"
+      initial={{ opacity: 0, y: 28 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: 28 }}
+      transition={{ duration: 0.25, ease: [0.32, 0.72, 0, 1] }}
+      className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex flex-col justify-between overflow-hidden overscroll-contain"
+    >
+      <header className="shrink-0 w-full bg-[var(--md-sys-color-surface)]">
+        <div className="w-full px-4 sm:px-8 py-2.5 flex items-center gap-1 sm:gap-2">
+          <md-icon-button onClick={onClose} aria-label="返回">
+            <md-icon>arrow_back</md-icon>
+          </md-icon-button>
+          <h2 className="text-sm sm:text-base font-bold text-[var(--md-sys-color-on-surface)] truncate leading-tight">
+            个人信息
+          </h2>
+        </div>
+      </header>
+
+      <main className="flex-1 w-full overflow-y-auto overscroll-contain flex justify-center">
+        <div className="w-full max-w-md p-4 sm:p-5 pb-8 space-y-4">
+          <div className="flex flex-col gap-[2px]">
+            {infoRows.map((row, index) => (
+              <ProfileInfoRowItem key={row.id} row={row} index={index} total={infoRows.length} />
+            ))}
+          </div>
+          <StaffContactDialog
+            open={selectedStaffRole !== null}
+            title={selectedStaffRole === 'headCounsellor' ? '主任辅导员' : '负责教师'}
+            contact={selectedContact}
+            onClose={handleCloseStaffContact}
+          />
+          <PrivacyStatementCard />
+          <div className="pt-2 pb-6">
+            <OutlinedButton label="退出登录" icon="logout" className="w-full h-12 text-sm text-[var(--md-sys-color-error)]" onClick={openDialog} />
+          </div>
+          <LogoutConfirmationDialog
+            dialogRefCallback={setLogoutDialogRef}
+            isStudentProfile={isStudentProfile}
+            onCancel={closeDialog}
+            onConfirm={confirmLogout}
+          />
+        </div>
+      </main>
+    </motion.div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(pageContent, document.body) : pageContent;
 };

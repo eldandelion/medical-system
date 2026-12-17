@@ -241,7 +241,7 @@ describe('MistTrainingWorkspace', () => {
     expect(secondKey).toBe(firstKey);
   });
 
-  it('keeps 人工求助 help request modal completely isolated from MIST chat', async () => {
+  it('keeps 人工求助 help request fullscreen page completely isolated from MIST chat', async () => {
     const turnSpy = vi.spyOn(intakeApi, 'submitTrialTurn');
     const helpSpy = vi
       .spyOn(intakeApi, 'submitTrialHelpRequest')
@@ -258,11 +258,15 @@ describe('MistTrainingWorkspace', () => {
 
     renderWorkspace();
 
-    // Open separated help modal from top bar
+    // Open separated help page from top bar
     fireEvent.click(screen.getByText('人工求助'));
 
     const dialog = screen.getByRole('dialog', { name: '人工求助' });
-    expect(dialog.tagName.toLowerCase()).toBe('md-dialog');
+    expect(dialog.tagName.toLowerCase()).toBe('div');
+    expect(dialog.className).toContain('fixed');
+    expect(dialog.className).toContain('inset-0');
+    expect(dialog.className).toContain('z-50');
+    expect(within(dialog).getByLabelText('返回')).toBeDefined();
 
     const profChip = dialog.querySelector('md-filter-chip[data-category="PROFESSIONAL"]')!;
     fireEvent.click(profChip);
@@ -279,6 +283,10 @@ describe('MistTrainingWorkspace', () => {
         trialDay: 2,
         sessionId: 101,
       });
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: '人工求助' })).toBeNull();
     });
 
     // Must never send help description to MIST chat endpoint

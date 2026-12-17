@@ -89,7 +89,7 @@ describe('App Top Bar & Navigation', () => {
     expect(progressBar?.getAttribute('max')).toBe('3');
   });
 
-  it('replaces avatar image with light/dark mode outlined icon button and toggles dark theme', async () => {
+  it('renders light/dark mode outlined icon button followed by the top-bar avatar button and toggles dark theme', async () => {
     const { container } = render(<App />);
 
     await waitFor(() => {
@@ -97,14 +97,16 @@ describe('App Top Bar & Navigation', () => {
     });
 
     const header = container.querySelector('header');
-    // Ensure avatar button is NOT present in the header
-    const avatarButton = header?.querySelector('button[title="查看个人中心"]');
-    expect(avatarButton).toBeNull();
 
     // Verify outlined icon button is present
     const themeBtn = header?.querySelector('md-outlined-icon-button');
     expect(themeBtn).not.toBeNull();
     expect(themeBtn?.getAttribute('aria-label')).toBe('切换为深色模式');
+
+    // Avatar button is present and is the last action in the header cluster
+    const avatarButton = header?.querySelector('button[aria-label="个人中心"]');
+    expect(avatarButton).not.toBeNull();
+    expect(themeBtn?.parentElement?.lastElementChild).toBe(avatarButton);
 
     // Click theme button to toggle to dark mode
     fireEvent.click(themeBtn!);
@@ -174,23 +176,23 @@ describe('App Top Bar & Navigation', () => {
     expect(screen.getByRole('heading', { level: 1, name: '还有 2 项任务待完成' })).toBeDefined();
   });
 
-  it('does not replace header text with segmented button when scrolling on the Profile tab', async () => {
+  it('does not replace header text with segmented button when scrolling on the 消息通知 tab', async () => {
     const { container } = render(<App />);
 
     await waitFor(() => {
       expect(screen.getByRole('heading', { level: 1, name: '还有 2 项任务待完成' })).toBeDefined();
     });
 
-    // Switch to Tab 4 (个人中心)
+    // Switch to Tab 3 (消息通知)
     const navTabs = container.querySelectorAll('md-navigation-tab');
-    expect(navTabs.length).toBe(5);
-    const profileTab = navTabs[4];
-    fireEvent.click(profileTab);
+    expect(navTabs.length).toBe(4);
+    const notificationsTab = navTabs[3];
+    fireEvent.click(notificationsTab);
 
     const header = container.querySelector('header');
     const main = container.querySelector('main');
 
-    // Scroll down on profile tab
+    // Scroll down on notifications tab
     fireEvent.scroll(main!, { target: { scrollTop: 100 } });
 
     // Header should still have heading, never the segmented button
@@ -206,7 +208,7 @@ describe('App Top Bar & Navigation', () => {
     });
 
     const navTabs = container.querySelectorAll('md-navigation-tab');
-    expect(navTabs.length).toBe(5);
+    expect(navTabs.length).toBe(4);
 
     navTabs.forEach((tab) => {
       const activeIcon = tab.querySelector('md-icon[slot="active-icon"]');
@@ -254,9 +256,9 @@ describe('App Top Bar & Navigation', () => {
 
     await waitFor(() => {
       const tabs = container.querySelectorAll('md-navigation-tab');
-      expect(tabs.length).toBe(5);
-      expect(tabs[2].hasAttribute('show-badge')).toBe(true);
-      expect(tabs[2].getAttribute('badge-value')).toBe('2');
+      expect(tabs.length).toBe(4);
+      expect(tabs[3].hasAttribute('show-badge')).toBe(true);
+      expect(tabs[3].getAttribute('badge-value')).toBe('2');
     });
   });
 });

@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import type { MdDialog } from '@material/web/dialog/dialog';
+import { motion, AnimatePresence } from 'motion/react';
 import {
   intakeApi,
   TrialDailyLogDto,
@@ -8,7 +8,6 @@ import {
   TrialDailyMeasureDefinitionDto,
 } from '../../api/intakeApi';
 import { PrimaryButton, OutlinedButton } from '../common/Buttons';
-import { setCenteredDialogAnimation } from '../../utils/dialogAnimation';
 import { useSnackbar } from '../../contexts/SnackbarContext';
 
 export interface DailyShortMeasureSheetProps {
@@ -31,17 +30,6 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
   const [q3Avoided, setQ3Avoided] = useState<boolean | null>(null);
   const [q4TensionScore, setQ4TensionScore] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
-
-  const dialogRef = useRef<MdDialog | null>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  const setDialogRef = useCallback((node: MdDialog | null) => {
-    dialogRef.current = node;
-    if (node) {
-      setCenteredDialogAnimation(node);
-    }
-  }, []);
 
   // Pre-fill state from `measure` whenever sheet opens or `measure` changes
   useEffect(() => {
@@ -75,37 +63,6 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
       isMounted = false;
     };
   }, [open]);
-
-  // Sync <md-dialog> imperative open/close with `open` prop
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!open || !dialog) return;
-
-    const handleClosed = () => {
-      onCloseRef.current();
-    };
-    dialog.addEventListener('closed', handleClosed);
-    try {
-      if (!dialog.open) {
-        dialog.show?.();
-      }
-    } catch {
-      // Ignore duplicate show() in test environments
-    }
-
-    return () => {
-      dialog.removeEventListener('closed', handleClosed);
-      try {
-        if (dialog.open) {
-          dialog.close?.();
-        }
-      } catch {
-        // Ignore close errors during unmount
-      }
-    };
-  }, [open]);
-
-  if (!open || typeof document === 'undefined') return null;
 
   const handleSelectOpportunity = (hadOpportunity: boolean) => {
     setQ2HadOpportunity(hadOpportunity);
@@ -150,11 +107,6 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
         ? await intakeApi.submitDailyMeasureLog(payload, measure.logDate)
         : await intakeApi.submitDailyMeasureLog(payload);
       onSubmitted?.(saved);
-      try {
-        dialogRef.current?.close?.();
-      } catch {
-        // Ignore JSDOM dialog close errors
-      }
       onClose();
     } catch (err: any) {
       showSnackbar({
@@ -179,30 +131,40 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
     '--md-slider-handle-color': 'var(--md-sys-color-primary)',
   } as React.CSSProperties;
 
-  return createPortal(
-    <md-dialog
-      ref={setDialogRef}
-      role="dialog"
-      aria-modal="true"
-      aria-label="每日短测记录"
-      style={{
-        maxWidth: 'min(440px, calc(100vw - 24px))',
-        minWidth: '300px',
-        '--md-dialog-container-shape': '28px',
-      } as React.CSSProperties}
-    >
-      <div slot="headline" className="px-6 pt-6 pb-2 flex items-center justify-between gap-2">
-        <div>
-          <div className="text-lg font-bold text-[var(--md-sys-color-on-surface)]">
-            每日心情与沟通记录
-          </div>
-          <div className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] mt-0.5">
-            {definition?.guidance || '共4道题，约30秒'}
-          </div>
-        </div>
-      </div>
+  if (typeof document === 'undefined') return null;
 
-      <div slot="content" className="px-6 py-2 space-y-5 max-h-[65vh] overflow-y-auto">
+  return createPortal(
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          key="daily-measure-page"
+          role="dialog"
+          aria-modal="true"
+          aria-label="每日短测记录"
+          initial={{ opacity: 0, y: 28 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 28 }}
+          transition={{ duration: 0.25, ease: [0.32, 0.72, 0, 1] }}
+          className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex flex-col justify-between overflow-hidden overscroll-contain"
+        >
+          <header className="shrink-0 w-full bg-[var(--md-sys-color-surface)]">
+            <div className="w-full px-4 sm:px-8 py-2.5 flex items-center gap-1 sm:gap-2">
+              <md-icon-button onClick={onClose} aria-label="返回">
+                <md-icon>arrow_back</md-icon>
+              </md-icon-button>
+              <div className="flex flex-col min-w-0">
+                <h2 className="text-sm sm:text-base font-bold text-[var(--md-sys-color-on-surface)] truncate leading-tight">
+                  每日心情与沟通记录
+                </h2>
+                <span className="text-[11px] sm:text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] truncate mt-0.5 leading-tight block">
+                  {definition?.guidance || '共4道题，约30秒'}
+                </span>
+              </div>
+            </div>
+          </header>
+
+          <main className="flex-1 w-full overflow-y-auto overscroll-contain flex justify-center">
+            <div className="w-full max-w-md p-4 sm:p-5 pb-8 space-y-5">
         {/* Q1: Overall Mood */}
         <section className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-3">
           <div className="flex items-center justify-between gap-2">
@@ -339,30 +301,31 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
             </section>
           </div>
         )}
-      </div>
+            </div>
+          </main>
 
-      <div slot="actions" className="px-6 pb-6 pt-3 flex items-center justify-end gap-3">
-        <OutlinedButton
-          label="取消"
-          className="h-10 min-h-[40px] px-5 text-sm"
-          onClick={() => {
-            try {
-              dialogRef.current?.close?.();
-            } catch {
-              // Ignore JSDOM dialog close errors
-            }
-            onClose();
-          }}
-        />
-        <PrimaryButton
-          label={submitting ? '提交中...' : '提交记录'}
-          icon="check"
-          className="h-10 min-h-[40px] px-5 text-sm"
-          disabled={!canSubmit}
-          onClick={handleSubmit}
-        />
-      </div>
-    </md-dialog>,
+          <footer
+            className="shrink-0 w-full bg-transparent px-4 sm:px-8 py-3.5 flex justify-center z-10"
+            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.875rem)' }}
+          >
+            <div className="w-full max-w-md flex items-center justify-end gap-3">
+              <OutlinedButton
+                label="取消"
+                className="h-10 min-h-[40px] px-5 text-sm"
+                onClick={onClose}
+              />
+              <PrimaryButton
+                label={submitting ? '提交中...' : '提交记录'}
+                icon="check"
+                className="h-10 min-h-[40px] px-5 text-sm"
+                disabled={!canSubmit}
+                onClick={handleSubmit}
+              />
+            </div>
+          </footer>
+        </motion.div>
+      )}
+    </AnimatePresence>,
     document.body
   );
 };

@@ -395,7 +395,7 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
                   <ul className="list-disc pl-4 space-y-1">
                     <li>中南大学心理健康教育中心：校本部大学生心理健康教育与咨询中心预约面谈</li>
                     <li>校内 24 小时心理支持热线与辅导员日常关怀通道</li>
-                    <li>本端“就医转诊”与“个人中心”中的辅导员联系方式</li>
+                    <li>本端“就医转诊”与右上角头像“个人信息”中的辅导员联系方式</li>
                   </ul>
                 </div>
 

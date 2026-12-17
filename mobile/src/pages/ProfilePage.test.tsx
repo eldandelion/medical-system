@@ -76,6 +76,31 @@ describe('ProfilePage', () => {
     });
   });
 
+  it('renders as a fullscreen takeover page with a back arrow that closes it', async () => {
+    const onClose = vi.fn();
+
+    render(
+      <SnackbarProvider>
+        <AuthProvider>
+          <ProfilePage onClose={onClose} />
+        </AuthProvider>
+      </SnackbarProvider>
+    );
+
+    const page = await screen.findByRole('dialog', { name: '个人信息' });
+    expect(page.tagName.toLowerCase()).toBe('div');
+    expect(page.className).toContain('fixed');
+    expect(page.className).toContain('inset-0');
+    expect(page.className).toContain('z-50');
+
+    const backButton = within(page).getByLabelText('返回');
+    expect(backButton.tagName.toLowerCase()).toBe('md-icon-button');
+    expect(backButton.querySelector('md-icon')?.textContent).toBe('arrow_back');
+
+    fireEvent.click(backButton);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('renders personal info list layout, statement card, and bottom logout button', async () => {
     render(
       <AuthProvider>
@@ -140,7 +165,7 @@ describe('ProfilePage', () => {
       },
     });
 
-    const { container } = render(
+    render(
       <SnackbarProvider>
         <AuthProvider>
           <ProfilePage />
@@ -162,7 +187,7 @@ describe('ProfilePage', () => {
     expect(screen.queryByText('emily@univ.edu.cn')).toBeNull();
 
     // Verify placement right after 学号 (above the fold on mobile viewports) and interactive affordance
-    const text = container.textContent ?? '';
+    const text = document.body.textContent ?? '';
     expect(text.indexOf('学号')).toBeLessThan(text.indexOf('主任辅导员'));
     expect(text.indexOf('主任辅导员')).toBeLessThan(text.indexOf('负责教师'));
     expect(text.indexOf('负责教师')).toBeLessThan(text.indexOf('性别'));
@@ -176,8 +201,8 @@ describe('ProfilePage', () => {
 
     // Open 主任辅导员 via keyboard Enter -> opens dialog showing name, phone, email & copy buttons
     fireEvent.keyDown(hcRow, { key: 'Enter' });
-    const hcDialog = screen.getByRole('dialog');
-    expect(hcDialog).toBeDefined();
+    const hcDialog = document.querySelector('md-dialog[aria-label="主任辅导员"]') as HTMLElement;
+    expect(hcDialog).not.toBeNull();
     // waitFor guards against async re-render timing while dialog content mounts
     await waitFor(() => expect(screen.getByText('13800138003')).toBeDefined());
     expect(screen.getByText('wang_head@univ.edu.cn')).toBeDefined();
@@ -193,12 +218,12 @@ describe('ProfilePage', () => {
 
     fireEvent.click(within(hcDialog).getByText('关闭'));
     await waitFor(() => {
-      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.querySelector('md-dialog[aria-label="主任辅导员"]')).toBeNull();
     });
 
     // Click 负责教师 -> opens dialog showing email and 暂无 for blank phone
     fireEvent.click(screen.getByText('负责教师'));
-    expect(screen.getByRole('dialog')).toBeDefined();
+    expect(document.querySelector('md-dialog[aria-label="负责教师"]')).not.toBeNull();
     expect(screen.getByText('emily@univ.edu.cn')).toBeDefined();
     expect(screen.getByText('暂无')).toBeDefined();
   });
@@ -231,7 +256,7 @@ describe('ProfilePage', () => {
     expect(screen.getAllByText('暂未分配')).toHaveLength(2);
 
     fireEvent.click(screen.getByText('负责教师'));
-    expect(screen.getByRole('dialog')).toBeDefined();
+    expect(document.querySelector('md-dialog[aria-label="负责教师"]')).not.toBeNull();
     expect(screen.getByText('暂未分配负责教师')).toBeDefined();
   });
 

@@ -241,7 +241,7 @@ export const NotificationsPage: React.FC<NotificationsPageProps> = ({
                           trailingIcon
                           className="h-9 min-h-[36px] px-4 text-xs font-medium rounded-full"
                           iconSize="16px"
-                          onClick={() => void triggerSecondaryRouteCta(item, 3)}
+                          onClick={() => void triggerSecondaryRouteCta(item, 2)}
                         />
                       </div>
                     )}

@@ -311,6 +311,32 @@ async function clickMobileNavTab(page, guard, role, label) {
   await guard.waitForApiIdle();
 }
 
+async function openAndCloseMobileProfile(page, guard, role) {
+  guard.setContext(`${role}:profile`);
+  await page.waitForSelector('header button[aria-label="个人中心"]', { timeout: 15000 });
+  await page.evaluate(() => {
+    const avatarBtn = document.querySelector('header button[aria-label="个人中心"]');
+    if (!avatarBtn) throw new Error('Mobile top-bar profile avatar button not found');
+    avatarBtn.click();
+  });
+  await guard.waitForApiIdle();
+  await page.waitForSelector('div[role="dialog"][aria-label="个人信息"] md-icon-button[aria-label="返回"]', {
+    timeout: 10000,
+  });
+  await page.evaluate(() => {
+    const backBtn = document.querySelector(
+      'div[role="dialog"][aria-label="个人信息"] md-icon-button[aria-label="返回"]'
+    );
+    if (!backBtn) throw new Error('Mobile profile back arrow not found');
+    backBtn.click();
+  });
+  await guard.waitForApiIdle();
+  await page.waitForFunction(
+    () => !document.querySelector('div[role="dialog"][aria-label="个人信息"]'),
+    { timeout: 10000 }
+  );
+}
+
 function filterPostBootLogs(guard) {
   return guard.getLogs().filter((l) => !l.context.endsWith(':boot'));
 }
@@ -487,7 +513,7 @@ async function crawlMobileStudent({ page, guard }) {
       await guard.waitForApiIdle();
     }
   }
-  await clickMobileNavTab(page, guard, 'MOBILE_STUDENT', '个人中心');
+  await openAndCloseMobileProfile(page, guard, 'MOBILE_STUDENT');
 }
 
 async function crawlMobileStaff(role) {
@@ -495,7 +521,7 @@ async function crawlMobileStaff(role) {
     await clickMobileNavTab(page, guard, role, '问卷测评');
     await clickMobileNavTab(page, guard, role, '发放问卷');
     await clickMobileNavTab(page, guard, role, '转诊进度');
-    await clickMobileNavTab(page, guard, role, '个人中心');
+    await openAndCloseMobileProfile(page, guard, role);
   };
 }
 

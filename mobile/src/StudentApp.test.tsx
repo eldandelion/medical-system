@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { AppContent } from './StudentApp';
+import { intakeApi } from './api/intakeApi';
 import { AuthContext } from './contexts/AuthContext';
 import { AssessmentContext } from './contexts/AssessmentContext';
 import { ReferralContext, ReferralContextValue } from './contexts/ReferralContext';
@@ -46,7 +47,7 @@ describe('StudentApp', () => {
     },
   ];
 
-  const renderWithProviders = (
+  const buildTree = (
     authState: any,
     assessmentState?: any,
     referralState?: any,
@@ -109,7 +110,7 @@ describe('StudentApp', () => {
       ...notificationState,
     };
 
-    return render(
+    return (
       <AuthContext.Provider value={defaultAuth}>
         <AssessmentContext.Provider value={defaultAssessment}>
           <ReferralContext.Provider value={defaultReferral}>
@@ -125,6 +126,13 @@ describe('StudentApp', () => {
       </AuthContext.Provider>
     );
   };
+
+  const renderWithProviders = (
+    authState: any,
+    assessmentState?: any,
+    referralState?: any,
+    notificationState?: Partial<NotificationContextValue>
+  ) => render(buildTree(authState, assessmentState, referralState, notificationState));
 
   it('renders loading splash when auth is loading', () => {
     renderWithProviders({ loading: true, student: null });
@@ -163,37 +171,36 @@ describe('StudentApp', () => {
     expect(screen.getByText('全部测评任务已完成')).toBeDefined();
   });
 
-  it('renders 5-destination bottom navigation bar with 问卷测评, 自主训练, 消息通知, 就医转诊, and 个人中心', () => {
+  it('renders 4-destination bottom navigation bar with 问卷测评, 自主训练, 就医转诊, and 消息通知', () => {
     renderWithProviders({});
 
     const tabs = document.querySelectorAll('md-navigation-tab');
-    expect(tabs.length).toBe(5);
+    expect(tabs.length).toBe(4);
     expect((tabs[0] as any).label ?? tabs[0].getAttribute('label')).toBe('问卷测评');
     expect((tabs[1] as any).label ?? tabs[1].getAttribute('label')).toBe('自主训练');
-    expect((tabs[2] as any).label ?? tabs[2].getAttribute('label')).toBe('消息通知');
-    expect((tabs[3] as any).label ?? tabs[3].getAttribute('label')).toBe('就医转诊');
-    expect((tabs[4] as any).label ?? tabs[4].getAttribute('label')).toBe('个人中心');
+    expect((tabs[2] as any).label ?? tabs[2].getAttribute('label')).toBe('就医转诊');
+    expect((tabs[3] as any).label ?? tabs[3].getAttribute('label')).toBe('消息通知');
   });
 
   it('displays unread badge on 消息通知 tab and caps display at 99+', () => {
     const { unmount } = renderWithProviders({}, {}, {}, { unreadCount: 3 });
     let tabs = document.querySelectorAll('md-navigation-tab');
-    expect(tabs[2].hasAttribute('show-badge')).toBe(true);
-    expect(tabs[2].getAttribute('badge-value')).toBe('3');
+    expect(tabs[3].hasAttribute('show-badge')).toBe(true);
+    expect(tabs[3].getAttribute('badge-value')).toBe('3');
     unmount();
 
     const { unmount: unmountMax } = renderWithProviders({}, {}, {}, { unreadCount: 120 });
     tabs = document.querySelectorAll('md-navigation-tab');
-    expect(tabs[2].hasAttribute('show-badge')).toBe(true);
-    expect(tabs[2].getAttribute('badge-value')).toBe('99+');
+    expect(tabs[3].hasAttribute('show-badge')).toBe(true);
+    expect(tabs[3].getAttribute('badge-value')).toBe('99+');
     unmountMax();
 
     renderWithProviders({}, {}, {}, { unreadCount: 0 });
     tabs = document.querySelectorAll('md-navigation-tab');
-    expect(tabs[2].hasAttribute('show-badge')).toBe(false);
+    expect(tabs[3].hasAttribute('show-badge')).toBe(false);
   });
 
-  it('switches between 问卷测评, 自主训练, 消息通知, 就医转诊, and 个人中心 tabs', async () => {
+  it('switches between 问卷测评, 自主训练, 就医转诊, and 消息通知 tabs', async () => {
     renderWithProviders({});
 
     const tabs = document.querySelectorAll('md-navigation-tab');
@@ -211,20 +218,15 @@ describe('StudentApp', () => {
     expect(dailyMeasureSection.className).toContain('rounded-2xl');
     expect(dailyMeasureSection.className).not.toContain('border');
 
-    // Click on 消息通知 tab
-    fireEvent.click(tabs[2]);
-    await screen.findByText('中南大学 · 消息通知');
-    expect(screen.getByText('暂无消息通知')).toBeDefined();
-
     // Click on 就医转诊 tab
-    fireEvent.click(tabs[3]);
+    fireEvent.click(tabs[2]);
     await screen.findByText('中南大学 · 医疗转诊');
     expect(screen.getByText('转诊待排诊')).toBeDefined();
 
-    // Click on 个人中心 tab
-    fireEvent.click(tabs[4]);
-    await screen.findByText('中南大学 · 个人档案');
-    expect(screen.getByText('医疗与数据安全须知')).toBeDefined();
+    // Click on 消息通知 tab
+    fireEvent.click(tabs[3]);
+    await screen.findByText('中南大学 · 消息通知');
+    expect(screen.getByText('暂无消息通知')).toBeDefined();
 
     // Click back to 问卷测评 tab
     fireEvent.click(tabs[0]);
@@ -232,7 +234,7 @@ describe('StudentApp', () => {
     expect(screen.getByText('中南大学学生心身健康综合调查问卷')).toBeDefined();
   });
 
-  it('shows circular 人工求助 top-bar icon button next to theme toggle on 自主训练 tab and opens help dialog', async () => {
+  it('shows circular 人工求助 top-bar icon button next to theme toggle on 自主训练 tab and opens fullscreen help page', async () => {
     renderWithProviders({});
 
     const tabs = document.querySelectorAll('md-navigation-tab');
@@ -252,8 +254,19 @@ describe('StudentApp', () => {
     expect(helpBtn.parentElement).toBe(themeBtn.parentElement);
 
     fireEvent.click(helpBtn);
-    const dialog = await screen.findByRole('dialog', { name: '人工求助' });
-    expect(dialog).toBeDefined();
+    const page = await screen.findByRole('dialog', { name: '人工求助' });
+    expect(page.tagName.toLowerCase()).toBe('div');
+    expect(page.className).toContain('fixed');
+    expect(page.className).toContain('inset-0');
+    expect(page.className).toContain('z-50');
+    expect(document.querySelector('md-dialog')).toBeNull();
+
+    const backButton = within(page).getByLabelText('返回');
+    expect(backButton.querySelector('md-icon')?.textContent).toBe('arrow_back');
+    fireEvent.click(backButton);
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: '人工求助' })).toBeNull();
+    });
 
     // Leaving 自主训练 hides the button
     fireEvent.click(tabs[0]);
@@ -261,7 +274,99 @@ describe('StudentApp', () => {
     expect(within(header).queryByLabelText('人工求助')).toBeNull();
   });
 
-  it('routes OPEN_DAILY_MEASURE notification CTA to Tab 1 and triggers daily measure state', async () => {
+  it('shows top-bar avatar button as the last header action and opens fullscreen 个人信息 returning to the origin tab', async () => {
+    const profileSpy = vi.spyOn(intakeApi, 'getMyProfile').mockResolvedValue({
+      studentNumber: '8209220532',
+      fullName: '张三',
+      phone: '13800138000',
+      registeredAt: '2026-09-01T00:00:00',
+      isDemographicsSubmitted: false,
+      demographics: { isSubmitted: false },
+    });
+
+    renderWithProviders({});
+    const tabs = document.querySelectorAll('md-navigation-tab');
+    const labels = Array.from(tabs).map((t) => (t as any).label ?? t.getAttribute('label'));
+    expect(labels).not.toContain('个人中心');
+
+    fireEvent.click(tabs[1]);
+    await screen.findByText('中南大学 · 自主训练');
+
+    const header = document.querySelector('header')!;
+    const avatarButton = within(header).getByLabelText('个人中心');
+    expect(avatarButton.tagName.toLowerCase()).toBe('button');
+    expect(avatarButton.getAttribute('title')).toBe('个人中心');
+
+    const rightCluster = avatarButton.parentElement!;
+    expect(rightCluster.lastElementChild).toBe(avatarButton);
+    const themeButton = within(header).getByLabelText(/切换为(浅色|深色)模式/);
+    expect(
+      Array.from(rightCluster.children).indexOf(avatarButton)
+    ).toBeGreaterThan(Array.from(rightCluster.children).indexOf(themeButton));
+
+    const avatarCircle = avatarButton.querySelector('div')!;
+    for (const className of [
+      'w-10',
+      'h-10',
+      'rounded-full',
+      'bg-[var(--md-sys-color-tertiary-container)]',
+      'text-[var(--md-sys-color-on-tertiary-container)]',
+      'flex',
+      'items-center',
+      'justify-center',
+      'font-bold',
+      'text-base',
+      'shrink-0',
+      'shadow-xs',
+    ]) {
+      expect(avatarCircle.className).toContain(className);
+    }
+    expect(avatarCircle.textContent).toBe('张');
+
+    fireEvent.click(avatarButton);
+    const profilePage = await screen.findByRole('dialog', { name: '个人信息' });
+    expect(profilePage.tagName.toLowerCase()).toBe('div');
+    expect(profilePage.className).toContain('fixed');
+    expect(profilePage.className).toContain('inset-0');
+    expect(profilePage.className).toContain('z-50');
+    await screen.findByText('医疗与数据安全须知');
+
+    const backButton = within(profilePage).getByLabelText('返回');
+    expect(backButton.querySelector('md-icon')?.textContent).toBe('arrow_back');
+    fireEvent.click(backButton);
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: '个人信息' })).toBeNull();
+    });
+    expect(screen.getByText('中南大学 · 自主训练')).toBeDefined();
+    expect(screen.getByText('MIST 7天社交沟通训练')).toBeDefined();
+
+    profileSpy.mockRestore();
+  });
+
+  it('closes the fullscreen 个人信息 state on logout so it does not reopen for the next login', async () => {
+    vi.spyOn(intakeApi, 'getMyProfile').mockResolvedValue({
+      studentNumber: '8209220532',
+      fullName: '张三',
+      phone: '13800138000',
+      registeredAt: '2026-09-01T00:00:00',
+      isDemographicsSubmitted: false,
+      demographics: { isSubmitted: false },
+    });
+
+    const view = renderWithProviders({});
+    fireEvent.click(screen.getByLabelText('个人中心'));
+    await screen.findByRole('dialog', { name: '个人信息' });
+
+    view.rerender(buildTree({ student: null }));
+    expect(screen.getByText('登录')).toBeDefined();
+
+    view.rerender(buildTree({}));
+    expect(screen.queryByRole('dialog', { name: '个人信息' })).toBeNull();
+    expect(screen.getByText('中南大学 · 心理普查')).toBeDefined();
+  });
+
+  it('routes OPEN_DAILY_MEASURE notification CTA to Tab 1 and triggers fullscreen daily measure state', async () => {
     const markAsRead = vi.fn().mockResolvedValue(undefined);
     renderWithProviders(
       {},
@@ -287,29 +392,33 @@ describe('StudentApp', () => {
     );
 
     const tabs = document.querySelectorAll('md-navigation-tab');
-    fireEvent.click(tabs[2]);
+    fireEvent.click(tabs[3]);
     await screen.findByText('中南大学 · 消息通知');
 
     fireEvent.click(screen.getByText('去填写今日记录'));
     await screen.findByText('中南大学 · 自主训练');
     expect(screen.getByText('每日短测（共4道题，约30秒）')).toBeDefined();
+    const dailyMeasurePage = await screen.findByRole('dialog', { name: '每日短测记录' });
+    expect(dailyMeasurePage.className).toContain('fixed');
+    expect(dailyMeasurePage.className).toContain('inset-0');
+    expect(dailyMeasurePage.className).toContain('z-50');
   });
 
   it('synchronizes top bar headline dynamically based on active tab', async () => {
     renderWithProviders({}, {}, { inProgressCount: 2 });
 
     const tabs = document.querySelectorAll('md-navigation-tab');
-    fireEvent.click(tabs[3]);
+    fireEvent.click(tabs[2]);
 
     await screen.findByText('中南大学 · 医疗转诊');
     expect(screen.getByText('还有 2 项转诊进行中')).toBeDefined();
   });
 
-  it('scroll-triggered header filter displays REFERRAL_FILTER_ITEMS when scrolled on Tab 3', async () => {
+  it('scroll-triggered header filter displays REFERRAL_FILTER_ITEMS when scrolled on Tab 2', async () => {
     renderWithProviders({}, {}, { isScrolled: true, totalCount: 2 });
 
     const tabs = document.querySelectorAll('md-navigation-tab');
-    fireEvent.click(tabs[3]);
+    fireEvent.click(tabs[2]);
 
     // Segmented filter is in header
     const header = document.querySelector('header')!;

@@ -130,6 +130,38 @@ describe('NotificationsPage', () => {
     });
   });
 
+  it('routes 查看转诊进度 CTA to the referral tab index 2', async () => {
+    const markAsRead = vi.fn().mockResolvedValue(undefined);
+    const onNavigateTab = vi.fn();
+    renderPage(
+      {
+        notifications: [
+          {
+            id: 103,
+            userId: 1,
+            messageCode: 'REFERRAL_SCHEDULED_STUDENT',
+            payload: {},
+            isRead: false,
+            createdAt: '2026-12-15T08:00:00',
+            actionType: 'VIEW_REFERRAL',
+            actionTargetId: 9,
+            isActionAvailable: true,
+          },
+        ],
+        unreadCount: 1,
+        markAsRead,
+      },
+      { onNavigateTab }
+    );
+
+    fireEvent.click(screen.getByText('查看转诊进度'));
+
+    await waitFor(() => {
+      expect(markAsRead).toHaveBeenCalledWith(103);
+      expect(onNavigateTab).toHaveBeenCalledWith(2);
+    });
+  });
+
   it('shows completed pill instead of CTA when OPEN_DAILY_MEASURE isActionAvailable is false', () => {
     renderPage({
       notifications: [

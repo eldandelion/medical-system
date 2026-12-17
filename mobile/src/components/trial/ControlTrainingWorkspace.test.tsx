@@ -203,7 +203,7 @@ describe('ControlTrainingWorkspace', () => {
     expect(player.textContent).toContain('DAY_4');
   });
 
-  it('submits separated 人工求助 help modal without triggering turn API', async () => {
+  it('submits separated 人工求助 fullscreen help page without triggering turn API', async () => {
     const turnSpy = vi.spyOn(intakeApi, 'submitTrialTurn');
     const helpSpy = vi.spyOn(intakeApi, 'submitTrialHelpRequest').mockResolvedValue({
       id: 88,
@@ -221,6 +221,10 @@ describe('ControlTrainingWorkspace', () => {
     fireEvent.click(screen.getByText('人工求助'));
 
     const dialog = screen.getByRole('dialog', { name: '人工求助' });
+    expect(dialog.tagName.toLowerCase()).toBe('div');
+    expect(dialog.className).toContain('fixed');
+    expect(dialog.className).toContain('inset-0');
+    expect(within(dialog).getByLabelText('返回')).toBeDefined();
     const descField = dialog.querySelector('md-outlined-text-field[label="请描述您遇到的问题"]')!;
     simulateInput(descField, '脚本内容显示不全');
 
@@ -233,6 +237,10 @@ describe('ControlTrainingWorkspace', () => {
         trialDay: 4,
         sessionId: 202,
       });
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: '人工求助' })).toBeNull();
     });
 
     expect(turnSpy).not.toHaveBeenCalled();

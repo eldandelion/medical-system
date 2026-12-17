@@ -22,6 +22,7 @@ import {
 } from './utils/referralConstants';
 import { SnackbarProvider } from './contexts/SnackbarContext';
 import { SegmentedButton } from './components/common/Buttons';
+import { ProfileAvatar, getProfileAvatarInitial } from './components/common/ProfileAvatar';
 import { AuthPage } from './pages/AuthPage';
 import { AssessmentsPage } from './pages/AssessmentsPage';
 import { TrialHubPage } from './pages/TrialHubPage';
@@ -62,19 +63,27 @@ export function AppContent() {
   const [activeTab, setActiveTab] = useState(0);
   const [dailyMeasureDeepLinkOpen, setDailyMeasureDeepLinkOpen] = useState(false);
   const [helpModalOpen, setHelpModalOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
   const navBarRef = useRef<HTMLElement | null>(null);
 
   const isTeacher = role === 'TEACHER' || role === 'HEAD_COUNSELLOR';
-  const tabCount = isTeacher ? 4 : 5;
-  const maxTab = isTeacher ? 3 : 4;
-  const referralTabIndex = isTeacher ? 2 : 3;
+  const tabCount = isTeacher ? 3 : 4;
+  const maxTab = tabCount - 1;
+  const referralTabIndex = 2;
+  const notificationsTabIndex = 3;
 
   useEffect(() => {
     if (activeTab >= tabCount) {
       setActiveTab(tabCount - 1);
     }
   }, [tabCount, activeTab]);
+
+  useEffect(() => {
+    if (!student) {
+      setProfileOpen(false);
+    }
+  }, [student]);
 
   const handleTabChange = (tab: number) => {
     if (tab >= tabCount) return;
@@ -197,11 +206,9 @@ export function AppContent() {
                       ? '中南大学 · 问卷分发'
                       : !isTeacher && activeTab === 1
                       ? '中南大学 · 自主训练'
-                      : !isTeacher && activeTab === 2
-                      ? '中南大学 · 消息通知'
                       : activeTab === referralTabIndex
                       ? '中南大学 · 医疗转诊'
-                      : '中南大学 · 个人档案'}
+                      : '中南大学 · 消息通知'}
                   </span>
                   <h1 className="text-base sm:text-lg font-bold text-[var(--md-sys-color-on-surface)] leading-none mt-0.5 truncate">
                     {activeTab === 0 ? (
@@ -218,16 +225,16 @@ export function AppContent() {
                       '发放普查问卷'
                     ) : !isTeacher && activeTab === 1 ? (
                       'MIST 7天社交沟通训练'
-                    ) : !isTeacher && activeTab === 2 ? (
-                      unreadCount > 0 ? `还有 ${unreadCount} 条未读消息` : '消息通知'
                     ) : activeTab === referralTabIndex ? (
                       referralsLoading
                         ? '正在获取转诊记录...'
                         : referralInProgressCount > 0
                         ? `还有 ${referralInProgressCount} 项转诊进行中`
                         : '就医转诊服务'
+                    ) : unreadCount > 0 ? (
+                      `还有 ${unreadCount} 条未读消息`
                     ) : (
-                      '个人中心'
+                      '消息通知'
                     )}
                   </h1>
                 </motion.div>
@@ -257,6 +264,15 @@ export function AppContent() {
               >
                 <md-icon>{isDark ? 'light_mode' : 'dark_mode'}</md-icon>
               </md-outlined-icon-button>
+              <button
+                type="button"
+                onClick={() => setProfileOpen(true)}
+                aria-label="个人中心"
+                title="个人中心"
+                className="rounded-full shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
+              >
+                <ProfileAvatar initial={getProfileAvatarInitial(student.fullName)} />
+              </button>
             </div>
           )}
         </div>
@@ -296,7 +312,9 @@ export function AppContent() {
             helpModalOpen={helpModalOpen}
             onHelpModalClose={() => setHelpModalOpen(false)}
           />
-        ) : !isTeacher && activeTab === 2 ? (
+        ) : activeTab === referralTabIndex ? (
+          <ReferralsPage />
+        ) : !isTeacher && activeTab === notificationsTabIndex ? (
           <NotificationsPage
             onOpenDailyMeasure={() => {
               setDailyMeasureDeepLinkOpen(true);
@@ -304,12 +322,14 @@ export function AppContent() {
             }}
             onNavigateTab={handleTabChange}
           />
-        ) : activeTab === referralTabIndex ? (
-          <ReferralsPage />
-        ) : (
-          <ProfilePage />
-        )}
+        ) : null}
       </main>
+
+      <AnimatePresence>
+        {profileOpen && (
+          <ProfilePage key="profile-fullscreen" onClose={() => setProfileOpen(false)} />
+        )}
+      </AnimatePresence>
 
       {/* MD3 Bottom Navigation Bar - spans full width on wider screens with zero bottom gap */}
       <nav
@@ -349,28 +369,15 @@ export function AppContent() {
               <md-icon slot="inactive-icon">send</md-icon>
             </md-navigation-tab>
           ) : (
-            <>
-              <md-navigation-tab
-                label="自主训练"
-                onClick={() => handleTabChange(1)}
-              >
-                <md-icon slot="active-icon" filled style={{ fontVariationSettings: "'FILL' 1" } as any}>
-                  psychology
-                </md-icon>
-                <md-icon slot="inactive-icon">psychology</md-icon>
-              </md-navigation-tab>
-              <md-navigation-tab
-                label="消息通知"
-                show-badge={unreadCount > 0}
-                badge-value={unreadCount > 99 ? '99+' : String(unreadCount)}
-                onClick={() => handleTabChange(2)}
-              >
-                <md-icon slot="active-icon" filled style={{ fontVariationSettings: "'FILL' 1" } as any}>
-                  notifications
-                </md-icon>
-                <md-icon slot="inactive-icon">notifications</md-icon>
-              </md-navigation-tab>
-            </>
+            <md-navigation-tab
+              label="自主训练"
+              onClick={() => handleTabChange(1)}
+            >
+              <md-icon slot="active-icon" filled style={{ fontVariationSettings: "'FILL' 1" } as any}>
+                psychology
+              </md-icon>
+              <md-icon slot="inactive-icon">psychology</md-icon>
+            </md-navigation-tab>
           )}
           <md-navigation-tab
             label={isTeacher ? "转诊进度" : "就医转诊"}
@@ -381,15 +388,19 @@ export function AppContent() {
             </md-icon>
             <md-icon slot="inactive-icon">medical_services</md-icon>
           </md-navigation-tab>
-          <md-navigation-tab
-            label="个人中心"
-            onClick={() => handleTabChange(isTeacher ? 3 : 4)}
-          >
-            <md-icon slot="active-icon" filled style={{ fontVariationSettings: "'FILL' 1" } as any}>
-              account_circle
-            </md-icon>
-            <md-icon slot="inactive-icon">account_circle</md-icon>
-          </md-navigation-tab>
+          {!isTeacher && (
+            <md-navigation-tab
+              label="消息通知"
+              show-badge={unreadCount > 0}
+              badge-value={unreadCount > 99 ? '99+' : String(unreadCount)}
+              onClick={() => handleTabChange(notificationsTabIndex)}
+            >
+              <md-icon slot="active-icon" filled style={{ fontVariationSettings: "'FILL' 1" } as any}>
+                notifications
+              </md-icon>
+              <md-icon slot="inactive-icon">notifications</md-icon>
+            </md-navigation-tab>
+          )}
         </md-navigation-bar>
       </nav>
     </div>

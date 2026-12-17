@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { DailyShortMeasureSheet } from './DailyShortMeasureSheet';
 import { SnackbarProvider } from '../../contexts/SnackbarContext';
 import { intakeApi, TrialDailyLogDto, TrialDailyMeasureDefinitionDto } from '../../api/intakeApi';
@@ -85,6 +85,26 @@ describe('DailyShortMeasureSheet', () => {
         />
       </SnackbarProvider>
     );
+
+  it('renders as a fullscreen takeover page instead of a dialog window and closes via the back arrow', async () => {
+    const onClose = vi.fn();
+    renderSheet({ onClose });
+
+    const page = await screen.findByRole('dialog', { name: '每日短测记录' });
+    expect(page.tagName.toLowerCase()).toBe('div');
+    expect(page.className).toContain('fixed');
+    expect(page.className).toContain('inset-0');
+    expect(page.className).toContain('z-50');
+    expect(page.className).not.toContain('space-y-4');
+    expect(document.querySelector('md-dialog')).toBeNull();
+
+    const backButton = within(page).getByLabelText('返回');
+    expect(backButton.tagName.toLowerCase()).toBe('md-icon-button');
+    expect(backButton.querySelector('md-icon')?.textContent).toBe('arrow_back');
+
+    fireEvent.click(backButton);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 
   it('hides conditional Q3/Q4 when 无机会 is selected and submits null for q3Avoided & q4TensionScore', async () => {
     const submitSpy = vi

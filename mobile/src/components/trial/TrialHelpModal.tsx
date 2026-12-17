@@ -3,9 +3,9 @@
  * Isolated human escalation modal ("人工求助") completely separate from MIST/Control practice chat.
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { MdDialog } from '@material/web/dialog/dialog';
+import { motion, AnimatePresence } from 'motion/react';
 import {
   intakeApi,
   SupportCategory,
@@ -13,7 +13,6 @@ import {
 } from '../../api/intakeApi';
 import { OutlinedButton, PrimaryButton } from '../common/Buttons';
 import { useSnackbar } from '../../contexts/SnackbarContext';
-import { setCenteredDialogAnimation } from '../../utils/dialogAnimation';
 
 export interface TrialHelpModalProps {
   open: boolean;
@@ -42,52 +41,12 @@ export const TrialHelpModal: React.FC<TrialHelpModalProps> = ({
   const [errorText, setErrorText] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const dialogRef = useRef<MdDialog | null>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  const setDialogRef = useCallback((node: MdDialog | null) => {
-    dialogRef.current = node;
-    if (node) {
-      setCenteredDialogAnimation(node);
-    }
-  }, []);
-
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!open || !dialog) return;
-
+    if (!open) return;
     setErrorText(null);
-    const handleClosed = () => {
-      onCloseRef.current();
-    };
-    dialog.addEventListener('closed', handleClosed);
-    try {
-      if (!dialog.open) {
-        dialog.show?.();
-      }
-    } catch {
-      // Ignore duplicate show() in jsdom test environment
-    }
-
-    return () => {
-      dialog.removeEventListener('closed', handleClosed);
-      try {
-        if (dialog.open) {
-          dialog.close?.();
-        }
-      } catch {
-        // Ignore close errors during unmount
-      }
-    };
   }, [open]);
 
   const handleCancel = () => {
-    try {
-      dialogRef.current?.close?.();
-    } catch {
-      // Ignore jsdom dialog close errors
-    }
     onClose();
   };
 
@@ -114,7 +73,7 @@ export const TrialHelpModal: React.FC<TrialHelpModalProps> = ({
       setDescription('');
       setCategory('TECHNICAL');
       onSubmitted?.(created);
-      handleCancel();
+      onClose();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '提交求助失败，请稍后重试';
       setErrorText(msg);
@@ -124,89 +83,111 @@ export const TrialHelpModal: React.FC<TrialHelpModalProps> = ({
     }
   };
 
-  if (!open || typeof document === 'undefined') return null;
+  if (typeof document === 'undefined') return null;
 
   return createPortal(
-    <md-dialog
-      ref={setDialogRef}
-      role="dialog"
-      aria-modal="true"
-      aria-label="人工求助"
-      style={{
-        maxWidth: 'min(440px, calc(100vw - 32px))',
-        minWidth: '300px',
-        '--md-dialog-container-shape': '28px',
-      } as React.CSSProperties}
-    >
-      <div
-        slot="headline"
-        className="px-6 pt-6 pb-2 text-xl font-bold text-[var(--md-sys-color-on-surface)] flex items-center gap-2"
-      >
-        <md-icon className="text-[var(--md-sys-color-primary)]">support_agent</md-icon>
-        <span>人工求助</span>
-      </div>
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          key="trial-help-page"
+          role="dialog"
+          aria-modal="true"
+          aria-label="人工求助"
+          initial={{ opacity: 0, y: 28 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 28 }}
+          transition={{ duration: 0.25, ease: [0.32, 0.72, 0, 1] }}
+          className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex flex-col justify-between overflow-hidden overscroll-contain"
+        >
+          <header className="shrink-0 w-full bg-[var(--md-sys-color-surface)]">
+            <div className="w-full px-4 sm:px-8 py-2.5 flex items-center gap-1 sm:gap-2">
+              <md-icon-button onClick={handleCancel} aria-label="返回">
+                <md-icon>arrow_back</md-icon>
+              </md-icon-button>
+              <div className="flex items-center gap-2 min-w-0">
+                <md-icon
+                  className="text-[var(--md-sys-color-primary)]"
+                  style={{ '--md-icon-size': '22px' } as React.CSSProperties}
+                >
+                  support_agent
+                </md-icon>
+                <h2 className="text-sm sm:text-base font-bold text-[var(--md-sys-color-on-surface)] truncate leading-tight">
+                  人工求助
+                </h2>
+              </div>
+            </div>
+          </header>
 
-      <div slot="content" className="px-6 py-2 space-y-4">
-        <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)] bg-[var(--md-sys-color-surface-container-low)] p-3 rounded-xl">
-          此求助将直接发送至研究团队与校心理中心值班老师，与当前情景练习对话完全隔离，不会发送给模拟角色。
-        </p>
+          <main className="flex-1 w-full overflow-y-auto overscroll-contain flex justify-center">
+            <div className="w-full max-w-md p-4 sm:p-5 pb-8 space-y-4">
+              <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)] bg-[var(--md-sys-color-surface-container-low)] p-3 rounded-xl">
+                此求助将直接发送至研究团队与校心理中心值班老师，与当前情景练习对话完全隔离，不会发送给模拟角色。
+              </p>
 
-        <div className="space-y-2">
-          <div className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
-            求助类型
-          </div>
-          <md-chip-set aria-label="求助类型">
-            {HELP_CATEGORIES.map((item) => (
-              <md-filter-chip
-                key={item.value}
-                label={item.label}
-                aria-label={item.label}
-                selected={category === item.value}
-                data-category={item.value}
-                onClick={() => setCategory(item.value)}
+              <div className="space-y-2">
+                <div className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                  求助类型
+                </div>
+                <md-chip-set aria-label="求助类型">
+                  {HELP_CATEGORIES.map((item) => (
+                    <md-filter-chip
+                      key={item.value}
+                      label={item.label}
+                      aria-label={item.label}
+                      selected={category === item.value}
+                      data-category={item.value}
+                      onClick={() => setCategory(item.value)}
+                    />
+                  ))}
+                </md-chip-set>
+              </div>
+
+              <md-outlined-text-field
+                type="textarea"
+                rows={4}
+                label="请描述您遇到的问题"
+                placeholder="例如：页面加载异常、需要老师沟通协助，或其他疑问..."
+                value={description}
+                error={Boolean(errorText)}
+                error-text={errorText || undefined}
+                disabled={submitting}
+                className="w-full"
+                onInput={(e: Event) => {
+                  const target = e.target as HTMLInputElement | null;
+                  setDescription(target?.value ?? '');
+                  if (errorText) setErrorText(null);
+                }}
+                onChange={(e: Event) => {
+                  const target = e.target as HTMLInputElement | null;
+                  setDescription(target?.value ?? '');
+                }}
               />
-            ))}
-          </md-chip-set>
-        </div>
+            </div>
+          </main>
 
-        <md-outlined-text-field
-          type="textarea"
-          rows={4}
-          label="请描述您遇到的问题"
-          placeholder="例如：页面加载异常、需要老师沟通协助，或其他疑问..."
-          value={description}
-          error={Boolean(errorText)}
-          error-text={errorText || undefined}
-          disabled={submitting}
-          className="w-full"
-          onInput={(e: Event) => {
-            const target = e.target as HTMLInputElement | null;
-            setDescription(target?.value ?? '');
-            if (errorText) setErrorText(null);
-          }}
-          onChange={(e: Event) => {
-            const target = e.target as HTMLInputElement | null;
-            setDescription(target?.value ?? '');
-          }}
-        />
-      </div>
-
-      <div slot="actions" className="px-6 pb-6 pt-3 flex items-center justify-end gap-3">
-        <OutlinedButton
-          label="取消"
-          className="h-10 min-h-[40px] px-5 text-sm"
-          disabled={submitting}
-          onClick={handleCancel}
-        />
-        <PrimaryButton
-          label={submitting ? '提交中...' : '提交求助'}
-          icon="send"
-          className="h-10 min-h-[40px] px-5 text-sm"
-          disabled={submitting}
-          onClick={() => void handleSubmit()}
-        />
-      </div>
-    </md-dialog>,
+          <footer
+            className="shrink-0 w-full bg-transparent px-4 sm:px-8 py-3.5 flex justify-center z-10"
+            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.875rem)' }}
+          >
+            <div className="w-full max-w-md flex items-center justify-end gap-3">
+              <OutlinedButton
+                label="取消"
+                className="h-10 min-h-[40px] px-5 text-sm"
+                disabled={submitting}
+                onClick={handleCancel}
+              />
+              <PrimaryButton
+                label={submitting ? '提交中...' : '提交求助'}
+                icon="send"
+                className="h-10 min-h-[40px] px-5 text-sm"
+                disabled={submitting}
+                onClick={() => void handleSubmit()}
+              />
+            </div>
+          </footer>
+        </motion.div>
+      )}
+    </AnimatePresence>,
     document.body
   );
 };
