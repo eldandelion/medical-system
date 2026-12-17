@@ -43,7 +43,7 @@ jobs:
             printf '%s\n' "$ACR_PASSWORD" | docker login --username nick6333349371 --password-stdin crpi-94whiojrmibrfhj8-vpc.cn-shanghai.personal.cr.aliyuncs.com
             printf '%s\n' "$ACR_PASSWORD" | docker login --username nick6333349371 --password-stdin crpi-94whiojrmibrfhj8.cn-shanghai.personal.cr.aliyuncs.com
             for attempt in 1 2 3; do
-              if IMAGE_TAG="$IMAGE_TAG" docker compose pull backend frontend mobile; then
+              if IMAGE_TAG="$IMAGE_TAG" docker compose pull backend frontend mobile mist; then
                 break
               fi
               if [ "$attempt" -eq 3 ]; then
@@ -53,7 +53,7 @@ jobs:
               sleep 5
             done
             IMAGE_TAG="$IMAGE_TAG" docker compose up -d --remove-orphans
-            IMAGE_TAG="$IMAGE_TAG" docker compose up -d --no-deps --wait --wait-timeout 120 backend frontend mobile
+            IMAGE_TAG="$IMAGE_TAG" docker compose up -d --no-deps --wait --wait-timeout 120 backend frontend mobile mist
             if [ -f .env ]; then
               tmp_env=$(mktemp)
               grep -v '^IMAGE_TAG=' .env > "$tmp_env" || true

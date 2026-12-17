@@ -1,6 +1,9 @@
 package com.medicalsystem.backend.model
 
+import com.medicalsystem.backend.config.AssessmentCatalogLoader
 import com.medicalsystem.backend.exception.AssessmentValidationException
+import com.medicalsystem.backend.repository.AssessmentScaleRepositoryAdapter
+import com.medicalsystem.backend.service.ThreeTierScreeningEvaluator
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -186,6 +189,69 @@ class AssessmentScoringEngineTest {
         }
         assertTrue(exception.missingKeys.isEmpty())
         assertEquals(listOf("Q2"), exception.invalidKeys)
+    }
+
+    @Test
+    fun `scoreSectionOrNull and scoreLsasDetails score LSAS_SR 48 items and CSE 19 items with catalog parity`() {
+        val catalogLoader = AssessmentCatalogLoader().apply { init() }
+        val scaleRepo = AssessmentScaleRepositoryAdapter(catalogLoader).apply { init() }
+
+        val catalogCodes = scaleRepo.findAll().map { it.batteryCode }
+        assertTrue(catalogCodes.contains("lsas_sr"), "Catalog repository should include lsas_sr")
+        assertTrue(catalogCodes.contains("comm_self_efficacy"), "Catalog repository should include comm_self_efficacy")
+
+        val lsasScale = scaleRepo.findByBatteryCode("lsas_sr").orElseThrow()
+        assertEquals(48, lsasScale.totalQuestions)
+
+        // Build answers with fear=20 (first 20 fear items = 1, rest 0) and avoidance=19 (first 19 avoidance items = 1, rest 0)
+        val lsasAnswers = mutableMapOf<String, Any>()
+        for (i in 1..24) {
+            lsasAnswers["lsas_%02d_fear".format(i)] = if (i <= 20) 1 else 0
+            lsasAnswers["lsas_%02d_avoidance".format(i)] = if (i <= 19) 1 else 0
+        }
+        assertDoesNotThrow { AssessmentScoringEngine.validateAnswers(lsasScale, lsasAnswers) }
+
+        val lsasTest = AssessmentScoringEngine.scoreSectionOrNull(1L, lsasScale.sections.first(), lsasAnswers, 200L)
+        assertNotNull(lsasTest)
+        assertEquals(PsychometricTestType.LSAS_SR, lsasTest!!.testType)
+        assertEquals(39, lsasTest.score.points)
+        assertEquals(144, lsasTest.score.max)
+
+        val lsasDetails = AssessmentScoringEngine.scoreLsasDetails(lsasAnswers)
+        assertEquals(20, lsasDetails.fearScore)
+        assertEquals(19, lsasDetails.avoidanceScore)
+        assertEquals(39, lsasDetails.totalScore)
+        assertTrue(lsasDetails.meetsThreshold38)
+
+        val belowThresholdAnswers = lsasAnswers.toMutableMap().apply { put("lsas_20_fear", 0); put("lsas_19_avoidance", 0) }
+        val belowDetails = AssessmentScoringEngine.scoreLsasDetails(belowThresholdAnswers)
+        assertEquals(37, belowDetails.totalScore)
+        assertFalse(belowDetails.meetsThreshold38)
+
+        val cseScale = scaleRepo.findByBatteryCode("comm_self_efficacy").orElseThrow()
+        assertEquals(19, cseScale.totalQuestions)
+        val cseAnswers = (1..19).associate { "cse_%02d".format(it) to 5 }
+        assertDoesNotThrow { AssessmentScoringEngine.validateAnswers(cseScale, cseAnswers) }
+
+        val cseTest = AssessmentScoringEngine.scoreSectionOrNull(1L, cseScale.sections.first(), cseAnswers, 201L)
+        assertNotNull(cseTest)
+        assertEquals(PsychometricTestType.COMM_SELF_EFFICACY, cseTest!!.testType)
+        assertEquals(95, cseTest.score.points)
+        assertEquals(133, cseTest.score.max)
+
+        // Ensure zero ThreeTierScreeningEvaluator collisions
+        val evaluator = ThreeTierScreeningEvaluator()
+        val screening = evaluator.screen(lsasAnswers + cseAnswers, "20240002")
+        assertEquals(ThreeTierScreeningEvaluator.DangerLevel.LOW, screening.dangerLevel)
+        assertFalse(screening.layer2Positive)
+        assertEquals(0, screening.ghq12BinaryTotal)
+        assertEquals(0, screening.otherRiskFactorCount)
+
+        // Verify existing 1-based ordinal stability (1..13 unchanged, new types at 14..15)
+        assertEquals(0, PsychometricTestType.PHQ_9.ordinal)
+        assertEquals(12, PsychometricTestType.ASRS.ordinal)
+        assertEquals(13, PsychometricTestType.LSAS_SR.ordinal)
+        assertEquals(14, PsychometricTestType.COMM_SELF_EFFICACY.ordinal)
     }
 }
 

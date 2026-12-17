@@ -47,10 +47,31 @@ class NotificationEnumsTest {
     }
 
     @Test
+    fun testNotificationMessageCodeTrialHelpRequest() {
+        val code = NotificationMessageCode.TRIAL_HELP_REQUEST
+        assertEquals(38, code.code)
+        assertEquals(code, NotificationMessageCode.fromCode(38))
+
+        val allCodes = NotificationMessageCode.entries.map { it.code }
+        assertEquals(allCodes.size, allCodes.toSet().size)
+    }
+
+    @Test
     fun testNotificationActionTypeViewStudent() {
         val action = NotificationActionType.VIEW_STUDENT
         assertEquals(11, action.code)
         assertEquals(action, NotificationActionType.fromCode(11))
+
+        // Codes must be unique
+        val allCodes = NotificationActionType.entries.map { it.code }
+        assertEquals(allCodes.size, allCodes.toSet().size)
+    }
+
+    @Test
+    fun testNotificationActionTypeOpenDailyMeasure() {
+        val action = NotificationActionType.OPEN_DAILY_MEASURE
+        assertEquals(12, action.code)
+        assertEquals(action, NotificationActionType.fromCode(12))
 
         // Codes must be unique
         val allCodes = NotificationActionType.entries.map { it.code }

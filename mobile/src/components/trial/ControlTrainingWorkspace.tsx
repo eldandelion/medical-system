@@ -1,0 +1,572 @@
+/**
+ * Control Group Training Workspace (Mobile MD3)
+ * Structured scripted practice for Days 2/4/6 with preset reply <md-filter-chip> options,
+ * <md-outlined-text-field> reflection input, fixed <md-checkbox> self-check checklist,
+ * re-practice steps, completion summary, post-session check, and isolated "人工求助" modal.
+ */
+
+import React, { useMemo, useState } from 'react';
+import {
+  ControlPresetOptionDto,
+  intakeApi,
+  TrialPracticeSessionDto,
+  TrialSessionAction,
+} from '../../api/intakeApi';
+import { useOptionalAuth } from '../../contexts/AuthContext';
+import { useSnackbar } from '../../contexts/SnackbarContext';
+import { QuestionnairePlayerPage } from '../../pages/QuestionnairePlayerPage';
+import { OutlinedButton, PrimaryButton, SecondaryButton } from '../common/Buttons';
+import { TrialHelpModal } from './TrialHelpModal';
+import {
+  createIdempotencyKey,
+  PostSessionRatingSection,
+  PracticeSessionHeader,
+  useSessionTimers,
+} from './trialSessionShared';
+
+export interface ControlTrainingWorkspaceProps {
+  session: TrialPracticeSessionDto;
+  studentNumber?: string;
+  onBack: () => void;
+  onSessionUpdated?: (session: TrialPracticeSessionDto) => void;
+}
+
+export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> = ({
+  session: initialSession,
+  studentNumber,
+  onBack,
+  onSessionUpdated,
+}) => {
+  const auth = useOptionalAuth();
+  const { showSnackbar } = useSnackbar();
+  const resolvedStudentNumber = studentNumber || auth?.student?.studentNumber || '';
+
+  const [session, setSession] = useState<TrialPracticeSessionDto>(initialSession);
+  const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
+  const [reflectionText, setReflectionText] = useState('');
+  const [checkedItems, setCheckedItems] = useState<Record<number, boolean>>({});
+
+  const [sendingTurn, setSendingTurn] = useState(false);
+  const [syncingChecklist, setSyncingChecklist] = useState(false);
+  const [loadingReport, setLoadingReport] = useState(false);
+  const [stateUpdating, setStateUpdating] = useState(false);
+  const [repracticing, setRepracticing] = useState(false);
+  const [repracticeNote, setRepracticeNote] = useState('');
+
+  const [postMood, setPostMood] = useState<number>(initialSession.postMood ?? 6);
+  const [postBurden, setPostBurden] = useState<number>(initialSession.postBurden ?? 2);
+  const [savingRatings, setSavingRatings] = useState(false);
+  const [postCheckOpen, setPostCheckOpen] = useState(false);
+  const [postCheckCompleted, setPostCheckCompleted] = useState(false);
+  const [helpModalOpen, setHelpModalOpen] = useState(false);
+
+  const {
+    activeSeconds,
+    technicalIssueSeconds,
+    isTechnicalWait,
+    toggleTechnicalWait,
+  } = useSessionTimers(
+    session.activeSeconds,
+    session.technicalIssueSeconds,
+    session.state
+  );
+
+  const applySessionUpdate = (updated: TrialPracticeSessionDto) => {
+    setSession(updated);
+    onSessionUpdated?.(updated);
+  };
+
+  const script = session.controlScript ?? null;
+  const nextTurnNumber = session.transcript.length + 1;
+  const isActive = session.state === 'ACTIVE';
+  const hasDialogue = session.transcript.length > 0;
+  const isTerminal = session.state === 'SKIPPED' || session.state === 'ABANDONED';
+  const hasReport = Boolean(session.report);
+
+  const presetOptionsForTurn: ControlPresetOptionDto[] = useMemo(() => {
+    if (!script?.presetReplyOptions?.length) return [];
+    const matching = script.presetReplyOptions.filter(
+      (opt) => opt.turnNumber === nextTurnNumber
+    );
+    return matching.length > 0 ? matching : script.presetReplyOptions;
+  }, [script, nextTurnNumber]);
+
+  const checklistItems: string[] = useMemo(() => {
+    if (script?.fixedChecklist?.length) return script.fixedChecklist;
+    const lastCoaching = session.coachingHistory[session.coachingHistory.length - 1];
+    return lastCoaching?.checklist ?? [];
+  }, [script, session.coachingHistory]);
+
+  const checkedCount = checklistItems.filter((_, idx) => Boolean(checkedItems[idx])).length;
+
+  const handleSelectPreset = (opt: ControlPresetOptionDto) => {
+    if (!isActive || sendingTurn) return;
+    if (selectedPresetId === opt.id) {
+      setSelectedPresetId(null);
+      return;
+    }
+    setSelectedPresetId(opt.id);
+    setReflectionText(opt.text);
+  };
+
+  const handleToggleChecklist = (index: number, nextChecked?: boolean) => {
+    setCheckedItems((prev) => ({
+      ...prev,
+      [index]: nextChecked !== undefined ? nextChecked : !prev[index],
+    }));
+  };
+
+  const handleSubmitTurn = async () => {
+    if (!isActive || sendingTurn) return;
+    const trimmed = reflectionText.trim();
+    if (!trimmed && !selectedPresetId) return;
+
+    setSendingTurn(true);
+    try {
+      const updated = await intakeApi.submitTrialTurn(session.id, {
+        ...(trimmed ? { userText: trimmed } : {}),
+        ...(selectedPresetId ? { presetOptionId: selectedPresetId } : {}),
+        firstResponse:
+          session.transcript.length === 0
+            ? trimmed ||
+              presetOptionsForTurn.find((o) => o.id === selectedPresetId)?.text
+            : undefined,
+        activeSeconds,
+        technicalIssueSeconds,
+        clientEventAt: new Date().toISOString(),
+        idempotencyKey: createIdempotencyKey(),
+      });
+      applySessionUpdate(updated);
+      setReflectionText('');
+      setSelectedPresetId(null);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : '提交练习回应失败，请重试';
+      showSnackbar({ message, variant: 'error', icon: 'error' });
+    } finally {
+      setSendingTurn(false);
+    }
+  };
+
+  const handleSyncChecklist = async () => {
+    if (!isActive || !hasDialogue || syncingChecklist) return;
+    setSyncingChecklist(true);
+    try {
+      const updated = await intakeApi.requestTrialCoaching(session.id, {
+        activeSeconds,
+        technicalIssueSeconds,
+        clientEventAt: new Date().toISOString(),
+        idempotencyKey: createIdempotencyKey(),
+      });
+      applySessionUpdate(updated);
+      showSnackbar({ message: '已记录自查清单状态', icon: 'checklist' });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : '记录自查清单失败';
+      showSnackbar({ message, variant: 'error', icon: 'error' });
+    } finally {
+      setSyncingChecklist(false);
+    }
+  };
+
+  const handleRequestSummary = async () => {
+    if (!hasDialogue || isTerminal || loadingReport) return;
+    setLoadingReport(true);
+    try {
+      const updated = await intakeApi.requestTrialReport(session.id, {
+        postMood,
+        postBurden,
+        activeSeconds,
+        technicalIssueSeconds,
+        clientEventAt: new Date().toISOString(),
+        idempotencyKey: createIdempotencyKey(),
+      });
+      applySessionUpdate(updated);
+      showSnackbar({ message: '已完成本次标准化脚本练习小结', icon: 'task_alt' });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : '生成练习小结失败';
+      showSnackbar({ message, variant: 'error', icon: 'error' });
+    } finally {
+      setLoadingReport(false);
+    }
+  };
+
+  const handleRepractice = async () => {
+    if (isTerminal || repracticing) return;
+    setRepracticing(true);
+    try {
+      const updated = await intakeApi.recordTrialRepractice(session.id, 'COMPLETED', {
+        note: repracticeNote.trim() || undefined,
+        activeSeconds,
+        technicalIssueSeconds,
+        clientEventAt: new Date().toISOString(),
+      });
+      applySessionUpdate(updated);
+      setRepracticeNote('');
+      showSnackbar({
+        message: `已完成再练巩固（累计 ${updated.repracticeCount} 次）`,
+        icon: 'replay',
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : '记录再练失败';
+      showSnackbar({ message, variant: 'error', icon: 'error' });
+    } finally {
+      setRepracticing(false);
+    }
+  };
+
+  const handleStateAction = async (action: TrialSessionAction) => {
+    if (stateUpdating) return;
+    setStateUpdating(true);
+    try {
+      const updated = await intakeApi.updateTrialSessionState(session.id, {
+        action,
+        activeSeconds,
+        technicalIssueSeconds,
+        clientEventAt: new Date().toISOString(),
+      });
+      applySessionUpdate(updated);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : '更新练习状态失败';
+      showSnackbar({ message, variant: 'error', icon: 'error' });
+    } finally {
+      setStateUpdating(false);
+    }
+  };
+
+  const handleSaveRatings = async () => {
+    if (savingRatings) return;
+    setSavingRatings(true);
+    try {
+      const updated = await intakeApi.updateTrialSessionState(session.id, {
+        action: 'COMPLETE',
+        postMood,
+        postBurden,
+        activeSeconds,
+        technicalIssueSeconds,
+        clientEventAt: new Date().toISOString(),
+      });
+      applySessionUpdate(updated);
+      showSnackbar({ message: '已保存练习后心情与负担评分', icon: 'check_circle' });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : '保存评分失败';
+      showSnackbar({ message, variant: 'error', icon: 'error' });
+    } finally {
+      setSavingRatings(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-40 bg-[var(--md-sys-color-surface)] flex flex-col overflow-hidden">
+      <PracticeSessionHeader
+        session={session}
+        armLabel="标准化书面练习"
+        activeSeconds={activeSeconds}
+        technicalIssueSeconds={technicalIssueSeconds}
+        isTechnicalWait={isTechnicalWait}
+        stateUpdating={stateUpdating}
+        onToggleTechnicalWait={toggleTechnicalWait}
+        onStateAction={(action) => void handleStateAction(action)}
+        onOpenHelp={() => setHelpModalOpen(true)}
+        onBack={onBack}
+      />
+
+      <main className="flex-1 overflow-y-auto overscroll-contain px-4 py-4">
+        <div className="max-w-md mx-auto space-y-4 pb-8">
+          {/* Scenario Context & Fixed Prompt */}
+          {script && (
+            <section
+              aria-label="情境脚本说明"
+              className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]">
+                  主题：{script.theme}
+                </span>
+                <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                  第 {session.transcript.length} / {script.npcTurns.length || 3} 轮
+                </span>
+              </div>
+
+              <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface)]">
+                {script.scenarioContext}
+              </p>
+
+              <div className="p-3 rounded-xl bg-[var(--md-sys-color-secondary-container)]/40 text-xs leading-relaxed text-[var(--md-sys-color-on-surface)]">
+                <span className="font-semibold text-[var(--md-sys-color-primary)]">引导提示：</span>
+                {script.fixedPrompt}
+              </div>
+            </section>
+          )}
+
+          {/* Dialogue History */}
+          {session.transcript.length > 0 && (
+            <section aria-label="脚本练习记录" className="space-y-3">
+              {session.transcript.map((turn) => (
+                <div key={`${turn.turnNumber}-${turn.timestamp}`} className="space-y-2">
+                  <div className="flex justify-end">
+                    <div className="max-w-[85%] rounded-2xl rounded-tr-sm px-4 py-2.5 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-sm leading-relaxed">
+                      {turn.userText}
+                    </div>
+                  </div>
+                  <div className="flex justify-start">
+                    <div className="max-w-[85%] rounded-2xl rounded-tl-sm px-4 py-2.5 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] text-sm leading-relaxed">
+                      {turn.npcText}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </section>
+          )}
+
+          {/* Preset Reply Chips + Reflection Input */}
+          {!hasReport && !isTerminal && (
+            <section className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 space-y-3">
+              {presetOptionsForTurn.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
+                    选择预设回应句式（可直接发送或编辑后发送）
+                  </div>
+                  <md-chip-set aria-label="预设回应选项">
+                    {presetOptionsForTurn.map((opt) => (
+                      <md-filter-chip
+                        key={opt.id}
+                        label={opt.label}
+                        aria-label={opt.label}
+                        selected={selectedPresetId === opt.id}
+                        disabled={!isActive || sendingTurn}
+                        onClick={() => handleSelectPreset(opt)}
+                      />
+                    ))}
+                  </md-chip-set>
+                </div>
+              )}
+
+              <md-outlined-text-field
+                type="textarea"
+                rows={3}
+                label="您的书面回应 / 练习反思"
+                placeholder="可点击上方预设句式后修改，或直接写下您的表达..."
+                value={reflectionText}
+                disabled={!isActive || sendingTurn}
+                className="w-full bg-[var(--md-sys-color-surface)] rounded-xl"
+                onInput={(e: Event) => {
+                  const target = e.target as HTMLInputElement | null;
+                  setReflectionText(target?.value ?? '');
+                }}
+                onChange={(e: Event) => {
+                  const target = e.target as HTMLInputElement | null;
+                  setReflectionText(target?.value ?? '');
+                }}
+              />
+
+              <div className="flex justify-end">
+                <PrimaryButton
+                  label={sendingTurn ? '提交中...' : '提交本轮回应'}
+                  icon="send"
+                  className="h-10 min-h-[40px] px-5 text-xs rounded-full"
+                  iconSize="18px"
+                  disabled={!isActive || sendingTurn || (!reflectionText.trim() && !selectedPresetId)}
+                  onClick={() => void handleSubmitTurn()}
+                />
+              </div>
+            </section>
+          )}
+
+          {/* Fixed Self-Check Checklist */}
+          {checklistItems.length > 0 && (
+            <section
+              aria-label="自我核对清单"
+              className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+                  固定自我核对清单
+                </h3>
+                <span className="text-xs font-mono font-semibold text-[var(--md-sys-color-primary)]">
+                  {checkedCount} / {checklistItems.length}
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                {checklistItems.map((item, idx) => {
+                  const isChecked = Boolean(checkedItems[idx]);
+                  return (
+                    <div
+                      key={idx}
+                      className="flex items-start gap-2.5 p-2.5 rounded-xl bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)]/40 cursor-pointer"
+                      onClick={() => handleToggleChecklist(idx)}
+                    >
+                      <md-checkbox
+                        checked={isChecked}
+                        aria-label={item}
+                        onClick={(e: React.MouseEvent) => e.stopPropagation()}
+                        onChange={(e: Event) => {
+                          const target = e.target as HTMLInputElement | null;
+                          handleToggleChecklist(idx, Boolean(target?.checked));
+                        }}
+                      />
+                      <span className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface)] pt-0.5">
+                        {item}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                  {session.coachingHistory.length > 0
+                    ? `已同步核对记录 ${session.coachingHistory.length} 次`
+                    : '完成一轮回应后可同步核对记录'}
+                </span>
+                <SecondaryButton
+                  label={syncingChecklist ? '同步中...' : '同步核对记录'}
+                  icon="checklist"
+                  className="h-9 min-h-[36px] px-4 text-xs rounded-full"
+                  iconSize="16px"
+                  disabled={!isActive || !hasDialogue || syncingChecklist}
+                  onClick={() => void handleSyncChecklist()}
+                />
+              </div>
+            </section>
+          )}
+
+          {/* Re-practice Steps Card */}
+          {(script?.repracticeSteps?.length || hasDialogue) && !isTerminal && (
+            <section
+              aria-label="难点再练步骤"
+              className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+                  巩固再练步骤
+                </h3>
+                <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                  已再练 {session.repracticeCount} 次
+                </span>
+              </div>
+
+              {script?.repracticeSteps && script.repracticeSteps.length > 0 && (
+                <ol className="space-y-1.5">
+                  {script.repracticeSteps.map((step) => (
+                    <li
+                      key={step.step}
+                      className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface)] bg-[var(--md-sys-color-surface)] px-3 py-2 rounded-xl"
+                    >
+                      <span className="font-semibold text-[var(--md-sys-color-primary)] mr-1.5">
+                        第 {step.step} 步：
+                      </span>
+                      {step.instruction}
+                    </li>
+                  ))}
+                </ol>
+              )}
+
+              <md-outlined-text-field
+                type="textarea"
+                rows={2}
+                label="再练巩固记录（可选）"
+                placeholder="写下你调整后的表达或练习体会..."
+                value={repracticeNote}
+                disabled={repracticing}
+                className="w-full"
+                onInput={(e: Event) => {
+                  const target = e.target as HTMLInputElement | null;
+                  setRepracticeNote(target?.value ?? '');
+                }}
+              />
+
+              <SecondaryButton
+                label={repracticing ? '记录中...' : '针对难点再练一次'}
+                icon="replay"
+                className="h-10 min-h-[40px] px-4 text-xs rounded-full"
+                iconSize="18px"
+                disabled={repracticing}
+                onClick={() => void handleRepractice()}
+              />
+            </section>
+          )}
+
+          {/* Completion Summary & Post-Session Check */}
+          {!hasReport && hasDialogue && !isTerminal && (
+            <section className="space-y-3">
+              <PostSessionRatingSection
+                trialDay={session.trialDay}
+                postMood={postMood}
+                postBurden={postBurden}
+                onPostMoodChange={setPostMood}
+                onPostBurdenChange={setPostBurden}
+                postCheckCompleted={postCheckCompleted}
+                onOpenPostCheck={() => setPostCheckOpen(true)}
+              />
+
+              <PrimaryButton
+                label={loadingReport ? '正在生成小结...' : '生成练习小结'}
+                icon="summarize"
+                className="w-full h-12 min-h-[48px] rounded-full text-sm font-semibold"
+                disabled={loadingReport || sendingTurn}
+                onClick={() => void handleRequestSummary()}
+              />
+            </section>
+          )}
+
+          {hasReport && (
+            <section
+              aria-label="练习完成小结"
+              className="space-y-4"
+            >
+              <div className="rounded-2xl p-4 bg-[var(--md-sys-color-primary-container)]/40 border border-[var(--md-sys-color-primary)]/30 space-y-2">
+                <div className="flex items-center gap-2 text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+                  <md-icon className="text-[var(--md-sys-color-primary)]">task_alt</md-icon>
+                  <span>本次标准化脚本练习已完成</span>
+                </div>
+                <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+                  您已完成 {session.transcript.length} 轮书面练习回应，累计再练 {session.repracticeCount} 次。
+                </p>
+              </div>
+
+              <PostSessionRatingSection
+                trialDay={session.trialDay}
+                postMood={postMood}
+                postBurden={postBurden}
+                onPostMoodChange={setPostMood}
+                onPostBurdenChange={setPostBurden}
+                postCheckCompleted={postCheckCompleted}
+                onOpenPostCheck={() => setPostCheckOpen(true)}
+                showSaveRatingsButton
+                savingRatings={savingRatings}
+                onSaveRatings={() => void handleSaveRatings()}
+              />
+
+              <OutlinedButton
+                label="返回训练中心"
+                className="w-full h-11 min-h-[44px] rounded-full text-sm"
+                onClick={onBack}
+              />
+            </section>
+          )}
+        </div>
+      </main>
+
+      <TrialHelpModal
+        open={helpModalOpen}
+        trialDay={session.trialDay}
+        sessionId={session.id}
+        onClose={() => setHelpModalOpen(false)}
+      />
+
+      {postCheckOpen && (
+        <QuestionnairePlayerPage
+          scaleCode="trial_post_session_check"
+          studentNumber={resolvedStudentNumber}
+          trialTimepoint={`DAY_${session.trialDay}`}
+          onClose={(completed) => {
+            setPostCheckOpen(false);
+            if (completed) {
+              setPostCheckCompleted(true);
+            }
+          }}
+        />
+      )}
+    </div>
+  );
+};

@@ -288,4 +288,114 @@ class ScaleControllerIntegrationTest {
             .andExpect(jsonPath("$[0].status").value("IN_PROGRESS"))
             .andExpect(jsonPath("$[0].answeredCount").value(3))
     }
+
+    @Test
+    fun `testRepeatTrialTimepointAssignment_DraftSubmitAndLatestSubmission`() {
+        assessmentAssignmentJpaRepository.deleteAll()
+
+        val t0Answers = (1..24).flatMap { i ->
+            listOf(
+                "lsas_%02d_fear".format(i) to 2,
+                "lsas_%02d_avoidance".format(i) to 2
+            )
+        }.toMap()
+
+        val now = java.time.LocalDateTime.now()
+        assessmentAssignmentJpaRepository.save(
+            AssessmentAssignmentEntity(
+                student = studentEntity,
+                assignedByUser = studentUser,
+                batteryCode = "lsas_sr",
+                status = AssessmentStatus.COMPLETED,
+                assignedAt = now.minusDays(7),
+                completedAt = now.minusDays(6),
+                answersJson = objectMapper.writeValueAsString(t0Answers),
+                trialTimepoint = "T0"
+            )
+        )
+        assessmentAssignmentJpaRepository.save(
+            AssessmentAssignmentEntity(
+                student = studentEntity,
+                assignedByUser = studentUser,
+                batteryCode = "lsas_sr",
+                status = AssessmentStatus.PENDING,
+                assignedAt = now,
+                trialTimepoint = "T1"
+            )
+        )
+
+        val t0Found = assessmentAssignmentJpaRepository.findByStudentIdAndBatteryCodeAndTrialTimepoint(
+            studentEntity.id, "lsas_sr", "T0"
+        )
+        val t1Found = assessmentAssignmentJpaRepository.findByStudentIdAndBatteryCodeAndTrialTimepoint(
+            studentEntity.id, "lsas_sr", "T1"
+        )
+        assertNotNull(t0Found)
+        assertNotNull(t1Found)
+        assertEquals(AssessmentStatus.COMPLETED, t0Found!!.status)
+        assertEquals(AssessmentStatus.PENDING, t1Found!!.status)
+
+        // List scales prefers active PENDING assignment over prior COMPLETED T0
+        mockMvc.perform(get("/api/scales"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$[0].code").value("lsas_sr"))
+            .andExpect(jsonPath("$[0].status").value("NOT_STARTED"))
+            .andExpect(jsonPath("$[0].questionCount").value(48))
+
+        // Draft saves cleanly because a PENDING T1 assignment exists
+        val draftReq = SaveDraftRequest(answers = mapOf("lsas_01_fear" to 1), updatedAt = 1700000001000L)
+        mockMvc.perform(
+            put("/api/scales/lsas_sr/draft")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(draftReq))
+        )
+            .andExpect(status().isNoContent)
+
+        mockMvc.perform(get("/api/scales/lsas_sr/draft"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.answers.lsas_01_fear").value(1))
+
+        mockMvc.perform(get("/api/scales"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$[0].status").value("IN_PROGRESS"))
+            .andExpect(jsonPath("$[0].answeredCount").value(1))
+
+        // Submit T1 answers
+        val t1Answers = (1..24).flatMap { i ->
+            listOf(
+                "lsas_%02d_fear".format(i) to (if (i <= 20) 1 else 0),
+                "lsas_%02d_avoidance".format(i) to (if (i <= 19) 1 else 0)
+            )
+        }.toMap()
+        val submitReq = SubmitScaleRequest(answers = t1Answers)
+
+        mockMvc.perform(
+            post("/api/scales/lsas_sr/submit")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(submitReq))
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.scaleCode").value("lsas_sr"))
+            .andExpect(jsonPath("$.status").value("COMPLETED"))
+
+        val t1After = assessmentAssignmentJpaRepository.findByStudentIdAndBatteryCodeAndTrialTimepoint(
+            studentEntity.id, "lsas_sr", "T1"
+        )
+        assertEquals(AssessmentStatus.COMPLETED, t1After?.status)
+
+        // GET /submission returns latest completed (T1) answers, not T0
+        mockMvc.perform(get("/api/scales/lsas_sr/submission"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.scaleCode").value("lsas_sr"))
+            .andExpect(jsonPath("$.answers.lsas_01_fear").value(1))
+            .andExpect(jsonPath("$.answers.lsas_24_fear").value(0))
+
+        // Further submit without pending assignment returns 409 Conflict
+        mockMvc.perform(
+            post("/api/scales/lsas_sr/submit")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(submitReq))
+        )
+            .andExpect(status().isConflict)
+    }
 }

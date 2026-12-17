@@ -29,12 +29,20 @@ import { DashboardResponseDto, Referral, TrialAdminMetricsDto } from '../types';
 import { useDashboardActivity } from '../hooks/useDashboardActivity';
 import { mapActivityTypeToUI } from '../utils/activityMapper';
 import { resolveActivityNavigation } from '../utils/activityNavigation';
+import { TrialCohortView } from '../components/trial/TrialCohortView';
+import { TrialProgressAndSupportView } from '../components/trial/TrialProgressAndSupportView';
+import { BlindBehavioralRatingView } from '../components/trial/BlindBehavioralRatingView';
+import { MistFeedbackAuditAndExportView } from '../components/trial/MistFeedbackAuditAndExportView';
 
 export const TrialAdminTabs = {
   DASHBOARD: 'Dashboard',
   NOTIFICATIONS: 'Notifications',
   STAFF: 'Staff',
   REFERRAL_MANAGEMENT: 'Referral Management',
+  TRIAL_COHORT: 'Trial Cohort',
+  TRIAL_PROGRESS: 'Trial Progress',
+  BLIND_RATING: 'Blind Rating',
+  MIST_AUDIT_EXPORT: 'Mist Audit Export',
   SECURITY: 'Security & Consent',
 } as const;
 
@@ -45,6 +53,10 @@ const TRIAL_ADMIN_TAB_TITLES: Record<TrialAdminPageName, string> = {
   [TrialAdminTabs.NOTIFICATIONS]: '通知中心',
   [TrialAdminTabs.STAFF]: '人员管理',
   [TrialAdminTabs.REFERRAL_MANAGEMENT]: '转诊管理',
+  [TrialAdminTabs.TRIAL_COHORT]: '试验入组与随机',
+  [TrialAdminTabs.TRIAL_PROGRESS]: '试验进度与支持',
+  [TrialAdminTabs.BLIND_RATING]: '盲法评分队列',
+  [TrialAdminTabs.MIST_AUDIT_EXPORT]: 'MIST审计与导出',
   [TrialAdminTabs.SECURITY]: '隐私安全'
 };
 
@@ -199,7 +211,37 @@ export function TrialAdminPage() {
         return (
           <>
             <CanvasHeader title={TRIAL_ADMIN_TAB_TITLES[activePage]} />
-            <NotificationsView />
+            <NotificationsView
+              onViewTrialHelp={() => handlePageChange(TrialAdminTabs.TRIAL_PROGRESS)}
+            />
+          </>
+        );
+      case TrialAdminTabs.TRIAL_COHORT:
+        return (
+          <>
+            <CanvasHeader title={TRIAL_ADMIN_TAB_TITLES[activePage]} />
+            <TrialCohortView />
+          </>
+        );
+      case TrialAdminTabs.TRIAL_PROGRESS:
+        return (
+          <>
+            <CanvasHeader title={TRIAL_ADMIN_TAB_TITLES[activePage]} />
+            <TrialProgressAndSupportView />
+          </>
+        );
+      case TrialAdminTabs.BLIND_RATING:
+        return (
+          <>
+            <CanvasHeader title={TRIAL_ADMIN_TAB_TITLES[activePage]} />
+            <BlindBehavioralRatingView />
+          </>
+        );
+      case TrialAdminTabs.MIST_AUDIT_EXPORT:
+        return (
+          <>
+            <CanvasHeader title={TRIAL_ADMIN_TAB_TITLES[activePage]} />
+            <MistFeedbackAuditAndExportView />
           </>
         );
       case TrialAdminTabs.STAFF:
@@ -310,6 +352,10 @@ export function TrialAdminPage() {
         {/* Note: Student Management is removed for Trial Admin */}
         <NavItem icon="engineering" label="人员管理" active={activePage === TrialAdminTabs.STAFF} onClick={() => handlePageChange(TrialAdminTabs.STAFF)} />
         <NavItem icon="assignment_turned_in" label="转诊管理" active={activePage === TrialAdminTabs.REFERRAL_MANAGEMENT} onClick={() => handlePageChange(TrialAdminTabs.REFERRAL_MANAGEMENT)} />
+        <NavItem icon="science" label="试验入组与随机" active={activePage === TrialAdminTabs.TRIAL_COHORT} onClick={() => handlePageChange(TrialAdminTabs.TRIAL_COHORT)} />
+        <NavItem icon="monitoring" label="试验进度与支持" active={activePage === TrialAdminTabs.TRIAL_PROGRESS} onClick={() => handlePageChange(TrialAdminTabs.TRIAL_PROGRESS)} />
+        <NavItem icon="rate_review" label="盲法评分队列" active={activePage === TrialAdminTabs.BLIND_RATING} onClick={() => handlePageChange(TrialAdminTabs.BLIND_RATING)} />
+        <NavItem icon="download" label="MIST审计与导出" active={activePage === TrialAdminTabs.MIST_AUDIT_EXPORT} onClick={() => handlePageChange(TrialAdminTabs.MIST_AUDIT_EXPORT)} />
         {/* <NavItem icon="security" label="隐私安全" active={activePage === TrialAdminTabs.SECURITY} onClick={() => handlePageChange(TrialAdminTabs.SECURITY)} /> */}
       </Sidebar>
 

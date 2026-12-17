@@ -1,0 +1,131 @@
+package com.medicalsystem.backend.config
+
+import com.fasterxml.jackson.core.type.TypeReference
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import jakarta.annotation.PostConstruct
+import org.springframework.core.io.ClassPathResource
+import org.springframework.stereotype.Component
+
+data class ControlNpcTurn(
+    val turnNumber: Int = 1,
+    val npcName: String = "",
+    val npcText: String = ""
+)
+
+data class ControlPresetOption(
+    val id: String = "",
+    val turnNumber: Int = 1,
+    val label: String = "",
+    val text: String = ""
+)
+
+data class ControlRepracticeStep(
+    val step: Int = 1,
+    val instruction: String = ""
+)
+
+data class ControlScriptScenario(
+    val dayNumber: Int = 2,
+    val practiceNumber: Int = 1,
+    val theme: String = "",
+    val title: String = "",
+    val scenarioContext: String = "",
+    val fixedPrompt: String = "",
+    val npcTurns: List<ControlNpcTurn> = emptyList(),
+    val presetReplyOptions: List<ControlPresetOption> = emptyList(),
+    val fixedChecklist: List<String> = emptyList(),
+    val repracticeSteps: List<ControlRepracticeStep> = emptyList()
+)
+
+data class BehavioralRubricLevel(
+    val score: Int = 0,
+    val label: String = ""
+)
+
+data class BehavioralRubricCriterion(
+    val id: String = "",
+    val name: String = "",
+    val description: String = "",
+    val maxScore: Int = 2,
+    val levels: List<BehavioralRubricLevel> = emptyList()
+)
+
+data class BehavioralRubric(
+    val totalMax: Int = 4,
+    val criteria: List<BehavioralRubricCriterion> = emptyList()
+)
+
+data class BehavioralTaskDefinition(
+    val timepoint: String = "",
+    val dayNumber: Int = 1,
+    val scenarioCode: String = "",
+    val title: String = "",
+    val prompt: String = "",
+    val turn1FixedNpcReply: String = "",
+    val turn2ClosingNpcReply: String = "",
+    val rubric: BehavioralRubric = BehavioralRubric()
+)
+
+@Component
+class TrialScriptCatalog {
+    private val objectMapper: ObjectMapper = jacksonObjectMapper()
+    private var controlScriptsByDay: Map<Int, ControlScriptScenario> = emptyMap()
+    private var controlScriptsByPractice: Map<Int, ControlScriptScenario> = emptyMap()
+    private var behavioralTasksByTimepoint: Map<String, BehavioralTaskDefinition> = emptyMap()
+
+    @PostConstruct
+    fun init() {
+        load()
+    }
+
+    fun load() {
+        val controlResource = ClassPathResource("trial/control_scripts.json")
+        if (controlResource.exists()) {
+            controlResource.inputStream.use { input ->
+                val list: List<ControlScriptScenario> = objectMapper.readValue(
+                    input,
+                    object : TypeReference<List<ControlScriptScenario>>() {}
+                )
+                controlScriptsByDay = list.associateBy { it.dayNumber }
+                controlScriptsByPractice = list.associateBy { it.practiceNumber }
+            }
+        }
+
+        val tasksResource = ClassPathResource("trial/behavioral_tasks.json")
+        if (tasksResource.exists()) {
+            tasksResource.inputStream.use { input ->
+                val list: List<BehavioralTaskDefinition> = objectMapper.readValue(
+                    input,
+                    object : TypeReference<List<BehavioralTaskDefinition>>() {}
+                )
+                behavioralTasksByTimepoint = list.associateBy { it.timepoint.trim().uppercase() }
+            }
+        }
+    }
+
+    fun getControlScriptByDay(dayNumber: Int): ControlScriptScenario? {
+        if (controlScriptsByDay.isEmpty()) load()
+        return controlScriptsByDay[dayNumber]
+    }
+
+    fun getControlScriptByPractice(practiceNumber: Int): ControlScriptScenario? {
+        if (controlScriptsByPractice.isEmpty()) load()
+        return controlScriptsByPractice[practiceNumber]
+    }
+
+    fun getAllControlScripts(): List<ControlScriptScenario> {
+        if (controlScriptsByDay.isEmpty()) load()
+        return controlScriptsByDay.values.sortedBy { it.dayNumber }
+    }
+
+    fun getBehavioralTask(timepoint: String): BehavioralTaskDefinition? {
+        if (behavioralTasksByTimepoint.isEmpty()) load()
+        return behavioralTasksByTimepoint[timepoint.trim().uppercase()]
+    }
+
+    fun getAllBehavioralTasks(): List<BehavioralTaskDefinition> {
+        if (behavioralTasksByTimepoint.isEmpty()) load()
+        return behavioralTasksByTimepoint.values.sortedBy { it.dayNumber }
+    }
+}

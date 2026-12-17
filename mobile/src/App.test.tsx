@@ -45,6 +45,8 @@ describe('App Top Bar & Navigation', () => {
     tokenStorage.set('valid-test-token');
     vi.spyOn(intakeApi, 'getMe').mockResolvedValue(mockStudent);
     vi.spyOn(intakeApi, 'getScales').mockResolvedValue(mockScales);
+    vi.spyOn(intakeApi, 'getReferrals').mockResolvedValue([]);
+    vi.spyOn(intakeApi, 'getNotifications').mockResolvedValue([]);
     vi.spyOn(intakeApi, 'getMyProfile').mockResolvedValue({
       studentNumber: '8209220532',
       fullName: '张同学',
@@ -179,10 +181,10 @@ describe('App Top Bar & Navigation', () => {
       expect(screen.getByRole('heading', { level: 1, name: '还有 2 项任务待完成' })).toBeDefined();
     });
 
-    // Switch to Tab 2 (个人中心)
+    // Switch to Tab 4 (个人中心)
     const navTabs = container.querySelectorAll('md-navigation-tab');
-    expect(navTabs.length).toBe(3);
-    const profileTab = navTabs[2];
+    expect(navTabs.length).toBe(5);
+    const profileTab = navTabs[4];
     fireEvent.click(profileTab);
 
     const header = container.querySelector('header');
@@ -204,7 +206,7 @@ describe('App Top Bar & Navigation', () => {
     });
 
     const navTabs = container.querySelectorAll('md-navigation-tab');
-    expect(navTabs.length).toBe(3);
+    expect(navTabs.length).toBe(5);
 
     navTabs.forEach((tab) => {
       const activeIcon = tab.querySelector('md-icon[slot="active-icon"]');
@@ -219,6 +221,42 @@ describe('App Top Bar & Navigation', () => {
 
       // Inactive icon must NOT have filled attribute
       expect(inactiveIcon?.hasAttribute('filled')).toBe(false);
+    });
+  });
+
+  it('shows unread notification badge on 消息通知 tab when unread notifications exist', async () => {
+    vi.spyOn(intakeApi, 'getNotifications').mockResolvedValue([
+      {
+        id: 1,
+        userId: 10,
+        messageCode: 'DAILY_LOG_REMINDER',
+        payload: { dayNumber: 1 },
+        isRead: false,
+        createdAt: '2026-12-15T08:00:00',
+        actionType: 'OPEN_DAILY_MEASURE',
+        actionTargetId: 5,
+        isActionAvailable: true,
+      },
+      {
+        id: 2,
+        userId: 10,
+        messageCode: 'ASSESSMENT_ASSIGNED_STUDENT',
+        payload: {},
+        isRead: false,
+        createdAt: '2026-12-15T07:00:00',
+        actionType: 'START_ASSESSMENT',
+        actionTargetId: 6,
+        isActionAvailable: true,
+      },
+    ]);
+
+    const { container } = render(<App />);
+
+    await waitFor(() => {
+      const tabs = container.querySelectorAll('md-navigation-tab');
+      expect(tabs.length).toBe(5);
+      expect(tabs[2].hasAttribute('show-badge')).toBe(true);
+      expect(tabs[2].getAttribute('badge-value')).toBe('2');
     });
   });
 });

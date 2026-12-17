@@ -111,6 +111,27 @@ jobs:
           path: backend/target/site/jacoco
           if-no-files-found: ignore
 
+  test-mist:
+    name: Mist Quality Gate
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mist
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Dependencies
+        run: pip install -r requirements-service.txt
+
+      - name: Run Unit Tests
+        run: python -m unittest discover -s . -p 'test_*.py'
+
   test-e2e-full-stack:
     name: Full-Stack E2E Quality Gate
     timeout-minutes: 20
@@ -185,18 +206,20 @@ jobs:
             e2e/report.md
             e2e/report.json
             e2e/role-crawl-report.json
+            e2e/trial-report.md
+            e2e/trial-report.json
             e2e/artifacts
           if-no-files-found: ignore
 
   build-images:
     name: Build & Push (${{ matrix.service }})
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [test-frontend, test-mobile, test-backend, test-e2e-full-stack]
+    needs: [test-frontend, test-mobile, test-backend, test-mist, test-e2e-full-stack]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        service: [backend, frontend, mobile]
+        service: [backend, frontend, mobile, mist]
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -271,7 +294,7 @@ jobs:
             printf '%s\n' "$ACR_PASSWORD" | docker login --username nick6333349371 --password-stdin crpi-94whiojrmibrfhj8-vpc.cn-shanghai.personal.cr.aliyuncs.com
             printf '%s\n' "$ACR_PASSWORD" | docker login --username nick6333349371 --password-stdin crpi-94whiojrmibrfhj8.cn-shanghai.personal.cr.aliyuncs.com
             for attempt in 1 2 3; do
-              if IMAGE_TAG="$IMAGE_TAG" docker compose pull backend frontend mobile; then
+              if IMAGE_TAG="$IMAGE_TAG" docker compose pull backend frontend mobile mist; then
                 break
               fi
               if [ "$attempt" -eq 3 ]; then
@@ -281,7 +304,7 @@ jobs:
               sleep 5
             done
             IMAGE_TAG="$IMAGE_TAG" docker compose up -d --remove-orphans
-            IMAGE_TAG="$IMAGE_TAG" docker compose up -d --no-deps --wait --wait-timeout 120 backend frontend mobile
+            IMAGE_TAG="$IMAGE_TAG" docker compose up -d --no-deps --wait --wait-timeout 120 backend frontend mobile mist
             if [ -f .env ]; then
               tmp_env=$(mktemp)
               grep -v '^IMAGE_TAG=' .env > "$tmp_env" || true

@@ -44,7 +44,8 @@ class ScaleController(
             val scale = catalogLoader.getScaleDetail(batteryCode) ?: return@mapNotNull null
             val matching = assignments.filter { it.batteryCode == batteryCode }
             // Prefer an active PENDING assignment (e.g. re-assigned after a prior completion) over older completed rows.
-            val assignment = matching.firstOrNull { it.status == AssessmentStatus.PENDING }
+            val assignment = matching.filter { it.status == AssessmentStatus.PENDING }
+                .maxByOrNull { it.assignedAt }
                 ?: matching.maxByOrNull { it.assignedAt }
 
             val (status, answeredCount, percentage) = when {
@@ -150,7 +151,8 @@ class ScaleController(
     ): ResponseEntity<Map<String, Any>> {
         val currentUser = user ?: throw UnauthorizedException("Unauthorized")
         val assignment = assignmentJpaRepository.findByStudentId(currentUser.id)
-            .firstOrNull { it.batteryCode == code && it.status == AssessmentStatus.COMPLETED }
+            .filter { it.batteryCode == code && it.status == AssessmentStatus.COMPLETED }
+            .maxByOrNull { it.completedAt ?: it.assignedAt }
             ?: return ResponseEntity.notFound().build()
 
         val parsedAnswers: Map<String, Any> = assignment.answersJson?.takeIf { it.isNotBlank() }?.let { json ->

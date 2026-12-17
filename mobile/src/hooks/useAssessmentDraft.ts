@@ -6,6 +6,7 @@ export type SyncStatus = 'IDLE' | 'SAVING' | 'SAVED' | 'OFFLINE' | 'ERROR';
 export interface UseAssessmentDraftOptions {
   scaleCode: string;
   studentNumber: string;
+  trialTimepoint?: string;
   debounceMs?: number;
   onInitialHydrated?: (answers: Record<string, any>) => void;
 }
@@ -13,6 +14,7 @@ export interface UseAssessmentDraftOptions {
 export function useAssessmentDraft({
   scaleCode,
   studentNumber,
+  trialTimepoint,
   debounceMs = 1500,
   onInitialHydrated,
 }: UseAssessmentDraftOptions) {
@@ -26,7 +28,9 @@ export function useAssessmentDraft({
   const onHydratedRef = useRef(onInitialHydrated);
   onHydratedRef.current = onInitialHydrated;
 
-  const draftKey = `intake_draft_${studentNumber}_${scaleCode}`;
+  const draftKey = trialTimepoint
+    ? `intake_draft_${studentNumber}_${scaleCode}_${trialTimepoint}`
+    : `intake_draft_${studentNumber}_${scaleCode}`;
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Cloud push function

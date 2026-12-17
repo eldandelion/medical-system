@@ -20,11 +20,11 @@ class AssessmentScaleRepositoryAdapter(
     }
 
     override fun findByBatteryCode(batteryCode: String): Optional<AssessmentScale> {
-        return Optional.ofNullable(scalesCache[batteryCode])
+        return Optional.ofNullable(scalesCache[batteryCode] ?: catalogLoader.getScaleDetail(batteryCode))
     }
 
     override fun findAll(): List<AssessmentScale> {
-        return scalesCache.values.toList()
+        return (scalesCache.values + catalogLoader.getCatalogStandaloneScales()).distinctBy { it.batteryCode }
     }
 
     override fun save(scale: AssessmentScale): AssessmentScale {
@@ -32,7 +32,7 @@ class AssessmentScaleRepositoryAdapter(
     }
 
     override fun count(): Long {
-        return scalesCache.size.toLong()
+        return findAll().size.toLong()
     }
 
     override fun deleteAll() {

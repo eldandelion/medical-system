@@ -5,6 +5,12 @@ export interface NotificationTextParams {
   payload?: Record<string, any>;
 }
 
+const SUPPORT_CATEGORY_LABELS: Record<string, string> = {
+  TECHNICAL: '技术',
+  PROFESSIONAL: '专业',
+  OTHER: '其他',
+};
+
 export function formatCrisisFlags(flags?: string | string[]): string {
   if (!flags) return '';
   const flagList = Array.isArray(flags)
@@ -103,7 +109,16 @@ export function getNotificationText(notification?: NotificationTextParams): stri
     case 'DAILY_LOG_REMINDER': {
       const dayNumber = notification.payload?.dayNumber;
       const prefix = dayNumber != null && dayNumber !== '' ? `【试验第${dayNumber}天】` : '';
-      return `${prefix}请完成今日每日心情记录（共5道题，约1分钟）：1题此刻心情（0-10）、2题今日状态（0-4）、2题今日社交互动次数。`;
+      return `${prefix}请完成今日每日心情与社交记录（共4道题，约30秒）：总体心情（0-10）、当日有无交往机会、尝试/回避及紧张程度（0-10）。`;
+    }
+    case 'TRIAL_HELP_REQUEST': {
+      const studyCode = notification.payload?.studyCode || '未知受试者';
+      const rawCategory = notification.payload?.category;
+      const categoryLabel =
+        (rawCategory && SUPPORT_CATEGORY_LABELS[String(rawCategory)]) ||
+        (rawCategory ? String(rawCategory) : '');
+      const day = notification.payload?.trialDay ?? notification.payload?.dayNumber ?? '?';
+      return `受试者 ${studyCode} 提交了${categoryLabel}人工求助（试验第${day}天），请及时跟进处理。`;
     }
     default:
       return notification.messageCode.replace(/_/g, ' ');

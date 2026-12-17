@@ -9,6 +9,7 @@ import com.medicalsystem.backend.exception.NotFoundException
 import com.medicalsystem.backend.exception.ValidationException
 import com.medicalsystem.backend.model.DailyMeasureStatus
 import com.medicalsystem.backend.model.DailyShortMeasureContent
+import com.medicalsystem.backend.model.NotificationActionType
 import com.medicalsystem.backend.model.NotificationMessageCode
 import com.medicalsystem.backend.model.TrialArm
 import com.medicalsystem.backend.repository.DailyShortMeasureJpaRepository
@@ -27,6 +28,7 @@ import org.mockito.ArgumentCaptor
 import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.check
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.isNull
@@ -186,8 +188,8 @@ class TrialDailyPushServiceTest {
                 assertEquals(DailyShortMeasureContent.MEASURE_VERSION, payload["measureVersion"])
                 assertFalse(payload.containsKey("text"))
             },
-            any(),
-            isNull()
+            eq(NotificationActionType.OPEN_DAILY_MEASURE),
+            eq(999L)
         )
     }
 
@@ -285,8 +287,14 @@ class TrialDailyPushServiceTest {
         assertEquals(1, summary.failed)
         assertEquals(1, txRollbacks)
         assertEquals(1, txCommits)
-        verify(notificationService, times(1)).createNotification(eq(102L), any(), any(), any(), isNull())
-        verify(notificationService, never()).createNotification(eq(101L), any(), any(), any(), isNull())
+        verify(notificationService, times(1)).createNotification(
+            eq(102L),
+            any(),
+            any(),
+            eq(NotificationActionType.OPEN_DAILY_MEASURE),
+            eq(888L)
+        )
+        verify(notificationService, never()).createNotification(eq(101L), any(), any(), any(), any())
     }
 
     @Test
@@ -334,30 +342,82 @@ class TrialDailyPushServiceTest {
         assertEquals(1, captor.value.trialDay)
     }
 
-    // ---------- official A2a 5-item measure content ----------
-
     @Test
-    fun `measure definition contains exactly the 5 verbatim A2a items`() {
-        val def = service.getDailyMeasureDefinition()
-        assertEquals("A2a_v1", def.measureVersion)
-        assertEquals(listOf("q1", "q2", "q3", "q4", "q5"), def.items.map { it.id })
-        assertEquals("此时此刻，你的心情怎么样？请圈出一个数字。", def.items[0].prompt)
-        assertEquals(0, def.items[0].min)
-        assertEquals(10, def.items[0].max)
-        assertEquals("今天做事情时，你是否感到提不起劲或没有兴趣？", def.items[1].prompt)
-        assertEquals(0, def.items[1].min)
-        assertEquals(4, def.items[1].max)
-        assertEquals("今天你是否感到心情低落、沮丧或绝望？", def.items[2].prompt)
-        assertEquals("今天你实际参与了多少次与他人的社交互动？", def.items[3].prompt)
-        assertEquals(
-            "今天有多少次你原本想要或需要与他人交流，却因为紧张、害怕或担心他人评价而放弃了交流？",
-            def.items[4].prompt
+    fun `dispatchTodayForStudent dispatches once when active in window and is idempotent`() {
+        val e = enrollment(startDate = pushDate.minusDays(2))
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrue(100L)).thenReturn(e)
+        whenever(dailyShortMeasureRepository.findByStudentIdAndLogDate(100L, pushDate)).thenReturn(null)
+        stubMeasureSave()
+
+        assertTrue(service.dispatchTodayForStudent(100L))
+        verify(dailyShortMeasureRepository, times(1)).save(any<DailyShortMeasureEntity>())
+        verify(notificationService, times(1)).createNotification(
+            eq(100L),
+            eq(NotificationMessageCode.DAILY_LOG_REMINDER),
+            any(),
+            eq(NotificationActionType.OPEN_DAILY_MEASURE),
+            eq(999L)
         )
-        assertTrue(def.countingGuidance.contains("只算今天截至填答时与真人的交流"))
-        assertTrue(def.countingGuidance.contains("记不清可以留空"))
+
+        whenever(dailyShortMeasureRepository.findByStudentIdAndLogDate(100L, pushDate))
+            .thenReturn(assignedMeasure())
+        assertFalse(service.dispatchTodayForStudent(100L))
+        verify(dailyShortMeasureRepository, times(1)).save(any<DailyShortMeasureEntity>())
     }
 
-    // ---------- answer ingestion ----------
+    @Test
+    fun `dispatchTodayForStudent returns false when no active enrollment or outside window`() {
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrue(100L)).thenReturn(null)
+        assertFalse(service.dispatchTodayForStudent(100L))
+
+        val outside = enrollment(startDate = pushDate.minusDays(8))
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrue(100L)).thenReturn(outside)
+        assertFalse(service.dispatchTodayForStudent(100L))
+        verify(dailyShortMeasureRepository, never()).save(any<DailyShortMeasureEntity>())
+    }
+
+    // ---------- PROTOCOL_20261207_v1 4-item measure content ----------
+
+    @Test
+    fun `measure definition contains exactly the 4 PROTOCOL_20261207_v1 items`() {
+        val def = service.getDailyMeasureDefinition()
+        assertEquals("PROTOCOL_20261207_v1", def.measureVersion)
+        assertEquals("共4道题，约30秒", def.guidance)
+        assertEquals(listOf("q1", "q2", "q3", "q4"), def.items.map { it.id })
+
+        assertEquals("此刻", def.items[0].scope)
+        assertEquals("今天此时此刻，你的总体心情怎么样？请从 0–10 中选择一个数字。", def.items[0].prompt)
+        assertEquals("NRS_0_10", def.items[0].type)
+        assertEquals(0, def.items[0].min)
+        assertEquals(10, def.items[0].max)
+        assertEquals(listOf("0=很差", "10=很好"), def.items[0].anchors)
+        assertNull(def.items[0].conditionalOn)
+
+        assertEquals("今天", def.items[1].scope)
+        assertEquals("今天你是否有与真人交往或开口沟通的机会？", def.items[1].prompt)
+        assertEquals("BOOLEAN_CHOICE", def.items[1].type)
+        assertEquals(0, def.items[1].min)
+        assertEquals(1, def.items[1].max)
+        assertEquals(listOf("0=无机会", "1=有机会"), def.items[1].anchors)
+        assertNull(def.items[1].conditionalOn)
+
+        assertEquals("今天 · 若有机会", def.items[2].scope)
+        assertEquals("若有交往机会，你当时最终选择了尝试沟通还是回避？", def.items[2].prompt)
+        assertEquals("BOOLEAN_CHOICE", def.items[2].type)
+        assertEquals("q2 == true", def.items[2].conditionalOn)
+
+        assertEquals("今天 · 若有机会", def.items[3].scope)
+        assertEquals("面对该次交往机会时，你的紧张程度是多少（0–10）？", def.items[3].prompt)
+        assertEquals("NRS_0_10", def.items[3].type)
+        assertEquals(0, def.items[3].min)
+        assertEquals(10, def.items[3].max)
+        assertEquals(listOf("0=无", "10=极强"), def.items[3].anchors)
+        assertEquals("q2 == true", def.items[3].conditionalOn)
+
+        assertTrue(def.countingGuidance.contains("与真人"))
+    }
+
+    // ---------- answer ingestion & student queries ----------
 
     private fun assignedMeasure(
         studentId: Long = 100L,
@@ -389,11 +449,14 @@ class TrialDailyPushServiceTest {
         val measure = stubAssignedMeasure()
         val dto = service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q1MoodScore = 6))
 
+        assertEquals(50L, dto.id)
         assertEquals(DailyMeasureStatus.COMPLETED, dto.status)
         assertEquals(6, dto.q1MoodScore)
         assertEquals(DailyShortMeasureContent.MEASURE_VERSION, dto.measureVersion)
-        assertNull(dto.q2Anhedonia)
-        assertNull(dto.q4SocialInteractions)
+        assertNull(dto.q2HadOpportunity)
+        assertNull(dto.q3Avoided)
+        assertNull(dto.q4TensionScore)
+        assertEquals(LocalDateTime.ofInstant(pushInstant, ZoneId.of("Asia/Shanghai")), dto.answeredAt)
         assertEquals(LocalDateTime.ofInstant(pushInstant, ZoneId.of("Asia/Shanghai")), measure.answeredAt)
     }
 
@@ -420,75 +483,111 @@ class TrialDailyPushServiceTest {
     }
 
     @Test
-    fun `submitting all-null answers throws ValidationException`() {
-        val ex = assertThrows(ValidationException::class.java) {
+    fun `submitting without q1MoodScore or q2HadOpportunity throws ValidationException`() {
+        val ex1 = assertThrows(ValidationException::class.java) {
             service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto())
         }
-        assertEquals(TrialDailyPushService.ERROR_EMPTY_ANSWERS, ex.message)
+        assertEquals(TrialDailyPushService.ERROR_EMPTY_ANSWERS, ex1.message)
+
+        val ex2 = assertThrows(ValidationException::class.java) {
+            service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q3Avoided = true, q4TensionScore = 5))
+        }
+        assertEquals(TrialDailyPushService.ERROR_EMPTY_ANSWERS, ex2.message)
     }
 
     @Test
-    fun `q1 boundary validation rejects -1 and 11 with ValidationException and accepts 0 and 10`() {
+    fun `q1 and q4 boundary validation rejects -1 and 11 with ValidationException and accepts 0 and 10`() {
         assertThrows(ValidationException::class.java) {
             service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q1MoodScore = -1))
         }
         assertThrows(ValidationException::class.java) {
             service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q1MoodScore = 11))
         }
-        stubAssignedMeasure()
-        assertEquals(0, service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q1MoodScore = 0)).q1MoodScore)
-        assertEquals(10, service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q1MoodScore = 10)).q1MoodScore)
-    }
+        assertThrows(ValidationException::class.java) {
+            service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q2HadOpportunity = true, q4TensionScore = -1))
+        }
+        assertThrows(ValidationException::class.java) {
+            service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q2HadOpportunity = true, q4TensionScore = 11))
+        }
 
-    @Test
-    fun `q2 and q3 reject out-of-range values with ValidationException and accept 0 and 4`() {
-        assertThrows(ValidationException::class.java) {
-            service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q2Anhedonia = -1))
-        }
-        assertThrows(ValidationException::class.java) {
-            service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q2Anhedonia = 5))
-        }
-        assertThrows(ValidationException::class.java) {
-            service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q3LowMood = -1))
-        }
-        assertThrows(ValidationException::class.java) {
-            service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q3LowMood = 5))
-        }
         stubAssignedMeasure()
-        val dto = service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q2Anhedonia = 0, q3LowMood = 4))
-        assertEquals(0, dto.q2Anhedonia)
-        assertEquals(4, dto.q3LowMood)
-    }
-
-    @Test
-    fun `q4 and q5 reject negative counts with ValidationException but accept zero`() {
-        assertThrows(ValidationException::class.java) {
-            service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q4SocialInteractions = -1))
-        }
-        assertThrows(ValidationException::class.java) {
-            service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q5AvoidedExchanges = -3))
-        }
-        stubAssignedMeasure()
-        val dto = service.submitDailyLog(
+        val low = service.submitDailyLog(
             100L,
             pushDate,
-            TrialDailyLogSubmitDto(q4SocialInteractions = 0, q5AvoidedExchanges = 2)
+            TrialDailyLogSubmitDto(q1MoodScore = 0, q2HadOpportunity = true, q3Avoided = false, q4TensionScore = 0)
         )
-        assertEquals(0, dto.q4SocialInteractions)
-        assertEquals(2, dto.q5AvoidedExchanges)
+        assertEquals(0, low.q1MoodScore)
+        assertEquals(true, low.q2HadOpportunity)
+        assertEquals(false, low.q3Avoided)
+        assertEquals(0, low.q4TensionScore)
+
+        val high = service.submitDailyLog(
+            100L,
+            pushDate,
+            TrialDailyLogSubmitDto(q1MoodScore = 10, q2HadOpportunity = true, q3Avoided = true, q4TensionScore = 10)
+        )
+        assertEquals(10, high.q1MoodScore)
+        assertEquals(true, high.q3Avoided)
+        assertEquals(10, high.q4TensionScore)
+    }
+
+    @Test
+    fun `conditional answers q3 and q4 are forbidden when q2HadOpportunity is false`() {
+        val exQ3 = assertThrows(ValidationException::class.java) {
+            service.submitDailyLog(
+                100L,
+                pushDate,
+                TrialDailyLogSubmitDto(q1MoodScore = 6, q2HadOpportunity = false, q3Avoided = true)
+            )
+        }
+        assertEquals(TrialDailyPushService.ERROR_CONDITIONAL_ANSWERS_FORBIDDEN, exQ3.message)
+
+        val exQ4 = assertThrows(ValidationException::class.java) {
+            service.submitDailyLog(
+                100L,
+                pushDate,
+                TrialDailyLogSubmitDto(q1MoodScore = 6, q2HadOpportunity = false, q4TensionScore = 4)
+            )
+        }
+        assertEquals(TrialDailyPushService.ERROR_CONDITIONAL_ANSWERS_FORBIDDEN, exQ4.message)
+    }
+
+    @Test
+    fun `setting q2HadOpportunity to false clears previously saved conditional q3 and q4 answers`() {
+        stubAssignedMeasure()
+        service.submitDailyLog(
+            100L,
+            pushDate,
+            TrialDailyLogSubmitDto(q1MoodScore = 6, q2HadOpportunity = true, q3Avoided = true, q4TensionScore = 8)
+        )
+
+        val updated = service.submitDailyLog(
+            100L,
+            pushDate,
+            TrialDailyLogSubmitDto(q2HadOpportunity = false)
+        )
+
+        assertEquals(6, updated.q1MoodScore)
+        assertEquals(false, updated.q2HadOpportunity)
+        assertNull(updated.q3Avoided)
+        assertNull(updated.q4TensionScore)
     }
 
     @Test
     fun `partial resubmit preserves previously saved answers and updates measureVersion`() {
         val measure = stubAssignedMeasure()
 
-        service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q1MoodScore = 3, q2Anhedonia = 2))
-        val second = service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q4SocialInteractions = 5))
+        service.submitDailyLog(
+            100L,
+            pushDate,
+            TrialDailyLogSubmitDto(q2HadOpportunity = true, q3Avoided = false, q4TensionScore = 5)
+        )
+        val second = service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q1MoodScore = 7))
 
-        assertEquals(3, second.q1MoodScore)
-        assertEquals(2, second.q2Anhedonia)
-        assertEquals(5, second.q4SocialInteractions)
-        assertNull(second.q3LowMood)
+        assertEquals(7, second.q1MoodScore)
+        assertEquals(true, second.q2HadOpportunity)
+        assertEquals(false, second.q3Avoided)
+        assertEquals(5, second.q4TensionScore)
         assertEquals(DailyShortMeasureContent.MEASURE_VERSION, measure.measureVersion)
         verify(dailyShortMeasureRepository, times(2)).save(any<DailyShortMeasureEntity>())
     }
@@ -500,6 +599,33 @@ class TrialDailyPushServiceTest {
             service.submitDailyLog(100L, pushDate, TrialDailyLogSubmitDto(q1MoodScore = 5))
         }
         assertEquals(TrialDailyPushService.ERROR_MEASURE_NOT_FOUND, ex.message)
+    }
+
+    @Test
+    fun `getTodayMeasure and getHistory return student logs in pushZone`() {
+        val m1 = assignedMeasure(date = pushDate)
+        val m2 = DailyShortMeasureEntity(
+            id = 49L,
+            studentId = 100L,
+            enrollmentId = 1L,
+            logDate = pushDate.minusDays(1),
+            trialDay = 1,
+            trialArm = TrialArm.MIST,
+            studyCode = studyCode,
+            status = DailyMeasureStatus.COMPLETED,
+            q1MoodScore = 8,
+            q2HadOpportunity = false
+        )
+        whenever(dailyShortMeasureRepository.findByStudentIdAndLogDate(100L, pushDate)).thenReturn(m1)
+        whenever(dailyShortMeasureRepository.findByStudentIdOrderByLogDateDesc(100L)).thenReturn(listOf(m1, m2))
+
+        val today = service.getTodayMeasure(100L)
+        assertEquals(50L, today?.id)
+        assertEquals(pushDate, today?.logDate)
+
+        val history = service.getHistory(100L)
+        assertEquals(listOf(50L, 49L), history.map { it.id })
+        assertEquals(false, history[1].q2HadOpportunity)
     }
 
     // ---------- cohort management ----------
@@ -551,6 +677,69 @@ class TrialDailyPushServiceTest {
     }
 
     @Test
+    fun `enrollAndDispatchToday enrolls and dispatches today's day 1 measure`() {
+        val startDate = pushDate.minusDays(1)
+        val request = TrialEnrollRequestDto(100L, studyCode, TrialArm.MIST, startDate)
+        val saved = enrollment(id = 7L, studentId = 100L, startDate = startDate)
+        whenever(studentRepository.existsById(100L)).thenReturn(true)
+        whenever(trialEnrollmentRepository.existsByStudentIdAndActiveTrue(100L)).thenReturn(false)
+        whenever(trialEnrollmentRepository.save(any<TrialEnrollmentEntity>())).thenReturn(saved)
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrue(100L)).thenReturn(saved)
+        whenever(dailyShortMeasureRepository.findByStudentIdAndLogDate(100L, pushDate)).thenReturn(null)
+        stubMeasureSave()
+
+        val dto = service.enrollAndDispatchToday(request)
+
+        assertEquals(7L, dto.id)
+        assertEquals(100L, dto.studentId)
+        assertTrue(dto.active)
+        val captor = ArgumentCaptor.forClass(DailyShortMeasureEntity::class.java)
+        verify(dailyShortMeasureRepository).save(captor.capture())
+        assertEquals(pushDate, captor.value.logDate)
+        assertEquals(1, captor.value.trialDay)
+        verify(notificationService).createNotification(
+            eq(100L),
+            eq(NotificationMessageCode.DAILY_LOG_REMINDER),
+            any(),
+            eq(NotificationActionType.OPEN_DAILY_MEASURE),
+            eq(999L)
+        )
+    }
+
+    @Test
+    fun `enrollAndDispatchToday propagates dispatch failure so the enrollment transaction rolls back`() {
+        val startDate = pushDate.minusDays(1)
+        val request = TrialEnrollRequestDto(100L, studyCode, TrialArm.MIST, startDate)
+        val saved = enrollment(id = 7L, studentId = 100L, startDate = startDate)
+        whenever(studentRepository.existsById(100L)).thenReturn(true)
+        whenever(trialEnrollmentRepository.existsByStudentIdAndActiveTrue(100L)).thenReturn(false)
+        whenever(trialEnrollmentRepository.save(any<TrialEnrollmentEntity>())).thenReturn(saved)
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrue(100L)).thenReturn(saved)
+        whenever(dailyShortMeasureRepository.findByStudentIdAndLogDate(100L, pushDate)).thenReturn(null)
+        stubMeasureSave()
+        whenever(notificationService.createNotification(any(), any(), any(), any(), anyOrNull()))
+            .thenThrow(RuntimeException("simulated notification failure"))
+
+        assertThrows(RuntimeException::class.java) { service.enrollAndDispatchToday(request) }
+    }
+
+    @Test
+    fun `enrollAndDispatchToday does not dispatch outside trial day 1`() {
+        val request = TrialEnrollRequestDto(100L, studyCode, TrialArm.MIST, pushDate)
+        val saved = enrollment(id = 7L, studentId = 100L, startDate = pushDate)
+        whenever(studentRepository.existsById(100L)).thenReturn(true)
+        whenever(trialEnrollmentRepository.existsByStudentIdAndActiveTrue(100L)).thenReturn(false)
+        whenever(trialEnrollmentRepository.save(any<TrialEnrollmentEntity>())).thenReturn(saved)
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrue(100L)).thenReturn(saved)
+
+        val dto = service.enrollAndDispatchToday(request)
+
+        assertEquals(7L, dto.id)
+        verify(dailyShortMeasureRepository, never()).save(any<DailyShortMeasureEntity>())
+        verifyNoInteractions(notificationService)
+    }
+
+    @Test
     fun `unenroll deactivates the enrollment`() {
         val e = enrollment(id = 7L, startDate = pushDate, active = true)
         whenever(trialEnrollmentRepository.findById(7L)).thenReturn(Optional.of(e))
@@ -571,7 +760,7 @@ class TrialDailyPushServiceTest {
     // ---------- researcher results ----------
 
     @Test
-    fun `trial results group logs by enrollmentId so re-enrolled student records are not double-counted`() {
+    fun `trial results group logs by enrollmentId and compute avoidance rate metrics`() {
         val priorEnrollment = enrollment(id = 1L, studentId = 100L, startDate = pushDate.minusDays(10), arm = TrialArm.MIST, active = false)
         val currentEnrollment = enrollment(id = 2L, studentId = 100L, startDate = pushDate.minusDays(2), arm = TrialArm.CONTROL, active = true)
         val otherStudent = enrollment(id = 3L, studentId = 200L, startDate = pushDate.minusDays(1), arm = TrialArm.CONTROL)
@@ -580,16 +769,33 @@ class TrialDailyPushServiceTest {
         whenever(dailyShortMeasureRepository.findByStudyCode(studyCode)).thenReturn(
             listOf(
                 DailyShortMeasureEntity(
-                    11L, 100L, 1L, pushDate.minusDays(9), 1, TrialArm.MIST, studyCode,
-                    DailyMeasureStatus.COMPLETED, "A2a_v1", 7, 2, 1, 3, 1, null
+                    id = 11L, studentId = 100L, enrollmentId = 1L, logDate = pushDate.minusDays(9),
+                    trialDay = 1, trialArm = TrialArm.MIST, studyCode = studyCode,
+                    status = DailyMeasureStatus.COMPLETED, measureVersion = "PROTOCOL_20261207_v1",
+                    q1MoodScore = 7, q2HadOpportunity = true, q3Avoided = true, q4TensionScore = 6
                 ),
                 DailyShortMeasureEntity(
-                    12L, 100L, 2L, pushDate.minusDays(1), 1, TrialArm.CONTROL, studyCode,
-                    DailyMeasureStatus.COMPLETED, "A2a_v1", 8, 1, 0, 4, 0, null
+                    id = 12L, studentId = 100L, enrollmentId = 2L, logDate = pushDate.minusDays(3),
+                    trialDay = 1, trialArm = TrialArm.CONTROL, studyCode = studyCode,
+                    status = DailyMeasureStatus.COMPLETED, measureVersion = "PROTOCOL_20261207_v1",
+                    q1MoodScore = 8, q2HadOpportunity = true, q3Avoided = false, q4TensionScore = 3
                 ),
                 DailyShortMeasureEntity(
-                    13L, 100L, 2L, pushDate, 2, TrialArm.CONTROL, studyCode,
-                    DailyMeasureStatus.ASSIGNED, "A2a_v1", null, null, null, null, null, null
+                    id = 13L, studentId = 100L, enrollmentId = 2L, logDate = pushDate.minusDays(2),
+                    trialDay = 2, trialArm = TrialArm.CONTROL, studyCode = studyCode,
+                    status = DailyMeasureStatus.COMPLETED, measureVersion = "PROTOCOL_20261207_v1",
+                    q1MoodScore = 6, q2HadOpportunity = true, q3Avoided = true, q4TensionScore = 7
+                ),
+                DailyShortMeasureEntity(
+                    id = 14L, studentId = 100L, enrollmentId = 2L, logDate = pushDate.minusDays(1),
+                    trialDay = 3, trialArm = TrialArm.CONTROL, studyCode = studyCode,
+                    status = DailyMeasureStatus.COMPLETED, measureVersion = "PROTOCOL_20261207_v1",
+                    q1MoodScore = 9, q2HadOpportunity = false
+                ),
+                DailyShortMeasureEntity(
+                    id = 15L, studentId = 100L, enrollmentId = 2L, logDate = pushDate,
+                    trialDay = 4, trialArm = TrialArm.CONTROL, studyCode = studyCode,
+                    status = DailyMeasureStatus.ASSIGNED, measureVersion = "PROTOCOL_20261207_v1"
                 )
             )
         )
@@ -603,16 +809,26 @@ class TrialDailyPushServiceTest {
         assertFalse(priorResult.active)
         assertEquals(1L, priorResult.assignedCount)
         assertEquals(1L, priorResult.completedCount)
+        assertEquals(1L, priorResult.opportunityAnsweredDays)
+        assertEquals(1L, priorResult.avoidedOpportunityDays)
+        assertEquals(0L, priorResult.noOpportunityDays)
+        assertEquals(0L, priorResult.missedDays)
+        assertEquals(1.0, priorResult.avoidanceRate)
         assertEquals(listOf(pushDate.minusDays(9)), priorResult.logs.map { it.logDate })
 
         val currentResult = results.students[1]
         assertTrue(currentResult.active)
-        assertEquals(2L, currentResult.assignedCount)
-        assertEquals(1L, currentResult.completedCount)
-        assertEquals(listOf(pushDate.minusDays(1), pushDate), currentResult.logs.map { it.logDate })
+        assertEquals(4L, currentResult.assignedCount)
+        assertEquals(3L, currentResult.completedCount)
+        assertEquals(2L, currentResult.opportunityAnsweredDays)
+        assertEquals(1L, currentResult.avoidedOpportunityDays)
+        assertEquals(1L, currentResult.noOpportunityDays)
+        assertEquals(1L, currentResult.missedDays)
+        assertEquals(0.5, currentResult.avoidanceRate)
 
         val student200 = results.students[2]
         assertEquals(0L, student200.assignedCount)
         assertEquals(0L, student200.completedCount)
+        assertNull(student200.avoidanceRate)
     }
 }

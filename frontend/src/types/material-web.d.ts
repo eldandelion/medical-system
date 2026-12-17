@@ -4,13 +4,15 @@ declare global {
   namespace JSX {
     interface IntrinsicElements {
       'md-chip-set': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement>;
-      'md-filter-chip': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
+      'md-filter-chip': React.DetailedHTMLProps<Omit<React.HTMLAttributes<HTMLElement>, 'onInput' | 'onChange'> & {
         label?: string;
         selected?: boolean;
         removable?: boolean;
         elevated?: boolean;
         disabled?: boolean;
         'has-icon'?: boolean;
+        onInput?: (e: any) => void;
+        onChange?: (e: any) => void;
       }, HTMLElement>;
       'md-assist-chip': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
         label?: string;
@@ -49,7 +51,7 @@ declare global {
         max?: number;
         buffer?: number;
       }, HTMLElement>;
-      'md-outlined-text-field': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
+      'md-outlined-text-field': React.DetailedHTMLProps<Omit<React.HTMLAttributes<HTMLElement>, 'onInput' | 'onChange'> & {
         type?: string;
         rows?: number;
         label?: string;
@@ -60,13 +62,17 @@ declare global {
         maxLength?: number;
         error?: boolean;
         'error-text'?: string;
+        onInput?: (e: any) => void;
+        onChange?: (e: any) => void;
       }, HTMLElement>;
-      'md-outlined-select': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
+      'md-outlined-select': React.DetailedHTMLProps<Omit<React.HTMLAttributes<HTMLElement>, 'onInput' | 'onChange'> & {
         label?: string;
         value?: string;
         disabled?: boolean;
         error?: boolean;
         'error-text'?: string;
+        onInput?: (e: any) => void;
+        onChange?: (e: any) => void;
       }, HTMLElement>;
       'md-select-option': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
         value?: string;
@@ -96,12 +102,25 @@ declare global {
         disabled?: boolean;
         selected?: boolean;
       }, HTMLElement>;
-      'md-checkbox': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
+      'md-checkbox': React.DetailedHTMLProps<Omit<React.HTMLAttributes<HTMLElement>, 'onInput' | 'onChange'> & {
         checked?: boolean;
         disabled?: boolean;
         indeterminate?: boolean;
         'aria-label'?: string;
         'touch-target'?: 'wrapper' | 'none';
+        onInput?: (e: any) => void;
+        onChange?: (e: any) => void;
+      }, HTMLElement>;
+      'md-slider': React.DetailedHTMLProps<Omit<React.HTMLAttributes<HTMLElement>, 'onInput' | 'onChange'> & {
+        min?: number;
+        max?: number;
+        step?: number;
+        value?: number;
+        labeled?: boolean;
+        ticks?: boolean;
+        disabled?: boolean;
+        onInput?: (e: any) => void;
+        onChange?: (e: any) => void;
       }, HTMLElement>;
       'md-radio': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
         checked?: boolean;

@@ -1,0 +1,60 @@
+{
+  "id": "trial_post_session_check",
+  "title": "干预后即时负担与体验评估",
+  "subtitle": "单次练习即时体验与主观负担核查",
+  "estimatedMinutes": 2,
+  "duration": "2 分钟",
+  "description": "本量表用于评估您刚完成本次干预练习后的主观负担、疲劳度与即时体验。",
+  "instructions": "请结合刚刚完成的练习过程，选择最符合您当前感受的选项（1–5 级评分）。",
+  "introItems": [
+    {
+      "icon": "timelapse",
+      "title": "即时状态记录",
+      "description": "约 2 分钟完成，帮助研究团队了解练习强度与接受度。"
+    }
+  ],
+  "questions": [
+    {
+      "id": "trial_post_burden",
+      "text": "1. 完成本次干预练习让您感到的心理或情绪负担有多大？",
+      "type": "single_choice",
+      "optionGroupName": "TRIAL_POST_BURDEN_OPTIONS"
+    },
+    {
+      "id": "trial_post_fatigue",
+      "text": "2. 完成本次干预练习后，您目前的疲惫或精力消耗程度如何？",
+      "type": "single_choice",
+      "optionGroupName": "TRIAL_POST_BURDEN_OPTIONS"
+    },
+    {
+      "id": "trial_post_anxiety_spike",
+      "text": "3. 本次练习过程中，您是否感到了明显的紧张或不适？",
+      "type": "single_choice",
+      "optionGroupName": "TRIAL_POST_BURDEN_OPTIONS"
+    },
+    {
+      "id": "trial_post_clarity",
+      "text": "4. 本次练习的任务引导与反馈是否清晰易懂？",
+      "type": "single_choice",
+      "options": [
+        { "value": 1, "label": "非常不清晰" },
+        { "value": 2, "label": "不太清晰" },
+        { "value": 3, "label": "一般" },
+        { "value": 4, "label": "比较清晰" },
+        { "value": 5, "label": "非常清晰" }
+      ]
+    },
+    {
+      "id": "trial_post_willingness",
+      "text": "5. 您对继续完成下一次练习的意愿有多强？",
+      "type": "single_choice",
+      "options": [
+        { "value": 1, "label": "完全不愿意" },
+        { "value": 2, "label": "不太愿意" },
+        { "value": 3, "label": "一般" },
+        { "value": 4, "label": "比较愿意" },
+        { "value": 5, "label": "非常愿意" }
+      ]
+    }
+  ]
+}

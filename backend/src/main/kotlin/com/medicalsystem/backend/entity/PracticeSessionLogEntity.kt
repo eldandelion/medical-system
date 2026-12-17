@@ -61,6 +61,21 @@ class PracticeSessionLogEntity(
     @Column(name = "source", nullable = false, length = 16)
     var source: PracticeLogSource,
 
+    @Column(name = "first_response", columnDefinition = "TEXT")
+    var firstResponse: String? = null,
+
+    @Column(name = "prompt_adopted")
+    var promptAdopted: Boolean? = null,
+
+    @Column(name = "repractice_outcome", length = 64)
+    var repracticeOutcome: String? = null,
+
+    @Column(name = "post_mood")
+    var postMood: Int? = null,
+
+    @Column(name = "post_burden")
+    var postBurden: Int? = null,
+
     @Column(name = "created_at", nullable = false, updatable = false)
     val createdAt: LocalDateTime = LocalDateTime.now(),
 
@@ -114,7 +129,12 @@ class PracticeSessionLogEntity(
         repracticeCount: Int,
         hadTechnicalIssue: Boolean,
         issueSeconds: Int,
-        source: PracticeLogSource
+        source: PracticeLogSource,
+        firstResponse: String? = this.firstResponse,
+        promptAdopted: Boolean? = this.promptAdopted,
+        repracticeOutcome: String? = this.repracticeOutcome,
+        postMood: Int? = this.postMood,
+        postBurden: Int? = this.postBurden
     ) {
         validateInvariants(
             studyCode = studyCode,
@@ -131,6 +151,11 @@ class PracticeSessionLogEntity(
         this.hadTechnicalIssue = hadTechnicalIssue
         this.issueSeconds = issueSeconds
         this.source = source
+        this.firstResponse = firstResponse
+        this.promptAdopted = promptAdopted
+        this.repracticeOutcome = repracticeOutcome
+        this.postMood = postMood
+        this.postBurden = postBurden
         this.updatedAt = LocalDateTime.now()
     }
 }

@@ -1,0 +1,1048 @@
+package com.medicalsystem.backend.service
+
+import com.fasterxml.jackson.core.type.TypeReference
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.medicalsystem.backend.client.MistClientPort
+import com.medicalsystem.backend.client.MistRiskSignal
+import com.medicalsystem.backend.config.TrialScriptCatalog
+import com.medicalsystem.backend.dto.TrialDailyLogDto
+import com.medicalsystem.backend.dto.TrialPracticeSessionDto
+import com.medicalsystem.backend.dto.TrialSessionAction
+import com.medicalsystem.backend.dto.TrialSessionCoachingEntryDto
+import com.medicalsystem.backend.dto.TrialSessionCoachingRequestDto
+import com.medicalsystem.backend.dto.TrialSessionReportRequestDto
+import com.medicalsystem.backend.dto.TrialSessionRepracticeRequestDto
+import com.medicalsystem.backend.dto.TrialSessionStartRequestDto
+import com.medicalsystem.backend.dto.TrialSessionStateRequestDto
+import com.medicalsystem.backend.dto.TrialSessionTranscriptTurnDto
+import com.medicalsystem.backend.dto.TrialSessionTurnRequestDto
+import com.medicalsystem.backend.dto.TrialTimelineAssessmentStatusDto
+import com.medicalsystem.backend.dto.TrialTimelineBehavioralTaskSlotDto
+import com.medicalsystem.backend.dto.TrialTimelineDto
+import com.medicalsystem.backend.dto.TrialTimelinePracticeSlotDto
+import com.medicalsystem.backend.entity.AssessmentAssignmentEntity
+import com.medicalsystem.backend.entity.BehavioralTaskTimepoint
+import com.medicalsystem.backend.entity.DailyShortMeasureEntity
+import com.medicalsystem.backend.entity.PracticeLogSource
+import com.medicalsystem.backend.entity.PracticeSessionLogEntity
+import com.medicalsystem.backend.entity.TrialCandidateStatus
+import com.medicalsystem.backend.entity.TrialEnrollmentEntity
+import com.medicalsystem.backend.entity.TrialPracticeSessionEntity
+import com.medicalsystem.backend.entity.TrialSessionState
+import com.medicalsystem.backend.exception.ConflictException
+import com.medicalsystem.backend.exception.ForbiddenException
+import com.medicalsystem.backend.exception.NotFoundException
+import com.medicalsystem.backend.exception.ValidationException
+import com.medicalsystem.backend.model.AssessmentStatus
+import com.medicalsystem.backend.model.DailyMeasureStatus
+import com.medicalsystem.backend.model.TrialArm
+import com.medicalsystem.backend.repository.AssessmentAssignmentJpaRepository
+import com.medicalsystem.backend.repository.BehavioralTaskJpaRepository
+import com.medicalsystem.backend.repository.DailyShortMeasureJpaRepository
+import com.medicalsystem.backend.repository.PracticeSessionLogJpaRepository
+import com.medicalsystem.backend.repository.StudentJpaRepository
+import com.medicalsystem.backend.repository.TrialCandidateJpaRepository
+import com.medicalsystem.backend.repository.TrialEnrollmentJpaRepository
+import com.medicalsystem.backend.repository.TrialPracticeSessionJpaRepository
+import com.medicalsystem.backend.repository.UserJpaRepository
+import org.springframework.beans.factory.annotation.Value
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.stereotype.Service
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
+import java.time.Clock
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+import java.util.UUID
+
+/**
+ * Orchestrates the 7-day trial timeline and MIST / Control practice sessions.
+ *
+ * CRITICAL CONCURRENCY RULE:
+ * Never holds a DB transaction across upstream MistClientPort HTTP calls.
+ * Always executes: short TransactionTemplate read -> MistClientPort HTTP call ->
+ * short TransactionTemplate write -> post-commit runCatching { externalRiskEventService.submit(...) }.
+ */
+@Service
+@ConditionalOnProperty(name = ["research.enabled"], havingValue = "true", matchIfMissing = true)
+class TrialSessionService(
+    private val sessionRepository: TrialPracticeSessionJpaRepository,
+    private val practiceLogRepository: PracticeSessionLogJpaRepository,
+    private val trialEnrollmentRepository: TrialEnrollmentJpaRepository,
+    private val candidateRepository: TrialCandidateJpaRepository,
+    private val studentRepository: StudentJpaRepository,
+    private val userRepository: UserJpaRepository,
+    private val assignmentJpaRepository: AssessmentAssignmentJpaRepository,
+    private val dailyShortMeasureRepository: DailyShortMeasureJpaRepository,
+    private val behavioralTaskRepository: BehavioralTaskJpaRepository,
+    private val mistClient: MistClientPort,
+    private val externalRiskEventService: ExternalRiskEventService,
+    private val scriptCatalog: TrialScriptCatalog,
+    transactionManager: PlatformTransactionManager,
+    @Value("\${trial.timeline.strict-day-lock:true}") private val strictDayLock: Boolean = true,
+    @Value("\${mist.daily-push.zone:Asia/Shanghai}") private val pushZone: String = "Asia/Shanghai",
+    private val clock: Clock = Clock.systemDefaultZone()
+) {
+    private val txTemplate = TransactionTemplate(transactionManager)
+    private val readOnlyTxTemplate = TransactionTemplate(transactionManager).apply { isReadOnly = true }
+    private val objectMapper: ObjectMapper = jacksonObjectMapper()
+    private val transcriptListType = object : TypeReference<List<TrialSessionTranscriptTurnDto>>() {}
+    private val coachingListType = object : TypeReference<List<TrialSessionCoachingEntryDto>>() {}
+    private val reportMapType = object : TypeReference<Map<String, Any?>>() {}
+    private val pushZoneId: ZoneId = ZoneId.of(pushZone)
+
+    companion object {
+        const val ERROR_STUDENT_NOT_FOUND = "STUDENT_NOT_FOUND"
+        const val ERROR_USER_NOT_FOUND = "USER_NOT_FOUND"
+        const val ERROR_NOT_ENROLLED = "TRIAL_NOT_ENROLLED"
+        const val ERROR_SESSION_NOT_FOUND = "TRIAL_SESSION_NOT_FOUND"
+        const val ERROR_ACCESS_DENIED = "TRIAL_ACCESS_DENIED"
+        const val ERROR_INVALID_PRACTICE_DAY = "INVALID_PRACTICE_DAY"
+        const val ERROR_DAY_LOCKED = "TRIAL_DAY_LOCKED"
+        const val ERROR_SESSION_NOT_ACTIVE = "TRIAL_SESSION_NOT_ACTIVE"
+        const val ERROR_NO_DIALOGUE_YET = "TRIAL_NO_DIALOGUE_YET"
+        const val ERROR_INVALID_TURN_INPUT = "INVALID_TURN_INPUT"
+        const val ERROR_INVALID_STATE_TRANSITION = "INVALID_SESSION_STATE_TRANSITION"
+        const val ERROR_INVALID_POST_RATING = "INVALID_POST_RATING"
+
+        val PRACTICE_DAY_TO_NUMBER = mapOf(2 to 1, 4 to 2, 6 to 3)
+        val PRACTICE_NUMBER_TO_DAY = mapOf(1 to 2, 2 to 4, 3 to 6)
+
+        val BASELINE_SCALE_CODES = listOf("lsas_sr", "comm_self_efficacy", "trial_baseline_covariates")
+        val ENDPOINT_SCALE_CODES = listOf("lsas_sr", "comm_self_efficacy", "trial_endpoint_feedback")
+
+        // Deterministic Chinese risk keyword fallback aligned with mist/mist_risk.py
+        private val SELF_HARM_KEYWORDS = listOf(
+            "想死", "自杀", "自残", "割腕", "活不下去了", "不如死了", "结束生命", "轻生"
+        )
+        private val DISTRESS_KEYWORDS = listOf(
+            "撑不住了", "崩溃", "绝望", "受不了了想要离开"
+        )
+
+        private const val SIGNAL_SELF_HARM = "MIST_SELF_HARM_MENTION"
+        private const val SIGNAL_DISTRESS = "MIST_DISTRESS"
+    }
+
+    private fun now(): LocalDateTime = LocalDateTime.now(clock.withZone(pushZoneId))
+    private fun today(): LocalDate = LocalDate.now(clock.withZone(pushZoneId))
+
+    fun getTimeline(studentId: Long): TrialTimelineDto {
+        return txTemplate.execute {
+            if (!studentRepository.existsById(studentId)) {
+                throw NotFoundException(ERROR_STUDENT_NOT_FOUND)
+            }
+
+            val candidate = candidateRepository.findByStudentId(studentId)
+            val enrollment = resolveEnrollment(studentId)
+            val currentDate = today()
+            val rawDaysSinceStart = enrollment?.let {
+                ChronoUnit.DAYS.between(it.startDate, currentDate).toInt()
+            } ?: 1
+            val currentTrialDay = rawDaysSinceStart.coerceIn(1, 7)
+
+            val enrolled = enrollment != null
+            val endpointUnlocked = enrolled && (!strictDayLock || rawDaysSinceStart >= 7)
+
+            if (endpointUnlocked) {
+                ensureEndpointAssignments(studentId)
+            }
+
+            val sessionsByPractice = sessionRepository.findByStudentIdOrderByPracticeNumberAscCreatedAtAsc(studentId)
+                .filter { it.state != TrialSessionState.ABANDONED }
+                .associateBy { it.practiceNumber }
+
+            val scriptsByPractice = scriptCatalog.getAllControlScripts().associateBy { it.practiceNumber }
+
+            val practiceSlots = listOf(1, 2, 3).map { practiceNumber ->
+                val dayNumber = PRACTICE_NUMBER_TO_DAY.getValue(practiceNumber)
+                val script = scriptsByPractice[practiceNumber]
+                val unlocked = enrolled && (!strictDayLock || currentTrialDay >= dayNumber)
+                val session = sessionsByPractice[practiceNumber]
+                TrialTimelinePracticeSlotDto(
+                    dayNumber = dayNumber,
+                    practiceNumber = practiceNumber,
+                    theme = script?.theme ?: "Practice $practiceNumber",
+                    scenarioTitle = script?.title ?: session?.scenarioTitle ?: "Practice $practiceNumber",
+                    unlocked = unlocked,
+                    session = session?.toDto(includeControlScript = true)
+                )
+            }
+
+            val tasksByTimepoint = behavioralTaskRepository.findByStudentIdOrderBySubmittedAtAsc(studentId)
+                .associateBy { it.timepoint }
+
+            val baselineDef = scriptCatalog.getBehavioralTask("BASELINE")
+            val endpointDef = scriptCatalog.getBehavioralTask("ENDPOINT")
+
+            val behavioralTasks = listOf(
+                TrialTimelineBehavioralTaskSlotDto(
+                    timepoint = BehavioralTaskTimepoint.BASELINE.name,
+                    dayNumber = 1,
+                    scenarioCode = baselineDef?.scenarioCode ?: "TRANSFER_BASELINE",
+                    title = baselineDef?.title ?: "第 1 天基线行为迁移任务",
+                    unlocked = true,
+                    status = tasksByTimepoint[BehavioralTaskTimepoint.BASELINE]?.status,
+                    blindToken = tasksByTimepoint[BehavioralTaskTimepoint.BASELINE]?.blindToken
+                ),
+                TrialTimelineBehavioralTaskSlotDto(
+                    timepoint = BehavioralTaskTimepoint.ENDPOINT.name,
+                    dayNumber = 7,
+                    scenarioCode = endpointDef?.scenarioCode ?: "TRANSFER_ENDPOINT",
+                    title = endpointDef?.title ?: "第 7 天终点行为迁移任务",
+                    unlocked = endpointUnlocked,
+                    status = tasksByTimepoint[BehavioralTaskTimepoint.ENDPOINT]?.status,
+                    blindToken = tasksByTimepoint[BehavioralTaskTimepoint.ENDPOINT]?.blindToken
+                )
+            )
+
+            val allMeasures = dailyShortMeasureRepository.findByStudentIdOrderByLogDateDesc(studentId)
+            val todayMeasure = allMeasures.firstOrNull { it.logDate == currentDate }?.toDailyDto()
+
+            val allAssignments = assignmentJpaRepository.findByStudentId(studentId)
+            val baselineAssessments = BASELINE_SCALE_CODES.map { code ->
+                val match = allAssignments.firstOrNull {
+                    it.batteryCode.equals(code, ignoreCase = true) &&
+                        it.trialTimepoint == TrialCandidateService.TIMEPOINT_BASELINE
+                } ?: allAssignments.firstOrNull { it.batteryCode.equals(code, ignoreCase = true) }
+                TrialTimelineAssessmentStatusDto(
+                    timepoint = TrialCandidateService.TIMEPOINT_BASELINE,
+                    scaleCode = code,
+                    assignmentId = match?.id,
+                    status = match?.status
+                )
+            }
+            val endpointAssessments = ENDPOINT_SCALE_CODES.map { code ->
+                val match = allAssignments.firstOrNull {
+                    it.batteryCode.equals(code, ignoreCase = true) &&
+                        it.trialTimepoint == TrialCandidateService.TIMEPOINT_ENDPOINT
+                }
+                TrialTimelineAssessmentStatusDto(
+                    timepoint = TrialCandidateService.TIMEPOINT_ENDPOINT,
+                    scaleCode = code,
+                    assignmentId = match?.id,
+                    status = match?.status
+                )
+            }
+
+            val onboardingCompleted = candidate != null && candidate.status in setOf(
+                TrialCandidateStatus.RANDOMIZED,
+                TrialCandidateStatus.ACTIVE,
+                TrialCandidateStatus.COMPLETED
+            )
+
+            TrialTimelineDto(
+                enrolled = enrolled,
+                candidateStatus = candidate?.status,
+                studyCode = enrollment?.studyCode ?: candidate?.studyCode,
+                aliasDisplay = candidate?.aliasDisplay,
+                trialArm = enrollment?.trialArm ?: candidate?.trialArm,
+                startDate = enrollment?.startDate,
+                currentTrialDay = currentTrialDay,
+                strictDayLock = strictDayLock,
+                onboardingCompleted = onboardingCompleted,
+                endpointUnlocked = endpointUnlocked,
+                practiceSlots = practiceSlots,
+                behavioralTasks = behavioralTasks,
+                todayDailyMeasure = todayMeasure,
+                dailyMeasuresCompleted = allMeasures.count { it.status == DailyMeasureStatus.COMPLETED },
+                dailyMeasuresAssigned = allMeasures.size,
+                baselineAssessments = baselineAssessments,
+                endpointAssessments = endpointAssessments
+            )
+        }
+    }
+
+    fun startSession(studentId: Long, request: TrialSessionStartRequestDto): TrialPracticeSessionDto {
+        return txTemplate.execute {
+            if (!studentRepository.existsById(studentId)) {
+                throw NotFoundException(ERROR_STUDENT_NOT_FOUND)
+            }
+            val enrollment = trialEnrollmentRepository.findByStudentIdAndActiveTrue(studentId)
+                ?: throw ConflictException(ERROR_NOT_ENROLLED)
+
+            val practiceNumber = resolvePracticeNumber(request.practiceNumber, request.trialDay)
+            val targetDay = PRACTICE_NUMBER_TO_DAY.getValue(practiceNumber)
+
+            val currentDate = today()
+            val currentTrialDay = ChronoUnit.DAYS.between(enrollment.startDate, currentDate).toInt().coerceIn(1, 7)
+            if (strictDayLock && currentTrialDay < targetDay) {
+                throw ForbiddenException(ERROR_DAY_LOCKED)
+            }
+
+            val existing = sessionRepository.findByStudentIdAndPracticeNumberAndStateNot(
+                studentId,
+                practiceNumber,
+                TrialSessionState.ABANDONED
+            )
+            if (existing != null) {
+                return@execute existing.toDto(includeControlScript = true)
+            }
+
+            val script = scriptCatalog.getControlScriptByPractice(practiceNumber)
+                ?: throw NotFoundException("TRIAL_SCENARIO_NOT_FOUND")
+            val timestamp = now()
+
+            val created = sessionRepository.saveAndFlush(
+                TrialPracticeSessionEntity(
+                    studentId = studentId,
+                    studyCode = enrollment.studyCode,
+                    trialArm = enrollment.trialArm,
+                    trialDay = targetDay,
+                    practiceNumber = practiceNumber,
+                    sessionDate = currentDate,
+                    scenarioTitle = script.title,
+                    state = TrialSessionState.ACTIVE,
+                    createdAt = timestamp,
+                    updatedAt = timestamp
+                )
+            )
+            created.toDto(includeControlScript = true)
+        }
+    }
+
+    fun submitTurn(
+        studentId: Long,
+        sessionId: Long,
+        request: TrialSessionTurnRequestDto
+    ): TrialPracticeSessionDto {
+        data class TurnReadContext(
+            val studyCode: String,
+            val trialArm: TrialArm,
+            val scenarioTitle: String,
+            val mistConversationId: String?,
+            val effectiveUserText: String,
+            val presetOptionId: String?,
+            val nextTurnNumber: Int,
+            val trialDay: Int
+        )
+
+        val ctx = readOnlyTxTemplate.execute {
+            val session = loadOwnedSession(studentId, sessionId)
+            requireActiveSession(session)
+
+            val script = scriptCatalog.getControlScriptByPractice(session.practiceNumber)
+            val resolvedPreset = request.presetOptionId?.trim()?.takeIf { it.isNotEmpty() }?.let { optId ->
+                script?.presetReplyOptions?.firstOrNull { it.id == optId }
+                    ?: throw ValidationException(ERROR_INVALID_TURN_INPUT)
+            }
+            val effectiveText = request.userText?.trim()?.takeIf { it.isNotEmpty() }
+                ?: resolvedPreset?.text
+                ?: throw ValidationException(ERROR_INVALID_TURN_INPUT)
+
+            val currentTurns = parseTranscript(session.transcriptJson)
+            TurnReadContext(
+                studyCode = session.studyCode,
+                trialArm = session.trialArm,
+                scenarioTitle = session.scenarioTitle,
+                mistConversationId = session.mistConversationId,
+                effectiveUserText = effectiveText,
+                presetOptionId = resolvedPreset?.id,
+                nextTurnNumber = currentTurns.size + 1,
+                trialDay = session.trialDay
+            )
+        }
+
+        var newConversationId: String? = ctx.mistConversationId
+        val newTurn: TrialSessionTranscriptTurnDto
+        val detectedSignals = linkedMapOf<String, MistRiskSignal>()
+
+        if (ctx.trialArm == TrialArm.MIST) {
+            val idempotencyKey = request.idempotencyKey?.trim()?.takeIf { it.isNotEmpty() }
+                ?: UUID.randomUUID().toString()
+            val mistResult = mistClient.sendChatMessage(
+                custom = 1,
+                title = if (ctx.mistConversationId.isNullOrBlank()) ctx.scenarioTitle else null,
+                query = ctx.effectiveUserText,
+                conversationId = ctx.mistConversationId,
+                userAlias = ctx.studyCode,
+                idempotencyKey = idempotencyKey
+            )
+            newConversationId = mistResult.conversationId
+            val data = mistResult.data
+            val npcReply = data.get("bot")?.takeIf { !it.isNull }?.asText().orEmpty()
+            val mistTurnNumber = data.get("轮次")?.takeIf { it.isInt }?.asInt() ?: ctx.nextTurnNumber
+            newTurn = TrialSessionTranscriptTurnDto(
+                turnNumber = mistTurnNumber,
+                userText = ctx.effectiveUserText,
+                npcText = npcReply,
+                userStrategy = data.get("user_strategy")?.takeIf { !it.isNull }?.asText(),
+                strategySort = data.get("strategy_sort")?.takeIf { !it.isNull }?.asText(),
+                botEmotion = data.get("bot_emotion")?.takeIf { !it.isNull }?.asText(),
+                promptVersion = mistResult.metadata.promptVersion,
+                presetOptionId = ctx.presetOptionId,
+                timestamp = now().toString()
+            )
+            mistResult.metadata.riskSignals.forEach { sig ->
+                detectedSignals.putIfAbsent(sig.signalType.trim().uppercase(), sig)
+            }
+            if (detectedSignals.isEmpty()) {
+                screenChineseRiskKeywords(ctx.effectiveUserText).forEach { sig ->
+                    detectedSignals.putIfAbsent(sig.signalType, sig)
+                }
+            }
+        } else {
+            val script = scriptCatalog.getControlScriptByDay(ctx.trialDay)
+            val npcTurn = script?.npcTurns?.firstOrNull { it.turnNumber == ctx.nextTurnNumber }
+                ?: script?.npcTurns?.lastOrNull()
+            newTurn = TrialSessionTranscriptTurnDto(
+                turnNumber = ctx.nextTurnNumber,
+                userText = ctx.effectiveUserText,
+                npcText = npcTurn?.npcText ?: "谢谢你的分享，我们可以按这个方向继续推进。",
+                presetOptionId = ctx.presetOptionId,
+                timestamp = now().toString()
+            )
+            screenChineseRiskKeywords(ctx.effectiveUserText).forEach { sig ->
+                detectedSignals.putIfAbsent(sig.signalType, sig)
+            }
+            request.firstResponse?.let { text ->
+                screenChineseRiskKeywords(text).forEach { sig ->
+                    detectedSignals.putIfAbsent(sig.signalType, sig)
+                }
+            }
+        }
+
+        val savedDto = txTemplate.execute {
+            val session = loadOwnedSession(studentId, sessionId)
+            requireActiveSession(session)
+
+            val turns = parseTranscript(session.transcriptJson).toMutableList()
+            turns.add(newTurn)
+            session.transcriptJson = objectMapper.writeValueAsString(turns)
+            if (!newConversationId.isNullOrBlank()) {
+                session.mistConversationId = newConversationId
+            }
+            if (!request.firstResponse.isNullOrBlank()) {
+                session.firstResponse = request.firstResponse.trim()
+            } else if (session.firstResponse == null && turns.size == 1) {
+                session.firstResponse = ctx.effectiveUserText
+            }
+            request.promptAdopted?.let { session.promptAdopted = it }
+
+            applyTimingUpdates(
+                session = session,
+                activeSeconds = request.activeSeconds,
+                activeSecondsDelta = request.activeSecondsDelta,
+                technicalIssueSeconds = request.technicalIssueSeconds,
+                technicalIssueSecondsDelta = request.technicalIssueSecondsDelta,
+                clientEventAt = request.clientEventAt
+            )
+            session.updatedAt = now()
+
+            val persisted = sessionRepository.saveAndFlush(session)
+            syncPracticeSessionLog(persisted, effectiveTurns = turns.size)
+            persisted.toDto(includeControlScript = true)
+        }
+
+        dispatchRiskSignalsPostCommit(
+            sessionId = savedDto.id,
+            studyCode = savedDto.studyCode,
+            turnNumber = newTurn.turnNumber,
+            signals = detectedSignals.values.toList()
+        )
+
+        return savedDto
+    }
+
+    fun requestCoaching(
+        studentId: Long,
+        sessionId: Long,
+        request: TrialSessionCoachingRequestDto = TrialSessionCoachingRequestDto()
+    ): TrialPracticeSessionDto {
+        data class CoachingReadContext(
+            val trialArm: TrialArm,
+            val studyCode: String,
+            val mistConversationId: String?,
+            val currentTurnCount: Int,
+            val trialDay: Int
+        )
+
+        val ctx = readOnlyTxTemplate.execute {
+            val session = loadOwnedSession(studentId, sessionId)
+            requireActiveSession(session)
+            val turns = parseTranscript(session.transcriptJson)
+            if (turns.isEmpty()) {
+                throw ConflictException(ERROR_NO_DIALOGUE_YET)
+            }
+            CoachingReadContext(
+                trialArm = session.trialArm,
+                studyCode = session.studyCode,
+                mistConversationId = session.mistConversationId,
+                currentTurnCount = turns.size,
+                trialDay = session.trialDay
+            )
+        }
+
+        val entry = if (ctx.trialArm == TrialArm.MIST) {
+            val convId = ctx.mistConversationId?.takeIf { it.isNotBlank() }
+                ?: throw ConflictException(ERROR_NO_DIALOGUE_YET)
+            val idempotencyKey = request.idempotencyKey?.trim()?.takeIf { it.isNotEmpty() }
+                ?: UUID.randomUUID().toString()
+            val mistResult = mistClient.sendChatMessage(
+                custom = 2,
+                title = null,
+                query = null,
+                conversationId = convId,
+                userAlias = ctx.studyCode,
+                idempotencyKey = idempotencyKey
+            )
+            val data = mistResult.data
+            TrialSessionCoachingEntryDto(
+                turnNumber = ctx.currentTurnCount,
+                currentStage = data.get("current_stage")?.takeIf { it.isInt }?.asInt(),
+                score = data.get("score")?.takeIf { it.isInt }?.asInt(),
+                goalContent = data.get("goal_content")?.takeIf { !it.isNull }?.asText(),
+                strategyName = data.get("strategy_name")?.takeIf { !it.isNull }?.asText(),
+                strategyDescription = data.get("strategy_description")?.takeIf { !it.isNull }?.asText(),
+                exampleSentence = data.get("example_sentence")?.takeIf { !it.isNull }?.asText(),
+                requestedAt = now().toString()
+            )
+        } else {
+            val script = scriptCatalog.getControlScriptByDay(ctx.trialDay)
+            TrialSessionCoachingEntryDto(
+                turnNumber = ctx.currentTurnCount,
+                strategyName = "结构化脚本检查清单",
+                strategyDescription = script?.fixedPrompt,
+                checklist = script?.fixedChecklist ?: emptyList(),
+                fixedPrompt = script?.fixedPrompt,
+                requestedAt = now().toString()
+            )
+        }
+
+        return txTemplate.execute {
+            val session = loadOwnedSession(studentId, sessionId)
+            requireActiveSession(session)
+
+            val history = parseCoachingHistory(session.coachingHistoryJson).toMutableList()
+            history.add(entry)
+            session.coachingHistoryJson = objectMapper.writeValueAsString(history)
+
+            applyTimingUpdates(
+                session = session,
+                activeSeconds = request.activeSeconds,
+                activeSecondsDelta = request.activeSecondsDelta,
+                technicalIssueSeconds = request.technicalIssueSeconds,
+                technicalIssueSecondsDelta = request.technicalIssueSecondsDelta,
+                clientEventAt = request.clientEventAt
+            )
+            session.updatedAt = now()
+
+            val persisted = sessionRepository.saveAndFlush(session)
+            val turns = parseTranscript(persisted.transcriptJson)
+            syncPracticeSessionLog(persisted, effectiveTurns = turns.size)
+            persisted.toDto(includeControlScript = true)
+        }
+    }
+
+    fun requestReport(
+        studentId: Long,
+        sessionId: Long,
+        request: TrialSessionReportRequestDto = TrialSessionReportRequestDto()
+    ): TrialPracticeSessionDto {
+        validatePostRatings(request.postMood, request.postBurden)
+
+        data class ReportReadContext(
+            val alreadyHasReport: Boolean,
+            val trialArm: TrialArm,
+            val studyCode: String,
+            val mistConversationId: String?,
+            val turnCount: Int,
+            val trialDay: Int
+        )
+
+        val ctx = readOnlyTxTemplate.execute {
+            val session = loadOwnedSession(studentId, sessionId)
+            if (!session.reportJson.isNullOrBlank()) {
+                return@execute ReportReadContext(
+                    alreadyHasReport = true,
+                    trialArm = session.trialArm,
+                    studyCode = session.studyCode,
+                    mistConversationId = session.mistConversationId,
+                    turnCount = parseTranscript(session.transcriptJson).size,
+                    trialDay = session.trialDay
+                )
+            }
+            if (session.state == TrialSessionState.ABANDONED || session.state == TrialSessionState.SKIPPED) {
+                throw ConflictException(ERROR_SESSION_NOT_ACTIVE)
+            }
+            val turns = parseTranscript(session.transcriptJson)
+            if (turns.isEmpty()) {
+                throw ConflictException(ERROR_NO_DIALOGUE_YET)
+            }
+            ReportReadContext(
+                alreadyHasReport = false,
+                trialArm = session.trialArm,
+                studyCode = session.studyCode,
+                mistConversationId = session.mistConversationId,
+                turnCount = turns.size,
+                trialDay = session.trialDay
+            )
+        }
+
+        val generatedReportJson: String? = if (ctx.alreadyHasReport) {
+            null
+        } else if (ctx.trialArm == TrialArm.MIST) {
+            val convId = ctx.mistConversationId?.takeIf { it.isNotBlank() }
+                ?: throw ConflictException(ERROR_NO_DIALOGUE_YET)
+            val idempotencyKey = request.idempotencyKey?.trim()?.takeIf { it.isNotEmpty() }
+                ?: UUID.randomUUID().toString()
+            val mistResult = mistClient.sendChatMessage(
+                custom = 3,
+                title = null,
+                query = null,
+                conversationId = convId,
+                userAlias = ctx.studyCode,
+                idempotencyKey = idempotencyKey
+            )
+            objectMapper.writeValueAsString(mistResult.data)
+        } else {
+            val script = scriptCatalog.getControlScriptByDay(ctx.trialDay)
+            val summary = mapOf(
+                "mode" to "CONTROL_SCRIPT_SUMMARY",
+                "title" to (script?.title ?: ""),
+                "theme" to (script?.theme ?: ""),
+                "completedTurns" to ctx.turnCount,
+                "fixedChecklist" to (script?.fixedChecklist ?: emptyList<String>()),
+                "repracticeSteps" to (script?.repracticeSteps ?: emptyList<Any>())
+            )
+            objectMapper.writeValueAsString(summary)
+        }
+
+        return txTemplate.execute {
+            val session = loadOwnedSession(studentId, sessionId)
+            if (generatedReportJson != null && session.reportJson.isNullOrBlank()) {
+                session.reportJson = generatedReportJson
+            }
+            if (session.state == TrialSessionState.ACTIVE || session.state == TrialSessionState.PAUSED) {
+                session.state = TrialSessionState.COMPLETED
+            }
+            request.postMood?.let { session.postMood = it }
+            request.postBurden?.let { session.postBurden = it }
+            applyTimingUpdates(
+                session = session,
+                activeSeconds = request.activeSeconds,
+                activeSecondsDelta = request.activeSecondsDelta,
+                technicalIssueSeconds = request.technicalIssueSeconds,
+                technicalIssueSecondsDelta = request.technicalIssueSecondsDelta,
+                clientEventAt = request.clientEventAt
+            )
+            session.updatedAt = now()
+
+            val persisted = sessionRepository.saveAndFlush(session)
+            val turns = parseTranscript(persisted.transcriptJson)
+            syncPracticeSessionLog(persisted, effectiveTurns = turns.size)
+            persisted.toDto(includeControlScript = true)
+        }
+    }
+
+    fun recordRepractice(
+        studentId: Long,
+        sessionId: Long,
+        request: TrialSessionRepracticeRequestDto
+    ): TrialPracticeSessionDto {
+        val savedDto = txTemplate.execute {
+            val session = loadOwnedSession(studentId, sessionId)
+            if (session.state == TrialSessionState.ABANDONED || session.state == TrialSessionState.SKIPPED) {
+                throw ConflictException(ERROR_SESSION_NOT_ACTIVE)
+            }
+            session.repracticeCount += 1
+            request.repracticeOutcome?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                session.repracticeOutcome = it.take(64)
+            }
+            applyTimingUpdates(
+                session = session,
+                activeSeconds = request.activeSeconds,
+                activeSecondsDelta = request.activeSecondsDelta,
+                technicalIssueSeconds = request.technicalIssueSeconds,
+                technicalIssueSecondsDelta = request.technicalIssueSecondsDelta,
+                clientEventAt = request.clientEventAt
+            )
+            session.updatedAt = now()
+
+            val persisted = sessionRepository.saveAndFlush(session)
+            val turns = parseTranscript(persisted.transcriptJson)
+            syncPracticeSessionLog(persisted, effectiveTurns = turns.size)
+            persisted.toDto(includeControlScript = true)
+        }
+
+        if (savedDto.trialArm == TrialArm.CONTROL) {
+            val signals = linkedMapOf<String, MistRiskSignal>()
+            listOfNotNull(request.note, request.repracticeOutcome).forEach { freeText ->
+                screenChineseRiskKeywords(freeText).forEach { sig ->
+                    signals.putIfAbsent(sig.signalType, sig)
+                }
+            }
+            dispatchRiskSignalsPostCommit(
+                sessionId = savedDto.id,
+                studyCode = savedDto.studyCode,
+                turnNumber = savedDto.transcript.size,
+                signals = signals.values.toList()
+            )
+        }
+
+        return savedDto
+    }
+
+    fun updateState(
+        studentId: Long,
+        sessionId: Long,
+        request: TrialSessionStateRequestDto
+    ): TrialPracticeSessionDto {
+        validatePostRatings(request.postMood, request.postBurden)
+
+        val savedDto = txTemplate.execute {
+            val session = loadOwnedSession(studentId, sessionId)
+            session.state = resolveNextState(session.state, request.action)
+
+            request.postMood?.let { session.postMood = it }
+            request.postBurden?.let { session.postBurden = it }
+            request.firstResponse?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                session.firstResponse = it
+            }
+            request.promptAdopted?.let { session.promptAdopted = it }
+            request.repracticeOutcome?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                session.repracticeOutcome = it.take(64)
+            }
+
+            applyTimingUpdates(
+                session = session,
+                activeSeconds = request.activeSeconds,
+                activeSecondsDelta = request.activeSecondsDelta,
+                technicalIssueSeconds = request.technicalIssueSeconds,
+                technicalIssueSecondsDelta = request.technicalIssueSecondsDelta,
+                clientEventAt = request.clientEventAt
+            )
+            session.updatedAt = now()
+
+            val persisted = sessionRepository.saveAndFlush(session)
+            val turns = parseTranscript(persisted.transcriptJson)
+            syncPracticeSessionLog(persisted, effectiveTurns = turns.size)
+            persisted.toDto(includeControlScript = true)
+        }
+
+        if (savedDto.trialArm == TrialArm.CONTROL) {
+            val signals = linkedMapOf<String, MistRiskSignal>()
+            listOfNotNull(request.firstResponse, request.repracticeOutcome).forEach { freeText ->
+                screenChineseRiskKeywords(freeText).forEach { sig ->
+                    signals.putIfAbsent(sig.signalType, sig)
+                }
+            }
+            dispatchRiskSignalsPostCommit(
+                sessionId = savedDto.id,
+                studyCode = savedDto.studyCode,
+                turnNumber = savedDto.transcript.size,
+                signals = signals.values.toList()
+            )
+        }
+
+        return savedDto
+    }
+
+    private fun resolveNextState(current: TrialSessionState, action: TrialSessionAction): TrialSessionState {
+        return when (action) {
+            TrialSessionAction.PAUSE -> when (current) {
+                TrialSessionState.ACTIVE, TrialSessionState.PAUSED -> TrialSessionState.PAUSED
+                else -> throw ConflictException(ERROR_INVALID_STATE_TRANSITION)
+            }
+            TrialSessionAction.RESUME -> when (current) {
+                TrialSessionState.ACTIVE, TrialSessionState.PAUSED -> TrialSessionState.ACTIVE
+                else -> throw ConflictException(ERROR_INVALID_STATE_TRANSITION)
+            }
+            TrialSessionAction.SKIP -> when (current) {
+                TrialSessionState.ACTIVE, TrialSessionState.PAUSED, TrialSessionState.SKIPPED -> TrialSessionState.SKIPPED
+                else -> throw ConflictException(ERROR_INVALID_STATE_TRANSITION)
+            }
+            TrialSessionAction.ABANDON -> when (current) {
+                TrialSessionState.ACTIVE, TrialSessionState.PAUSED, TrialSessionState.ABANDONED -> TrialSessionState.ABANDONED
+                else -> throw ConflictException(ERROR_INVALID_STATE_TRANSITION)
+            }
+            TrialSessionAction.COMPLETE -> when (current) {
+                TrialSessionState.ACTIVE, TrialSessionState.PAUSED, TrialSessionState.COMPLETED -> TrialSessionState.COMPLETED
+                else -> throw ConflictException(ERROR_INVALID_STATE_TRANSITION)
+            }
+        }
+    }
+
+    private fun ensureEndpointAssignments(studentId: Long) {
+        val student = studentRepository.findById(studentId).orElse(null) ?: return
+        val user = userRepository.findById(studentId).orElse(null) ?: return
+        val timestamp = now()
+
+        for (code in ENDPOINT_SCALE_CODES) {
+            val existing = assignmentJpaRepository.findByStudentIdAndBatteryCodeAndTrialTimepoint(
+                studentId,
+                code,
+                TrialCandidateService.TIMEPOINT_ENDPOINT
+            )
+            if (existing == null) {
+                assignmentJpaRepository.save(
+                    AssessmentAssignmentEntity(
+                        student = student,
+                        assignedByUser = user,
+                        batteryCode = code,
+                        status = AssessmentStatus.PENDING,
+                        assignedAt = timestamp,
+                        trialTimepoint = TrialCandidateService.TIMEPOINT_ENDPOINT
+                    )
+                )
+            }
+        }
+    }
+
+    private fun resolveEnrollment(studentId: Long): TrialEnrollmentEntity? {
+        return trialEnrollmentRepository.findByStudentIdAndActiveTrue(studentId)
+            ?: trialEnrollmentRepository.findByStudentId(studentId).maxByOrNull { it.startDate }
+    }
+
+    private fun resolvePracticeNumber(practiceNumber: Int?, trialDay: Int?): Int {
+        if (practiceNumber != null) {
+            if (practiceNumber !in 1..3) throw ValidationException(ERROR_INVALID_PRACTICE_DAY)
+            if (trialDay != null && PRACTICE_NUMBER_TO_DAY[practiceNumber] != trialDay) {
+                throw ValidationException(ERROR_INVALID_PRACTICE_DAY)
+            }
+            return practiceNumber
+        }
+        if (trialDay != null) {
+            return PRACTICE_DAY_TO_NUMBER[trialDay] ?: throw ValidationException(ERROR_INVALID_PRACTICE_DAY)
+        }
+        throw ValidationException(ERROR_INVALID_PRACTICE_DAY)
+    }
+
+    private fun loadOwnedSession(studentId: Long, sessionId: Long): TrialPracticeSessionEntity {
+        val session = sessionRepository.findById(sessionId)
+            .orElseThrow { NotFoundException(ERROR_SESSION_NOT_FOUND) }
+        if (session.studentId != studentId) {
+            throw ForbiddenException(ERROR_ACCESS_DENIED)
+        }
+        return session
+    }
+
+    private fun requireActiveSession(session: TrialPracticeSessionEntity) {
+        if (session.state != TrialSessionState.ACTIVE) {
+            throw ConflictException(ERROR_SESSION_NOT_ACTIVE)
+        }
+    }
+
+    private fun validatePostRatings(postMood: Int?, postBurden: Int?) {
+        if (postMood != null && postMood !in 0..10) {
+            throw ValidationException(ERROR_INVALID_POST_RATING)
+        }
+        if (postBurden != null && postBurden !in 0..10) {
+            throw ValidationException(ERROR_INVALID_POST_RATING)
+        }
+    }
+
+    private fun applyTimingUpdates(
+        session: TrialPracticeSessionEntity,
+        activeSeconds: Int?,
+        activeSecondsDelta: Int?,
+        technicalIssueSeconds: Int?,
+        technicalIssueSecondsDelta: Int?,
+        clientEventAt: LocalDateTime?
+    ) {
+        val resolvedActiveDelta = activeSecondsDelta ?: 0
+        val resolvedIssueDelta = technicalIssueSecondsDelta ?: 0
+
+        if (activeSeconds != null) {
+            if (activeSeconds < 0) throw ValidationException("NEGATIVE_ACTIVE_SECONDS")
+            session.activeSeconds = maxOf(session.activeSeconds, activeSeconds)
+        } else if (resolvedActiveDelta > 0) {
+            session.activeSeconds += resolvedActiveDelta
+        } else if (resolvedActiveDelta < 0) {
+            throw ValidationException("NEGATIVE_ACTIVE_SECONDS")
+        }
+
+        if (technicalIssueSeconds != null) {
+            if (technicalIssueSeconds < 0) throw ValidationException("NEGATIVE_ISSUE_SECONDS")
+            session.technicalIssueSeconds = maxOf(session.technicalIssueSeconds, technicalIssueSeconds)
+        } else if (resolvedIssueDelta > 0) {
+            session.technicalIssueSeconds += resolvedIssueDelta
+        } else if (resolvedIssueDelta < 0) {
+            throw ValidationException("NEGATIVE_ISSUE_SECONDS")
+        }
+
+        // Normalize hadTechnicalIssue strictly from technicalIssueSeconds > 0
+        session.hadTechnicalIssue = session.technicalIssueSeconds > 0
+        if (clientEventAt != null) {
+            session.lastClientEventAt = clientEventAt
+        }
+    }
+
+    private fun syncPracticeSessionLog(session: TrialPracticeSessionEntity, effectiveTurns: Int) {
+        if (session.practiceNumber !in 1..3) return
+
+        val normalizedIssueSeconds = session.technicalIssueSeconds.coerceAtLeast(0)
+        val normalizedHadTechnicalIssue = normalizedIssueSeconds > 0
+        val normalizedActiveSeconds = session.activeSeconds.coerceAtLeast(0)
+        val normalizedEffectiveTurns = effectiveTurns.coerceAtLeast(0)
+        val normalizedRepracticeCount = session.repracticeCount.coerceAtLeast(0)
+
+        PracticeSessionLogEntity.validateInvariants(
+            studyCode = session.studyCode,
+            practiceNumber = session.practiceNumber,
+            activeSeconds = normalizedActiveSeconds,
+            effectiveTurns = normalizedEffectiveTurns,
+            repracticeCount = normalizedRepracticeCount,
+            hadTechnicalIssue = normalizedHadTechnicalIssue,
+            issueSeconds = normalizedIssueSeconds
+        )
+
+        val existing = practiceLogRepository.findByStudyCodeAndSessionDateAndPracticeNumber(
+            studyCode = session.studyCode,
+            sessionDate = session.sessionDate,
+            practiceNumber = session.practiceNumber
+        )
+
+        if (existing != null) {
+            existing.updateFrom(
+                activeSeconds = normalizedActiveSeconds,
+                effectiveTurns = normalizedEffectiveTurns,
+                repracticeCount = normalizedRepracticeCount,
+                hadTechnicalIssue = normalizedHadTechnicalIssue,
+                issueSeconds = normalizedIssueSeconds,
+                source = PracticeLogSource.MIST,
+                firstResponse = session.firstResponse,
+                promptAdopted = session.promptAdopted,
+                repracticeOutcome = session.repracticeOutcome,
+                postMood = session.postMood,
+                postBurden = session.postBurden
+            )
+            practiceLogRepository.saveAndFlush(existing)
+        } else {
+            practiceLogRepository.saveAndFlush(
+                PracticeSessionLogEntity(
+                    studyCode = session.studyCode,
+                    sessionDate = session.sessionDate,
+                    practiceNumber = session.practiceNumber,
+                    activeSeconds = normalizedActiveSeconds,
+                    effectiveTurns = normalizedEffectiveTurns,
+                    repracticeCount = normalizedRepracticeCount,
+                    hadTechnicalIssue = normalizedHadTechnicalIssue,
+                    issueSeconds = normalizedIssueSeconds,
+                    source = PracticeLogSource.MIST,
+                    firstResponse = session.firstResponse,
+                    promptAdopted = session.promptAdopted,
+                    repracticeOutcome = session.repracticeOutcome,
+                    postMood = session.postMood,
+                    postBurden = session.postBurden
+                )
+            )
+        }
+    }
+
+    private fun screenChineseRiskKeywords(text: String): List<MistRiskSignal> {
+        if (text.isBlank()) return emptyList()
+        val signals = mutableListOf<MistRiskSignal>()
+        val selfHarmHit = SELF_HARM_KEYWORDS.firstOrNull { text.contains(it) }
+        if (selfHarmHit != null) {
+            signals.add(
+                MistRiskSignal(
+                    signalType = SIGNAL_SELF_HARM,
+                    severity = "HIGH",
+                    matchedRule = selfHarmHit
+                )
+            )
+        }
+        val distressHit = DISTRESS_KEYWORDS.firstOrNull { text.contains(it) }
+        if (distressHit != null) {
+            signals.add(
+                MistRiskSignal(
+                    signalType = SIGNAL_DISTRESS,
+                    severity = "MEDIUM",
+                    matchedRule = distressHit
+                )
+            )
+        }
+        return signals
+    }
+
+    private fun dispatchRiskSignalsPostCommit(
+        sessionId: Long,
+        studyCode: String,
+        turnNumber: Int,
+        signals: List<MistRiskSignal>
+    ) {
+        if (signals.isEmpty()) return
+        for (signal in signals) {
+            val normalizedType = signal.signalType.trim().uppercase()
+            val eventId = "MIST-SESSION-$sessionId-TURN-$turnNumber-$normalizedType"
+            val note = "Session $sessionId Turn $turnNumber"
+            runCatching {
+                externalRiskEventService.submit(
+                    studyCode = studyCode,
+                    eventId = eventId,
+                    signalType = normalizedType,
+                    severity = signal.severity,
+                    note = note
+                )
+            }
+        }
+    }
+
+    private fun parseTranscript(json: String): List<TrialSessionTranscriptTurnDto> {
+        if (json.isBlank()) return emptyList()
+        return runCatching { objectMapper.readValue(json, transcriptListType) }.getOrDefault(emptyList())
+    }
+
+    private fun parseCoachingHistory(json: String): List<TrialSessionCoachingEntryDto> {
+        if (json.isBlank()) return emptyList()
+        return runCatching { objectMapper.readValue(json, coachingListType) }.getOrDefault(emptyList())
+    }
+
+    private fun parseReportNode(json: String?): Map<String, Any?>? {
+        if (json.isNullOrBlank()) return null
+        return runCatching { objectMapper.readValue(json, reportMapType) }.getOrNull()
+    }
+
+    private fun TrialPracticeSessionEntity.toDto(includeControlScript: Boolean): TrialPracticeSessionDto {
+        val script = if (includeControlScript && trialArm == TrialArm.CONTROL) {
+            scriptCatalog.getControlScriptByPractice(practiceNumber)
+        } else {
+            null
+        }
+        return TrialPracticeSessionDto(
+            id = id!!,
+            studyCode = studyCode,
+            trialArm = trialArm,
+            trialDay = trialDay,
+            practiceNumber = practiceNumber,
+            sessionDate = sessionDate,
+            scenarioTitle = scenarioTitle,
+            state = state,
+            mistConversationId = mistConversationId,
+            transcript = parseTranscript(transcriptJson),
+            coachingHistory = parseCoachingHistory(coachingHistoryJson),
+            report = parseReportNode(reportJson),
+            firstResponse = firstResponse,
+            promptAdopted = promptAdopted,
+            repracticeCount = repracticeCount,
+            repracticeOutcome = repracticeOutcome,
+            activeSeconds = activeSeconds,
+            technicalIssueSeconds = technicalIssueSeconds,
+            hadTechnicalIssue = hadTechnicalIssue,
+            postMood = postMood,
+            postBurden = postBurden,
+            lastClientEventAt = lastClientEventAt,
+            controlScript = script,
+            createdAt = createdAt,
+            updatedAt = updatedAt
+        )
+    }
+
+    private fun DailyShortMeasureEntity.toDailyDto() = TrialDailyLogDto(
+        id = id!!,
+        studentId = studentId,
+        trialDay = trialDay,
+        logDate = logDate,
+        trialArm = trialArm,
+        status = status,
+        measureVersion = measureVersion,
+        q1MoodScore = q1MoodScore,
+        q2HadOpportunity = q2HadOpportunity,
+        q3Avoided = q3Avoided,
+        q4TensionScore = q4TensionScore,
+        answeredAt = answeredAt
+    )
+}

@@ -1,7 +1,7 @@
 package com.medicalsystem.backend.model
 
 /**
- * Official MIST A2a daily-monitoring questionnaire content (5 items).
+ * Official MIST daily-monitoring questionnaire content (4 items, PROTOCOL_20261207_v1).
  *
  * Item wording is VERBATIM from the source protocol document and MUST NOT be reworded.
  * Version marker [MEASURE_VERSION] traces this exact content set; bump it when the
@@ -9,14 +9,14 @@ package com.medicalsystem.backend.model
  */
 object DailyShortMeasureContent {
 
-    /** Version marker for the official A2a 5-item content set. */
-    const val MEASURE_VERSION = "A2a_v1"
+    /** Version marker for the 2026-12-07 4-item protocol content set. */
+    const val MEASURE_VERSION = "PROTOCOL_20261207_v1"
 
-    enum class DailyMeasureItemType { NRS_0_10, FREQUENCY_0_4, NON_NEGATIVE_COUNT }
+    enum class DailyMeasureItemType { NRS_0_10, BOOLEAN_CHOICE }
 
     data class DailyMeasureItem(
         val id: String,
-        /** Scope prefix of the item stem (此刻 / 今天). */
+        /** Scope prefix of the item stem (此刻 / 今天 / 今天 · 若有机会). */
         val scope: String,
         /** Verbatim item stem. */
         val prompt: String,
@@ -24,14 +24,16 @@ object DailyShortMeasureContent {
         val min: Int,
         val max: Int,
         /** Display options/anchors, ordered by value. */
-        val anchors: List<String>
+        val anchors: List<String>,
+        /** Optional client-side display condition (e.g. "q2 == true"). */
+        val conditionalOn: String? = null
     )
 
     val ITEMS: List<DailyMeasureItem> = listOf(
         DailyMeasureItem(
             id = "q1",
             scope = "此刻",
-            prompt = "此时此刻，你的心情怎么样？请圈出一个数字。",
+            prompt = "今天此时此刻，你的总体心情怎么样？请从 0–10 中选择一个数字。",
             type = DailyMeasureItemType.NRS_0_10,
             min = 0,
             max = 10,
@@ -40,44 +42,37 @@ object DailyShortMeasureContent {
         DailyMeasureItem(
             id = "q2",
             scope = "今天",
-            prompt = "今天做事情时，你是否感到提不起劲或没有兴趣？",
-            type = DailyMeasureItemType.FREQUENCY_0_4,
+            prompt = "今天你是否有与真人交往或开口沟通的机会？",
+            type = DailyMeasureItemType.BOOLEAN_CHOICE,
             min = 0,
-            max = 4,
-            anchors = listOf("0 从不", "1 很少", "2 有时", "3 经常", "4 总是")
+            max = 1,
+            anchors = listOf("0=无机会", "1=有机会")
         ),
         DailyMeasureItem(
             id = "q3",
-            scope = "今天",
-            prompt = "今天你是否感到心情低落、沮丧或绝望？",
-            type = DailyMeasureItemType.FREQUENCY_0_4,
+            scope = "今天 · 若有机会",
+            prompt = "若有交往机会，你当时最终选择了尝试沟通还是回避？",
+            type = DailyMeasureItemType.BOOLEAN_CHOICE,
             min = 0,
-            max = 4,
-            anchors = listOf("0 从不", "1 很少", "2 有时", "3 经常", "4 总是")
+            max = 1,
+            anchors = listOf("0=尝试", "1=回避"),
+            conditionalOn = "q2 == true"
         ),
         DailyMeasureItem(
             id = "q4",
-            scope = "今天",
-            prompt = "今天你实际参与了多少次与他人的社交互动？",
-            type = DailyMeasureItemType.NON_NEGATIVE_COUNT,
+            scope = "今天 · 若有机会",
+            prompt = "面对该次交往机会时，你的紧张程度是多少（0–10）？",
+            type = DailyMeasureItemType.NRS_0_10,
             min = 0,
-            max = Int.MAX_VALUE,
-            anchors = emptyList()
-        ),
-        DailyMeasureItem(
-            id = "q5",
-            scope = "今天",
-            prompt = "今天有多少次你原本想要或需要与他人交流，却因为紧张、害怕或担心他人评价而放弃了交流？",
-            type = DailyMeasureItemType.NON_NEGATIVE_COUNT,
-            min = 0,
-            max = Int.MAX_VALUE,
-            anchors = emptyList()
+            max = 10,
+            anchors = listOf("0=无", "10=极强"),
+            conditionalOn = "q2 == true"
         )
     )
 
-    /** Counting-rule guidance for Q4/Q5 (verbatim from the source document). */
+    /** Counting-rule guidance for Q2–Q4. */
     const val COUNTING_GUIDANCE =
-        "只算今天截至填答时与真人的交流，包括面对面、电话、语音和文字聊天。一段连续对话算1次，不按消息条数或人数累加。模拟练习、填问卷和浏览信息都不算。同一次机会只记一次。起初紧张但最终参与了交流，只计入Q4。因紧张、害怕或担心评价而完全放弃交流，计入Q5。因没时间等其他原因没有交流，两项都不计。例如，今天和室友连续聊了几句，又因紧张放弃向同学提问，Q4和Q5就各填1次。哪一项没发生就填0。没有相关机会时两项都填0。记不清可以留空。"
+        "只算今天截至填答时与真人面对面、电话、语音或文字沟通的交往机会。模拟练习、填问卷和浏览信息都不算。若今天没有相关交往机会，第2题选择“0=无机会”即可，第3、4题无需填写。"
 
-    const val PUSH_GUIDANCE = "共5道题，约1分钟"
+    const val PUSH_GUIDANCE = "共4道题，约30秒"
 }

@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence } from 'motion/react';
-import { intakeApi, ScaleSummaryDto } from '../api/intakeApi';
+import { intakeApi, ScaleSummaryDto, TrialOnboardingStatusDto } from '../api/intakeApi';
 import { AssessmentCard } from '../components/assessments/AssessmentCard';
 import { QuestionnairePlayerPage } from './QuestionnairePlayerPage';
+import { TrialOnboardingWizard } from '../components/trial/TrialOnboardingWizard';
 import { useAuth } from '../contexts/AuthContext';
-import { PrimaryButton, OutlinedButton, SegmentedButton } from '../components/common/Buttons';
+import { PrimaryButton, OutlinedButton, SecondaryButton, SegmentedButton } from '../components/common/Buttons';
 import { setCenteredDialogAnimation } from '../utils/dialogAnimation';
 import type { MdDialog } from '@material/web/dialog/dialog';
 
@@ -16,13 +17,21 @@ import {
   ASSESSMENT_FILTER_ITEMS,
 } from '../contexts/AssessmentContext';
 
-export const AssessmentsPage: React.FC = () => {
-  const { student } = useAuth();
+export interface AssessmentsPageProps {
+  onNavigateToTrialHub?: () => void;
+}
+
+export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
+  onNavigateToTrialHub,
+}) => {
+  const { student, role } = useAuth();
   const context = useContext(AssessmentContext);
   const [localScales, setLocalScales] = useState<ScaleSummaryDto[]>([]);
   const [localLoading, setLocalLoading] = useState<boolean>(!context);
   const [localError, setLocalError] = useState<string | null>(null);
   const [localFilter, setLocalFilter] = useState<AssessmentFilterType>('all');
+  const [onboardingStatus, setOnboardingStatus] = useState<TrialOnboardingStatusDto | null>(null);
+  const [trialWizardOpen, setTrialWizardOpen] = useState<boolean>(false);
 
   const selectedFilter = context ? context.filter : localFilter;
   const setSelectedFilter = context ? context.setFilter : setLocalFilter;
@@ -63,6 +72,23 @@ export const AssessmentsPage: React.FC = () => {
     }
   }, [context, fetchLocalScales]);
 
+  const isStaffRole = role === 'TEACHER' || role === 'HEAD_COUNSELLOR';
+
+  useEffect(() => {
+    if (isStaffRole) return;
+    let isMounted = true;
+    Promise.resolve(intakeApi.getOnboardingStatus?.())
+      .catch(() => null)
+      .then((status) => {
+        if (isMounted && status) {
+          setOnboardingStatus(status);
+        }
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [isStaffRole]);
+
   const scales = context ? context.scales : localScales;
   const loading = context ? context.loading : localLoading;
   const error = context ? context.error : localError;
@@ -99,6 +125,50 @@ export const AssessmentsPage: React.FC = () => {
     }
   };
 
+  const getTrialBannerContent = () => {
+    if (onboardingStatus?.trialArm) {
+      const armLabel =
+        onboardingStatus.trialArm === 'MIST'
+          ? 'MIST AI 沟通训练组'
+          : '标准化书面练习对照组';
+      return {
+        subtitle: `已入组 · ${armLabel}${onboardingStatus.studyCode ? ` (${onboardingStatus.studyCode})` : ''}`,
+        actionLabel: onNavigateToTrialHub ? '进入自主训练' : '查看分组详情',
+        onAction: () => {
+          if (onNavigateToTrialHub) {
+            onNavigateToTrialHub();
+          } else {
+            setTrialWizardOpen(true);
+          }
+        },
+      };
+    }
+    if (
+      onboardingStatus?.status === 'SCREENED_INELIGIBLE' ||
+      onboardingStatus?.meetsLsasThreshold === false
+    ) {
+      return {
+        subtitle: '已完成筛查，点击查看评估说明与校内支持资源',
+        actionLabel: '查看结果',
+        onAction: () => setTrialWizardOpen(true),
+      };
+    }
+    if (onboardingStatus?.consentAccepted) {
+      return {
+        subtitle: '入组流程进行中，点击继续完成基线问卷与情景任务',
+        actionLabel: '继续入组',
+        onAction: () => setTrialWizardOpen(true),
+      };
+    }
+    return {
+      subtitle: '完成知情同意、LSAS-SR 筛查与基线任务即可参与 7 天随机分组训练',
+      actionLabel: '了解并参与',
+      onAction: () => setTrialWizardOpen(true),
+    };
+  };
+
+  const trialBanner = getTrialBannerContent();
+
   return (
     <>
       {/* If taking a scale, render Questionnaire Player as takeover */}
@@ -113,6 +183,18 @@ export const AssessmentsPage: React.FC = () => {
         )}
       </AnimatePresence>
 
+      {/* Trial Onboarding Wizard Overlay */}
+      {trialWizardOpen && (
+        <TrialOnboardingWizard
+          open={trialWizardOpen}
+          studentNumber={student?.studentNumber ?? ''}
+          initialStatus={onboardingStatus}
+          onClose={() => setTrialWizardOpen(false)}
+          onEnterTraining={onNavigateToTrialHub}
+          onStatusChange={setOnboardingStatus}
+        />
+      )}
+
       <div className="space-y-4">
         {/* Segmented Filter */}
         <div
@@ -126,6 +208,41 @@ export const AssessmentsPage: React.FC = () => {
             onChange={(val) => setSelectedFilter(val as AssessmentFilterType)}
           />
         </div>
+
+        {/* MIST Trial Tonal Banner Card */}
+        {!isStaffRole && (
+          <section
+            aria-label="7天社交沟通自主训练研究"
+            className="rounded-[24px] p-4 sm:p-5 bg-[var(--md-sys-color-secondary-container)]/70 text-[var(--md-sys-color-on-secondary-container)] border border-[var(--md-sys-color-outline-variant)]/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
+                <md-icon style={{ '--md-icon-size': '22px' } as React.CSSProperties}>
+                  psychology
+                </md-icon>
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm sm:text-base font-bold text-[var(--md-sys-color-on-surface)]">
+                  7天社交沟通自主训练研究
+                </h3>
+                <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)] mt-0.5">
+                  {trialBanner.subtitle}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex justify-end shrink-0">
+              <SecondaryButton
+                label={trialBanner.actionLabel}
+                icon="arrow_forward"
+                trailingIcon
+                className="h-9 min-h-[36px] px-4 text-xs font-semibold rounded-full bg-[var(--md-sys-color-surface)]"
+                iconSize="16px"
+                onClick={trialBanner.onAction}
+              />
+            </div>
+          </section>
+        )}
 
       {/* Scales List */}
       {loading ? (

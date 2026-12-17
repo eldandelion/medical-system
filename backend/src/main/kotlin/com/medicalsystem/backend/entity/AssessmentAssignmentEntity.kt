@@ -58,5 +58,8 @@ class AssessmentAssignmentEntity(
     /** Optimistic-lock version: guarantees only one submit transaction can transition a row to COMPLETED. */
     @Version
     @Column(name = "version", nullable = false)
-    var version: Long = 0
+    var version: Long = 0,
+
+    @Column(name = "trial_timepoint", length = 32)
+    var trialTimepoint: String? = null
 )

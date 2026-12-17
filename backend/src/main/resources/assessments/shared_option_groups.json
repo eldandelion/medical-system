@@ -290,5 +290,45 @@
       { "value": 5, "label": "比较符合" },
       { "value": 6, "label": "完全符合" }
     ]
+  },
+  {
+    "name": "LSAS_FEAR_OPTIONS",
+    "options": [
+      { "value": 0, "label": "无" },
+      { "value": 1, "label": "轻度" },
+      { "value": 2, "label": "中度" },
+      { "value": 3, "label": "重度" }
+    ]
+  },
+  {
+    "name": "LSAS_AVOIDANCE_OPTIONS",
+    "options": [
+      { "value": 0, "label": "从不" },
+      { "value": 1, "label": "偶尔" },
+      { "value": 2, "label": "经常" },
+      { "value": 3, "label": "通常" }
+    ]
+  },
+  {
+    "name": "SEVEN_POINT_CONFIDENCE_OPTIONS",
+    "options": [
+      { "value": 1, "label": "完全没有信心" },
+      { "value": 2, "label": "基本没有信心" },
+      { "value": 3, "label": "有点没有信心" },
+      { "value": 4, "label": "不确定" },
+      { "value": 5, "label": "有点信心" },
+      { "value": 6, "label": "很有信心" },
+      { "value": 7, "label": "非常有信心" }
+    ]
+  },
+  {
+    "name": "TRIAL_POST_BURDEN_OPTIONS",
+    "options": [
+      { "value": 1, "label": "完全没有" },
+      { "value": 2, "label": "轻微" },
+      { "value": 3, "label": "中等" },
+      { "value": 4, "label": "较大" },
+      { "value": 5, "label": "非常大" }
+    ]
   }
 ]

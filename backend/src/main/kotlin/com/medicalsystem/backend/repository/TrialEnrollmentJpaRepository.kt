@@ -7,5 +7,6 @@ interface TrialEnrollmentJpaRepository : JpaRepository<TrialEnrollmentEntity, Lo
     fun findAllByActiveTrue(): List<TrialEnrollmentEntity>
     fun findByStudyCode(studyCode: String): List<TrialEnrollmentEntity>
     fun findByStudentId(studentId: Long): List<TrialEnrollmentEntity>
+    fun findByStudentIdAndActiveTrue(studentId: Long): TrialEnrollmentEntity?
     fun existsByStudentIdAndActiveTrue(studentId: Long): Boolean
 }

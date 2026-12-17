@@ -7,3 +7,8 @@ screenshots/
 *.log
 .env*
 !.env.example
+mist/.mist/
+mist/.venv/
+*.sqlite3
+*.sqlite3-*
+mist/__pycache__/

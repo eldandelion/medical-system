@@ -1,0 +1,356 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { TrialOnboardingWizard } from './TrialOnboardingWizard';
+import { SnackbarProvider } from '../../contexts/SnackbarContext';
+import { intakeApi, TrialOnboardingStatusDto } from '../../api/intakeApi';
+
+describe('TrialOnboardingWizard', () => {
+  const studentNumber = '8209220532';
+
+  const makeScaleDetail = (code: string, title: string, qId: string) => ({
+    code,
+    title,
+    description: `${title}说明`,
+    estimatedMinutes: 2,
+    questions: [
+      {
+        id: qId,
+        text: `${title}题目 1`,
+        orderNum: 1,
+        type: 'single_choice',
+        options: [
+          { value: 0, label: '无' },
+          { value: 2, label: '经常' },
+        ],
+      },
+    ],
+  });
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.spyOn(intakeApi, 'getDraft').mockResolvedValue(null);
+    vi.spyOn(intakeApi, 'saveDraft').mockResolvedValue();
+    vi.spyOn(intakeApi, 'deleteDraft').mockResolvedValue();
+    vi.spyOn(intakeApi, 'prepareTrialAssessment').mockImplementation(async (timepoint, code) => ({
+      assignmentId: 101,
+      timepoint,
+      scaleCode: code,
+      status: 'IN_PROGRESS',
+      assessment: {
+        id: 101,
+        title: code,
+        batteryCode: code,
+        assignedBy: { name: '系统', initial: 'S' },
+        duration: '2分钟',
+        status: 'IN_PROGRESS',
+        sections: [],
+        requiredQuestionIds: [],
+      },
+    }));
+    vi.spyOn(intakeApi, 'submitTrialAssessment').mockImplementation(async (timepoint, code) => ({
+      success: true,
+      assignmentId: 101,
+      timepoint,
+      scaleCode: code,
+      status: 'COMPLETED',
+      totalQuestionsAnswered: 1,
+      completedAt: new Date().toISOString(),
+    }));
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const renderWizard = (props: Partial<React.ComponentProps<typeof TrialOnboardingWizard>> = {}) =>
+    render(
+      <SnackbarProvider>
+        <TrialOnboardingWizard
+          studentNumber={studentNumber}
+          onClose={vi.fn()}
+          {...props}
+        />
+      </SnackbarProvider>
+    );
+
+  it('completes Step 1 consent with md-checkbox and calls recordTrialConsent(true)', async () => {
+    vi.spyOn(intakeApi, 'getOnboardingStatus').mockResolvedValue({
+      status: null,
+      consentAccepted: false,
+      baselineCovariatesCompleted: false,
+      day1BehavioralTaskCompleted: false,
+      eligibleForRandomization: false,
+    });
+    const consentSpy = vi.spyOn(intakeApi, 'recordTrialConsent').mockResolvedValue({
+      status: 'CONSENTED',
+      consentAccepted: true,
+      baselineCovariatesCompleted: false,
+      day1BehavioralTaskCompleted: false,
+      eligibleForRandomization: false,
+    });
+
+    renderWizard();
+
+    await waitFor(() => {
+      expect(screen.getByText('研究知情同意书')).toBeDefined();
+    });
+
+    expect(screen.getByText(/自愿原则及隐私与危机处理声明/)).toBeDefined();
+
+    const submitBtn = screen.getByText('同意并继续').closest('md-filled-button') as HTMLElement;
+    expect(submitBtn.hasAttribute('disabled')).toBe(true);
+
+    const checkbox = document.querySelector('md-checkbox');
+    expect(checkbox).not.toBeNull();
+    fireEvent.click(checkbox!);
+
+    expect(submitBtn.hasAttribute('disabled')).toBe(false);
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(consentSpy).toHaveBeenCalledWith(true);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('第二步：社交焦虑筛查 (LSAS-SR)')).toBeDefined();
+    });
+  });
+
+  it('shows supportive ineligibility card with campus support info when LSAS-SR score < 38', async () => {
+    const initialStatus: TrialOnboardingStatusDto = {
+      status: 'CONSENTED',
+      consentAccepted: true,
+      baselineCovariatesCompleted: false,
+      day1BehavioralTaskCompleted: false,
+      eligibleForRandomization: false,
+    };
+
+    vi.spyOn(intakeApi, 'getScaleDetail').mockResolvedValue(
+      makeScaleDetail('lsas_sr', 'LSAS-SR 社交焦虑量表', 'lsas_1')
+    );
+    const syncSpy = vi.spyOn(intakeApi, 'syncTrialScreening').mockResolvedValue({
+      ...initialStatus,
+      status: 'SCREENED_INELIGIBLE',
+      lsasTotalScore: 26,
+      meetsLsasThreshold: false,
+    });
+
+    renderWizard({ initialStatus });
+
+    fireEvent.click(screen.getByText('开始 LSAS-SR 筛查'));
+
+    await waitFor(() => {
+      expect(intakeApi.prepareTrialAssessment).toHaveBeenCalledWith('BASELINE', 'lsas_sr');
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('开始作答')).toBeDefined();
+    });
+    fireEvent.click(screen.getByText('开始作答'));
+
+    await waitFor(() => {
+      expect(screen.getByText('经常')).toBeDefined();
+    });
+    fireEvent.click(screen.getByText('经常'));
+
+    // Verify trialTimepoint-scoped draft key is written
+    expect(localStorage.getItem(`intake_draft_${studentNumber}_lsas_sr_BASELINE`)).not.toBeNull();
+
+    const submitScaleBtn = screen.getByText('完成并提交');
+    fireEvent.click(submitScaleBtn);
+
+    await waitFor(() => {
+      expect(intakeApi.submitTrialAssessment).toHaveBeenCalledWith(
+        'BASELINE',
+        'lsas_sr',
+        expect.objectContaining({ lsas_1: 2 })
+      );
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('完成并继续')).toBeDefined();
+    });
+    fireEvent.click(screen.getByText('完成并继续'));
+
+    await waitFor(() => {
+      expect(syncSpy).toHaveBeenCalled();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('感谢您的参与与认真作答')).toBeDefined();
+    });
+    expect(screen.getByText('校园心理健康支持资源')).toBeDefined();
+    expect(screen.queryByText('第三步：完成基线两项问卷')).toBeNull();
+  });
+
+  it('advances from Step 2 (>=38) -> Step 3 -> Step 4 BehavioralTaskPlayer -> Step 5 Randomization Reveal', async () => {
+    const initialStatus: TrialOnboardingStatusDto = {
+      status: 'CONSENTED',
+      consentAccepted: true,
+      baselineCovariatesCompleted: false,
+      day1BehavioralTaskCompleted: false,
+      eligibleForRandomization: false,
+    };
+
+    vi.spyOn(intakeApi, 'getScaleDetail').mockImplementation(async (code) => {
+      if (code === 'lsas_sr') return makeScaleDetail('lsas_sr', 'LSAS-SR 社交焦虑量表', 'lsas_1');
+      if (code === 'comm_self_efficacy') return makeScaleDetail('comm_self_efficacy', '沟通自我效能量表', 'cse_1');
+      return makeScaleDetail('trial_baseline_covariates', '基线协变量问卷', 'cov_1');
+    });
+
+    vi.spyOn(intakeApi, 'syncTrialScreening').mockResolvedValue({
+      ...initialStatus,
+      status: 'BASELINE_PENDING',
+      lsasTotalScore: 54,
+      meetsLsasThreshold: true,
+    });
+
+    vi.spyOn(intakeApi, 'getOnboardingStatus').mockResolvedValue({
+      ...initialStatus,
+      status: 'BASELINE_PENDING',
+      lsasTotalScore: 54,
+      meetsLsasThreshold: true,
+      baselineCovariatesCompleted: true,
+      day1BehavioralTaskCompleted: true,
+      eligibleForRandomization: true,
+    });
+
+    vi.spyOn(intakeApi, 'getBehavioralTaskDefinition').mockResolvedValue({
+      timepoint: 'BASELINE',
+      dayNumber: 1,
+      scenarioCode: 'bt_day1',
+      title: '社团招新自我介绍',
+      prompt: '你来到感兴趣的社团摊位前，学长正在忙碌。',
+      turn1FixedNpcReply: '你好呀，请问对我们社团哪个部门感兴趣？',
+      turn2ClosingNpcReply: '太好了，欢迎周五晚上来参加我们的招新宣讲会！',
+      rubric: { totalMax: 10, criteria: [] },
+      submitted: false,
+      submission: null,
+    });
+
+    const submitBtSpy = vi.spyOn(intakeApi, 'submitBehavioralTask').mockResolvedValue({
+      taskId: 88,
+      blindToken: 'BLIND-1234',
+      timepoint: 'BASELINE',
+      scenarioCode: 'bt_day1',
+      turn1UserText: '学长你好，我想了解一下活动策划部。',
+      turn1NpcReply: '你好呀，请问对我们社团哪个部门感兴趣？',
+      turn2UserText: '我对策划校内活动很感兴趣，能加个联系方式吗？',
+      turn2NpcReply: '太好了，欢迎周五晚上来参加我们的招新宣讲会！',
+      status: 'SUBMITTED',
+      submittedAt: new Date().toISOString(),
+    });
+
+    const randomizeSpy = vi.spyOn(intakeApi, 'randomizeTrial').mockResolvedValue({
+      ...initialStatus,
+      status: 'RANDOMIZED',
+      lsasTotalScore: 54,
+      meetsLsasThreshold: true,
+      baselineCovariatesCompleted: true,
+      day1BehavioralTaskCompleted: true,
+      eligibleForRandomization: true,
+      trialArm: 'MIST',
+      studyCode: 'MIST-042',
+    });
+
+    const handleEnterTraining = vi.fn();
+    const handleClose = vi.fn();
+
+    renderWizard({
+      initialStatus,
+      onEnterTraining: handleEnterTraining,
+      onClose: handleClose,
+    });
+
+    const completeScaleInPlayer = async (optionText: string) => {
+      await waitFor(() => {
+        expect(screen.getByText('开始作答')).toBeDefined();
+      });
+      fireEvent.click(screen.getByText('开始作答'));
+      await waitFor(() => {
+        expect(screen.getByText(optionText)).toBeDefined();
+      });
+      fireEvent.click(screen.getByText(optionText));
+      fireEvent.click(screen.getByText('完成并提交'));
+      await waitFor(() => {
+        expect(screen.getByText('完成并继续')).toBeDefined();
+      });
+      fireEvent.click(screen.getByText('完成并继续'));
+    };
+
+    // Step 2: LSAS-SR
+    fireEvent.click(screen.getByText('开始 LSAS-SR 筛查'));
+    await completeScaleInPlayer('经常');
+
+    // Step 3: Baseline covariates & comm_self_efficacy
+    await waitFor(() => {
+      expect(screen.getByText('第三步：完成基线两项问卷')).toBeDefined();
+    });
+
+    const fillButtons = screen.getAllByText('开始填写');
+    expect(fillButtons.length).toBe(2);
+
+    fireEvent.click(fillButtons[0]);
+    await completeScaleInPlayer('经常');
+
+    const remainingFillBtn = await screen.findByText('开始填写');
+    fireEvent.click(remainingFillBtn);
+    await completeScaleInPlayer('经常');
+
+    await waitFor(() => {
+      const nextBtn = screen.getByText('下一步：Day 1 行为任务').closest('md-filled-button');
+      expect(nextBtn?.hasAttribute('disabled')).toBe(false);
+    });
+    fireEvent.click(screen.getByText('下一步：Day 1 行为任务'));
+
+    // Step 4: Behavioral Task Player
+    await waitFor(() => {
+      expect(screen.getByText('社团招新自我介绍')).toBeDefined();
+    });
+
+    const turn1Field = document.querySelector('md-outlined-text-field') as any;
+    expect(turn1Field).not.toBeNull();
+    turn1Field.value = '学长你好，我想了解一下活动策划部。';
+    fireEvent(turn1Field, new Event('input', { bubbles: true, composed: true }));
+
+    fireEvent.click(screen.getByText('发送第一轮回复'));
+
+    await waitFor(() => {
+      expect(screen.getByText('你好呀，请问对我们社团哪个部门感兴趣？')).toBeDefined();
+    });
+
+    const turn2Field = document.querySelector('md-outlined-text-field') as any;
+    turn2Field.value = '我对策划校内活动很感兴趣，能加个联系方式吗？';
+    fireEvent(turn2Field, new Event('input', { bubbles: true, composed: true }));
+
+    fireEvent.click(screen.getByText('提交任务'));
+
+    await waitFor(() => {
+      expect(submitBtSpy).toHaveBeenCalledWith(
+        'BASELINE',
+        '学长你好，我想了解一下活动策划部。',
+        '我对策划校内活动很感兴趣，能加个联系方式吗？'
+      );
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('太好了，欢迎周五晚上来参加我们的招新宣讲会！')).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByText('下一步：随机分组揭晓'));
+
+    // Step 5: Randomization Reveal
+    await waitFor(() => {
+      expect(randomizeSpy).toHaveBeenCalled();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('MIST AI 沟通训练组')).toBeDefined();
+    });
+    expect(screen.getByText('匿名研究编号：MIST-042')).toBeDefined();
+
+    fireEvent.click(screen.getByText('进入自主训练'));
+    expect(handleEnterTraining).toHaveBeenCalled();
+    expect(handleClose).toHaveBeenCalled();
+  });
+});

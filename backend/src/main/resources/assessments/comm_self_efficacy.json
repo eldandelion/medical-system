@@ -1,0 +1,53 @@
+{
+  "id": "comm_self_efficacy",
+  "title": "人际沟通自我效能感量表",
+  "subtitle": "发起社交、表达需要与设定边界、应对异议与评价（19题）",
+  "estimatedMinutes": 5,
+  "duration": "5 分钟",
+  "clinicalSignOffNote": "starter template awaiting clinical team confirmation",
+  "dimensions": [
+    "发起社交",
+    "表达需要与设定边界",
+    "应对异议与评价"
+  ],
+  "description": "本量表用于评估您在日常人际沟通中的自我效能感水平，涵盖「发起社交」「表达需要与设定边界」「应对异议与评价」三个维度，采用 7 级评分（1–7 分，总分 19–133 分）。",
+  "instructions": "请根据您当前的真实状态，评估自己在以下各类人际沟通情境中做到相应行为的信心程度（1=完全没有信心，7=非常有信心）。",
+  "introItems": [
+    {
+      "icon": "forum",
+      "title": "发起社交",
+      "description": "评估您在陌生或半熟社交场合主动开启对话、融入群体与维持互动的信心。"
+    },
+    {
+      "icon": "shield",
+      "title": "表达需要与设定边界",
+      "description": "评估您清晰表达自身诉求、合理拒绝不适当请求并维护个人边界的信心。"
+    },
+    {
+      "icon": "balance",
+      "title": "应对异议与评价",
+      "description": "评估您在面对他人不同意见、批评或潜在负面评价时保持沉着沟通的信心。"
+    }
+  ],
+  "questions": [
+    { "id": "cse_01", "text": "1. [发起社交] 在新班级或新团体中主动向不认识的同学打招呼并自我介绍", "type": "single_choice", "optionGroupName": "SEVEN_POINT_CONFIDENCE_OPTIONS" },
+    { "id": "cse_02", "text": "2. [发起社交] 在小组讨论或集体活动开始前主动开启轻松的话题", "type": "single_choice", "optionGroupName": "SEVEN_POINT_CONFIDENCE_OPTIONS" },
+    { "id": "cse_03", "text": "3. [发起社交] 在他人交谈出现短暂冷场时自然地接续对话", "type": "single_choice", "optionGroupName": "SEVEN_POINT_CONFIDENCE_OPTIONS" },
+    { "id": "cse_04", "text": "4. [发起社交] 主动邀请相处不错的同学一起用餐、自习或参加活动", "type": "single_choice", "optionGroupName": "SEVEN_POINT_CONFIDENCE_OPTIONS" },
+    { "id": "cse_05", "text": "5. [发起社交] 在线上或线下联系不太熟悉的老师或学长姐请教问题", "type": "single_choice", "optionGroupName": "SEVEN_POINT_CONFIDENCE_OPTIONS" },
+    { "id": "cse_06", "text": "6. [发起社交] 在多人聚会中找到合适时机加入正在进行的谈话", "type": "single_choice", "optionGroupName": "SEVEN_POINT_CONFIDENCE_OPTIONS" },
+    { "id": "cse_07", "text": "7. [表达需要与设定边界] 当自己需要帮助时，清楚且不带愧疚地向同学或老师开口求助", "type": "single_choice", "optionGroupName": "SEVEN_POINT_CONFIDENCE_OPTIONS" },
+    { "id": "cse_08", "text": "8. [表达需要与设定边界] 当别人提出的请求超出自己时间或精力范围时，温和而坚定地拒绝", "type": "single_choice", "optionGroupName": "SEVEN_POINT_CONFIDENCE_OPTIONS" },
+    { "id": "cse_09", "text": "9. [表达需要与设定边界] 在宿舍或团队合作中向他人表达自己对作息、分工的具体需求", "type": "single_choice", "optionGroupName": "SEVEN_POINT_CONFIDENCE_OPTIONS" },
+    { "id": "cse_10", "text": "10. [表达需要与设定边界] 当他人的言行让自己感到不舒服时，及时说明自己的界限", "type": "single_choice", "optionGroupName": "SEVEN_POINT_CONFIDENCE_OPTIONS" },
+    { "id": "cse_11", "text": "11. [表达需要与设定边界] 在需要确认权益或服务（如窗口办理、退换物品）时清晰陈述诉求", "type": "single_choice", "optionGroupName": "SEVEN_POINT_CONFIDENCE_OPTIONS" },
+    { "id": "cse_12", "text": "12. [表达需要与设定边界] 在群体中明确表达自己的真实偏好，而不只是附和多数人", "type": "single_choice", "optionGroupName": "SEVEN_POINT_CONFIDENCE_OPTIONS" },
+    { "id": "cse_13", "text": "13. [表达需要与设定边界] 当沟通计划需要调整时，主动与对方协商新的时间或方式", "type": "single_choice", "optionGroupName": "SEVEN_POINT_CONFIDENCE_OPTIONS" },
+    { "id": "cse_14", "text": "14. [应对异议与评价] 当与他人意见不合时，心平气和地解释自己的理由", "type": "single_choice", "optionGroupName": "SEVEN_POINT_CONFIDENCE_OPTIONS" },
+    { "id": "cse_15", "text": "15. [应对异议与评价] 在公开发言或汇报后听到质疑或批评时，保持冷静并回应重点", "type": "single_choice", "optionGroupName": "SEVEN_POINT_CONFIDENCE_OPTIONS" },
+    { "id": "cse_16", "text": "16. [应对异议与评价] 当怀疑他人可能误解自己的意思时，主动澄清而非回避", "type": "single_choice", "optionGroupName": "SEVEN_POINT_CONFIDENCE_OPTIONS" },
+    { "id": "cse_17", "text": "17. [应对异议与评价] 在被他人打断或否定观点后，仍能完整表达自己的想法", "type": "single_choice", "optionGroupName": "SEVEN_POINT_CONFIDENCE_OPTIONS" },
+    { "id": "cse_18", "text": "18. [应对异议与评价] 面对可能被拒绝的情况，依然愿意尝试提出合理建议", "type": "single_choice", "optionGroupName": "SEVEN_POINT_CONFIDENCE_OPTIONS" },
+    { "id": "cse_19", "text": "19. [应对异议与评价] 在互动结束后不过度反刍负面评价，能客观总结沟通经验", "type": "single_choice", "optionGroupName": "SEVEN_POINT_CONFIDENCE_OPTIONS" }
+  ]
+}

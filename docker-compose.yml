@@ -83,6 +83,33 @@ services:
       - SMS_RATE_LIMIT_DAILY_LIMIT=${SMS_RATE_LIMIT_DAILY_LIMIT:-20}
       - SMS_RATE_LIMIT_TIMEZONE=${SMS_RATE_LIMIT_TIMEZONE:-Asia/Shanghai}
       - TRUSTED_PROXY_IPS=${TRUSTED_PROXY_IPS:-127.0.0.0/8, 172.16.0.0/12, ::1/128}
+      - MIST_BASE_URL=http://mist:8765
+      - MIST_API_KEY=${MIST_API_KEY:-}
+      - MEDICAL_EXTERNAL_API_KEY=${MEDICAL_EXTERNAL_API_KEY:-}
+    networks:
+      - app-network
+
+  mist:
+    image: ${IMAGE_REGISTRY:-crpi-94whiojrmibrfhj8-vpc.cn-shanghai.personal.cr.aliyuncs.com/medical-system}/medical-system-mist:${IMAGE_TAG:-latest}
+    build:
+      context: ./mist
+      dockerfile: Dockerfile
+    container_name: medical-system-mist
+    expose:
+      - "8765"
+    restart: unless-stopped
+    environment:
+      - AXONHUB_API_KEY=${AXONHUB_API_KEY:-}
+      - MIST_API_KEY=${MIST_API_KEY:-}
+      - MIST_ALLOW_UNCONFIGURED_LLM=${MIST_ALLOW_UNCONFIGURED_LLM:-false}
+    volumes:
+      - mist-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/health', timeout=3)\""]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     networks:
       - app-network
 
@@ -146,3 +173,4 @@ networks:
 volumes:
   db-data:
   minio-data:
+  mist-data:

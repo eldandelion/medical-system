@@ -15,9 +15,10 @@ import java.time.LocalDateTime
  *   enforced by the unique (student_id, log_date) constraint).
  * - Updated to COMPLETED once the student submits answers.
  *
- * Items: official MIST A2a 5-item set (measureVersion 'A2a_v1'):
- * q1 mood NRS 0-10; q2/q3 frequency 0-4; q4/q5 non-negative interaction counts.
- * All answers nullable (partial submits allowed); at least one answer required on submit.
+ * Items: 4-item protocol (measureVersion 'PROTOCOL_20261207_v1'):
+ * q1 mood NRS 0-10; q2 boolean social opportunity; conditional q3 boolean avoided; q4 tension NRS 0-10.
+ * Legacy A2a_v1 columns (q2_anhedonia..q5_avoided_exchanges) are retained as nullable @Deprecated fields
+ * for MySQL ddl-auto=update schema compatibility.
  */
 @Entity
 @Table(
@@ -59,30 +60,42 @@ class DailyShortMeasureEntity(
     @Enumerated(EnumType.STRING)
     var status: DailyMeasureStatus = DailyMeasureStatus.ASSIGNED,
 
-    /** Version marker of the measure content (official A2a set = 'A2a_v1'). */
+    /** Version marker of the measure content (PROTOCOL_20261207_v1). */
     @Column(name = "measure_version", nullable = false, length = 32)
     var measureVersion: String = DailyShortMeasureContent.MEASURE_VERSION,
 
-    /** Q1 此刻: 此时此刻，你的心情怎么样？请圈出一个数字。(0=很差, 10=很好). */
+    /** Q1 此刻: 今天此时此刻，你的总体心情怎么样？请从 0–10 中选择一个数字。(0=很差, 10=很好). */
     @Column(name = "q1_mood_score")
     var q1MoodScore: Int? = null,
 
-    /** Q2 今天: 今天做事情时，你是否感到提不起劲或没有兴趣？(0 从不 - 4 总是). */
+    /** Q2 今天: 今天你是否有与真人交往或开口沟通的机会？(0=无机会, 1=有机会). */
+    @Column(name = "q2_had_opportunity")
+    var q2HadOpportunity: Boolean? = null,
+
+    /** Q3 今天 · 若有机会: 若有交往机会，你当时最终选择了尝试沟通还是回避？(0=尝试, 1=回避). */
+    @Column(name = "q3_avoided")
+    var q3Avoided: Boolean? = null,
+
+    /** Q4 今天 · 若有机会: 面对该次交往机会时，你的紧张程度是多少（0–10）？(0=无, 10=极强). */
+    @Column(name = "q4_tension_score")
+    var q4TensionScore: Int? = null,
+
+    @Column(name = "answered_at")
+    var answeredAt: LocalDateTime? = null,
+
+    @Deprecated("Legacy A2a_v1 column retained for MySQL ddl-auto=update compatibility")
     @Column(name = "q2_anhedonia")
     var q2Anhedonia: Int? = null,
 
-    /** Q3 今天: 今天你是否感到心情低落、沮丧或绝望？(0 从不 - 4 总是). */
+    @Deprecated("Legacy A2a_v1 column retained for MySQL ddl-auto=update compatibility")
     @Column(name = "q3_low_mood")
     var q3LowMood: Int? = null,
 
-    /** Q4 今天: 今天你实际参与了多少次与他人的社交互动？(non-negative count). */
+    @Deprecated("Legacy A2a_v1 column retained for MySQL ddl-auto=update compatibility")
     @Column(name = "q4_social_interactions")
     var q4SocialInteractions: Int? = null,
 
-    /** Q5 今天: 今天有多少次你原本想要或需要与他人交流，却因为紧张、害怕或担心他人评价而放弃了交流？(non-negative count). */
+    @Deprecated("Legacy A2a_v1 column retained for MySQL ddl-auto=update compatibility")
     @Column(name = "q5_avoided_exchanges")
-    var q5AvoidedExchanges: Int? = null,
-
-    @Column(name = "answered_at")
-    var answeredAt: LocalDateTime? = null
+    var q5AvoidedExchanges: Int? = null
 )

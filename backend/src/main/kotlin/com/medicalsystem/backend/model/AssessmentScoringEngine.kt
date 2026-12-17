@@ -33,6 +33,8 @@ object AssessmentScoringEngine {
             "sleep_disorder" -> PsychometricTestType.SLEEP_DISORDER
             "ghq_12_section", "ghq_12", "ghq12" -> PsychometricTestType.GHQ_12
             "adhd", "asrs" -> PsychometricTestType.ASRS
+            "lsas_sr", "lsas" -> PsychometricTestType.LSAS_SR
+            "comm_self_efficacy", "cse" -> PsychometricTestType.COMM_SELF_EFFICACY
             else -> runCatching { PsychometricTestType.valueOf(sectionCode.uppercase()) }.getOrNull()
         }
     }
@@ -122,6 +124,31 @@ object AssessmentScoringEngine {
             score = Score(points = totalPoints, max = safeMax),
             testDate = LocalDate.now(),
             sourceAssignmentId = assignmentId
+        )
+    }
+
+    data class LsasDetails(
+        val fearScore: Int,
+        val avoidanceScore: Int,
+        val totalScore: Int,
+        val meetsThreshold38: Boolean
+    )
+
+    fun scoreLsasDetails(answers: Map<String, Any>): LsasDetails {
+        val fearScore = (1..24).sumOf { i ->
+            val key = "lsas_%02d_fear".format(i)
+            answerToInt(answers[key]).coerceIn(0, 3)
+        }
+        val avoidanceScore = (1..24).sumOf { i ->
+            val key = "lsas_%02d_avoidance".format(i)
+            answerToInt(answers[key]).coerceIn(0, 3)
+        }
+        val totalScore = fearScore + avoidanceScore
+        return LsasDetails(
+            fearScore = fearScore,
+            avoidanceScore = avoidanceScore,
+            totalScore = totalScore,
+            meetsThreshold38 = totalScore >= 38
         )
     }
 

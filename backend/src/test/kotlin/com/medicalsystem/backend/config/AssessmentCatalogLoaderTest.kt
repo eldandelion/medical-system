@@ -104,4 +104,61 @@ class AssessmentCatalogLoaderTest {
         assertNull(catalogLoader.lookupScaleCodeForQuestion("scl90_1"))
         assertNull(catalogLoader.lookupScaleCodeForQuestion("psqi_1"))
     }
+
+    @Test
+    fun testStandaloneScalesLoadedAndZeroScreeningCollisions() {
+        val standaloneCodes = listOf(
+            "lsas_sr",
+            "comm_self_efficacy",
+            "trial_baseline_covariates",
+            "trial_post_session_check",
+            "trial_endpoint_feedback"
+        )
+
+        val catalogStandalone = catalogLoader.getCatalogStandaloneScales()
+        assertEquals(standaloneCodes.toSet(), catalogStandalone.map { it.batteryCode }.toSet())
+
+        val lsas = catalogLoader.getScaleDetail("lsas_sr")
+        assertNotNull(lsas)
+        lsas!!
+        assertEquals(1, lsas.sections.size)
+        assertEquals("lsas_sr", lsas.sections.first().code)
+        assertEquals(48, lsas.totalQuestions)
+        assertEquals("lsas_sr", catalogLoader.lookupScaleCodeForQuestion("lsas_01_fear"))
+        assertEquals("lsas_sr", catalogLoader.lookupScaleCodeForQuestion("lsas_24_avoidance"))
+        val lsasFearQ = lsas.questions.first { it.code == "lsas_01_fear" }
+        assertEquals("LSAS_FEAR_OPTIONS", lsasFearQ.optionGroup?.name)
+        assertEquals(listOf(0, 1, 2, 3), lsasFearQ.effectiveOptions.map { it.value })
+        val lsasAvoidQ = lsas.questions.first { it.code == "lsas_01_avoidance" }
+        assertEquals("LSAS_AVOIDANCE_OPTIONS", lsasAvoidQ.optionGroup?.name)
+
+        val cse = catalogLoader.getScaleDetail("comm_self_efficacy")
+        assertNotNull(cse)
+        cse!!
+        assertEquals(1, cse.sections.size)
+        assertEquals("comm_self_efficacy", cse.sections.first().code)
+        assertEquals(19, cse.totalQuestions)
+        assertEquals("comm_self_efficacy", catalogLoader.lookupScaleCodeForQuestion("cse_01"))
+        assertEquals("comm_self_efficacy", catalogLoader.lookupScaleCodeForQuestion("cse_19"))
+        val cseQ = cse.questions.first { it.code == "cse_01" }
+        assertEquals("SEVEN_POINT_CONFIDENCE_OPTIONS", cseQ.optionGroup?.name)
+        assertEquals((1..7).toList(), cseQ.effectiveOptions.map { it.value })
+
+        val postCheck = catalogLoader.getScaleDetail("trial_post_session_check")
+        assertNotNull(postCheck)
+        assertEquals("TRIAL_POST_BURDEN_OPTIONS", postCheck!!.questions.first { it.code == "trial_post_burden" }.optionGroup?.name)
+        assertEquals("trial_post_session_check", catalogLoader.lookupScaleCodeForQuestion("trial_post_burden"))
+        assertEquals("trial_baseline_covariates", catalogLoader.lookupScaleCodeForQuestion("trial_cov_age"))
+        assertEquals("trial_endpoint_feedback", catalogLoader.lookupScaleCodeForQuestion("trial_end_helpfulness"))
+
+        val reservedPattern = Regex("^(ghq_|phq9_|gad7_|nssi_|adhd_).*|^G31$")
+        for (scale in catalogStandalone) {
+            for (q in scale.questions) {
+                assertFalse(
+                    reservedPattern.matches(q.code),
+                    "Question code ${q.code} in ${scale.batteryCode} collides with ThreeTierScreeningEvaluator"
+                )
+            }
+        }
+    }
 }

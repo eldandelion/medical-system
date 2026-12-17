@@ -1,0 +1,354 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
+import { MistTrainingWorkspace } from './MistTrainingWorkspace';
+import { SnackbarProvider } from '../../contexts/SnackbarContext';
+import { intakeApi, TrialPracticeSessionDto } from '../../api/intakeApi';
+
+vi.mock('../../pages/QuestionnairePlayerPage', () => ({
+  QuestionnairePlayerPage: (props: {
+    scaleCode: string;
+    trialTimepoint?: string;
+    onClose: (completed: boolean) => void;
+  }) => (
+    <div data-testid="mock-questionnaire-player">
+      <span>{props.scaleCode}</span>
+      <span>{props.trialTimepoint}</span>
+      <button onClick={() => props.onClose(true)}>完成评估</button>
+    </div>
+  ),
+}));
+
+function simulateInput(element: Element, value: string) {
+  act(() => {
+    (element as HTMLInputElement).value = value;
+    fireEvent(element, new Event('input', { bubbles: true, composed: true }));
+  });
+}
+
+const baseSession: TrialPracticeSessionDto = {
+  id: 101,
+  studyCode: 'STUDY-001',
+  trialArm: 'MIST',
+  trialDay: 2,
+  practiceNumber: 1,
+  sessionDate: '2026-12-15',
+  scenarioTitle: '课堂讨论主动加入陌生小组',
+  state: 'ACTIVE',
+  mistConversationId: 'conv-1',
+  transcript: [
+    {
+      turnNumber: 1,
+      userText: '你好，请问这组还方便加人吗？',
+      npcText: '你好！我们刚在看宣传活动分工表，你想先了解哪部分？',
+      botEmotion: '平静',
+      timestamp: '2026-12-15T10:00:00Z',
+    },
+  ],
+  coachingHistory: [],
+  report: null,
+  firstResponse: '你好，请问这组还方便加人吗？',
+  promptAdopted: false,
+  repracticeCount: 0,
+  repracticeOutcome: null,
+  activeSeconds: 10,
+  technicalIssueSeconds: 0,
+  hadTechnicalIssue: false,
+  postMood: null,
+  postBurden: null,
+  lastClientEventAt: null,
+  controlScript: null,
+  createdAt: '2026-12-15T10:00:00Z',
+  updatedAt: '2026-12-15T10:00:00Z',
+};
+
+describe('MistTrainingWorkspace', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const renderWorkspace = (session: TrialPracticeSessionDto = baseSession) =>
+    render(
+      <SnackbarProvider>
+        <MistTrainingWorkspace
+          session={session}
+          studentNumber="8209220532"
+          onBack={vi.fn()}
+        />
+      </SnackbarProvider>
+    );
+
+  it('fills editable coaching example chip into input without auto-sending and sets promptAdopted on edited send', async () => {
+    const coachedSession: TrialPracticeSessionDto = {
+      ...baseSession,
+      coachingHistory: [
+        {
+          turnNumber: 1,
+          currentStage: 2,
+          score: 6,
+          goalContent: '承接对方问题并表达想承担的分工',
+          strategyName: '具体承接法',
+          strategyDescription: '先肯定目前方向，再主动认领一个小环节。',
+          exampleSentence: '我对活动流程梳理挺感兴趣的，可以先帮忙整理大纲吗？',
+          checklist: [],
+          requestedAt: '2026-12-15T10:01:00Z',
+        },
+      ],
+    };
+
+    const coachingSpy = vi
+      .spyOn(intakeApi, 'requestTrialCoaching')
+      .mockResolvedValue(coachedSession);
+    const turnSpy = vi
+      .spyOn(intakeApi, 'submitTrialTurn')
+      .mockResolvedValue({
+        ...coachedSession,
+        transcript: [
+          ...coachedSession.transcript,
+          {
+            turnNumber: 2,
+            userText: '我对活动流程梳理挺感兴趣的，我先记一下大纲可以吗？',
+            npcText: '太好了，那就这么定！',
+            timestamp: '2026-12-15T10:02:00Z',
+          },
+        ],
+      });
+
+    renderWorkspace();
+
+    // Request coaching
+    fireEvent.click(screen.getByText('获取策略建议'));
+    await waitFor(() => {
+      expect(coachingSpy).toHaveBeenCalledTimes(1);
+    });
+
+    expect(screen.getByText(/承接对方问题并表达想承担的分工/)).toBeDefined();
+    expect(screen.getByText(/具体承接法/)).toBeDefined();
+
+    // Click "填入可编辑示例句" chip
+    const chip = document.querySelector('md-assist-chip[label="填入可编辑示例句"]')!;
+    expect(chip).not.toBeNull();
+    fireEvent.click(chip);
+
+    // Must NOT auto-send
+    expect(turnSpy).not.toHaveBeenCalled();
+
+    const textField = document.querySelector('md-outlined-text-field[label="输入您的沟通回复"]') as HTMLInputElement;
+    expect(textField.getAttribute('value') ?? textField.value).toBe('我对活动流程梳理挺感兴趣的，可以先帮忙整理大纲吗？');
+
+    // User edits the pre-filled sentence before sending
+    simulateInput(textField, '我对活动流程梳理挺感兴趣的，我先记一下大纲可以吗？');
+    fireEvent.click(screen.getByText('发送'));
+
+    await waitFor(() => {
+      expect(turnSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(turnSpy).toHaveBeenCalledWith(
+      101,
+      expect.objectContaining({
+        userText: '我对活动流程梳理挺感兴趣的，我先记一下大纲可以吗？',
+        promptAdopted: true,
+      })
+    );
+  });
+
+  it('toggles technical-wait timer separately from active practice timer', () => {
+    vi.useFakeTimers();
+    renderWorkspace();
+
+    expect(screen.getByTestId('active-timer').textContent).toContain('00:10');
+    expect(screen.getByTestId('tech-wait-timer').textContent).toContain('00:00');
+
+    // Advance 3s in active mode
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(screen.getByTestId('active-timer').textContent).toContain('00:13');
+    expect(screen.getByTestId('tech-wait-timer').textContent).toContain('00:00');
+
+    // Toggle technical-wait timer ON
+    const techChip = document.querySelector('md-filter-chip[label="技术故障/等待"]')!;
+    fireEvent.click(techChip);
+
+    act(() => {
+      vi.advanceTimersByTime(4000);
+    });
+    expect(screen.getByTestId('active-timer').textContent).toContain('00:13');
+    expect(screen.getByTestId('tech-wait-timer').textContent).toContain('00:04');
+
+    // Toggle back OFF
+    const endChip = document.querySelector('md-filter-chip[label="结束故障等待"]')!;
+    fireEvent.click(endChip);
+
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(screen.getByTestId('active-timer').textContent).toContain('00:15');
+    expect(screen.getByTestId('tech-wait-timer').textContent).toContain('00:04');
+  });
+
+  it('shows optimistic loading and reuses exact same idempotencyKey on retry after transient error', async () => {
+    let rejectFirst!: (err: Error) => void;
+    const turnSpy = vi
+      .spyOn(intakeApi, 'submitTrialTurn')
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            rejectFirst = reject;
+          })
+      )
+      .mockResolvedValueOnce({
+        ...baseSession,
+        transcript: [
+          ...baseSession.transcript,
+          {
+            turnNumber: 2,
+            userText: '可以加我一个吗？',
+            npcText: '没问题！',
+            timestamp: '2026-12-15T10:02:00Z',
+          },
+        ],
+      });
+
+    renderWorkspace();
+
+    const textField = document.querySelector('md-outlined-text-field[label="输入您的沟通回复"]')!;
+    simulateInput(textField, '可以加我一个吗？');
+    fireEvent.click(screen.getByText('发送'));
+
+    expect(screen.getByText('AI 角色正在思考回复...')).toBeDefined();
+
+    await act(async () => {
+      rejectFirst(new Error('MIST timeout'));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText(/发送失败：MIST timeout/)).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByText('重试发送'));
+
+    await waitFor(() => {
+      expect(turnSpy).toHaveBeenCalledTimes(2);
+    });
+    const firstKey = turnSpy.mock.calls[0][1].idempotencyKey;
+    const secondKey = turnSpy.mock.calls[1][1].idempotencyKey;
+    expect(firstKey).toBeTruthy();
+    expect(secondKey).toBe(firstKey);
+  });
+
+  it('keeps 人工求助 help request modal completely isolated from MIST chat', async () => {
+    const turnSpy = vi.spyOn(intakeApi, 'submitTrialTurn');
+    const helpSpy = vi
+      .spyOn(intakeApi, 'submitTrialHelpRequest')
+      .mockResolvedValue({
+        id: 55,
+        studyCode: 'STUDY-001',
+        trialDay: 2,
+        sessionId: 101,
+        category: 'PROFESSIONAL',
+        description: '对话中感到紧张，需要老师协助',
+        status: 'OPEN',
+        createdAt: '2026-12-15T10:05:00Z',
+      });
+
+    renderWorkspace();
+
+    // Open separated help modal from top bar
+    fireEvent.click(screen.getByText('人工求助'));
+
+    const dialog = screen.getByRole('dialog', { name: '人工求助' });
+    expect(dialog.tagName.toLowerCase()).toBe('md-dialog');
+
+    const profChip = dialog.querySelector('md-filter-chip[data-category="PROFESSIONAL"]')!;
+    fireEvent.click(profChip);
+
+    const descField = dialog.querySelector('md-outlined-text-field[label="请描述您遇到的问题"]')!;
+    simulateInput(descField, '对话中感到紧张，需要老师协助');
+
+    fireEvent.click(within(dialog).getByText('提交求助'));
+
+    await waitFor(() => {
+      expect(helpSpy).toHaveBeenCalledWith({
+        category: 'PROFESSIONAL',
+        description: '对话中感到紧张，需要老师协助',
+        trialDay: 2,
+        sessionId: 101,
+      });
+    });
+
+    // Must never send help description to MIST chat endpoint
+    expect(turnSpy).not.toHaveBeenCalled();
+  });
+
+  it('renders report strengths + 4 dimension scores, re-practice, and post-session check', async () => {
+    const reportedSession: TrialPracticeSessionDto = {
+      ...baseSession,
+      state: 'COMPLETED',
+      report: {
+        items: [
+          {
+            strengths_01: '开场礼貌自然',
+            strengths_02: '意图表达清晰',
+            strengths_03: '主动推进协作',
+          },
+          {
+            dimension: '非暴力沟通与情绪控制',
+            score: 8,
+            justification: '语气平和',
+            suggestion: '继续保持',
+          },
+          {
+            dimension: '事实引用与逻辑说服',
+            score: 7,
+            justification: '说明了自身想法',
+            suggestion: '可补充时间细节',
+          },
+          {
+            dimension: '关系维护与面子给与',
+            score: 9,
+            justification: '先询问对方意愿',
+            suggestion: '保持共情',
+          },
+          {
+            dimension: '解决方案的可执行性',
+            score: 7,
+            justification: '明确了分工方向',
+            suggestion: '约定核对时间',
+          },
+        ],
+      },
+    };
+
+    vi.spyOn(intakeApi, 'requestTrialReport').mockResolvedValue(reportedSession);
+    const repracticeSpy = vi
+      .spyOn(intakeApi, 'recordTrialRepractice')
+      .mockResolvedValue({ ...reportedSession, repracticeCount: 1 });
+
+    renderWorkspace();
+
+    fireEvent.click(screen.getByText('生成复盘报告'));
+
+    await waitFor(() => {
+      expect(screen.getByText('开场礼貌自然')).toBeDefined();
+      expect(screen.getByText('非暴力沟通与情绪控制')).toBeDefined();
+      expect(screen.getByText('8 / 10')).toBeDefined();
+      expect(screen.getByText('解决方案的可执行性')).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByText('针对难点再练一次'));
+    await waitFor(() => {
+      expect(repracticeSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.getByText('已再练 1 次')).toBeDefined();
+
+    fireEvent.click(screen.getByText('填写干预后即时体验评估'));
+    const player = screen.getByTestId('mock-questionnaire-player');
+    expect(player.textContent).toContain('trial_post_session_check');
+    expect(player.textContent).toContain('DAY_2');
+  });
+});

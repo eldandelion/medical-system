@@ -9,6 +9,7 @@ import com.medicalsystem.backend.model.User
 import com.medicalsystem.backend.model.UserRole
 import com.medicalsystem.backend.security.CurrentUser
 import com.medicalsystem.backend.service.TrialDailyPushService
+import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -18,9 +19,11 @@ import org.springframework.web.bind.annotation.RestController
 import java.time.LocalDate
 
 /**
- * Student-facing endpoints for the MIST daily short measure (official A2a 5-item set).
- * GET /definition serves the verbatim item content + counting-rule guidance;
- * POST /log ingests answers with per-type validation and (student_id, log_date) idempotency.
+ * Student-facing endpoints for the MIST daily short measure (PROTOCOL_20261207_v1, 4-item set).
+ * GET /definition serves the item content + counting-rule guidance;
+ * GET /today serves today's assigned/completed measure (204 if none);
+ * GET /history serves the student's historical daily measures;
+ * POST /log ingests answers with conditional validation and (student_id, log_date) idempotency.
  */
 @RestController
 @RequestMapping("/api/trial/daily-measure")
@@ -40,6 +43,20 @@ class TrialDailyMeasureController(
     fun getDefinition(@CurrentUser user: User?): TrialDailyMeasureDefinitionDto {
         requireRole(user, DEFINITION_ALLOWED_ROLES)
         return trialDailyPushService.getDailyMeasureDefinition()
+    }
+
+    @GetMapping("/today")
+    fun getTodayMeasure(@CurrentUser user: User?): ResponseEntity<TrialDailyLogDto> {
+        val currentUser = requireRole(user, LOG_ALLOWED_ROLES)
+        val todayMeasure = trialDailyPushService.getTodayMeasure(currentUser.id)
+            ?: return ResponseEntity.noContent().build()
+        return ResponseEntity.ok(todayMeasure)
+    }
+
+    @GetMapping("/history")
+    fun getHistory(@CurrentUser user: User?): List<TrialDailyLogDto> {
+        val currentUser = requireRole(user, LOG_ALLOWED_ROLES)
+        return trialDailyPushService.getHistory(currentUser.id)
     }
 
     @PostMapping("/log")

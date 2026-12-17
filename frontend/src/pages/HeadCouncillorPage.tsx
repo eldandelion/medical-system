@@ -40,6 +40,9 @@ import { DashboardResponseDto, HeadCouncillorMetricsDto } from '../types';
 import { useDashboardActivity } from '../hooks/useDashboardActivity';
 import { mapActivityTypeToUI } from '../utils/activityMapper';
 import { resolveActivityNavigation } from '../utils/activityNavigation';
+import { TrialCohortView } from '../components/trial/TrialCohortView';
+import { TrialProgressAndSupportView } from '../components/trial/TrialProgressAndSupportView';
+import { BlindBehavioralRatingView } from '../components/trial/BlindBehavioralRatingView';
 
 export const HeadCouncillorTabs = {
   DASHBOARD: 'Dashboard',
@@ -48,6 +51,9 @@ export const HeadCouncillorTabs = {
   STAFF: 'Staff',
   ASSESSMENTS: 'Assessments',
   REFERRAL_MANAGEMENT: 'Referral Management',
+  TRIAL_COHORT: 'Trial Cohort',
+  TRIAL_PROGRESS: 'Trial Progress',
+  BLIND_RATING: 'Blind Rating',
   SECURITY: 'Security & Consent',
 } as const;
 
@@ -60,6 +66,9 @@ const HEAD_COUNCILLOR_TAB_TITLES: Record<HeadCouncillorPageName, string> = {
   [HeadCouncillorTabs.STAFF]: '人员管理',
   [HeadCouncillorTabs.ASSESSMENTS]: '测评量表',
   [HeadCouncillorTabs.REFERRAL_MANAGEMENT]: '转诊管理',
+  [HeadCouncillorTabs.TRIAL_COHORT]: '试验入组与随机',
+  [HeadCouncillorTabs.TRIAL_PROGRESS]: '试验进度与支持',
+  [HeadCouncillorTabs.BLIND_RATING]: '盲法评分队列',
   [HeadCouncillorTabs.SECURITY]: '隐私安全'
 };
 
@@ -220,7 +229,29 @@ export function HeadCouncillorPage() {
             <NotificationsView
               onViewReferral={(referralId) => navigateToTab(HeadCouncillorTabs.REFERRAL_MANAGEMENT, String(referralId))}
               onViewStudent={(studentId) => navigateToTab(HeadCouncillorTabs.STUDENTS, String(studentId))}
+              onViewTrialHelp={() => handlePageChange(HeadCouncillorTabs.TRIAL_PROGRESS)}
             />
+          </>
+        );
+      case HeadCouncillorTabs.TRIAL_COHORT:
+        return (
+          <>
+            <CanvasHeader title={HEAD_COUNCILLOR_TAB_TITLES[activePage]} />
+            <TrialCohortView />
+          </>
+        );
+      case HeadCouncillorTabs.TRIAL_PROGRESS:
+        return (
+          <>
+            <CanvasHeader title={HEAD_COUNCILLOR_TAB_TITLES[activePage]} />
+            <TrialProgressAndSupportView />
+          </>
+        );
+      case HeadCouncillorTabs.BLIND_RATING:
+        return (
+          <>
+            <CanvasHeader title={HEAD_COUNCILLOR_TAB_TITLES[activePage]} />
+            <BlindBehavioralRatingView />
           </>
         );
       case HeadCouncillorTabs.STUDENTS:
@@ -336,6 +367,9 @@ export function HeadCouncillorPage() {
         <NavItem icon="engineering" label="人员管理" active={activePage === HeadCouncillorTabs.STAFF} onClick={() => handlePageChange(HeadCouncillorTabs.STAFF)} />
         <NavItem icon="fact_check" label="测评量表" active={activePage === HeadCouncillorTabs.ASSESSMENTS} onClick={() => handlePageChange(HeadCouncillorTabs.ASSESSMENTS)} />
         <NavItem icon="assignment_turned_in" label="转诊管理" active={activePage === HeadCouncillorTabs.REFERRAL_MANAGEMENT} onClick={() => handlePageChange(HeadCouncillorTabs.REFERRAL_MANAGEMENT)} />
+        <NavItem icon="science" label="试验入组与随机" active={activePage === HeadCouncillorTabs.TRIAL_COHORT} onClick={() => handlePageChange(HeadCouncillorTabs.TRIAL_COHORT)} />
+        <NavItem icon="monitoring" label="试验进度与支持" active={activePage === HeadCouncillorTabs.TRIAL_PROGRESS} onClick={() => handlePageChange(HeadCouncillorTabs.TRIAL_PROGRESS)} />
+        <NavItem icon="rate_review" label="盲法评分队列" active={activePage === HeadCouncillorTabs.BLIND_RATING} onClick={() => handlePageChange(HeadCouncillorTabs.BLIND_RATING)} />
         {/* <NavItem icon="security" label="隐私安全" active={activePage === HeadCouncillorTabs.SECURITY} onClick={() => handlePageChange(HeadCouncillorTabs.SECURITY)} /> */}
       </Sidebar>
 

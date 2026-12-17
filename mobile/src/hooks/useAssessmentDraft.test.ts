@@ -187,4 +187,22 @@ describe('useAssessmentDraft', () => {
     expect(localStorage.getItem(draftKey)).toBeNull();
     expect(intakeApi.deleteDraft).toHaveBeenCalledWith(scaleCode);
   });
+
+  it('scopes localStorage draft key by trialTimepoint when provided', async () => {
+    const timepointKey = `intake_draft_${studentNumber}_${scaleCode}_ENDPOINT`;
+    const { result } = renderHook(() =>
+      useAssessmentDraft({ scaleCode, studentNumber, trialTimepoint: 'ENDPOINT' })
+    );
+
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+
+    act(() => {
+      result.current.recordAnswer('phq9_1', 2);
+    });
+
+    expect(localStorage.getItem(timepointKey)).not.toBeNull();
+    expect(localStorage.getItem(draftKey)).toBeNull();
+  });
 });

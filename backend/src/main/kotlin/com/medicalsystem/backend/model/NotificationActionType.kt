@@ -12,7 +12,8 @@ enum class NotificationActionType(val code: Int) {
     APPROVE_FEEDBACK(8),
     ASSIGN_DOCTOR(9),
     VIEW_RECORDS(10),
-    VIEW_STUDENT(11);
+    VIEW_STUDENT(11),
+    OPEN_DAILY_MEASURE(12);
 
     companion object {
         fun fromCode(code: Int): NotificationActionType = entries.find { it.code == code }

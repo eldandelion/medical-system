@@ -21,6 +21,17 @@ import {
   getMockTeachersSummary,
   getMockTeacherDetail,
   getMockDoctorsSummary,
+  mockResearchSubjectsDb,
+  mockStudyCodeStudentIdMap,
+  mockTrialCandidatesDb,
+  buildMockTrialFunnel,
+  mockTrialProgressDb,
+  mockTrialHelpRequestsDb,
+  mockBlindQueueDb,
+  mockMistAuditsDb,
+  mockMistAuditSessionsDb,
+  mockTrialResultsByStudyCode,
+  buildMockTrialExportBundle,
 } from './db';
 import {
   SchoolDto,
@@ -2965,6 +2976,645 @@ export const handlers = [
       success: true,
       unassignedStudentId: studentId,
     });
+  }),
+
+  http.get(api('/api/research/subjects'), async ({ request }) => {
+    if (import.meta.env.MODE !== 'test') {
+      try {
+        const { bypass } = await import('msw');
+        const res = await fetch(bypass(request));
+        if (res.ok) {
+          return HttpResponse.json(await res.json());
+        }
+        if (res.status >= 400 && res.status < 500) {
+          const errBody = await res.json().catch(() => ({}));
+          return HttpResponse.json(errBody, { status: res.status });
+        }
+      } catch (e) {
+        console.warn('Could not fetch real research subjects, falling back to mock', e);
+      }
+    }
+
+    const authHeader = request.headers.get('Authorization')?.trim();
+    if (!authHeader) {
+      return HttpResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    return HttpResponse.json(mockResearchSubjectsDb);
+  }),
+
+  http.get(api('/api/research/resolve/:studyCode'), async ({ request, params }) => {
+    if (import.meta.env.MODE !== 'test') {
+      try {
+        const { bypass } = await import('msw');
+        const res = await fetch(bypass(request));
+        if (res.ok) {
+          return HttpResponse.json(await res.json());
+        }
+        if (res.status >= 400 && res.status < 500) {
+          const errBody = await res.json().catch(() => ({}));
+          return HttpResponse.json(errBody, { status: res.status });
+        }
+      } catch (e) {
+        console.warn('Could not resolve studyCode via backend, falling back to mock', e);
+      }
+    }
+
+    const authHeader = request.headers.get('Authorization')?.trim();
+    if (!authHeader) {
+      return HttpResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const studyCode = String(params.studyCode || '').trim().toUpperCase();
+    const studentId = mockStudyCodeStudentIdMap[studyCode];
+    if (!studentId) {
+      return HttpResponse.json({ error: 'RESEARCH_SUBJECT_NOT_FOUND' }, { status: 404 });
+    }
+    return HttpResponse.json({ studyCode, studentId });
+  }),
+
+  http.get(api('/api/research/trial/funnel'), async ({ request }) => {
+    if (import.meta.env.MODE !== 'test') {
+      try {
+        const { bypass } = await import('msw');
+        const res = await fetch(bypass(request));
+        if (res.ok) {
+          return HttpResponse.json(await res.json());
+        }
+        if (res.status >= 400 && res.status < 500) {
+          const errBody = await res.json().catch(() => ({}));
+          return HttpResponse.json(errBody, { status: res.status });
+        }
+      } catch (e) {
+        console.warn('Could not fetch real trial funnel, falling back to mock', e);
+      }
+    }
+
+    const authHeader = request.headers.get('Authorization')?.trim();
+    if (!authHeader) {
+      return HttpResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    return HttpResponse.json(buildMockTrialFunnel());
+  }),
+
+  http.get(api('/api/research/trial/candidates'), async ({ request }) => {
+    if (import.meta.env.MODE !== 'test') {
+      try {
+        const { bypass } = await import('msw');
+        const res = await fetch(bypass(request));
+        if (res.ok) {
+          return HttpResponse.json(await res.json());
+        }
+        if (res.status >= 400 && res.status < 500) {
+          const errBody = await res.json().catch(() => ({}));
+          return HttpResponse.json(errBody, { status: res.status });
+        }
+      } catch (e) {
+        console.warn('Could not fetch real trial candidates, falling back to mock', e);
+      }
+    }
+
+    const authHeader = request.headers.get('Authorization')?.trim();
+    if (!authHeader) {
+      return HttpResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    return HttpResponse.json(mockTrialCandidatesDb);
+  }),
+
+  http.post(api('/api/research/trial/candidates/:studyCode/randomize'), async ({ request, params }) => {
+    if (import.meta.env.MODE !== 'test') {
+      try {
+        const { bypass } = await import('msw');
+        const res = await fetch(bypass(request));
+        if (res.ok) {
+          return HttpResponse.json(await res.json());
+        }
+        if (res.status >= 400 && res.status < 500) {
+          const errBody = await res.json().catch(() => ({}));
+          return HttpResponse.json(errBody, { status: res.status });
+        }
+      } catch (e) {
+        console.warn('Could not randomize trial candidate via backend, falling back to mock', e);
+      }
+    }
+
+    const authHeader = request.headers.get('Authorization')?.trim();
+    if (!authHeader) {
+      return HttpResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const studyCode = String(params.studyCode || '').trim().toUpperCase();
+    const candidate = mockTrialCandidatesDb.find((c) => c.studyCode === studyCode);
+    if (!candidate) {
+      return HttpResponse.json({ error: 'TRIAL_CANDIDATE_NOT_FOUND' }, { status: 404 });
+    }
+    const nowIso = new Date().toISOString();
+    candidate.status = 'RANDOMIZED';
+    candidate.trialArm = candidate.trialArm ?? 'MIST';
+    candidate.randomizedAt = nowIso;
+    candidate.updatedAt = nowIso;
+    return HttpResponse.json(candidate);
+  }),
+
+  http.post(api('/api/research/trial/candidates/:studyCode/defer'), async ({ request, params }) => {
+    if (import.meta.env.MODE !== 'test') {
+      try {
+        const { bypass } = await import('msw');
+        const res = await fetch(bypass(request));
+        if (res.ok) {
+          return HttpResponse.json(await res.json());
+        }
+        if (res.status >= 400 && res.status < 500) {
+          const errBody = await res.json().catch(() => ({}));
+          return HttpResponse.json(errBody, { status: res.status });
+        }
+      } catch (e) {
+        console.warn('Could not defer trial candidate via backend, falling back to mock', e);
+      }
+    }
+
+    const authHeader = request.headers.get('Authorization')?.trim();
+    if (!authHeader) {
+      return HttpResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const studyCode = String(params.studyCode || '').trim().toUpperCase();
+    const candidate = mockTrialCandidatesDb.find((c) => c.studyCode === studyCode);
+    if (!candidate) {
+      return HttpResponse.json({ error: 'TRIAL_CANDIDATE_NOT_FOUND' }, { status: 404 });
+    }
+    const body = (await request.json().catch(() => ({}))) as { reason?: string | null };
+    const nowIso = new Date().toISOString();
+    candidate.status = 'DEFERRED';
+    candidate.deferralReason = body.reason ?? null;
+    candidate.deferredAt = nowIso;
+    candidate.updatedAt = nowIso;
+    return HttpResponse.json(candidate);
+  }),
+
+  http.post(api('/api/research/trial/candidates/:studyCode/dropout'), async ({ request, params }) => {
+    if (import.meta.env.MODE !== 'test') {
+      try {
+        const { bypass } = await import('msw');
+        const res = await fetch(bypass(request));
+        if (res.ok) {
+          return HttpResponse.json(await res.json());
+        }
+        if (res.status >= 400 && res.status < 500) {
+          const errBody = await res.json().catch(() => ({}));
+          return HttpResponse.json(errBody, { status: res.status });
+        }
+      } catch (e) {
+        console.warn('Could not mark trial candidate dropout via backend, falling back to mock', e);
+      }
+    }
+
+    const authHeader = request.headers.get('Authorization')?.trim();
+    if (!authHeader) {
+      return HttpResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const studyCode = String(params.studyCode || '').trim().toUpperCase();
+    const candidate = mockTrialCandidatesDb.find((c) => c.studyCode === studyCode);
+    if (!candidate) {
+      return HttpResponse.json({ error: 'TRIAL_CANDIDATE_NOT_FOUND' }, { status: 404 });
+    }
+    const body = (await request.json().catch(() => ({}))) as {
+      reason?: string | null;
+      stage?: string | null;
+    };
+    const nowIso = new Date().toISOString();
+    candidate.status = 'DROPPED_OUT';
+    candidate.dropoutReason = body.reason ?? null;
+    candidate.dropoutStage = body.stage ?? null;
+    candidate.droppedAt = nowIso;
+    candidate.updatedAt = nowIso;
+    return HttpResponse.json(candidate);
+  }),
+
+  http.get(api('/api/research/trial/progress'), async ({ request }) => {
+    if (import.meta.env.MODE !== 'test') {
+      try {
+        const { bypass } = await import('msw');
+        const res = await fetch(bypass(request));
+        if (res.ok) {
+          return HttpResponse.json(await res.json());
+        }
+        if (res.status >= 400 && res.status < 500) {
+          const errBody = await res.json().catch(() => ({}));
+          return HttpResponse.json(errBody, { status: res.status });
+        }
+      } catch (e) {
+        console.warn('Could not fetch real trial progress, falling back to mock', e);
+      }
+    }
+
+    const authHeader = request.headers.get('Authorization')?.trim();
+    if (!authHeader) {
+      return HttpResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    return HttpResponse.json(mockTrialProgressDb);
+  }),
+
+  http.get(api('/api/research/trial/results'), async ({ request }) => {
+    if (import.meta.env.MODE !== 'test') {
+      try {
+        const { bypass } = await import('msw');
+        const res = await fetch(bypass(request));
+        if (res.ok) {
+          return HttpResponse.json(await res.json());
+        }
+        if (res.status >= 400 && res.status < 500) {
+          const errBody = await res.json().catch(() => ({}));
+          return HttpResponse.json(errBody, { status: res.status });
+        }
+      } catch (e) {
+        console.warn('Could not fetch real trial results, falling back to mock', e);
+      }
+    }
+
+    const authHeader = request.headers.get('Authorization')?.trim();
+    if (!authHeader) {
+      return HttpResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const url = new URL(request.url);
+    const studyCode = (url.searchParams.get('studyCode') || '').trim();
+    const existing = mockTrialResultsByStudyCode[studyCode];
+    if (existing) {
+      return HttpResponse.json(existing);
+    }
+    return HttpResponse.json({
+      studyCode,
+      students: [],
+    });
+  }),
+
+  http.post(api('/api/research/practice-logs'), async ({ request }) => {
+    if (import.meta.env.MODE !== 'test') {
+      try {
+        const { bypass } = await import('msw');
+        const res = await fetch(bypass(request));
+        if (res.ok) {
+          return HttpResponse.json(await res.json());
+        }
+        if (res.status >= 400 && res.status < 500) {
+          const errBody = await res.json().catch(() => ({}));
+          return HttpResponse.json(errBody, { status: res.status });
+        }
+      } catch (e) {
+        console.warn('Could not ingest practice logs via backend, falling back to mock', e);
+      }
+    }
+
+    const authHeader = request.headers.get('Authorization')?.trim();
+    if (!authHeader) {
+      return HttpResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const body = (await request.json().catch(() => ({}))) as { logs?: unknown[] };
+    const count = Array.isArray(body.logs) ? body.logs.length : 0;
+    return HttpResponse.json({ accepted: count, upserted: count });
+  }),
+
+  http.post(api('/api/research/support-logs'), async ({ request }) => {
+    if (import.meta.env.MODE !== 'test') {
+      try {
+        const { bypass } = await import('msw');
+        const res = await fetch(bypass(request));
+        if (res.ok) {
+          return HttpResponse.json(await res.json(), { status: res.status });
+        }
+        if (res.status >= 400 && res.status < 500) {
+          const errBody = await res.json().catch(() => ({}));
+          return HttpResponse.json(errBody, { status: res.status });
+        }
+      } catch (e) {
+        console.warn('Could not create support log via backend, falling back to mock', e);
+      }
+    }
+
+    const authHeader = request.headers.get('Authorization')?.trim();
+    if (!authHeader) {
+      return HttpResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const body = (await request.json().catch(() => ({}))) as {
+      studyCode: string;
+      contactDate: string;
+      minutes: number;
+      category: 'TECHNICAL' | 'PROFESSIONAL' | 'OTHER';
+      note?: string | null;
+    };
+    return HttpResponse.json(
+      {
+        id: Date.now(),
+        studyCode: body.studyCode,
+        contactDate: body.contactDate,
+        minutes: body.minutes,
+        category: body.category,
+        note: body.note ?? null,
+        staffId: 4,
+      },
+      { status: 201 }
+    );
+  }),
+
+  http.get(api('/api/research/trial/help-requests'), async ({ request }) => {
+    if (import.meta.env.MODE !== 'test') {
+      try {
+        const { bypass } = await import('msw');
+        const res = await fetch(bypass(request));
+        if (res.ok) {
+          return HttpResponse.json(await res.json());
+        }
+        if (res.status >= 400 && res.status < 500) {
+          const errBody = await res.json().catch(() => ({}));
+          return HttpResponse.json(errBody, { status: res.status });
+        }
+      } catch (e) {
+        console.warn('Could not fetch real trial help requests, falling back to mock', e);
+      }
+    }
+
+    const authHeader = request.headers.get('Authorization')?.trim();
+    if (!authHeader) {
+      return HttpResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    return HttpResponse.json(mockTrialHelpRequestsDb);
+  }),
+
+  http.patch(api('/api/research/trial/help-requests/:id/resolve'), async ({ request, params }) => {
+    if (import.meta.env.MODE !== 'test') {
+      try {
+        const { bypass } = await import('msw');
+        const res = await fetch(bypass(request));
+        if (res.ok) {
+          return HttpResponse.json(await res.json());
+        }
+        if (res.status >= 400 && res.status < 500) {
+          const errBody = await res.json().catch(() => ({}));
+          return HttpResponse.json(errBody, { status: res.status });
+        }
+      } catch (e) {
+        console.warn('Could not resolve trial help request via backend, falling back to mock', e);
+      }
+    }
+
+    const authHeader = request.headers.get('Authorization')?.trim();
+    if (!authHeader) {
+      return HttpResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const id = Number(params.id);
+    const target = mockTrialHelpRequestsDb.find((h) => h.id === id);
+    if (!target) {
+      return HttpResponse.json({ error: 'HELP_REQUEST_NOT_FOUND' }, { status: 404 });
+    }
+    const body = (await request.json().catch(() => ({}))) as {
+      handlingOutcome: string;
+      responseMinutes: number;
+    };
+    target.status = 'RESOLVED';
+    target.handlingOutcome = body.handlingOutcome;
+    target.responseMinutes = body.responseMinutes;
+    target.handledByStaffId = 4;
+    target.resolvedAt = new Date().toISOString();
+    return HttpResponse.json(target);
+  }),
+
+  http.get(api('/api/research/trial/ratings/queue'), async ({ request }) => {
+    if (import.meta.env.MODE !== 'test') {
+      try {
+        const { bypass } = await import('msw');
+        const res = await fetch(bypass(request));
+        if (res.ok) {
+          return HttpResponse.json(await res.json());
+        }
+        if (res.status >= 400 && res.status < 500) {
+          const errBody = await res.json().catch(() => ({}));
+          return HttpResponse.json(errBody, { status: res.status });
+        }
+      } catch (e) {
+        console.warn('Could not fetch real blind rating queue, falling back to mock', e);
+      }
+    }
+
+    const authHeader = request.headers.get('Authorization')?.trim();
+    if (!authHeader) {
+      return HttpResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    return HttpResponse.json(mockBlindQueueDb);
+  }),
+
+  http.post(api('/api/research/trial/ratings/:blindToken'), async ({ request, params }) => {
+    if (import.meta.env.MODE !== 'test') {
+      try {
+        const { bypass } = await import('msw');
+        const res = await fetch(bypass(request));
+        if (res.ok) {
+          return HttpResponse.json(await res.json());
+        }
+        if (res.status >= 400 && res.status < 500) {
+          const errBody = await res.json().catch(() => ({}));
+          return HttpResponse.json(errBody, { status: res.status });
+        }
+      } catch (e) {
+        console.warn('Could not submit blind rating via backend, falling back to mock', e);
+      }
+    }
+
+    const authHeader = request.headers.get('Authorization')?.trim();
+    if (!authHeader) {
+      return HttpResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const blindToken = String(params.blindToken || '');
+    const item = mockBlindQueueDb.find((q) => q.blindToken === blindToken);
+    if (!item) {
+      return HttpResponse.json({ error: 'BEHAVIORAL_TASK_NOT_FOUND' }, { status: 404 });
+    }
+    const body = (await request.json().catch(() => ({}))) as {
+      criterion1Score: number;
+      criterion2Score: number;
+      note?: string | null;
+    };
+    const nowIso = new Date().toISOString();
+    const totalScore = body.criterion1Score + body.criterion2Score;
+    item.ratingsCount = Math.max(1, item.ratingsCount + (item.myRating ? 0 : 1));
+    item.myRating = {
+      ratingId: item.myRating?.ratingId ?? Date.now(),
+      raterSlot: 1,
+      criterion1Score: body.criterion1Score,
+      criterion2Score: body.criterion2Score,
+      totalScore,
+      note: body.note ?? null,
+      ratedAt: nowIso,
+    };
+    return HttpResponse.json({
+      ratingId: item.myRating.ratingId,
+      blindToken,
+      raterSlot: 1,
+      criterion1Score: body.criterion1Score,
+      criterion2Score: body.criterion2Score,
+      totalScore,
+      note: body.note ?? null,
+      ratedAt: nowIso,
+      ratingsCount: item.ratingsCount,
+      exactMatch: null,
+      withinOnePoint: null,
+      meanScore: totalScore,
+    });
+  }),
+
+  http.get(api('/api/research/trial/feedback-audits/sessions'), async ({ request }) => {
+    if (import.meta.env.MODE !== 'test') {
+      try {
+        const { bypass } = await import('msw');
+        const res = await fetch(bypass(request));
+        if (res.ok) {
+          return HttpResponse.json(await res.json());
+        }
+        if (res.status >= 400 && res.status < 500) {
+          const errBody = await res.json().catch(() => ({}));
+          return HttpResponse.json(errBody, { status: res.status });
+        }
+      } catch (e) {
+        console.warn('Could not fetch real MIST audit sessions, falling back to mock', e);
+      }
+    }
+
+    const authHeader = request.headers.get('Authorization')?.trim();
+    if (!authHeader) {
+      return HttpResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    return HttpResponse.json(mockMistAuditSessionsDb);
+  }),
+
+  http.post(api('/api/research/trial/feedback-audits'), async ({ request }) => {
+    if (import.meta.env.MODE !== 'test') {
+      try {
+        const { bypass } = await import('msw');
+        const res = await fetch(bypass(request));
+        if (res.ok) {
+          return HttpResponse.json(await res.json(), { status: res.status });
+        }
+        if (res.status >= 400 && res.status < 500) {
+          const errBody = await res.json().catch(() => ({}));
+          return HttpResponse.json(errBody, { status: res.status });
+        }
+      } catch (e) {
+        console.warn('Could not submit MIST feedback audit via backend, falling back to mock', e);
+      }
+    }
+
+    const authHeader = request.headers.get('Authorization')?.trim();
+    if (!authHeader) {
+      return HttpResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const body = (await request.json().catch(() => ({}))) as {
+      practiceSessionId: number;
+      turnNumber?: number | null;
+      coachingAccurate?: boolean | null;
+      toneAppropriate?: boolean | null;
+      reportAccurate?: boolean | null;
+      issueCategory?: string | null;
+      note?: string | null;
+    };
+    const session = mockMistAuditSessionsDb.find((s) => s.sessionId === body.practiceSessionId);
+    if (!session) {
+      return HttpResponse.json({ error: 'TRIAL_SESSION_NOT_FOUND' }, { status: 404 });
+    }
+    const audit = {
+      id: Date.now(),
+      practiceSessionId: body.practiceSessionId,
+      studyCode: session.studyCode,
+      auditorStaffId: 4,
+      turnNumber: body.turnNumber ?? null,
+      coachingAccurate: body.coachingAccurate ?? null,
+      toneAppropriate: body.toneAppropriate ?? null,
+      reportAccurate: body.reportAccurate ?? null,
+      issueCategory: body.issueCategory ?? null,
+      note: body.note ?? null,
+      auditedAt: new Date().toISOString(),
+    };
+    mockMistAuditsDb.unshift(audit);
+    session.audits = [...mockMistAuditsDb.filter((a) => a.practiceSessionId === session.sessionId)];
+    return HttpResponse.json(
+      {
+        audit,
+        metrics: {
+          totalAudits: mockMistAuditsDb.length,
+          coachingAccurateRate: body.coachingAccurate === true ? 1 : 0,
+          toneAppropriateRate: body.toneAppropriate === true ? 1 : 0,
+          reportAccurateRate: body.reportAccurate === true ? 1 : 0,
+          coachingAgreementRate: null,
+          toneAgreementRate: null,
+          reportAgreementRate: null,
+        },
+      },
+      { status: 201 }
+    );
+  }),
+
+  http.get(api('/api/research/trial/export'), async ({ request }) => {
+    const url = new URL(request.url);
+    const format = (url.searchParams.get('format') || 'json').trim().toLowerCase();
+
+    if (import.meta.env.MODE !== 'test') {
+      try {
+        const { bypass } = await import('msw');
+        const res = await fetch(bypass(request));
+        if (res.ok) {
+          if (format === 'csv') {
+            return new HttpResponse(await res.text(), {
+              status: 200,
+              headers: {
+                'Content-Type': 'text/csv; charset=utf-8',
+                'Content-Disposition': 'attachment; filename="mist-trial-export.csv"',
+              },
+            });
+          }
+          return HttpResponse.json(await res.json());
+        }
+        if (res.status >= 400 && res.status < 500) {
+          const errBody = await res.json().catch(() => ({}));
+          return HttpResponse.json(errBody, { status: res.status });
+        }
+      } catch (e) {
+        console.warn('Could not export real trial data, falling back to mock', e);
+      }
+    }
+
+    const authHeader = request.headers.get('Authorization')?.trim();
+    if (!authHeader) {
+      return HttpResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const bundle = buildMockTrialExportBundle();
+    if (format === 'csv') {
+      const header = 'studyCode,aliasDisplay,status,trialArm,practicesCompleted,avoidanceRate';
+      const lines = bundle.rows.map(
+        (r) =>
+          `${r.studyCode ?? ''},${r.aliasDisplay ?? ''},${r.status ?? ''},${r.trialArm ?? ''},${r.practicesCompleted},${r.avoidanceRate ?? ''}`
+      );
+      return new HttpResponse([header, ...lines].join('\n'), {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': 'attachment; filename="mist-trial-export.csv"',
+        },
+      });
+    }
+
+    return HttpResponse.json(bundle);
   }),
 ];
 

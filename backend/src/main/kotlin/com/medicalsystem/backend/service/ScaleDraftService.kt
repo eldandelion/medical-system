@@ -23,9 +23,11 @@ class ScaleDraftService(
 
     @Transactional
     fun saveDraft(studentId: Long, scaleCode: String, request: SaveDraftRequest) {
-        val completed = assessmentAssignmentJpaRepository.findByStudentId(studentId)
-            .any { it.batteryCode == scaleCode && it.status == AssessmentStatus.COMPLETED }
-        if (completed) {
+        val matching = assessmentAssignmentJpaRepository.findByStudentId(studentId)
+            .filter { it.batteryCode == scaleCode }
+        val hasPending = matching.any { it.status == AssessmentStatus.PENDING }
+        val anyCompleted = matching.any { it.status == AssessmentStatus.COMPLETED }
+        if (!hasPending && anyCompleted) {
             return
         }
 
@@ -54,7 +56,7 @@ class ScaleDraftService(
 
         // Update answersJson on pending assignment for real-time progress tracking
         val pendingAssignments = assessmentAssignmentJpaRepository.findByStudentIdAndStatus(studentId, AssessmentStatus.PENDING)
-        val assignment = pendingAssignments.firstOrNull { it.batteryCode == scaleCode }
+        val assignment = pendingAssignments.filter { it.batteryCode == scaleCode }.maxByOrNull { it.assignedAt }
             ?: pendingAssignments.firstOrNull()
         if (assignment != null) {
             assignment.answersJson = answersJson
@@ -83,7 +85,8 @@ class ScaleDraftService(
         // Fallback to pending assignment answersJson for cross-portal draft synchronization
         val pendingAssignment = assessmentAssignmentJpaRepository
             .findByStudentIdAndStatus(studentId, AssessmentStatus.PENDING)
-            .firstOrNull { it.batteryCode == scaleCode && !it.answersJson.isNullOrBlank() }
+            .filter { it.batteryCode == scaleCode && !it.answersJson.isNullOrBlank() }
+            .maxByOrNull { it.assignedAt }
             ?: return null
 
         val fallbackAnswers: Map<String, Any> = try {

@@ -39,7 +39,8 @@ class AssessmentAssignmentMapper(
             answers = parsedAnswers,
             revokedAt = entity.revokedAt,
             severity = entity.severity,
-            version = entity.version
+            version = entity.version,
+            trialTimepoint = entity.trialTimepoint
         )
     }
 
@@ -65,7 +66,8 @@ class AssessmentAssignmentMapper(
             revokedAt = model.revokedAt,
             dispatch = dispatchRef,
             severity = model.severity,
-            version = model.version
+            version = model.version,
+            trialTimepoint = model.trialTimepoint
         )
         
         return entity

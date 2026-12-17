@@ -1,5 +1,6 @@
 package com.medicalsystem.backend.exception
 
+import com.medicalsystem.backend.client.MistUpstreamException
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -94,5 +95,16 @@ class GlobalExceptionHandler {
             body["invalidKeys"] = e.invalidKeys
         }
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body)
+    }
+
+    @ExceptionHandler(MistUpstreamException::class)
+    fun handleMistUpstream(e: MistUpstreamException): ResponseEntity<Map<String, String>> {
+        val httpStatus = if (e.statusCode == HttpStatus.SERVICE_UNAVAILABLE.value()) {
+            HttpStatus.SERVICE_UNAVAILABLE
+        } else {
+            HttpStatus.BAD_GATEWAY
+        }
+        return ResponseEntity.status(httpStatus)
+            .body(mapOf("error" to e.code))
     }
 }

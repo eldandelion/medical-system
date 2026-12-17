@@ -12,6 +12,7 @@ interface NotificationsViewProps {
   onViewReferral?: (referralId: string) => void;
   onViewRecords?: () => void;
   onViewStudent?: (studentId: string) => void;
+  onViewTrialHelp?: () => void;
 }
 
 const getNotificationTitle = (notification: NotificationDto) => {
@@ -21,6 +22,7 @@ const getNotificationTitle = (notification: NotificationDto) => {
   if (notification.messageCode === 'ASSESSMENT_COMPLETED_TEACHER') return '学生已完成测评';
   if (notification.messageCode === 'STUDENT_ASSIGNED_TEACHER') return '学生分配通知';
   if (notification.messageCode === 'DAILY_LOG_REMINDER') return '每日心情短测提醒';
+  if (notification.messageCode === 'TRIAL_HELP_REQUEST') return '试验受试者人工求助';
   if (notification.messageCode === 'REFERRAL_INITIATED') return '转诊申请已发起';
   if (notification.messageCode === 'REFERRAL_STATUS_CHANGED') return '转诊状态更新';
   if (notification.messageCode === 'APPOINTMENT_SCHEDULED') return '就诊预约已确认';
@@ -50,6 +52,7 @@ const getNotificationIcon = (notification: NotificationDto) => {
   if (notification.messageCode === 'REFERRAL_CREATED_FOR_STUDENT_TEACHER') return 'assignment_ind';
   if (notification.messageCode === 'STUDENT_ASSIGNED_TEACHER') return 'person_add';
   if (notification.messageCode === 'DAILY_LOG_REMINDER') return 'edit_note';
+  if (notification.messageCode === 'TRIAL_HELP_REQUEST') return 'support_agent';
   if (notification.messageCode.includes('SUBMITTED')) return 'send';
   if (notification.messageCode.includes('APPROVED')) return 'check_circle';
   if (notification.messageCode.includes('ASSIGNED')) return 'local_hospital';
@@ -60,7 +63,7 @@ const getNotificationIcon = (notification: NotificationDto) => {
   return 'info';
 };
 
-export function NotificationsView({ onViewReferral, onViewRecords, onViewStudent }: NotificationsViewProps) {
+export function NotificationsView({ onViewReferral, onViewRecords, onViewStudent, onViewTrialHelp }: NotificationsViewProps) {
   const { session } = useAuth();
   const { openCreation, closeCreation, expandToFullscreen } = useCreationOverlay();
   const { notifications, markAsRead, markAllAsRead, isMarkingAllAsRead, isLoading } = useNotifications(session?.token);
@@ -209,6 +212,14 @@ export function NotificationsView({ onViewReferral, onViewRecords, onViewStudent
                     } else if (onViewRecords) {
                       onViewRecords();
                     }
+                  }
+                }] : []),
+                ...(notification.messageCode === 'TRIAL_HELP_REQUEST' && onViewTrialHelp ? [{
+                  label: '查看求助',
+                  variant: 'text' as const,
+                  onClick: () => {
+                    if (!notification.isRead) markAsRead(notification.id);
+                    onViewTrialHelp();
                   }
                 }] : [])
               ]}

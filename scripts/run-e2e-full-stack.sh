@@ -7,6 +7,7 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 E2E_BACKEND_PORT="${E2E_BACKEND_PORT:-18080}"
 E2E_DESKTOP_PORT="13000"
 E2E_MOBILE_PORT="13005"
+E2E_MIST_PORT="${E2E_MIST_PORT:-18765}"
 
 ARTIFACTS_DIR="$ROOT_DIR/e2e/artifacts"
 mkdir -p "$ARTIFACTS_DIR"
@@ -18,6 +19,7 @@ fi
 BE_PID=""
 FE_PID=""
 MOB_PID=""
+MIST_PID=""
 CLEANED_UP=0
 
 collect_descendants() {
@@ -80,6 +82,7 @@ cleanup() {
   stop_pid_tree "$MOB_PID"
   stop_pid_tree "$FE_PID"
   stop_pid_tree "$BE_PID"
+  stop_pid_tree "$MIST_PID"
 
   if [ "$exit_code" -ne 0 ] && [ -f "$ARTIFACTS_DIR/backend.log" ]; then
     echo "" >&2
@@ -177,11 +180,27 @@ export STORAGE_S3_SECRET_KEY="${STORAGE_S3_SECRET_KEY:-e2e-dummy-secret-key}"
 export JWT_SECRET="${JWT_SECRET:-$(openssl rand -base64 48 | tr -d '\n')}"
 export SEED_DEMO_DATA="true"
 export VITE_ENABLE_MOCK="false"
+export TRIAL_STRICT_DAY_LOCK="${TRIAL_STRICT_DAY_LOCK:-false}"
 
 # Fail fast if any isolated E2E port is already occupied
 check_port_free "$E2E_BACKEND_PORT"
 check_port_free "$E2E_DESKTOP_PORT"
 check_port_free "$E2E_MOBILE_PORT"
+
+# Start the deterministic local MIST stub when no real MIST_BASE_URL is supplied.
+# The backend reads MIST_BASE_URL at startup, so it must be exported before launch.
+if [ -z "${MIST_BASE_URL:-}" ]; then
+  check_port_free "$E2E_MIST_PORT"
+  echo "Starting MIST mock server on 127.0.0.1:${E2E_MIST_PORT}..."
+  node "$ROOT_DIR/e2e/mock-mist-server.mjs" --port "$E2E_MIST_PORT" > "$ARTIFACTS_DIR/mist-mock.log" 2>&1 &
+  MIST_PID=$!
+  wait_for_http_200 "http://127.0.0.1:${E2E_MIST_PORT}/health" "$MIST_PID" "MIST mock server" 30
+  export MIST_BASE_URL="http://127.0.0.1:${E2E_MIST_PORT}"
+  echo "MIST mock server is ready at ${MIST_BASE_URL}."
+else
+  export MIST_BASE_URL
+  echo "Using externally configured MIST_BASE_URL."
+fi
 
 # Resolve relative E2E_BACKEND_JAR path against ROOT_DIR if needed
 if [ -n "${E2E_BACKEND_JAR:-}" ] && [ ! -f "$E2E_BACKEND_JAR" ] && [ -f "$ROOT_DIR/$E2E_BACKEND_JAR" ]; then
@@ -241,13 +260,16 @@ wait_for_http_200 "http://127.0.0.1:${E2E_MOBILE_PORT}/" "$MOB_PID" "Mobile prox
 echo "Desktop and mobile proxies are ready."
 
 # Execute E2E suites sequentially
-echo "=== [1/2] Running browser role crawl ==="
+echo "=== [1/3] Running browser role crawl ==="
 E2E_DESKTOP_URL="http://127.0.0.1:${E2E_DESKTOP_PORT}/medical-system/" \
 E2E_MOBILE_URL="http://127.0.0.1:${E2E_MOBILE_PORT}/" \
 E2E_BACKEND_URL="http://127.0.0.1:${E2E_BACKEND_PORT}" \
   node "$ROOT_DIR/e2e/browser-role-crawl.cjs"
 
-echo "=== [2/2] Running API E2E suite ==="
+echo "=== [2/3] Running API E2E suite ==="
 node "$ROOT_DIR/e2e/run-e2e.mjs" "http://127.0.0.1:${E2E_BACKEND_PORT}"
+
+echo "=== [3/3] Running 2-account trial dry run ==="
+node "$ROOT_DIR/e2e/run-trial-e2e.mjs" "http://127.0.0.1:${E2E_BACKEND_PORT}" --mist-url "$MIST_BASE_URL"
 
 echo "Full-stack E2E suite completed successfully."

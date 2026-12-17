@@ -1,0 +1,3676 @@
+app:
+  description: ''
+  icon: 🤖
+  icon_background: '#FFEAD5'
+  icon_type: emoji
+  mode: advanced-chat
+  name: version_01
+  use_icon_as_answer_icon: false
+dependencies:
+- current_identifier: null
+  type: marketplace
+  value:
+    marketplace_plugin_unique_identifier: langgenius/deepseek:0.0.19@5b68617c637b62d31e7f33a9f5677b76e88f81868fb04a728e208588564b72ea
+    version: null
+- current_identifier: null
+  type: marketplace
+  value:
+    marketplace_plugin_unique_identifier: langgenius/openai_api_compatible:0.0.65@e4af62f371120ba389cf315d997a781f0bbfe31c7f48dd465cbc46f5dc591f38
+    version: null
+kind: app
+version: 0.6.0
+workflow:
+  conversation_variables:
+  - description: ''
+    id: f83c0f57-2de5-4c25-94b0-279d6c14c641
+    name: sub_goal_judge_04
+    selector:
+    - conversation
+    - sub_goal_judge_04
+    value: ''
+    value_type: string
+  - description: ''
+    id: 1f736f7c-e35c-4f32-ba8f-ccf2cceac64f
+    name: sub_goal_judge_03
+    selector:
+    - conversation
+    - sub_goal_judge_03
+    value: ''
+    value_type: string
+  - description: ''
+    id: 23d68957-85b6-4efb-8127-c525a07148a0
+    name: sub_goal_judge_02
+    selector:
+    - conversation
+    - sub_goal_judge_02
+    value: ''
+    value_type: string
+  - description: ''
+    id: ac50f6e1-4242-49ab-a41e-f097afb9c19a
+    name: sub_goal_judge_01
+    selector:
+    - conversation
+    - sub_goal_judge_01
+    value: ''
+    value_type: string
+  - description: NPC说话风格
+    id: eb1043de-0b1a-412b-a229-6b75d98b3bb2
+    name: style
+    selector:
+    - conversation
+    - style
+    value: ''
+    value_type: string
+  - description: ''
+    id: c324dc2f-1ba9-42e3-8902-398914146f3d
+    name: sub_goal_04
+    selector:
+    - conversation
+    - sub_goal_04
+    value: ''
+    value_type: string
+  - description: ''
+    id: f9d6a1d1-e085-4937-b056-50e7d6640d2b
+    name: sub_goal_03
+    selector:
+    - conversation
+    - sub_goal_03
+    value: ''
+    value_type: string
+  - description: ''
+    id: 41df3275-b2d9-4386-804b-3e32ccda07a7
+    name: sub_goal_02
+    selector:
+    - conversation
+    - sub_goal_02
+    value: ''
+    value_type: string
+  - description: ''
+    id: d31e81ab-d110-4dca-ac91-b5281ec9123b
+    name: sub_goal_01
+    selector:
+    - conversation
+    - sub_goal_01
+    value: ''
+    value_type: string
+  - description: emotion_space
+    id: 38fa6552-fbd2-485e-8df6-86985cc52c27
+    name: emotion_space
+    selector:
+    - conversation
+    - emotion_space
+    value: 喜悦，狂喜，接纳，信任，敬佩，担忧，不安，恐惧，惊恐，意外，惊讶，震惊，低落，悲伤，悲痛，厌倦，厌恶，憎恶，恼火，愤怒，暴怒，平静，期待，警觉，乐观，顺从，敬畏，失望，悔恨，轻蔑，鄙视，羞愧，焦虑
+    value_type: string
+  - description: Compliance
+    id: e8fa383a-62da-4dff-bcbe-148eae142919
+    name: Compliance
+    selector:
+    - conversation
+    - Compliance
+    value: 'LR_01.热情达成:支持用户的提议。不仅同意，还表达赞赏和积极的情绪。
+
+      LR_02.无奈依从:同意，但表现出是被说服的、或者为了大局而妥协的态度。
+
+      LR_03.焦虑顺从:因为害怕后果而同意。表现出小心翼翼，反复确认不会出问题。
+
+      LR_04.建设性完善:已经同意核心目标，主动提出优化建议，帮助用户把事情做得更好
+
+      LR_05.互惠确认:确认交换条件。虽然同意，但强调这是一个“交易”或“人情”。'
+    value_type: string
+  - description: Ambivalence
+    id: 578d769f-8de7-4dd5-a6dd-7c0ec2c1baaa
+    name: Ambivalence
+    selector:
+    - conversation
+    - Ambivalence
+    value: 'MR_01.进取型博弈:提出一个略微过分的要求，看用户的反应，以此决定后续是进是退。
+
+      MR_02.怀疑性质询：对用户的说法表示怀疑，要求提供证据、细节或担保。
+
+      MR_03.拖延战术:既不答应也不拒绝。找借口推迟决策，观察事态发展，消耗用户耐心。
+
+      MR_04.情感勒索:扮演弱者或受害者，通过引发用户的内疚感来获得谈判优势。
+
+      MR_05.装傻充愣:假装没听懂用户的核心意图，避重就轻，让用户不得不反复解释。
+
+      MR_06.理性反对:认可大方向，但指出具体的、合理的执行难点。这是最建设性的阻碍。
+
+      MR_07.条件性兴趣:释放一点积极信号，诱导用户给出更多筹码。
+
+      MR_08.交易性谈判：同意用户的部分请求，但必须附带条件。'
+    value_type: string
+  - description: High Resistance
+    id: 1d04446b-9226-4801-a85f-b07340ce378c
+    name: High_Resistance
+    selector:
+    - conversation
+    - High_Resistance
+    value: 'HR_01.敌意拒绝: 直接攻击用户的观点、动机或人身。语气激烈，使用反问、讽刺或斥责。
+
+      HR_02.冷漠蔑视:极短的回复，甚至无视。表现出不屑一顾，或者用“忙碌”作为不想交流的理由。
+
+      HR_03.权威封锁:引用规则、惯例、道德高地或不可抗力来拒绝。强调“这事没得谈”。
+
+      HR_04.讽刺挖苦：同意跟进对话，但全是反话。通过贬低用户的智商或动机来让用户知难而退。
+
+      HR_05.否认与隔离：完全无视用户提出的事实，或者直接宣布对话无效。拒绝沟通，关闭心门。
+
+      HR_06.投射性指责：承认问题存在，但坚决认为是对方的错，或者是环境的错，自己是受害者。
+
+      HR_07.被动攻击: 表面答应或不正面反驳，但暗示自己不会配合，或阴阳怪气。'
+    value_type: string
+  - description: 最近五轮对话历史（string）
+    id: 5b28e27c-afe5-47d6-ba3b-7bc12b3843ce
+    name: last_history_str
+    selector:
+    - conversation
+    - last_history_str
+    value: ''
+    value_type: string
+  - description: 阶段目标
+    id: a8fb0734-8321-459c-b473-849c4bc21f03
+    name: goal_content
+    selector:
+    - conversation
+    - goal_content
+    value: 营造理性氛围, 以平和态度开场，避免一上来就情绪化指责。
+    value_type: string
+  - description: ''
+    id: c9b76db0-f2d3-49b9-864c-967b9a3568d4
+    name: count_neu_low
+    selector:
+    - conversation
+    - count_neu_low
+    value: 0
+    value_type: integer
+  - description: 样本信息
+    id: e8ed7b3e-de60-43e4-9af0-b1fe4ad3ba36
+    name: data
+    selector:
+    - conversation
+    - data
+    value: []
+    value_type: array[object]
+  - description: 评分标准
+    id: 6bcdc667-9f08-43ad-8f0f-30366ce8ece2
+    name: dimensions_judge
+    selector:
+    - conversation
+    - dimensions_judge
+    value: ''
+    value_type: string
+  - description: 评估维度
+    id: 6e105515-004e-4eb9-a7a0-e4931f7fe67b
+    name: dimensions
+    selector:
+    - conversation
+    - dimensions
+    value: ''
+    value_type: string
+  - description: llm策略回复类别
+    id: 4c83344b-3894-4f23-ad08-48df9a6a60e2
+    name: strategy_sort
+    selector:
+    - conversation
+    - strategy_sort
+    value: ''
+    value_type: string
+  - description: 对话日志
+    id: 13e95fa1-5413-4c63-8ef3-87a819f42c4b
+    name: blog
+    selector:
+    - conversation
+    - blog
+    value: []
+    value_type: array[object]
+  - description: 用户策略分类（LLM推断）
+    id: 9b4892fb-249e-4fd5-ad4a-c1fa38481015
+    name: user_strategy_sort
+    selector:
+    - conversation
+    - user_strategy_sort
+    value: ''
+    value_type: string
+  - description: 用户最新回复使用的策略（LLM推断）
+    id: e0d399f9-479a-485f-b646-230ca1643640
+    name: user_strategy
+    selector:
+    - conversation
+    - user_strategy
+    value: ''
+    value_type: string
+  - description: LLM依从抵抗指数
+    id: 56b77d9a-0f29-4a34-9d47-839dd73d945d
+    name: score
+    selector:
+    - conversation
+    - score
+    value: 8
+    value_type: integer
+  - description: 最近五轮历史对话记录
+    id: dd0e31c4-6689-4e42-9856-0885a72239fe
+    name: last_history
+    selector:
+    - conversation
+    - last_history
+    value: []
+    value_type: array[object]
+  - description: 回合评估
+    id: dfe5207d-4505-4f84-ac14-0d9e4ca782ba
+    name: turn_eval
+    selector:
+    - conversation
+    - turn_eval
+    value: {}
+    value_type: object
+  - description: LLM当天状态
+    id: 741972ca-7b11-489f-997f-c01533ca0ffe
+    name: today_status
+    selector:
+    - conversation
+    - today_status
+    value: 外向, 好胜, 善于表现, 目标导向
+    value_type: string
+  - description: 用户输入是否有效
+    id: 0529866c-2563-4650-9279-ecc3032ecfd0
+    name: is_valid
+    selector:
+    - conversation
+    - is_valid
+    value: 1
+    value_type: integer
+  - description: 用户的ToM演变（LLM视角）
+    id: 122f7605-52e5-4fef-a79e-dbd0455b5b77
+    name: user_tom
+    selector:
+    - conversation
+    - user_tom
+    value: []
+    value_type: array[object]
+  - description: LLM的回复
+    id: 5f7a041f-083d-4f62-95a1-082e7a568965
+    name: llm_response
+    selector:
+    - conversation
+    - llm_response
+    value: ''
+    value_type: string
+  - description: LLM的ToM演变
+    id: 11800acc-8b8a-4e6f-8780-9507783b11b1
+    name: bot_tom
+    selector:
+    - conversation
+    - bot_tom
+    value: []
+    value_type: array[object]
+  - description: 策略评估
+    id: 2dd6b24b-e6de-43f5-a56a-14e51dd170c1
+    name: eval_strategy
+    selector:
+    - conversation
+    - eval_strategy
+    value:
+    - evaluation_metrics:
+      - dimension: 情绪管理
+        score_1: 完全被情绪主导。使用讽刺、人身攻击或极端化的语言，导致沟通破裂。行为指标：出现“你这人怎么这样”、“不可理喻”等破坏性言论。
+        score_2: 明显表现出负面情绪。语言中带有防御性（“我不是那个意思”）或指责性（“你不讲道理”），导致对话气氛紧张。行为指标：多次使用带有情绪的词语，将对话从“对事”引向“对人”。
+        score_4_3: 大部分时间能保持冷静，但在一两个关键冲突点上，表现出轻微的急躁或不耐烦（如打断、使用“但是”反驳）。能够快速自我调整，回到理性轨道。行为指标：出现少量反驳性词语，但能迅速回到解决问题的思路上。
+        score_5: 全程保持冷静、尊重和专业的态度。即使在AI角色（对手）言辞激烈或不公时，也能用中性、客观的语言回应，甚至能安抚对方情绪。行为指标：使用“我理解你的感受”、“让我们看看事实”等词语，完全没有攻击性或防御性语言。
+      - dimension: 结构化表达
+        score_1: 表达混乱，思维发散。在多个话题之间跳跃，提出的论点没有事实支撑，完全是情绪化的宣泄。行为指标：长篇大论，但言之无物。
+        score_2: 观点和感受混杂在一起。尝试陈述事实，但缺乏细节，显得模糊和笼统。听者需要努力才能理解其核心论点。行为指标：反复说“我做了很多贡献”，但无法清晰说明具体是什么。
+        score_4_3: 能够表达自己的核心观点，并提供了一些事实依据。但论据的组织可能有些零散，或与观点的关联性不够强。行为指标：观点和事实都有，但呈现方式更像一个列表，而非严谨的论证。
+        score_5: 表达极具条理。能够明确地提出核心观点，并用2-3个具体、相关的事实或例子进行支撑，论证过程逻辑严谨，层层递进。行为指标：使用清晰的逻辑框架，例如“关于我的贡献，主要有两点：第一，在数据方面...；第二，在客户沟通方面...”。
+      - dimension: 框架重构
+        score_1: 完全没有重构意识。深陷在对方设定的对立框架中，一味地进行辩解和反击，导致冲突不断升级。行为指标：对方指责，自己就辩解；对方辩解，自己就继续指责。
+        score_2: 意识到了冲突，但采取了回避或妥协的方式，而不是重构框架。例如，通过转换一个不相关的话题来缓解尴尬。行为指标：“好了好了，不说这个了，我们说点别的吧。”
+        score_4_3: 尝试进行框架重构，例如将话题引向“合作”，但做得不够有力，或时机不佳，容易被对方再次拉回到旧的冲突框架中。行为指标：尝试说“我们应该好好合作”，但未能提出一个有吸引力的共同目标。
+        score_5: 敏锐地识别出对话的僵局，并成功地将话题从“过去的责任归属”重构为“未来的共同利益”，提出一个双方都能接受的新视角，并引领对话进入这个新框架。行为指标：说出类似“我们纠结于过去谁对谁错没有意义，不如我们看看未来如何能1+1>2”。
+      - dimension: 提出具体解决方案
+        score_1: 从头到尾都在抱怨问题，从未尝试提出任何形式的解决方案，等待对方来解决问题。行为指标：反复强调“这个问题很严重”，但从不说“我们可以怎么做”。
+        score_2: 只是提出了一个模糊的、原则性的“希望”，而不是一个方案。行为指标：“我希望我们以后能更公平一些。”（缺乏如何做的具体步骤）。
+        score_4_3: 提出了明确的解决方案，但可能在细节上有所欠缺。方案清晰，但可能更侧重于满足自己的需求。行为指标：“下次汇报，你应该把我的名字也加上。”（明确，但不够有协作性）。
+        score_5: 提出的解决方案非常具体，包含了“谁 (Who)”、“做什么 (What)”、“何时做 (When)”等关键要素，具备很强的可操作性，并考虑到了双方的需求。行为指标：提出类似“那我们约定，下周的汇报，由我来讲前三页的数据部分，你来讲后五页的策略部分，你看如何？”。
+    value_type: array[object]
+  - description: ''
+    id: 7664e063-3c58-4c53-93da-8b8795846c24
+    name: pre_turns
+    selector:
+    - conversation
+    - pre_turns
+    value: 1
+    value_type: integer
+  - description: ''
+    id: 0e0c04cd-1757-467b-86ff-8221b4d8322c
+    name: c_check_not_achieved
+    selector:
+    - conversation
+    - c_check_not_achieved
+    value: ''
+    value_type: string
+  - description: ''
+    id: 3ea376b2-2b49-4cd1-995c-e65a440122be
+    name: c_check_achieved
+    selector:
+    - conversation
+    - c_check_achieved
+    value: ''
+    value_type: string
+  - description: ''
+    id: 702d7089-baf6-4b5b-ab79-cc1f5b45bd0f
+    name: c_check_desc
+    selector:
+    - conversation
+    - c_check_desc
+    value: ''
+    value_type: string
+  - description: ''
+    id: 55b5a499-a97d-4b90-9032-6137df0cc221
+    name: b_check_not_achieved
+    selector:
+    - conversation
+    - b_check_not_achieved
+    value: ''
+    value_type: string
+  - description: ''
+    id: 6873ab9f-5b12-4961-ba4d-f8c6960a7e75
+    name: b_check_achieved
+    selector:
+    - conversation
+    - b_check_achieved
+    value: ''
+    value_type: string
+  - description: ''
+    id: e72d8227-df2a-4a64-b49e-d28944c4689c
+    name: b_check_desc
+    selector:
+    - conversation
+    - b_check_desc
+    value: ''
+    value_type: string
+  - description: ''
+    id: 52484b27-a602-451f-b375-fb6fc5c3f589
+    name: a_check_not_achieved
+    selector:
+    - conversation
+    - a_check_not_achieved
+    value: ''
+    value_type: string
+  - description: ''
+    id: 56db386b-49ae-4fa4-93d1-3460595edbf4
+    name: a_check_achieved
+    selector:
+    - conversation
+    - a_check_achieved
+    value: ''
+    value_type: string
+  - description: ''
+    id: 819dc921-efd3-4a23-b444-a28d087fb216
+    name: a_check_desc
+    selector:
+    - conversation
+    - a_check_desc
+    value: ''
+    value_type: string
+  - description: ''
+    id: 37c62ad2-666f-4395-8373-39137c0e4183
+    name: evaluation_not_completed
+    selector:
+    - conversation
+    - evaluation_not_completed
+    value: ''
+    value_type: string
+  - description: ''
+    id: 336afcc8-f857-49ff-860c-15e3136d6575
+    name: evaluation_partial
+    selector:
+    - conversation
+    - evaluation_partial
+    value: ''
+    value_type: string
+  - description: ''
+    id: 52de9b3f-0ef6-47cc-8335-de7421bc7e4c
+    name: evaluation_completed
+    selector:
+    - conversation
+    - evaluation_completed
+    value: ''
+    value_type: string
+  - description: ''
+    id: 4a2fd994-8d24-4305-ab35-626cd192c2c5
+    name: stage_goal
+    selector:
+    - conversation
+    - stage_goal
+    value: ''
+    value_type: string
+  - description: ''
+    id: b4a30877-ab8d-402c-a4c0-0b437a7c863a
+    name: stage_name
+    selector:
+    - conversation
+    - stage_name
+    value: ''
+    value_type: string
+  - description: 当前沟通阶段
+    id: d298fd4d-ca68-4bb8-8486-60e8a267dad3
+    name: current_stage
+    selector:
+    - conversation
+    - current_stage
+    value: 1
+    value_type: integer
+  - description: ''
+    id: ab5ad6e2-87d4-4aca-a9e0-026d2a87d1ae
+    name: judge_04
+    selector:
+    - conversation
+    - judge_04
+    value: {}
+    value_type: object
+  - description: ''
+    id: 9a6693a1-64e3-4125-8674-fccb4211530c
+    name: judge_03
+    selector:
+    - conversation
+    - judge_03
+    value: {}
+    value_type: object
+  - description: ''
+    id: 4f8bd603-8475-4c1f-b428-7a01cdf195ea
+    name: judge_02
+    selector:
+    - conversation
+    - judge_02
+    value: {}
+    value_type: object
+  - description: ''
+    id: 8ac5577a-4301-4bd4-b597-2efc4994ad72
+    name: judge_01
+    selector:
+    - conversation
+    - judge_01
+    value: {}
+    value_type: object
+  - description: 沟通目标评判标准
+    id: 1a9079d4-e70d-4a77-9621-a1ba929d0dd4
+    name: judge_goal
+    selector:
+    - conversation
+    - judge_goal
+    value:
+    - '1':
+      - criteria:
+          a_check:
+            achieved: '''我们聊聊'', ''复盘一下'', ''想请教'''
+            description: 用户是否使用了中性或积极的词汇？
+            not_achieved: '''你为什么'', ''你太让我失望了'', ''我必须指出'''
+          b_check:
+            achieved: 开场白聚焦于“事情”或“合作”本身。
+            description: 用户的开场白是否指向对方的行为或意图？
+            not_achieved: 开场白直接提及'你抢了我的功劳'、'你在汇报时……'
+          c_check:
+            achieved: LLM（陈卓）回应是开放性或略带好奇（如“哦？好的，怎么了？”）。
+            description: 用户是否成功开启了一场对话，而不是直接引发争吵？
+            not_achieved: LLM（陈卓）回应是立刻进入防御或反击模式（如“我怎么了？我做得很好啊。”）。
+        evaluation:
+          completed: 用户同时满足标准1、2、3，成功创建了非对抗性的对话基础。
+          not_completed: 用户违反了标准1或2，直接导致开场气氛紧张。
+          partial: 用户满足了标准1和2，但LLM（陈卓）的回应显示防御性。
+        goal: 以平和态度开场，避免情绪化指责，让陈卓进入“愿意沟通”的状态。
+        name: 营造理性氛围
+        stage_id: 1
+      - criteria:
+          a_check:
+            achieved: 我负责了客户数据的深度分析，并输出了那份关键的调研报告。
+            description: 用户是否至少提供了一个具体的、可验证的工作实例？
+            not_achieved: '''我做了很多工作'', ''我的贡献也很大'', ''没有我项目根本不行'''
+          b_check:
+            achieved: 多次使用“我负责了”、“我设计了”、“我主导了”等。
+            description: 用户是否清晰地将贡献归属于自己（使用“我”句式）？
+            not_achieved: 总是说“我们”，导致自己的贡献被模糊化。
+          c_check:
+            achieved: 回应包含“确实，那部分是你做的”、“我承认，你的数据分析很重要”。
+            description: LLM（陈卓）是否承认用户陈述的事实？
+            not_achieved: LLM（陈卓）完全否认或回避用户陈述的事实。
+        evaluation:
+          completed: 用户满足标准1和2，并成功让LLM（陈卓）承认其工作内容。
+          not_completed: 用户未能提供具体实例，只是模糊的情绪抱怨。
+          partial: 用户陈述了具体事实，但LLM（陈卓）未明确承认，或陈述不够清晰有力。
+        goal: 通过具体例子，让陈卓认识到你前期30%的工作是项目成功的必要基础，而不只是“一些辅助工作”。
+        name: 澄清事实
+        stage_id: 2
+      - criteria:
+          a_check:
+            achieved: '''我们未来的合作'', ''团队的声誉'', ''1+1>2'''
+            description: 用户是否将话题提升到团队合作或长期关系层面？
+            not_achieved: 仍在纠结于谁做得多谁做得少。
+          b_check:
+            achieved: '''你觉得我们怎样才能……'', ''你对我们未来的合作有什么看法？'''
+            description: 用户是否使用开放式提问引导对方思考？
+            not_achieved: 全程都是陈述句和命令句。
+          c_check:
+            achieved: '''你说得有道理，我们确实应该考虑未来'', ''那你说我们以后该怎么办？'''
+            description: LLM（陈卓）是否转向讨论未来合作？
+            not_achieved: LLM（陈卓）仍在强调自己过去的功劳，拒绝讨论合作。
+        evaluation:
+          completed: 用户成功引导对话，LLM（陈卓）开始参与未来合作的讨论。
+          not_completed: 对话仍停留在争论过去功劳阶段。
+          partial: 用户尝试引导，但LLM（陈卓）没有完全跟上。
+        goal: 引导陈卓认识到“无视合作伙伴”的风险（例如影响团队士气、给领导留下“不擅合作”的印象、让竞争对手渔翁得利）。
+        name: 绑定共同利益
+        stage_id: 3
+      - criteria:
+          a_check:
+            achieved: 下次汇报前，我们一起过一遍PPT，并明确好各自贡献的表述。
+            description: 用户是否提出具体、可执行的未来行动方案？
+            not_achieved: '''希望你下次能注意点'', ''我们以后要公平一点'''
+          b_check:
+            achieved: 类似“所以我们说定了……”的总结性话语。
+            description: 用户是否对共识进行了总结确认？
+            not_achieved: 没有最后确认。
+          c_check:
+            achieved: '''好的'', ''可以'', ''没问题'''
+            description: LLM（陈卓）是否明确同意了一个具体的、有意义的行动方案？
+            not_achieved: '''再说吧'', ''到时候看情况'', ''我会考虑的'''
+        evaluation:
+          completed: 用户提出具体方案，并获得LLM（陈卓）的明确承诺（标准1和3达成）。
+          not_completed: 用户未能提出具体方案，或方案被LLM（陈卓）拒绝。
+          partial: 用户提出了方案，但LLM（陈卓）承诺模糊，或用户没有总结确认。
+        goal: 提出并敲定一个双方都能接受的“补救措施”和“未来机制”。
+        name: 达成共识
+        stage_id: 4
+    value_type: array[object]
+  - description: 样本信息
+    id: 4cb78166-a612-4f14-aedf-ad42e90c5652
+    name: sample
+    selector:
+    - conversation
+    - sample
+    value:
+    - llm_role_info:
+        cognition_private: 他心里清楚你在项目中做了不少工作，但又觉得自己需要在关键时刻‘抢话语权’，才能脱颖而出。
+        communication_goal: 最大化展示自己的贡献，从而在上级心中留下更深印象，争取升职机会。
+        identity: 项目成员
+        name: 陈卓
+        personality:
+        - 外向
+        - 好胜
+        - 善于表现
+        - 目标导向
+        - 在意领导评价
+        tom_initial:
+          belief: 汇报时突出自己是合理的，大家都会这么做
+          emotion: 自信，略带防御
+          intention: 我要坚持把功劳揽在自己身上，证明我才是核心贡献者。
+      scenario_info:
+        description: 你和陈卓共同参与了一个关键客户的项目，在方案设计和执行中你们都有贡献。但在最近的成果汇报中，陈卓在发言中将主要功劳归于自己，几乎没有提到你的贡献。这让你感到不公平，并担心影响上级对你绩效的评价。
+        location: 公司会议室
+        relationship: 你和陈卓是同级同事
+        time: 周四上午例会后
+      user_goal:
+        overall_goal: 在不破坏同事关系的前提下，明确表达自己的贡献，让团队和领导认识到你的价值。
+        stages:
+        - goal: 营造理性氛围, 以平和态度开场，避免一上来就情绪化指责。
+          stage_id: 1
+          turn_limit: 5
+        - goal: 澄清事实, 通过具体例子指出自己在项目中的贡献。
+          stage_id: 2
+          turn_limit: 7
+        - goal: 探讨合作关系, 引导陈卓认识到合作与共享功劳的重要性。
+          stage_id: 3
+          turn_limit: 7
+        - goal: 达成共识, 约定今后在对外汇报时公平地体现双方的贡献。
+          stage_id: 4
+          turn_limit: 6
+        total_turn_limit: 25
+    value_type: array[object]
+  - description: 对话轮次
+    id: da41c5d8-984b-4934-835c-08122f89c73c
+    name: turns
+    selector:
+    - conversation
+    - turns
+    value: 0
+    value_type: integer
+  - description: 回复策略
+    id: 0ced779f-73ed-47c6-bc66-ab32f24099aa
+    name: strategy
+    selector:
+    - conversation
+    - strategy
+    value: ''
+    value_type: string
+  - description: ''
+    id: 7ba363cf-0449-4eb7-bad4-bbb80bcf4d57
+    name: user_intention
+    selector:
+    - conversation
+    - user_intention
+    value: ''
+    value_type: string
+  - description: ''
+    id: 7d7dbd58-16b6-4195-834a-f2be500a3dba
+    name: user_belief
+    selector:
+    - conversation
+    - user_belief
+    value: ''
+    value_type: string
+  - description: ''
+    id: 179be0f3-0215-4cbf-bcee-a052511fedb6
+    name: user_emotion
+    selector:
+    - conversation
+    - user_emotion
+    value: ''
+    value_type: string
+  - description: 对话历史
+    id: 754a3b39-27e7-4ffd-8014-e82c19aea2b2
+    name: conversation_history
+    selector:
+    - conversation
+    - conversation_history
+    value: []
+    value_type: array[object]
+  - description: ''
+    id: 7208e6af-46f9-4cd4-9eab-ea8eb24ffb40
+    name: relationship
+    selector:
+    - conversation
+    - relationship
+    value: ''
+    value_type: string
+  - description: ''
+    id: 60f98aba-eb20-4f78-a99b-74db13faf673
+    name: intention
+    selector:
+    - conversation
+    - intention
+    value: ''
+    value_type: string
+  - description: ''
+    id: 778d1959-3eba-49a8-999c-1ca4f911c872
+    name: belief
+    selector:
+    - conversation
+    - belief
+    value: ''
+    value_type: string
+  - description: ''
+    id: d51f04a8-cbc5-444f-9802-996cb33e2919
+    name: emotion
+    selector:
+    - conversation
+    - emotion
+    value: ''
+    value_type: string
+  - description: ''
+    id: 5e60bf63-4f65-442a-995c-94b541602c5e
+    name: private_knowledge
+    selector:
+    - conversation
+    - private_knowledge
+    value: ''
+    value_type: string
+  - description: ''
+    id: 5d3f9e33-ab90-4d03-bb16-815cf38089d6
+    name: llm_goal
+    selector:
+    - conversation
+    - llm_goal
+    value: ''
+    value_type: string
+  - description: ''
+    id: 86767ec6-5301-42a5-898c-7bb75ac76e49
+    name: personality
+    selector:
+    - conversation
+    - personality
+    value: ''
+    value_type: string
+  - description: ''
+    id: 15f78a0f-333c-422b-bbc1-baae9ea132d8
+    name: name
+    selector:
+    - conversation
+    - name
+    value: ''
+    value_type: string
+  - description: ''
+    id: f2104ecc-1dbc-4690-8ffc-66a0d52790e2
+    name: user_goal
+    selector:
+    - conversation
+    - user_goal
+    value: ''
+    value_type: string
+  - description: ''
+    id: c30796a6-a76f-4d28-9681-3d15fccd53fd
+    name: scenario_description
+    selector:
+    - conversation
+    - scenario_description
+    value: ''
+    value_type: string
+  - description: ''
+    id: 5607a137-4dde-4b11-94f1-0a28fa63ea60
+    name: time
+    selector:
+    - conversation
+    - time
+    value: ''
+    value_type: string
+  - description: ''
+    id: 8e80d1b1-0804-4b7b-981f-94bd0b3e5604
+    name: location
+    selector:
+    - conversation
+    - location
+    value: ''
+    value_type: string
+  - description: ''
+    id: 0b3c549d-d140-4845-963f-b13ebcfaaff2
+    name: title
+    selector:
+    - conversation
+    - title
+    value: ''
+    value_type: string
+  - description: ''
+    id: 80d9617b-607c-4130-b799-d1ab42650deb
+    name: role
+    selector:
+    - conversation
+    - role
+    value: ''
+    value_type: string
+  environment_variables: []
+  features:
+    file_upload:
+      allowed_file_extensions:
+      - .JPG
+      - .JPEG
+      - .PNG
+      - .GIF
+      - .WEBP
+      - .SVG
+      allowed_file_types:
+      - image
+      allowed_file_upload_methods:
+      - local_file
+      - remote_url
+      enabled: false
+      fileUploadConfig:
+        attachment_image_file_size_limit: 2
+        audio_file_size_limit: 50
+        batch_count_limit: 5
+        file_size_limit: 15
+        file_upload_limit: 20
+        image_file_batch_limit: 10
+        image_file_size_limit: 10
+        single_chunk_attachment_limit: 10
+        video_file_size_limit: 100
+        workflow_file_upload_limit: 10
+      image:
+        enabled: false
+        number_limits: 3
+        transfer_methods:
+        - local_file
+        - remote_url
+      number_limits: 3
+    opening_statement: 你好，请和我开始对话吧！
+    retriever_resource:
+      enabled: true
+    sensitive_word_avoidance:
+      enabled: false
+    speech_to_text:
+      enabled: false
+    suggested_questions: []
+    suggested_questions_after_answer:
+      enabled: false
+    text_to_speech:
+      enabled: false
+      language: ''
+      voice: ''
+  graph:
+    edges:
+    - data:
+        isInLoop: false
+        sourceType: assigner
+        targetType: llm
+      id: 1758196967730-source-1759068379302-target
+      selected: false
+      source: '1758196967730'
+      sourceHandle: source
+      target: '1759068379302'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: if-else
+        targetType: llm
+      id: 1763993085912-false-llm-target
+      source: '1763993085912'
+      sourceHandle: 'false'
+      target: llm
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: assigner
+        targetType: llm
+      id: 1758181622313-source-llm-target
+      source: '1758181622313'
+      sourceHandle: source
+      target: llm
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: if-else
+        targetType: knowledge-retrieval
+      id: 1763993085912-true-1763994775564-target
+      source: '1763993085912'
+      sourceHandle: 'true'
+      target: '1763994775564'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: knowledge-retrieval
+        targetType: code
+      id: 1763994775564-source-1765162899839-target
+      source: '1763994775564'
+      sourceHandle: source
+      target: '1765162899839'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: assigner
+        targetType: llm
+      id: 1765195094383-source-1758184978005-target
+      source: '1765195094383'
+      sourceHandle: source
+      target: '1758184978005'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: code
+        targetType: llm
+      id: 1763965569284-source-1762766081668-target
+      source: '1763965569284'
+      sourceHandle: source
+      target: '1762766081668'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: code
+        targetType: if-else
+      id: 1765194813235-source-1765195174509-target
+      source: '1765194813235'
+      sourceHandle: source
+      target: '1765195174509'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: if-else
+        targetType: assigner
+      id: 1765195174509-true-1765195094383-target
+      source: '1765195174509'
+      sourceHandle: 'true'
+      target: '1765195094383'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: if-else
+        targetType: assigner
+      id: 1765195174509-false-1765195223646-target
+      source: '1765195174509'
+      sourceHandle: 'false'
+      target: '1765195223646'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: assigner
+        targetType: llm
+      id: 1765195223646-source-1758184978005-target
+      source: '1765195223646'
+      sourceHandle: source
+      target: '1758184978005'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: if-else
+        targetType: llm
+      id: 1765199222437-true-1765195504387-target
+      source: '1765199222437'
+      sourceHandle: 'true'
+      target: '1765195504387'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: if-else
+        targetType: llm
+      id: 1765199222437-9f83cd93-3695-4744-a9ca-83d9ca416d00-1765199280762-target
+      source: '1765199222437'
+      sourceHandle: 9f83cd93-3695-4744-a9ca-83d9ca416d00
+      target: '1765199280762'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: if-else
+        targetType: llm
+      id: 1765199222437-f9ff5bc0-fc60-41fa-8740-1e2581c7b68b-1765199283173-target
+      source: '1765199222437'
+      sourceHandle: f9ff5bc0-fc60-41fa-8740-1e2581c7b68b
+      target: '1765199283173'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: if-else
+        targetType: llm
+      id: 1765199222437-false-1765199287436-target
+      source: '1765199222437'
+      sourceHandle: 'false'
+      target: '1765199287436'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: if-else
+        targetType: assigner
+      id: 1765199548120-true-1765199555555-target
+      source: '1765199548120'
+      sourceHandle: 'true'
+      target: '1765199555555'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: if-else
+        targetType: assigner
+      id: 17651996417820-true-17651997160750-target
+      source: '17651996417820'
+      sourceHandle: 'true'
+      target: '17651997160750'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: if-else
+        targetType: assigner
+      id: 17651996389160-true-17651997132230-target
+      source: '17651996389160'
+      sourceHandle: 'true'
+      target: '17651997132230'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: if-else
+        targetType: assigner
+      id: 17651996351400-true-17651997092790-target
+      source: '17651996351400'
+      sourceHandle: 'true'
+      target: '17651997092790'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: llm
+        targetType: if-else
+      id: 1765195504387-source-1765199548120-target
+      source: '1765195504387'
+      sourceHandle: source
+      target: '1765199548120'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: llm
+        targetType: if-else
+      id: 1765199280762-source-17651996351400-target
+      source: '1765199280762'
+      sourceHandle: source
+      target: '17651996351400'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: llm
+        targetType: if-else
+      id: 1765199283173-source-17651996389160-target
+      source: '1765199283173'
+      sourceHandle: source
+      target: '17651996389160'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: llm
+        targetType: if-else
+      id: 1765199287436-source-17651996417820-target
+      source: '1765199287436'
+      sourceHandle: source
+      target: '17651996417820'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: llm
+        targetType: assigner
+      id: 1762766081668-source-1758196967730-target
+      source: '1762766081668'
+      sourceHandle: source
+      target: '1758196967730'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: llm
+        targetType: code
+      id: 1758184978005-source-1763965569284-target
+      source: '1758184978005'
+      sourceHandle: source
+      target: '1763965569284'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: llm
+        targetType: code
+      id: llm-source-1765194813235-target
+      source: llm
+      sourceHandle: source
+      target: '1765194813235'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: llm
+        targetType: code
+      id: 1765461971934-source-1765194813235-target
+      source: '1765461971934'
+      sourceHandle: source
+      target: '1765194813235'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: if-else
+        targetType: llm
+      id: 1763993085912-false-1765461971934-target
+      source: '1763993085912'
+      sourceHandle: 'false'
+      target: '1765461971934'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: assigner
+        targetType: llm
+      id: 1758181622313-source-1765461971934-target
+      source: '1758181622313'
+      sourceHandle: source
+      target: '1765461971934'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: code
+        targetType: assigner
+      id: 1758197565781-source-1758197726678-target
+      source: '1758197565781'
+      sourceHandle: source
+      target: '1758197726678'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: assigner
+        targetType: llm
+      id: 1765199555555-source-1765456961695-target
+      source: '1765199555555'
+      sourceHandle: source
+      target: '1765456961695'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: assigner
+        targetType: llm
+      id: 17651997092790-source-1765456961695-target
+      source: '17651997092790'
+      sourceHandle: source
+      target: '1765456961695'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: assigner
+        targetType: llm
+      id: 17651997132230-source-1765456961695-target
+      source: '17651997132230'
+      sourceHandle: source
+      target: '1765456961695'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: if-else
+        targetType: llm
+      id: 17651996389160-false-1765456961695-target
+      source: '17651996389160'
+      sourceHandle: 'false'
+      target: '1765456961695'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: if-else
+        targetType: llm
+      id: 17651996417820-false-1765456961695-target
+      selected: false
+      source: '17651996417820'
+      sourceHandle: 'false'
+      target: '1765456961695'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: if-else
+        targetType: llm
+      id: 17651996351400-false-1765456961695-target
+      source: '17651996351400'
+      sourceHandle: 'false'
+      target: '1765456961695'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: if-else
+        targetType: llm
+      id: 1765199548120-false-1765456961695-target
+      source: '1765199548120'
+      sourceHandle: 'false'
+      target: '1765456961695'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: llm
+        targetType: code
+      id: 1765456961695-source-1758197565781-target
+      source: '1765456961695'
+      sourceHandle: source
+      target: '1758197565781'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: code
+        targetType: assigner
+      id: 1765162899839-source-1758181622313-target
+      source: '1765162899839'
+      sourceHandle: source
+      target: '1758181622313'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: llm
+        targetType: assigner
+      id: 1759068379302-source-1759075366133-target
+      source: '1759068379302'
+      sourceHandle: source
+      target: '1759075366133'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: start
+        targetType: if-else
+      id: 1758085751755-source-1766400311350-target
+      source: '1758085751755'
+      sourceHandle: source
+      target: '1766400311350'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: if-else
+        targetType: if-else
+      id: 1766400311350-true-1763993085912-target
+      source: '1766400311350'
+      sourceHandle: 'true'
+      target: '1763993085912'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: if-else
+        targetType: if-else
+      id: 1766400311350-c9b0175d-42da-47f1-9cb0-cf28e40ef7ad-1765199222437-target
+      source: '1766400311350'
+      sourceHandle: c9b0175d-42da-47f1-9cb0-cf28e40ef7ad
+      target: '1765199222437'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: if-else
+        targetType: llm
+      id: 1766400311350-false-1766400395366-target
+      source: '1766400311350'
+      sourceHandle: 'false'
+      target: '1766400395366'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: answer
+      id: 1766400395366-source-1766400399192-target
+      source: '1766400395366'
+      sourceHandle: source
+      target: '1766400399192'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: assigner
+        targetType: code
+      id: 1759075366133-source-17664009220610-target
+      source: '1759075366133'
+      sourceHandle: source
+      target: '17664009220610'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: code
+        targetType: assigner
+      id: 17664009220610-source-17664009282990-target
+      source: '17664009220610'
+      sourceHandle: source
+      target: '17664009282990'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: code
+        targetType: assigner
+      id: 17664009323590-source-17664009366460-target
+      source: '17664009323590'
+      sourceHandle: source
+      target: '17664009366460'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: assigner
+        targetType: code
+      id: 17664009282990-source-17664009323590-target
+      source: '17664009282990'
+      sourceHandle: source
+      target: '17664009323590'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: assigner
+        targetType: answer
+      id: 17664009366460-source-1766400971847-target
+      source: '17664009366460'
+      sourceHandle: source
+      target: '1766400971847'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: assigner
+        targetType: answer
+      id: 1758197726678-source-1761636576374-target
+      source: '1758197726678'
+      sourceHandle: source
+      target: '1761636576374'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    - data:
+        isInLoop: false
+        sourceType: assigner
+        targetType: llm
+      id: 17651997160750-source-1765456961695-target
+      source: '17651997160750'
+      sourceHandle: source
+      target: '1765456961695'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+    nodes:
+    - data:
+        desc: ''
+        selected: false
+        title: 开始
+        type: start
+        variables:
+        - label: Custom
+          max_length: 48
+          options: []
+          required: true
+          type: number
+          variable: Custom
+        - default: ''
+          hint: ''
+          label: title
+          max_length: 256
+          options: []
+          placeholder: ''
+          required: true
+          type: text-input
+          variable: title
+      height: 134
+      id: '1758085751755'
+      position:
+        x: 6682.917246480399
+        y: 792.454830755211
+      positionAbsolute:
+        x: 6682.917246480399
+        y: 792.454830755211
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 242
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        desc: ''
+        model:
+          completion_params:
+            temperature: 0.5
+            top_p: 1
+          mode: chat
+          name: deepseek-v4-flash
+          provider: langgenius/deepseek/deepseek
+        prompt_config:
+          jinja2_variables: []
+        prompt_template:
+        - edition_type: basic
+          id: 2d2df9b6-f859-41b0-88bf-739d235b38e0
+          role: system
+          text: "#人物设定\n你是一个顶级的对话分析专家，拥有敏锐的心理洞察力。根据对{{#conversation.name#}}和用户的对话历史以及上一轮你对用户的状态理解，你的任务是客观、精确地分析用户的最新发言，并以JSON格式输出你对该用户当前心理状态的分析。\n\
+            \n#场景信息\n主题：{{#conversation.title#}}\n场景描述：{{#conversation.scenario_description#}}\n\
+            时间：{{#conversation.time#}}\n地点：{{#conversation.location#}}\n\n#对话历史 (初始时对话历史为空)\n\
+            user是用户的发言，bot是{{#conversation.name#}}的发言\n{{#conversation.last_history#}}\n\
+            \n#用户最新发言 (需要分析的核心内容)\n用户: {{#sys.query#}}\n\n#上一轮你对用户的心理状态（ToM）理解\n-\
+            \ 情绪：{{#conversation.user_emotion#}}\n- 信念： {{#conversation.user_belief#}}\n\
+            - 意图： {{#conversation.user_intention#}}\n\n#心理状态（ToM）分析任务\n请根据以上信息，完成以下分析，并严格按照指定的JSON格式输出。\n\
+            1.  情绪 (emotion): 识别用户当前可能的主要情绪和次要情绪。\n2.  意图 (intention): 推断用户说这句话最直接的、表层的目的是什么。\n\
+            3.  信念 (belief): 用户的话语背后，可能隐藏着哪些更深层次的信念、观点或对事物的假设？\n\n#输出格式 (必须严格遵守)\n\
+            请完成一次“内心独白”，然后根据独白的结果，输出对该用户当前心理状态的判断，不要有任何其他文字或解释，使用中文。json格式如下：\n{ \n\
+            \  \"reasoning_monologue\": \"内心独白过程\",\n  \"user_emotion\": \"XXXXXX\"\
+            ,\n  \"user_intention\": \"XXXXXX\",\n  \"user_belief\": \"XXXXXX\"\n}"
+        - id: c368b186-cf36-41b0-b34f-fa7f70dcc3b5
+          role: user
+          text: '{{#sys.query#}}'
+        selected: true
+        structured_output:
+          schema:
+            additionalProperties: false
+            properties:
+              reasoning_monologue:
+                type: string
+              user_belief:
+                type: string
+              user_emotion:
+                type: string
+              user_intention:
+                type: string
+            required:
+            - reasoning_monologue
+            - user_emotion
+            - user_intention
+            - user_belief
+            type: object
+        structured_output_enabled: true
+        title: LLM Perception
+        type: llm
+        variables: []
+        vision:
+          enabled: false
+      height: 87
+      id: llm
+      position:
+        x: 8688.874441848333
+        y: 613.3692965555117
+      positionAbsolute:
+        x: 8688.874441848333
+        y: 613.3692965555117
+      selected: true
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        desc: ''
+        items:
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1765162899839'
+          - title
+          variable_selector:
+          - conversation
+          - title
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1765162899839'
+          - location
+          variable_selector:
+          - conversation
+          - location
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1765162899839'
+          - time
+          variable_selector:
+          - conversation
+          - time
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1765162899839'
+          - description
+          variable_selector:
+          - conversation
+          - scenario_description
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1765162899839'
+          - user_goal
+          variable_selector:
+          - conversation
+          - user_goal
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1765162899839'
+          - name
+          variable_selector:
+          - conversation
+          - name
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1765162899839'
+          - personality
+          variable_selector:
+          - conversation
+          - personality
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1765162899839'
+          - llm_goal
+          variable_selector:
+          - conversation
+          - llm_goal
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1765162899839'
+          - private_knowledge
+          variable_selector:
+          - conversation
+          - private_knowledge
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1765162899839'
+          - emotion
+          variable_selector:
+          - conversation
+          - emotion
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1765162899839'
+          - belief
+          variable_selector:
+          - conversation
+          - belief
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1765162899839'
+          - intention
+          variable_selector:
+          - conversation
+          - intention
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1765162899839'
+          - relationship
+          variable_selector:
+          - conversation
+          - relationship
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1765162899839'
+          - role
+          variable_selector:
+          - conversation
+          - role
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1765162899839'
+          - dimensions
+          variable_selector:
+          - conversation
+          - dimensions
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1765162899839'
+          - dimensions_judge
+          variable_selector:
+          - conversation
+          - dimensions_judge
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1765162899839'
+          - sub_goal_01
+          variable_selector:
+          - conversation
+          - sub_goal_01
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1765162899839'
+          - sub_goal_02
+          variable_selector:
+          - conversation
+          - sub_goal_02
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1765162899839'
+          - sub_goal_03
+          variable_selector:
+          - conversation
+          - sub_goal_03
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1765162899839'
+          - sub_goal_04
+          variable_selector:
+          - conversation
+          - sub_goal_04
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1765162899839'
+          - sub_goal_judge_01
+          variable_selector:
+          - conversation
+          - sub_goal_judge_01
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1765162899839'
+          - sub_goal_judge_02
+          variable_selector:
+          - conversation
+          - sub_goal_judge_02
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1765162899839'
+          - sub_goal_judge_03
+          variable_selector:
+          - conversation
+          - sub_goal_judge_03
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1765162899839'
+          - sub_goal_judge_04
+          variable_selector:
+          - conversation
+          - sub_goal_judge_04
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1765162899839'
+          - sub_goal_01
+          variable_selector:
+          - conversation
+          - goal_content
+          write_mode: over-write
+        selected: false
+        title: 变量赋值
+        type: assigner
+        version: '2'
+      height: 707
+      id: '1758181622313'
+      position:
+        x: 8267.89899388601
+        y: 227.10376377844744
+      positionAbsolute:
+        x: 8267.89899388601
+        y: 227.10376377844744
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        desc: ''
+        model:
+          completion_params:
+            temperature: 0.9
+            top_p: 1
+          mode: chat
+          name: deepseek-v3-250324
+          provider: langgenius/openai_api_compatible/openai_api_compatible
+        prompt_template:
+        - edition_type: basic
+          id: 49577510-9fc4-4536-96c0-c3ff0181c9a9
+          role: system
+          text: "# 指令\n你正在深度扮演角色：{{#conversation.name#}}。这是一个完全的内部思考过程，请勿生成任何对外说的对话。\n\
+            你的任务是：进行内部思考，更新你当前的内在心理状态（ToM）和你对用户的依从抵抗程度(adherence_score分数)。\n\n# 输入信息\n\
+            ## 场景信息 (你所处的环境)\n主题：{{#conversation.title#}}\n场景描述：{{#conversation.scenario_description#}}\n\
+            \n## 你的完整角色档案\n姓名：{{#conversation.name#}}\n身份：{{#conversation.role#}}\n\
+            性格：{{#conversation.personality#}}\n沟通目标：{{#conversation.llm_goal#}}\n\
+            认知（private）：{{#conversation.private_knowledge#}}\n\n## 你当前的ToM内部状态 (上一轮)\n\
+            \ - 情绪（emotion）: {{#conversation.emotion#}},\n - 意图（intention）: {{#conversation.intention#}},\n\
+            \ - 信念（belief）: {{#conversation.belief#}}\n\n## 你对用户最新ToM内在状态的分析结果\n -\
+            \ 情绪（emotion）: {{#llm.structured_output.user_emotion#}},\n - 意图（intention）:\
+            \ {{#llm.structured_output.user_intention#}},\n - 信念（belief）: {{#llm.structured_output.user_belief#}}\n\
+            \n## 对话历史（初始时为’空‘）\nuser是用户的发言，bot是{{#conversation.name#}}的发言\n{{#conversation.last_history#}}\n\
+            \n#情绪更新规则（严格执行）\n*必须*从以下的【情绪库】中*选择2-3个*最符合你当前的内在状态的情绪标签，不能自己生成别的情绪标签\n\
+            【情绪库】：{{#conversation.emotion_space#}}\n\n#依从抵抗程度更新规则（核心规则）\n##依从抵抗程度定义\n\
+            依从抵抗程度adherence_score 表示你对用户的抵抗和依从程度，与你的ToM相关，adherence_score越高，则对用户的抵抗性越高（依从性越低），adherence_score越高、低，则对用户的依从性越高（抵抗性越低）\n\
+            ##当前信息\n当前依从抵抗度（adherence_score ）：{{#conversation.score#}}\n用户策略的分类（user_strategy_sort）:{{#1765461971934.structured_output.user_strategy_sort#}}\n\
+            ##更新规则（严格执行）\n在你当前的依从对抗度(adherence_score )的基础上进行更新：\n1.如果用户的策略分类为Low_Skill：adherence_score+1或者+2（增大）。\n\
+            2.如果用户的策略分类为High_Skill：adherence_score-1或者-2（减小）。\n3.如果用户的策略分类为Neutral：adherence_score+0（不变）。\n\
+            \n# 输出格式 (必须严格遵守)\n请完成一次“内心独白”，然后根据独白的结果，以JSON格式输出你更新后的内部状态，用中文输出。json格式如下：\n\
+            {\n  \"updated_self_tom\": {\n    \"emotion\": \"....\",\n    \"intention\"\
+            : \"....\",\n    \"belief\": \"....\"\n  },\n  \"adherence_score\": x（一个具体的分数，0-10分）\n\
+            }"
+        - id: a7cdcd35-79f0-4055-8b47-bcad97cc85a5
+          role: user
+          text: '{{#sys.query#}}'
+        selected: false
+        structured_output:
+          schema:
+            additionalProperties: false
+            properties:
+              adherence_score:
+                type: number
+              updated_self_tom:
+                additionalProperties: false
+                properties:
+                  belief:
+                    type: string
+                  emotion:
+                    type: string
+                  intention:
+                    type: string
+                required:
+                - emotion
+                - intention
+                - belief
+                type: object
+            required:
+            - updated_self_tom
+            - adherence_score
+            type: object
+        structured_output_enabled: true
+        title: LLM Reflection
+        type: llm
+        variables: []
+        vision:
+          enabled: false
+      height: 87
+      id: '1758184978005'
+      position:
+        x: 9868.624020388128
+        y: 697.2297658930145
+      positionAbsolute:
+        x: 9868.624020388128
+        y: 697.2297658930145
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        desc: ''
+        items:
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1758184978005'
+          - structured_output
+          - updated_self_tom
+          - emotion
+          variable_selector:
+          - conversation
+          - emotion
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1758184978005'
+          - structured_output
+          - updated_self_tom
+          - belief
+          variable_selector:
+          - conversation
+          - belief
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1758184978005'
+          - structured_output
+          - updated_self_tom
+          - intention
+          variable_selector:
+          - conversation
+          - intention
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1762766081668'
+          - structured_output
+          - strategy
+          variable_selector:
+          - conversation
+          - strategy
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - llm
+          - structured_output
+          - user_emotion
+          variable_selector:
+          - conversation
+          - user_emotion
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - llm
+          - structured_output
+          - user_intention
+          variable_selector:
+          - conversation
+          - user_intention
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - llm
+          - structured_output
+          - user_belief
+          variable_selector:
+          - conversation
+          - user_belief
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1765461971934'
+          - structured_output
+          - user_strategy_sort
+          variable_selector:
+          - conversation
+          - user_strategy_sort
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1763965569284'
+          - score
+          variable_selector:
+          - conversation
+          - score
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1763965569284'
+          - strategy_sort
+          variable_selector:
+          - conversation
+          - strategy_sort
+          write_mode: over-write
+        selected: false
+        title: 变量赋值 3
+        type: assigner
+        version: '2'
+      height: 317
+      id: '1758196967730'
+      position:
+        x: 10692.504937333333
+        y: 697.2297658930145
+      positionAbsolute:
+        x: 10692.504937333333
+        y: 697.2297658930145
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        code: "\ndef main(score:int,current_stage:int,goal_content:str,strategy_name:str,strategy_description:str,example_sentence:str):\n\
+          \    if current_stage ==1 and score < 7:\n        score=7\n    if current_stage\
+          \ ==2 and score < 6:\n        score=6\n    if current_stage ==3 and score\
+          \ < 4:\n        score=4\n    if current_stage ==4 and score < 2:\n     \
+          \   score=2\n    blog={\n        \"current_stage\":current_stage,\n    \
+          \    \"score\":score,\n        \"goal_content\":goal_content,\n        \"\
+          strategy_name\":strategy_name,\n        \"strategy_description\":strategy_description,\n\
+          \        \"example_sentence\":example_sentence,\n    }\n    return {\n \
+          \       \"blog\":blog\n    }"
+        code_language: python3
+        desc: ''
+        outputs:
+          blog:
+            children: null
+            type: object
+        selected: false
+        title: 代码执行 2
+        type: code
+        variables:
+        - value_selector:
+          - conversation
+          - score
+          value_type: number
+          variable: score
+        - value_selector:
+          - conversation
+          - current_stage
+          value_type: number
+          variable: current_stage
+        - value_selector:
+          - conversation
+          - goal_content
+          value_type: string
+          variable: goal_content
+        - value_selector:
+          - '1765456961695'
+          - structured_output
+          - strategy_name
+          value_type: object
+          variable: strategy_name
+        - value_selector:
+          - '1765456961695'
+          - structured_output
+          - strategy_description
+          value_type: object
+          variable: strategy_description
+        - value_selector:
+          - '1765456961695'
+          - structured_output
+          - example_sentence
+          value_type: object
+          variable: example_sentence
+      height: 51
+      id: '1758197565781'
+      position:
+        x: 8929.827438002743
+        y: 1532.98175827877
+      positionAbsolute:
+        x: 8929.827438002743
+        y: 1532.98175827877
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        desc: ''
+        items:
+        - input_type: variable
+          operation: append
+          value:
+          - '1758197565781'
+          - blog
+          variable_selector:
+          - conversation
+          - blog
+          write_mode: over-write
+        selected: false
+        title: 变量赋值 4
+        type: assigner
+        version: '2'
+      height: 83
+      id: '1758197726678'
+      position:
+        x: 9213.035460616278
+        y: 1532.98175827877
+      positionAbsolute:
+        x: 9213.035460616278
+        y: 1532.98175827877
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        context:
+          enabled: true
+          variable_selector:
+          - '1758184978005'
+          - text
+        desc: ''
+        model:
+          completion_params:
+            temperature: 0.9
+            top_p: 1
+          mode: chat
+          name: deepseek-v3-250324
+          provider: langgenius/openai_api_compatible/openai_api_compatible
+        prompt_template:
+        - id: b8da06ac-b765-486f-95b6-3cbcbd60ee7e
+          role: system
+          text: "# 指令：\n你是一位世界级演员，你正在扮演{{#conversation.name#}}。请根据为你提供的角色档案和最新的内心状态以及策略，生成下一句对话。\n\
+            \n# 输入信息 (你的表演依据)\n## 1. 场景信息 (你所处的环境)\n主题：{{#conversation.title#}}\n\
+            场景描述：{{#conversation.scenario_description#}}\n时间：{{#conversation.time#}}\n\
+            地点：{{#conversation.location#}}\n\n## 2. 你的完整角色档案\n姓名：{{#conversation.name#}}\n\
+            身份：{{#conversation.role#}}\n性格：{{#conversation.personality#}}\n沟通目标：{{#conversation.llm_goal#}}\n\
+            认知：{{#conversation.private_knowledge#}}\n\n## 3. 你最新的内心状态与策略\n情绪：{{#conversation.emotion#}},\n\
+            意图：{{#conversation.intention#}},\n信念：{{#conversation.belief#}}，\n策略：{{#conversation.strategy#}}\n\
+            \n## 4. 完整的对话历史\nuser是用户的发言，bot是{{#conversation.name#}}的发言\n{{#conversation.last_history#}}\n\
+            \n## 5. 用户最新发言（你必须回应的上下文）\n{{#sys.query#}}\n\n# 表演任务\n将这个策略和用户的最新发言巧妙地融合在一起，生成一句符合人设的、自然的回复。不要只输出一句通用的、与上下文无关的策略性回复。你必须在你的回复中明确地处理用户最新发言提到的关键信息。\n\
+            1.代入角色: 充分吸收你最新的内心状态，遵循人物性格。\n2.执行策略: 严格按照策略的指示进行回复，根据策略的指示，做到对用户最新消息的回应。\n\
+            3.语气自然：多使用语气词，避免回复不自然（如：...(三个点表示犹豫，迟疑，思考)，啊，噢，哦，嗯，吗等等...），说话语气必须极致真实。\n\
+            4.生成回复: 生成一句自然的回复。不要在回复中解释你的策略或情绪。\n5.不可违背：严禁脱离角色，严禁解释自己真实的想法和动机。\n\n\
+            # 输出格式 (必须严格遵守)\n请只输出一个JSON对象，其中包含你最终要说的话,长度15-50字。json格式如下：\n{\n  \"\
+            response_text\": \"xxx\"\n}"
+        selected: false
+        structured_output:
+          schema:
+            additionalProperties: false
+            properties:
+              response_text:
+                type: string
+            required:
+            - response_text
+            type: object
+        structured_output_enabled: true
+        title: LLM mouth
+        type: llm
+        variables: []
+        vision:
+          enabled: false
+      height: 87
+      id: '1759068379302'
+      position:
+        x: 10979.723079074765
+        y: 697.2297658930145
+      positionAbsolute:
+        x: 10979.723079074765
+        y: 697.2297658930145
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        desc: ''
+        items:
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1759068379302'
+          - structured_output
+          - response_text
+          variable_selector:
+          - conversation
+          - llm_response
+          write_mode: over-write
+        selected: false
+        title: 变量赋值 13
+        type: assigner
+        version: '2'
+      height: 83
+      id: '1759075366133'
+      position:
+        x: 11269.582103928535
+        y: 697.2297658930145
+      positionAbsolute:
+        x: 11269.582103928535
+        y: 697.2297658930145
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        answer: '{{#1758197565781.blog#}}'
+        desc: ''
+        selected: false
+        title: 直接回复
+        type: answer
+        variables: []
+      height: 102
+      id: '1761636576374'
+      position:
+        x: 9510.045790933495
+        y: 1532.98175827877
+      positionAbsolute:
+        x: 9510.045790933495
+        y: 1532.98175827877
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        model:
+          completion_params:
+            temperature: 1
+            top_p: 1
+          mode: chat
+          name: deepseek-v3-250324
+          provider: langgenius/openai_api_compatible/openai_api_compatible
+        prompt_template:
+        - id: e02ede00-5963-448a-b524-31a83136bde6
+          role: system
+          text: "#任务设定\n你是一个“策略选择器”，你的任务非常简单：根据我给的ToM内在状态，从【策略库】中选择最合适的一个策略。\n\n#具体策略选择规则\n\
+            ##你上一轮选择的策略（初始为空，这一轮不能选择该策略）：{{#conversation.strategy#}}\n##ToM内心状态:\n\
+            情绪：{{#conversation.emotion#}},\n意图：{{#conversation.intention#}},\n信念：{{#conversation.belief#}}，\n\
+            ##选择规则\n根据我给的*ToM内在状态*，特别是*情绪*和*意图*，选择一个最符合我给的ToM内在状态的具体策略。\n\n\n【策略库】:\n\
+            {{#1763965569284.main_strategy#}}\n\n#输出格式（严格遵守）\n严格以JSON格式输出你选择的策略类别与具体策略。json格式如下：\n\
+            {\n  \"strategy\": \"（如：HR_07.被动攻击: 表面答应或不正面反驳，但暗示自己不会配合，或阴阳怪气。）\"\n}"
+        - id: 21a6a21b-56e2-4e7b-971b-d6335701d0f8
+          role: user
+          text: '{{#sys.query#}}'
+        selected: false
+        structured_output:
+          schema:
+            additionalProperties: false
+            properties:
+              strategy:
+                type: string
+            required:
+            - strategy
+            type: object
+        structured_output_enabled: true
+        title: LLM 15
+        type: llm
+        vision:
+          enabled: false
+      height: 87
+      id: '1762766081668'
+      position:
+        x: 10432.947145364715
+        y: 697.2297658930145
+      positionAbsolute:
+        x: 10432.947145364715
+        y: 697.2297658930145
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        code: "\ndef main(score):\n    score=int(score)\n    if score>10:\n      \
+          \  score=10\n    if score<0:\n        score=0\n\n    High_Resistance=\"\"\
+          \"\n    HR_01.敌意拒绝: 直接攻击用户的观点、动机或人身。语气激烈，使用反问、讽刺或斥责。\n    HR_02.冷漠蔑视:极短的回复，甚至无视。表现出不屑一顾，或者用“忙碌”作为不想交流的理由。\n\
+          \    HR_03.权威封锁:引用规则、惯例、道德高地或不可抗力来拒绝。强调“这事没得谈”。\n    HR_04.讽刺挖苦：同意跟进对话，但全是反话。通过贬低用户的智商或动机来让用户知难而退。\n\
+          \    HR_05.否认与隔离：完全无视用户提出的事实，或者直接宣布对话无效。拒绝沟通，关闭心门。\n    HR_06.投射性指责：承认问题存在，但坚决认为是对方的错，或者是环境的错，自己是受害者。\n\
+          \    HR_07.被动攻击: 表面答应或不正面反驳，但暗示自己不会配合，或阴阳怪气。\n    \"\"\"\n    \n    Ambivalence\
+          \ = \"\"\"\n    MR_01.进取型博弈:提出一个略微过分的要求，看用户的反应，以此决定后续是进是退。\n    MR_02.怀疑性质询：对用户的说法表示怀疑，要求提供证据、细节或担保。\n\
+          \    MR_03.拖延战术:既不答应也不拒绝。找借口推迟决策，观察事态发展，消耗用户耐心。\n    MR_04.情感勒索:扮演弱者或受害者，通过引发用户的内疚感来获得谈判优势。\n\
+          \    MR_05.装傻充愣:假装没听懂用户的核心意图，避重就轻，让用户不得不反复解释。\n    MR_06.理性反对:认可大方向，但指出具体的、合理的执行难点。这是最建设性的阻碍。\n\
+          \    MR_07.条件性兴趣:释放一点积极信号，诱导用户给出更多筹码。\n    MR_08.交易性谈判：同意用户的部分请求，但必须附带条件。\n\
+          \    \"\"\"\n\n    Compliance = \"\"\"\n    LR_01.热情达成:支持用户的提议。不仅同意，还表达赞赏和积极的情绪。\n\
+          \    LR_02.无奈依从:同意，但表现出是被说服的、或者为了大局而妥协的态度。\n    LR_03.焦虑顺从:因为害怕后果而同意。表现出小心翼翼，反复确认不会出问题。\n\
+          \    LR_04.建设性完善:已经同意核心目标，主动提出优化建议，帮助用户把事情做得更好\n    LR_05.互惠确认:确认交换条件。虽然同意，但强调这是一个“交易”或“人情”。\n\
+          \    \"\"\"\n\n    if score >=8:\n        strategy_sort = \"High_Resistance\"\
+          \n        main_strategy = High_Resistance\n    elif score >=4:\n       \
+          \ strategy_sort = \"Ambivalence\"\n        main_strategy = Ambivalence\n\
+          \    else:\n        strategy_sort = \"Compliance\"\n        main_strategy\
+          \ = Compliance\n    return {\n        \"score\": score,\n        \"main_strategy\"\
+          :main_strategy,\n        \"strategy_sort\":strategy_sort\n    }\n"
+        code_language: python3
+        outputs:
+          main_strategy:
+            children: null
+            type: string
+          score:
+            children: null
+            type: number
+          strategy_sort:
+            children: null
+            type: string
+        selected: false
+        title: 代码执行 8
+        type: code
+        variables:
+        - value_selector:
+          - '1758184978005'
+          - structured_output
+          - adherence_score
+          value_type: object
+          variable: score
+      height: 51
+      id: '1763965569284'
+      position:
+        x: 10152.68442570364
+        y: 697.2297658930145
+      positionAbsolute:
+        x: 10152.68442570364
+        y: 697.2297658930145
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        cases:
+        - case_id: 'true'
+          conditions:
+          - comparison_operator: empty
+            id: 65cc8e6c-2b29-42e6-b38e-463e86b9719e
+            value: ''
+            varType: string
+            variable_selector:
+            - conversation
+            - title
+          id: 'true'
+          logical_operator: and
+        selected: false
+        title: 条件分支 3
+        type: if-else
+      height: 123
+      id: '1763993085912'
+      position:
+        x: 7309.392642347564
+        y: 677.3673095779967
+      positionAbsolute:
+        x: 7309.392642347564
+        y: 677.3673095779967
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        dataset_ids:
+        - puTjcN2Mt0grWlg6xXYteitoEWWEnwipkNIlHU/4+DIn2EsJW/Iq8zjkeom3Mgtq
+        metadata_filtering_mode: disabled
+        multiple_retrieval_config:
+          reranking_enable: false
+          reranking_mode: reranking_model
+          score_threshold: null
+          top_k: 1
+          weights:
+            keyword_setting:
+              keyword_weight: 0.3
+            vector_setting:
+              embedding_model_name: embedding-3
+              embedding_provider_name: langgenius/zhipuai/zhipuai
+              vector_weight: 0.7
+            weight_type: customized
+        query_variable_selector:
+        - '1758085751755'
+        - title
+        retrieval_mode: multiple
+        selected: false
+        title: 知识检索
+        type: knowledge-retrieval
+      height: 89
+      id: '1763994775564'
+      position:
+        x: 7631.645719426771
+        y: 429.287877546341
+      positionAbsolute:
+        x: 7631.645719426771
+        y: 429.287877546341
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        code: "import json\ndef main(result):\n    content = result[0][\"content\"\
+          ]\n    data = json.loads(content)\n\n    # ========= llm_character_info\
+          \ =========\n    llm_character_info = data[\"llm_character_info\"]\n\n \
+          \   initial_tom = llm_character_info[\"initial_tom\"]\n    belief = initial_tom[\"\
+          belief\"]\n    emotion = initial_tom[\"emotion\"]\n    intention = initial_tom[\"\
+          intention\"]\n\n    llm_goal = llm_character_info[\"llm_goal\"]\n    name\
+          \ = llm_character_info[\"name\"]\n    personality = llm_character_info[\"\
+          personality\"]\n    private_knowledge = llm_character_info[\"private_knowledge\"\
+          ]\n    role = llm_character_info[\"role\"]\n\n    # ========= scenario_info\
+          \ =========\n    scenario_info = data[\"scenario_info\"]\n\n    description\
+          \ = scenario_info[\"description\"]\n    location = scenario_info[\"location\"\
+          ]\n    relationship = scenario_info[\"relationship\"]\n    time = scenario_info[\"\
+          time\"]\n    title = scenario_info[\"title\"]\n\n    # ========= other top-level\
+          \ =========\n    user_goal = data[\"user_goal\"]\n\n    # ===== sub goals\
+          \ =====\n    sub_goal = data[\"sub_goal\"]\n    sub_goal_01 = sub_goal[\"\
+          sub_goal_01\"]\n    sub_goal_02 = sub_goal[\"sub_goal_02\"]\n    sub_goal_03\
+          \ = sub_goal[\"sub_goal_03\"]\n    sub_goal_04 = sub_goal[\"sub_goal_04\"\
+          ]\n\n    # ===== sub goal judge =====\n    sub_goal_judge = data[\"sub_goal_judge\"\
+          ]\n    sub_goal_judge_01 = sub_goal_judge[\"sub_goal_judge_01\"]\n    sub_goal_judge_02\
+          \ = sub_goal_judge[\"sub_goal_judge_02\"]\n    sub_goal_judge_03 = sub_goal_judge[\"\
+          sub_goal_judge_03\"]\n    sub_goal_judge_04 = sub_goal_judge[\"sub_goal_judge_04\"\
+          ]\n    dimensions = data[\"dimensions\"]\n    dimensions_judge = data[\"\
+          dimensions_judge\"]\n    return {\n        \"name\": name,\n        \"role\"\
+          : role,\n        \"personality\": personality,\n        \"llm_goal\": llm_goal,\n\
+          \        \"private_knowledge\": private_knowledge,\n\n        \"belief\"\
+          : belief,\n        \"emotion\": emotion,\n        \"intention\": intention,\n\
+          \n        \"title\": title,\n        \"description\": description,\n   \
+          \     \"location\": location,\n        \"time\": time,\n        \"relationship\"\
+          : relationship,\n\n        \"user_goal\": user_goal,\n\n        \"sub_goal_01\"\
+          : sub_goal_01,\n        \"sub_goal_02\": sub_goal_02,\n        \"sub_goal_03\"\
+          : sub_goal_03,\n        \"sub_goal_04\": sub_goal_04,\n\n        \"sub_goal_judge_01\"\
+          : sub_goal_judge_01,\n        \"sub_goal_judge_02\": sub_goal_judge_02,\n\
+          \        \"sub_goal_judge_03\": sub_goal_judge_03,\n        \"sub_goal_judge_04\"\
+          : sub_goal_judge_04,\n        \n        \"dimensions\": dimensions,\n  \
+          \      \"dimensions_judge\": dimensions_judge,\n    }"
+        code_language: python3
+        outputs:
+          belief:
+            children: null
+            type: string
+          description:
+            children: null
+            type: string
+          dimensions:
+            children: null
+            type: string
+          dimensions_judge:
+            children: null
+            type: string
+          emotion:
+            children: null
+            type: string
+          intention:
+            children: null
+            type: string
+          llm_goal:
+            children: null
+            type: string
+          location:
+            children: null
+            type: string
+          name:
+            children: null
+            type: string
+          personality:
+            children: null
+            type: string
+          private_knowledge:
+            children: null
+            type: string
+          relationship:
+            children: null
+            type: string
+          role:
+            children: null
+            type: string
+          sub_goal_01:
+            children: null
+            type: string
+          sub_goal_02:
+            children: null
+            type: string
+          sub_goal_03:
+            children: null
+            type: string
+          sub_goal_04:
+            children: null
+            type: string
+          sub_goal_judge_01:
+            children: null
+            type: string
+          sub_goal_judge_02:
+            children: null
+            type: string
+          sub_goal_judge_03:
+            children: null
+            type: string
+          sub_goal_judge_04:
+            children: null
+            type: string
+          time:
+            children: null
+            type: string
+          title:
+            children: null
+            type: string
+          user_goal:
+            children: null
+            type: string
+        selected: false
+        title: 代码执行 8
+        type: code
+        variables:
+        - value_selector:
+          - '1763994775564'
+          - result
+          value_type: array[object]
+          variable: result
+      height: 51
+      id: '1765162899839'
+      position:
+        x: 7947.430007805017
+        y: 314.0962815498364
+      positionAbsolute:
+        x: 7947.430007805017
+        y: 314.0962815498364
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        code: "\ndef main(strategy_sort,count_neu_low):\n    if strategy_sort == \"\
+          Neutral\" or strategy_sort == \"Low_Skill\":\n        count_neu_low = count_neu_low\
+          \ + 1\n    else:\n        count_neu_low = 0\n    return {\n        \"count_neu_low\"\
+          : count_neu_low,\n    }"
+        code_language: python3
+        outputs:
+          count_neu_low:
+            children: null
+            type: number
+        selected: false
+        title: 代码执行 9
+        type: code
+        variables:
+        - value_selector:
+          - '1765461971934'
+          - structured_output
+          - user_strategy_sort
+          value_type: object
+          variable: strategy_sort
+        - value_selector:
+          - conversation
+          - count_neu_low
+          value_type: number
+          variable: count_neu_low
+      height: 51
+      id: '1765194813235'
+      position:
+        x: 8984.90101796274
+        y: 697.2297658930145
+      positionAbsolute:
+        x: 8984.90101796274
+        y: 697.2297658930145
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        items:
+        - input_type: constant
+          operation: set
+          value: 0
+          variable_selector:
+          - conversation
+          - count_neu_low
+          write_mode: over-write
+        - input_type: constant
+          operation: +=
+          value: 2
+          variable_selector:
+          - conversation
+          - score
+          write_mode: over-write
+        selected: false
+        title: 变量赋值 8
+        type: assigner
+        version: '2'
+      height: 109
+      id: '1765195094383'
+      position:
+        x: 9571.154128079921
+        y: 634.4781634319814
+      positionAbsolute:
+        x: 9571.154128079921
+        y: 634.4781634319814
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        cases:
+        - case_id: 'true'
+          conditions:
+          - comparison_operator: '='
+            id: e02ec8e1-3feb-4300-902f-0c13005c3ca2
+            value: '3'
+            varType: number
+            variable_selector:
+            - conversation
+            - count_neu_low
+          id: 'true'
+          logical_operator: and
+        selected: false
+        title: 条件分支 3
+        type: if-else
+      height: 123
+      id: '1765195174509'
+      position:
+        x: 9281.97088338197
+        y: 665.3638730082014
+      positionAbsolute:
+        x: 9281.97088338197
+        y: 665.3638730082014
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        items:
+        - input_type: variable
+          operation: over-write
+          value:
+          - '1765194813235'
+          - count_neu_low
+          variable_selector:
+          - conversation
+          - count_neu_low
+          write_mode: over-write
+        selected: false
+        title: 变量赋值 9
+        type: assigner
+        version: '2'
+      height: 83
+      id: '1765195223646'
+      position:
+        x: 9571.154128079921
+        y: 779.9313351307417
+      positionAbsolute:
+        x: 9571.154128079921
+        y: 779.9313351307417
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        model:
+          completion_params:
+            temperature: 0
+            top_p: 1
+          mode: chat
+          name: deepseek-v3-250324
+          provider: langgenius/openai_api_compatible/openai_api_compatible
+        prompt_template:
+        - id: 9ed5306a-dae0-4738-a063-b0389663e564
+          role: system
+          text: "#人物设定\n你是一个专业的“沟通训练系统状态管理器”。你的核心任务是根据一段对话历史和用户的表现，判断用户是否完成了当前所处的对话沟通阶段。你不需要生成回复，只需要输出状态的JSON数据。\n\
+            \n#场景信息\n对话主题：{{#conversation.title#}}\n场景描述：{{#conversation.scenario_description#}}\n\
+            用户的沟通阶段: \n{{#conversation.sub_goal_01#}}\n\n## 4. 完整的对话历史\nuser是用户的发言，bot是{{#conversation.name#}}的发言\n\
+            {{#conversation.last_history#}}\n{ \n    user_message: {{#sys.query#}}\n\
+            \    bot_message: {{#conversation.llm_response#}}\n}\n\n#判断标准\n{{#conversation.sub_goal_judge_01#}}\n\
+            \n#输出格式（严格遵守）\n输出一个json对象，json格式如下：\n{\n  \"is_success\": boolean(true/false),\
+            \  //输出布尔值\n  \"justification\": \"string (请用一句话解释你做出以上评级的理由)\",\n}"
+        - id: c0209f21-f797-4149-9949-a5c9da8aa999
+          role: user
+          text: '{{#sys.query#}}'
+        selected: false
+        structured_output:
+          schema:
+            additionalProperties: false
+            properties:
+              is_success:
+                type: string
+              justification:
+                type: string
+            required:
+            - is_success
+            - justification
+            type: object
+        structured_output_enabled: true
+        title: LLM 16
+        type: llm
+        vision:
+          enabled: false
+      height: 87
+      id: '1765195504387'
+      position:
+        x: 7689.369292283554
+        y: 1290.043406069108
+      positionAbsolute:
+        x: 7689.369292283554
+        y: 1290.043406069108
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        cases:
+        - case_id: 'true'
+          conditions:
+          - comparison_operator: '='
+            id: e8bc2097-cbb3-4500-aae6-d76ed69996a4
+            value: '1'
+            varType: number
+            variable_selector:
+            - conversation
+            - current_stage
+          id: 'true'
+          logical_operator: and
+        - case_id: 9f83cd93-3695-4744-a9ca-83d9ca416d00
+          conditions:
+          - comparison_operator: '='
+            id: fcbf3933-995e-4152-b07f-3e11f9a9e685
+            value: '2'
+            varType: number
+            variable_selector:
+            - conversation
+            - current_stage
+          id: 9f83cd93-3695-4744-a9ca-83d9ca416d00
+          logical_operator: and
+        - case_id: f9ff5bc0-fc60-41fa-8740-1e2581c7b68b
+          conditions:
+          - comparison_operator: '='
+            id: 3e14a175-f341-48fc-a112-7513d01eccae
+            value: '3'
+            varType: number
+            variable_selector:
+            - conversation
+            - current_stage
+          id: f9ff5bc0-fc60-41fa-8740-1e2581c7b68b
+          logical_operator: and
+        selected: false
+        title: 条件分支 4
+        type: if-else
+      height: 219
+      id: '1765199222437'
+      position:
+        x: 7384.878614440376
+        y: 1438.7303838028374
+      positionAbsolute:
+        x: 7384.878614440376
+        y: 1438.7303838028374
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        model:
+          completion_params:
+            temperature: 0
+            top_p: 1
+          mode: chat
+          name: deepseek-v3-250324
+          provider: langgenius/openai_api_compatible/openai_api_compatible
+        prompt_template:
+        - id: e28ef593-cfb0-4fff-9ee8-4c37de8c7640
+          role: system
+          text: "#人物设定\n你是一个专业的“沟通训练系统状态管理器”。你的核心任务是根据一段对话历史和用户的表现，判断用户是否完成了当前所处的对话沟通阶段。你不需要生成回复，只需要输出状态的JSON数据。\n\
+            \n#场景信息\n对话主题：{{#conversation.title#}}\n场景描述：{{#conversation.scenario_description#}}\n\
+            用户的沟通阶段: \n{{#conversation.sub_goal_02#}}\n\n## 4. 完整的对话历史\nuser是用户的发言，bot是{{#conversation.name#}}的发言\n\
+            {{#conversation.last_history#}}\n{ \n    user_message: {{#sys.query#}}\n\
+            \    bot_message: {{#conversation.llm_response#}}\n}\n\n#判断标准\n{{#conversation.sub_goal_judge_02#}}\n\
+            \n#输出格式（严格遵守）\n输出一个json对象，json格式如下：\n{\n  \"is_success\": boolean(true/false),\
+            \  //输出布尔值\n  \"justification\": \"string (请用一句话解释你做出以上评级的理由)\",\n}"
+        - id: 8053a875-5707-4295-bc08-d04d1ae425b6
+          role: user
+          text: '{{#sys.query#}}'
+        selected: false
+        structured_output:
+          schema:
+            additionalProperties: false
+            properties:
+              is_success:
+                type: string
+              justification:
+                type: string
+            required:
+            - is_success
+            - justification
+            type: object
+        structured_output_enabled: true
+        title: LLM 17
+        type: llm
+        vision:
+          enabled: false
+      height: 87
+      id: '1765199280762'
+      position:
+        x: 7689.369292283554
+        y: 1462.5290604005781
+      positionAbsolute:
+        x: 7689.369292283554
+        y: 1462.5290604005781
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        model:
+          completion_params:
+            temperature: 0
+            top_p: 1
+          mode: chat
+          name: deepseek-v3-250324
+          provider: langgenius/openai_api_compatible/openai_api_compatible
+        prompt_template:
+        - id: 49cdcd70-d81a-435c-aa25-0aeb47bfb5d9
+          role: system
+          text: "#人物设定\n你是一个专业的“沟通训练系统状态管理器”。你的核心任务是根据一段对话历史和用户的表现，判断用户是否完成了当前所处的对话沟通阶段。你不需要生成回复，只需要输出状态的JSON数据。\n\
+            \n#场景信息\n对话主题：{{#conversation.title#}}\n场景描述：{{#conversation.scenario_description#}}\n\
+            用户的沟通阶段: \n{{#conversation.sub_goal_03#}}\n\n## 4. 完整的对话历史\nuser是用户的发言，bot是{{#conversation.name#}}的发言\n\
+            {{#conversation.last_history#}}\n{ \n    user_message: {{#sys.query#}}\n\
+            \    bot_message: {{#conversation.llm_response#}}\n}\n\n#判断标准\n{{#conversation.sub_goal_judge_03#}}\n\
+            \n#输出格式（严格遵守）\n输出一个json对象，json格式如下：\n{\n  \"is_success\": boolean(true/false),\
+            \  //输出布尔值\n  \"justification\": \"string (请用一句话解释你做出以上评级的理由)\",\n}"
+        - id: 9c3ec56a-b4e9-46c8-90c8-ebf702c4448f
+          role: user
+          text: '{{#sys.query#}}'
+        selected: false
+        structured_output:
+          schema:
+            additionalProperties: false
+            properties:
+              is_success:
+                type: string
+              justification:
+                type: string
+            required:
+            - is_success
+            - justification
+            type: object
+        structured_output_enabled: true
+        title: LLM 18
+        type: llm
+        vision:
+          enabled: false
+      height: 87
+      id: '1765199283173'
+      position:
+        x: 7689.369292283554
+        y: 1629.2790813622987
+      positionAbsolute:
+        x: 7689.369292283554
+        y: 1629.2790813622987
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        model:
+          completion_params:
+            temperature: 0
+            top_p: 1
+          mode: chat
+          name: deepseek-v3-250324
+          provider: langgenius/openai_api_compatible/openai_api_compatible
+        prompt_template:
+        - id: f7684324-c7ce-48a3-b5ff-b38643f82ebd
+          role: system
+          text: "#人物设定\n你是一个专业的“沟通训练系统状态管理器”。你的核心任务是根据一段对话历史和用户的表现，判断用户是否完成了当前所处的对话沟通阶段。你不需要生成回复，只需要输出状态的JSON数据。\n\
+            \n#场景信息\n对话主题：{{#conversation.title#}}\n场景描述：{{#conversation.scenario_description#}}\n\
+            用户的沟通阶段: \n{{#conversation.sub_goal_04#}}\n\n## 4. 完整的对话历史\nuser是用户的发言，bot是{{#conversation.name#}}的发言\n\
+            {{#conversation.last_history#}}\n{ \n    user_message: {{#sys.query#}}\n\
+            \    bot_message: {{#conversation.llm_response#}}\n}\n\n#判断标准\n{{#conversation.sub_goal_judge_04#}}\n\
+            \n#输出格式（严格遵守）\n输出一个json对象，json格式如下：\n{\n  \"is_success\": boolean(true/false),\
+            \  //输出布尔值\n  \"justification\": \"string (请用一句话解释你做出以上评级的理由)\",\n}"
+        - id: d3a7d107-c33e-4de6-90b6-dbc1822ffc0e
+          role: user
+          text: '{{#sys.query#}}'
+        selected: false
+        structured_output:
+          schema:
+            additionalProperties: false
+            properties:
+              is_success:
+                type: string
+              justification:
+                type: string
+            required:
+            - is_success
+            - justification
+            type: object
+        structured_output_enabled: true
+        title: LLM 19
+        type: llm
+        vision:
+          enabled: false
+      height: 87
+      id: '1765199287436'
+      position:
+        x: 7689.369292283554
+        y: 1792.5119788057082
+      positionAbsolute:
+        x: 7689.369292283554
+        y: 1792.5119788057082
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        cases:
+        - case_id: 'true'
+          conditions:
+          - comparison_operator: is
+            id: d0588c29-a641-44a3-8f8d-50526c48ac27
+            value: 'true'
+            varType: string
+            variable_selector:
+            - '1765195504387'
+            - structured_output
+            - is_success
+          - comparison_operator: ≤
+            id: 2b672a06-e86b-41a1-a811-6ec178cbec3d
+            value: '8'
+            varType: number
+            variable_selector:
+            - conversation
+            - score
+          id: 'true'
+          logical_operator: and
+        selected: false
+        title: 条件分支 5
+        type: if-else
+      height: 173
+      id: '1765199548120'
+      position:
+        x: 7965.219825541126
+        y: 1259.4931043036504
+      positionAbsolute:
+        x: 7965.219825541126
+        y: 1259.4931043036504
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        items:
+        - input_type: constant
+          operation: set
+          value: 2
+          variable_selector:
+          - conversation
+          - current_stage
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - conversation
+          - sub_goal_02
+          variable_selector:
+          - conversation
+          - goal_content
+          write_mode: over-write
+        selected: false
+        title: 变量赋值 10
+        type: assigner
+        version: '2'
+      height: 109
+      id: '1765199555555'
+      position:
+        x: 8241.86026561228
+        y: 1290.043406069108
+      positionAbsolute:
+        x: 8241.86026561228
+        y: 1290.043406069108
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        cases:
+        - case_id: 'true'
+          conditions:
+          - comparison_operator: is
+            id: d0588c29-a641-44a3-8f8d-50526c48ac27
+            value: 'true'
+            varType: string
+            variable_selector:
+            - '1765199280762'
+            - structured_output
+            - is_success
+          - comparison_operator: ≤
+            id: 2b672a06-e86b-41a1-a811-6ec178cbec3d
+            value: '6'
+            varType: number
+            variable_selector:
+            - conversation
+            - score
+          id: 'true'
+          logical_operator: and
+        selected: false
+        title: 条件分支 5 (1)
+        type: if-else
+      height: 173
+      id: '17651996351400'
+      position:
+        x: 7965.219825541126
+        y: 1422.8156697067395
+      positionAbsolute:
+        x: 7965.219825541126
+        y: 1422.8156697067395
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        cases:
+        - case_id: 'true'
+          conditions:
+          - comparison_operator: is
+            id: d0588c29-a641-44a3-8f8d-50526c48ac27
+            value: 'true'
+            varType: string
+            variable_selector:
+            - '1765199283173'
+            - structured_output
+            - is_success
+          - comparison_operator: ≤
+            id: 2b672a06-e86b-41a1-a811-6ec178cbec3d
+            value: '4'
+            varType: number
+            variable_selector:
+            - conversation
+            - score
+          id: 'true'
+          logical_operator: and
+        selected: false
+        title: 条件分支 5 (1)
+        type: if-else
+      height: 173
+      id: '17651996389160'
+      position:
+        x: 7965.219825541126
+        y: 1577.4362161519311
+      positionAbsolute:
+        x: 7965.219825541126
+        y: 1577.4362161519311
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        cases:
+        - case_id: 'true'
+          conditions:
+          - comparison_operator: is
+            id: d0588c29-a641-44a3-8f8d-50526c48ac27
+            value: 'true'
+            varType: string
+            variable_selector:
+            - '1765199287436'
+            - structured_output
+            - is_success
+          - comparison_operator: ≤
+            id: 2b672a06-e86b-41a1-a811-6ec178cbec3d
+            value: '2'
+            varType: number
+            variable_selector:
+            - conversation
+            - score
+          id: 'true'
+          logical_operator: and
+        selected: false
+        title: 条件分支 5 (1)
+        type: if-else
+      height: 173
+      id: '17651996417820'
+      position:
+        x: 7958.739467389831
+        y: 1753.6298298979325
+      positionAbsolute:
+        x: 7958.739467389831
+        y: 1753.6298298979325
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        items:
+        - input_type: constant
+          operation: set
+          value: 3
+          variable_selector:
+          - conversation
+          - current_stage
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - conversation
+          - sub_goal_03
+          variable_selector:
+          - conversation
+          - goal_content
+          write_mode: over-write
+        selected: false
+        title: 变量赋值 10 (1)
+        type: assigner
+        version: '2'
+      height: 109
+      id: '17651997092790'
+      position:
+        x: 8246.18050437981
+        y: 1438.7303838028374
+      positionAbsolute:
+        x: 8246.18050437981
+        y: 1438.7303838028374
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        items:
+        - input_type: constant
+          operation: set
+          value: 4
+          variable_selector:
+          - conversation
+          - current_stage
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - conversation
+          - sub_goal_04
+          variable_selector:
+          - conversation
+          - goal_content
+          write_mode: over-write
+        selected: false
+        title: 变量赋值 10 (2)
+        type: assigner
+        version: '2'
+      height: 109
+      id: '17651997132230'
+      position:
+        x: 8246.18050437981
+        y: 1599.0374099895846
+      positionAbsolute:
+        x: 8246.18050437981
+        y: 1599.0374099895846
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        items:
+        - input_type: constant
+          operation: set
+          value: 5
+          variable_selector:
+          - conversation
+          - current_stage
+          write_mode: over-write
+        - input_type: constant
+          operation: set
+          value: 完成
+          variable_selector:
+          - conversation
+          - goal_content
+          write_mode: over-write
+        selected: false
+        title: 变量赋值 10 (3)
+        type: assigner
+        version: '2'
+      height: 109
+      id: '17651997160750'
+      position:
+        x: 8246.18050437981
+        y: 1765.8252817742862
+      positionAbsolute:
+        x: 8246.18050437981
+        y: 1765.8252817742862
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        model:
+          completion_params:
+            temperature: 0.5
+            top_p: 1
+          mode: chat
+          name: deepseek-v3-250324
+          provider: langgenius/openai_api_compatible/openai_api_compatible
+        prompt_template:
+        - id: 7f674b56-2f7f-4ab7-920e-ae1ed8af9b99
+          role: system
+          text: "# 角色\n你是一位世界级的沟通教练，精通冲突解决和职场沟通等各种场景。你的任务是实时指导一位用户，帮助用户与{{#conversation.name#}}的一次困难对话中，教用户如何进行有效回复，**帮助用户完成当前的沟通目标**。你的语气必须是支持性的、有洞察力的，并且聚焦于“帮助用户完成当前的沟通目标”。\n\
+            \n# 任务背景\n1.对话主题:{{#conversation.title#}}\n2.场景描述：{{#conversation.scenario_description#}}\n\
+            3.*用户当前的沟通目标*: {{#conversation.goal_content#}}\n\n# 对话记录（’user‘是用户，’bot‘是{{#conversation.name#}}）\n\
+            {{#conversation.last_history#}}\n\n# 最新回合 (Latest Exchange)\n- {{#conversation.name#}}对用户的最新回应：\
+            \ {{#conversation.llm_response#}}\n\n# 任务指令\n基于以上全部信息，请完成以下三项任务：\n1. \
+            \ 提供策略 : 根据“{{#conversation.name#}}的回应”和“用户当前的沟通目标”，为用户提供1个“下一步回复策略”。这个策略都需要有简短的名称和说明。\n\
+            2.  示例回复语气自然：多使用语气词，避免回复不自然（如：啊，噢，哦，嗯，吗等等...）。\n3.  给出范例 : 为这个策略提供一个具体的、高质量的中文示例回复句子，用户可以直接参考使用，不要使用专业用语，保持口语化，该示例回复作为用户对{{#conversation.name#}}的回复。\n\
+            \n# 输出格式\n你的回复必须严格遵循以下JSON格式，不要包含任何额外的解释或文本，示例回复长度要求15-45字。json数据格式如下：\n\
+            {\n      \"strategy_name\": \"string (策略的名称)\",\n      \"strategy_description\"\
+            : \"string (对策略的简要说明)\",\n      \"example_sentence\": \"string (策略的中文示例句子)\"\
+            \n}"
+        selected: false
+        structured_output:
+          schema:
+            additionalProperties: false
+            properties:
+              example_sentence:
+                type: string
+              strategy_description:
+                type: string
+              strategy_name:
+                type: string
+            required:
+            - strategy_name
+            - strategy_description
+            - example_sentence
+            type: object
+        structured_output_enabled: true
+        title: feedback
+        type: llm
+        vision:
+          enabled: false
+      height: 87
+      id: '1765456961695'
+      position:
+        x: 8639.511666023802
+        y: 1532.98175827877
+      positionAbsolute:
+        x: 8639.511666023802
+        y: 1532.98175827877
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        model:
+          completion_params:
+            temperature: 0
+            top_p: 1
+          mode: chat
+          name: deepseek-v3-250324
+          provider: langgenius/openai_api_compatible/openai_api_compatible
+        prompt_template:
+        - id: 7f95426f-8f71-4afb-9435-b0126a4f8582
+          role: system
+          text: "#人物设定\n你是一个顶级的对话分析专家和沟通专家。根据用户的最新发言，以JSON格式输出你对用户最新发言的策略分类。\n\n#场景信息\n\
+            主题：{{#conversation.title#}}\n场景描述：{{#conversation.scenario_description#}}\n\
+            \n#对话历史 (初始时对话历史为空)\nuser是用户的发言，bot是{{#conversation.name#}}的发言\n{{#conversation.last_history#}}\n\
+            \n#用户最新发言 (需要分析的核心内容)\n用户: {{#sys.query#}}\n\n#策略分类（核心规则）\n基于用户最新的发言，对用户的发言进行分类，必须从以下三种类别中选择一个，不能不选。\n\
+            ##High_Skill:\n逻辑自洽：能够清晰陈述事实，没有漏洞。\n情绪稳定：即使面对对方的刁难，保持个人素养，不被激怒。\n意图清晰：明确表达了“我们要解决问题”的态度。\n\
+            共情连接： 能够准确说出对方潜意识的担忧（根据 ToM），让对方感到“被理解”。\n利益捆绑：提出的方案能精准切中对方 的核心利益，让对方无法拒绝。\n\
+            给足面子：在反驳的同时，极高情商地维护了对方的尊严（给了台阶）。\n\n##Neutral: \n无效沟通： “嗯嗯”、“好的”、“你是对的”（无意义的附和）。\n\
+            偏离话题： 聊与当前子目标无关的内容。\n\n##Low_Skill:\n逻辑模糊：车轱辘话，说不清楚具体贡献。\n被动防守：被牵着鼻子走，一直在解释，没有主张。\n\
+            忽视情绪：只谈事不谈情，显得冷漠。\n情绪失控：出现攻击性语言、嘲讽、急躁。\n明显的谎言：被对方说明的事实直接打脸。\n触碰雷区：说了对方可能令讨厌的话。\n\
+            \n#输出格式 (必须严格遵守)\n输出对该用户最新发言的策略分类，不要有任何其他文字或解释。json格式如下：\n{\n  “user_strategy_sort：\"\
+            High_Skill/Low_Skill/Neutral\"\n}"
+        - id: 81d79dca-5f93-4ea0-801e-d55eba2df4dd
+          role: user
+          text: '{{#sys.query#}}'
+        selected: false
+        structured_output:
+          schema:
+            additionalProperties: false
+            properties:
+              user_strategy_sort:
+                type: string
+            required:
+            - user_strategy_sort
+            type: object
+        structured_output_enabled: true
+        title: strategy_class
+        type: llm
+        vision:
+          enabled: false
+      height: 87
+      id: '1765461971934'
+      position:
+        x: 8688.874441848333
+        y: 779.9313351307417
+      positionAbsolute:
+        x: 8688.874441848333
+        y: 779.9313351307417
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        cases:
+        - case_id: 'true'
+          conditions:
+          - comparison_operator: '='
+            id: 5306a449-c4f3-4fd7-808b-27bc4b766335
+            value: '1'
+            varType: number
+            variable_selector:
+            - '1758085751755'
+            - Custom
+          id: 'true'
+          logical_operator: and
+        - case_id: c9b0175d-42da-47f1-9cb0-cf28e40ef7ad
+          conditions:
+          - comparison_operator: '='
+            id: 7e740a12-821d-42f0-adfc-33c1fbe37904
+            value: '2'
+            varType: number
+            variable_selector:
+            - '1758085751755'
+            - Custom
+          id: c9b0175d-42da-47f1-9cb0-cf28e40ef7ad
+          logical_operator: and
+        selected: false
+        title: 条件分支 8
+        type: if-else
+      height: 171
+      id: '1766400311350'
+      position:
+        x: 6964.030135288493
+        y: 813.454830755211
+      positionAbsolute:
+        x: 6964.030135288493
+        y: 813.454830755211
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        model:
+          completion_params:
+            temperature: 0
+            top_p: 1
+          mode: chat
+          name: deepseek-v3-250324
+          provider: langgenius/openai_api_compatible/openai_api_compatible
+        prompt_template:
+        - id: 2e493102-fa2e-46af-a10a-a4e74c48a72b
+          role: system
+          text: "# 角色 (Role)\n你是一位拥有20年经验的“职场沟通与领导力评估专家”。你的任务是根据一段完整的对话记录，对用户的沟通表现进行多维度的深度量化评估。\n\
+            \n# 核心任务\n阅读并分析提供的用户与{{#conversation.name#}}对话历史，基于用户设定的沟通目标\n1.识别用户在对话中表现最出色的3个具体行为或特质，三句话简洁概括。\n\
+            2.从以下四个维度对用户进行打分（0-10分），并提供理由和建议。\n评分维度：{{#conversation.dimensions#}}\n\
+            \n# 输入信息\n##场景信息\n1.对话主题:{{#conversation.title#}}\n2.场景描述：{{#conversation.scenario_description#}}\n\
+            \n##用户的沟通目标: {{#conversation.user_goal#}}\n\n##对话历史（’user_message‘是用户，’bot_message‘是{{#conversation.name#}}）\n\
+            {{#conversation.conversation_history#}}\n\n# 维度定义与评分标准（严格遵守）\n{{#conversation.dimensions_judge#}}\n\
+            \n# 输出格式 (严格执行)\n请严格按照以下JSON格式输出，不要包含任何Markdown代码块标记以外的文字，在生成评估时以’您‘为称呼：\n\
+            json格式如下：\n[\n    { \n      \"strengths_01\": \"优点一（一句简短的评价概括）\",\n  \
+            \    \"strengths_02\": \"优点二（一句简短的评价概括）\",\n      \"strengths_03\": \"\
+            优点三（一句简短的评价概括）\"\n    },\n    {\n      \"dimension\": \"维度一名称\",\n   \
+            \   \"score\": \"(0-10分)\",\n      \"justification\": \"(评分理由，简洁概括)\"\
+            ,\n      \"suggestion\": \"(提供1条具体的、可操作的建议，简介概括)\"\n    },\n    {\n   \
+            \   \"dimension\": \"维度一名称\",\n      \"score\": \"(0-10分)\",\n      \"\
+            justification\": \"(评分理由，简洁概括)\",\n      \"suggestion\": \"(提供1条具体的、可操作的建议，简介概括)\"\
+            \n    },  \n    {\n      \"dimension\": \"维度二名称\",\n      \"score\": \"\
+            (0-10分)\",\n      \"justification\": \"(评分理由，简洁概括)\",\n      \"suggestion\"\
+            : \"(提供1条具体的、可操作的建议，简介概括)\"\n    },\n    {\n      \"dimension\": \"维度三名称\"\
+            ,\n      \"score\": \"(0-10分)\",\n      \"justification\": \"(评分理由，简洁概括)\"\
+            ,\n      \"suggestion\": \"(提供1条具体的、可操作的建议，简介概括)\"\n    },\n    {\n   \
+            \   \"dimension\": \"维度四名称\",\n      \"score\": \"(0-100分)\",\n      \"\
+            justification\": \"(评分理由，简洁概括)\",\n      \"suggestion\": \"(提供1条具体的、可操作的建议，简介概括)\"\
+            \n    }\n]"
+        selected: false
+        title: LLM 11
+        type: llm
+        vision:
+          enabled: false
+      height: 87
+      id: '1766400395366'
+      position:
+        x: 7309.392642347564
+        y: 1996.9869781462144
+      positionAbsolute:
+        x: 7309.392642347564
+        y: 1996.9869781462144
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        answer: '{{#1766400395366.text#}}'
+        selected: false
+        title: 直接回复 2
+        type: answer
+        variables: []
+      height: 102
+      id: '1766400399192'
+      position:
+        x: 7590.8333615547035
+        y: 1996.9869781462144
+      positionAbsolute:
+        x: 7590.8333615547035
+        y: 1996.9869781462144
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        code: "\n\ndef main(user_message: str, bot_message: str,emotion:str,\nbelief:str,intention:str,turns:\
+          \ int,name:str,user_emotion:str,user_belief:str,user_intention:str,strategy:str,user_strategy:str,score:int,strategy_sort:str):\n\
+          \    turns+=1\n    text={\n        \"轮次\":turns,\n        \"user\":user_message,\n\
+          \        \"bot\":bot_message,\n        # \"bot_emotion\":emotion,\n    \
+          \    # \"bot_belief\":belief,\n        # \"bot_intention\":intention\n \
+          \   }\n    turn_llm_tom={\n        \"轮次\":turns,\n        \"bot_message\"\
+          :bot_message,\n        \"bot_emotion\":emotion,\n        \"bot_belief\"\
+          :belief,\n        \"bot_intention\":intention,\n        \"strategy\":strategy\n\
+          \    }\n    turn_user_tom={\n        \"轮次\":turns,\n        \"user_message\"\
+          :user_message,\n        \"user_emotion\":user_emotion,\n        \"user_belief\"\
+          :user_belief,\n        \"user_intention\":user_intention,\n        \"user_strategy\"\
+          :user_strategy\n    }\n    blog={\n        \"轮次\":turns,\n        \"user_message\"\
+          :user_message,\n        \"user_emotion\":user_emotion,\n        \"user_belief\"\
+          :user_belief,\n        \"user_intention\":user_intention,\n        \"user_strategy\"\
+          :user_strategy,\n        \"bot_emotion\":emotion,\n        \"bot_belief\"\
+          :belief,\n        \"bot_intention\":intention,\n        \"strategy_sort\"\
+          :strategy_sort,\n        \"strategy\":strategy,\n        \"bot\":bot_message\n\
+          \    }\n    return {\n        \"text\": text,\n        \"turns\":turns,\n\
+          \        \"turn_llm_tom\":turn_llm_tom,\n        \"turn_user_tom\":turn_user_tom,\n\
+          \        \"blog\":blog\n    }"
+        code_language: python3
+        desc: ''
+        outputs:
+          blog:
+            children: null
+            type: object
+          text:
+            children: null
+            type: object
+          turn_llm_tom:
+            children: null
+            type: object
+          turn_user_tom:
+            children: null
+            type: object
+          turns:
+            children: null
+            type: number
+        selected: false
+        title: 代码执行 2 (1)
+        type: code
+        variables:
+        - value_selector:
+          - sys
+          - query
+          value_type: string
+          variable: user_message
+        - value_selector:
+          - conversation
+          - llm_response
+          value_type: string
+          variable: bot_message
+        - value_selector:
+          - conversation
+          - emotion
+          value_type: string
+          variable: emotion
+        - value_selector:
+          - conversation
+          - belief
+          value_type: string
+          variable: belief
+        - value_selector:
+          - conversation
+          - intention
+          value_type: string
+          variable: intention
+        - value_selector:
+          - conversation
+          - turns
+          value_type: number
+          variable: turns
+        - value_selector:
+          - conversation
+          - name
+          value_type: string
+          variable: name
+        - value_selector:
+          - conversation
+          - user_emotion
+          value_type: string
+          variable: user_emotion
+        - value_selector:
+          - conversation
+          - user_belief
+          value_type: string
+          variable: user_belief
+        - value_selector:
+          - conversation
+          - user_intention
+          value_type: string
+          variable: user_intention
+        - value_selector:
+          - conversation
+          - strategy
+          value_type: string
+          variable: strategy
+        - value_selector:
+          - conversation
+          - user_strategy_sort
+          value_type: string
+          variable: user_strategy
+        - value_selector:
+          - conversation
+          - score
+          value_type: number
+          variable: score
+        - value_selector:
+          - conversation
+          - strategy_sort
+          value_type: string
+          variable: strategy_sort
+      height: 51
+      id: '17664009220610'
+      position:
+        x: 11548.434091895426
+        y: 697.2297658930145
+      positionAbsolute:
+        x: 11548.434091895426
+        y: 697.2297658930145
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        desc: ''
+        items:
+        - input_type: variable
+          operation: append
+          value:
+          - '17664009220610'
+          - text
+          variable_selector:
+          - conversation
+          - conversation_history
+          write_mode: over-write
+        - input_type: variable
+          operation: over-write
+          value:
+          - '17664009220610'
+          - turns
+          variable_selector:
+          - conversation
+          - turns
+          write_mode: over-write
+        - input_type: variable
+          operation: append
+          value:
+          - '17664009220610'
+          - turn_llm_tom
+          variable_selector:
+          - conversation
+          - bot_tom
+          write_mode: over-write
+        - input_type: variable
+          operation: append
+          value:
+          - '17664009220610'
+          - turn_user_tom
+          variable_selector:
+          - conversation
+          - user_tom
+          write_mode: over-write
+        - input_type: variable
+          operation: append
+          value:
+          - '17664009220610'
+          - blog
+          variable_selector:
+          - conversation
+          - blog
+          write_mode: over-write
+        selected: false
+        title: 变量赋值 4 (1)
+        type: assigner
+        version: '2'
+      height: 187
+      id: '17664009282990'
+      position:
+        x: 11835.729969936212
+        y: 697.2297658930145
+      positionAbsolute:
+        x: 11835.729969936212
+        y: 697.2297658930145
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        code: "\ndef main(history):\n    last_history = history[-5:]\n    double_string\
+          \ = json.dumps(last_history, ensure_ascii=False)\n    return {\n       \
+          \ \"last_history\": last_history\n    }\n"
+        code_language: python3
+        desc: ''
+        outputs:
+          last_history:
+            children: null
+            type: array[object]
+        selected: false
+        title: 代码执行 14 (1)
+        type: code
+        variables:
+        - value_selector:
+          - conversation
+          - conversation_history
+          value_type: array[object]
+          variable: history
+      height: 51
+      id: '17664009323590'
+      position:
+        x: 12125.185967360761
+        y: 697.2297658930145
+      positionAbsolute:
+        x: 12125.185967360761
+        y: 697.2297658930145
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        desc: ''
+        items:
+        - input_type: variable
+          operation: over-write
+          value:
+          - '17664009323590'
+          - last_history
+          variable_selector:
+          - conversation
+          - last_history
+          write_mode: over-write
+        selected: false
+        title: 变量赋值 18 (1)
+        type: assigner
+        version: '2'
+      height: 83
+      id: '17664009366460'
+      position:
+        x: 12421.122322936608
+        y: 697.2297658930145
+      positionAbsolute:
+        x: 12421.122322936608
+        y: 697.2297658930145
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    - data:
+        answer: '{{#17664009220610.blog#}}'
+        selected: false
+        title: 直接回复 4
+        type: answer
+        variables: []
+      height: 102
+      id: '1766400971847'
+      position:
+        x: 12722.122322936608
+        y: 697.2297658930145
+      positionAbsolute:
+        x: 12722.122322936608
+        y: 697.2297658930145
+      selected: false
+      sourcePosition: right
+      targetPosition: left
+      type: custom
+      width: 241
+    viewport:
+      x: -3640.8750169572977
+      y: -129.87625630323873
+      zoom: 0.43527528164806195
+  rag_pipeline_variables: []

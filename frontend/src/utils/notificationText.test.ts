@@ -306,7 +306,7 @@ describe('notificationText', () => {
       ).toBe('学生 林小夕 已分配给您负责，请关注该学生的健康与学业动态。');
     });
 
-    it('formats DAILY_LOG_REMINDER with canonical A2a_v1 copy when dayNumber is present or absent', () => {
+    it('formats DAILY_LOG_REMINDER with canonical 4-item Dec 7 copy when dayNumber is present or absent', () => {
       expect(
         getNotificationText({
           messageCode: 'DAILY_LOG_REMINDER',
@@ -314,11 +314,11 @@ describe('notificationText', () => {
             dayNumber: 3,
             measureId: 42,
             studyCode: 'MIST-2025-01',
-            measureVersion: 'A2a_v1',
+            measureVersion: 'PROTOCOL_20261207_v1',
           },
         })
       ).toBe(
-        '【试验第3天】请完成今日每日心情记录（共5道题，约1分钟）：1题此刻心情（0-10）、2题今日状态（0-4）、2题今日社交互动次数。'
+        '【试验第3天】请完成今日每日心情与社交记录（共4道题，约30秒）：总体心情（0-10）、当日有无交往机会、尝试/回避及紧张程度（0-10）。'
       );
 
       expect(
@@ -327,8 +327,39 @@ describe('notificationText', () => {
           payload: { text: 'stale text should be ignored' },
         })
       ).toBe(
-        '请完成今日每日心情记录（共5道题，约1分钟）：1题此刻心情（0-10）、2题今日状态（0-4）、2题今日社交互动次数。'
+        '请完成今日每日心情与社交记录（共4道题，约30秒）：总体心情（0-10）、当日有无交往机会、尝试/回避及紧张程度（0-10）。'
       );
+    });
+
+    it('formats TRIAL_HELP_REQUEST with studyCode, category label, and trialDay', () => {
+      expect(
+        getNotificationText({
+          messageCode: 'TRIAL_HELP_REQUEST',
+          payload: {
+            studyCode: 'SUB-MIST-001',
+            category: 'TECHNICAL',
+            trialDay: 2,
+          },
+        })
+      ).toBe('受试者 SUB-MIST-001 提交了技术人工求助（试验第2天），请及时跟进处理。');
+
+      expect(
+        getNotificationText({
+          messageCode: 'TRIAL_HELP_REQUEST',
+          payload: {
+            studyCode: 'SUB-MIST-002',
+            category: 'PROFESSIONAL',
+            trialDay: 5,
+          },
+        })
+      ).toBe('受试者 SUB-MIST-002 提交了专业人工求助（试验第5天），请及时跟进处理。');
+
+      expect(
+        getNotificationText({
+          messageCode: 'TRIAL_HELP_REQUEST',
+          payload: {},
+        })
+      ).toBe('受试者 未知受试者 提交了人工求助（试验第?天），请及时跟进处理。');
     });
   });
 

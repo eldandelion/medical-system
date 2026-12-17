@@ -1,0 +1,448 @@
+import * as React from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '../../contexts/AuthContext';
+import { useSnackbar } from '../../contexts/SnackbarContext';
+import {
+  BlindQueueItemDto,
+  BlindRatingResultDto,
+  getBlindRatingQueue,
+  submitBlindRating,
+} from '../../api/trial';
+
+function clampCriterionScore(rawValue: unknown): number {
+  const num = Number(rawValue);
+  if (Number.isNaN(num)) return 0;
+  return Math.max(0, Math.min(2, Math.round(num)));
+}
+
+function getCompletionBadgeStyle(ratingsCount: number): string {
+  if (ratingsCount >= 2) {
+    return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+  }
+  if (ratingsCount === 1) {
+    return 'bg-amber-100 text-amber-800 border-amber-200';
+  }
+  return 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] border-[var(--md-sys-color-outline-variant)]';
+}
+
+export function BlindBehavioralRatingView() {
+  const { session } = useAuth();
+  const { showSnackbar } = useSnackbar();
+  const queryClient = useQueryClient();
+
+  const [selectedToken, setSelectedToken] = React.useState<string | null>(null);
+  const [prevToken, setPrevToken] = React.useState<string | null>(null);
+  const [criterion1Score, setCriterion1Score] = React.useState<number>(0);
+  const [criterion2Score, setCriterion2Score] = React.useState<number>(0);
+  const [note, setNote] = React.useState<string>('');
+  const [lastResult, setLastResult] = React.useState<BlindRatingResultDto | null>(null);
+
+  const queueQuery = useQuery<BlindQueueItemDto[]>({
+    queryKey: ['/api/research/trial/ratings/queue', session.token],
+    queryFn: () => getBlindRatingQueue(session.token),
+    enabled: Boolean(session.token),
+  });
+
+  const queueItems = queueQuery.data ?? [];
+
+  const effectiveSelectedToken = React.useMemo(() => {
+    if (queueItems.length === 0) return null;
+    if (selectedToken && queueItems.some((item) => item.blindToken === selectedToken)) {
+      return selectedToken;
+    }
+    const nextUnrated = queueItems.find((item) => !item.myRating);
+    return (nextUnrated ?? queueItems[0]).blindToken;
+  }, [queueItems, selectedToken]);
+
+  const selectedItem = React.useMemo(
+    () => queueItems.find((item) => item.blindToken === effectiveSelectedToken) ?? null,
+    [queueItems, effectiveSelectedToken]
+  );
+
+  if (effectiveSelectedToken !== prevToken) {
+    setPrevToken(effectiveSelectedToken);
+    if (selectedItem?.myRating) {
+      setCriterion1Score(clampCriterionScore(selectedItem.myRating.criterion1Score));
+      setCriterion2Score(clampCriterionScore(selectedItem.myRating.criterion2Score));
+      setNote(selectedItem.myRating.note ?? '');
+    } else {
+      setCriterion1Score(0);
+      setCriterion2Score(0);
+      setNote('');
+    }
+    if (lastResult && lastResult.blindToken !== effectiveSelectedToken) {
+      setLastResult(null);
+    }
+  }
+
+  const submitMutation = useMutation({
+    mutationFn: (payload: {
+      blindToken: string;
+      criterion1Score: number;
+      criterion2Score: number;
+      note: string;
+    }) =>
+      submitBlindRating(session.token, payload.blindToken, {
+        criterion1Score: payload.criterion1Score,
+        criterion2Score: payload.criterion2Score,
+        note: payload.note.trim() ? payload.note.trim() : null,
+      }),
+    onSuccess: (result) => {
+      setLastResult(result);
+      queryClient.invalidateQueries({
+        queryKey: ['/api/research/trial/ratings/queue', session.token],
+      });
+      showSnackbar({ message: '盲评提交成功' });
+    },
+    onError: (err) => {
+      showSnackbar({
+        message: err instanceof Error ? err.message : '盲评提交失败，请重试',
+      });
+    },
+  });
+
+  const totalScore = criterion1Score + criterion2Score;
+  const myRatedCount = queueItems.filter((item) => item.myRating !== null).length;
+  const dualCompletedCount = queueItems.filter((item) => item.ratingsCount >= 2).length;
+
+  const handleSelectItem = (blindToken: string) => {
+    setSelectedToken(blindToken);
+  };
+
+  const handleSubmit = () => {
+    if (!selectedItem || submitMutation.isPending) return;
+    submitMutation.mutate({
+      blindToken: selectedItem.blindToken,
+      criterion1Score,
+      criterion2Score,
+      note,
+    });
+  };
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="rounded-2xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] p-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div className="flex flex-col gap-1">
+          <h2 className="text-lg font-semibold text-[var(--md-sys-color-on-surface)]">
+            行为任务盲态双人评分队列
+          </h2>
+          <p className="text-sm text-[var(--md-sys-color-on-surface-variant)]">
+            仅展示匿名盲评令牌、场景提示与两轮交互文本，独立评估沟通表现。
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="px-3 py-1 rounded-full bg-[var(--md-sys-color-surface-container)] text-[var(--md-sys-color-on-surface)] border border-[var(--md-sys-color-outline-variant)]">
+            队列样本：{queueItems.length}
+          </span>
+          <span className="px-3 py-1 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]">
+            我的评分：{myRatedCount}/{queueItems.length}
+          </span>
+          <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+            双人齐评：{dualCompletedCount}/{queueItems.length}
+          </span>
+        </div>
+      </div>
+
+      {queueQuery.isLoading && (
+        <div className="rounded-2xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] p-6 flex flex-col gap-3">
+          <md-linear-progress indeterminate />
+          <span className="text-sm text-[var(--md-sys-color-on-surface-variant)]">
+            正在加载盲评队列...
+          </span>
+        </div>
+      )}
+
+      {queueQuery.isError && (
+        <div className="rounded-2xl border border-rose-300 bg-rose-50 p-5 flex items-center justify-between gap-4">
+          <div className="text-sm text-rose-800">
+            加载盲评队列失败：
+            {queueQuery.error instanceof Error ? queueQuery.error.message : '未知错误'}
+          </div>
+          <md-outlined-button onClick={() => queueQuery.refetch()}>重试</md-outlined-button>
+        </div>
+      )}
+
+      {!queueQuery.isLoading && !queueQuery.isError && queueItems.length === 0 && (
+        <div className="rounded-2xl border border-dashed border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] p-10 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
+          当前暂无待盲态评分的行为任务样本。
+        </div>
+      )}
+
+      {!queueQuery.isLoading && !queueQuery.isError && queueItems.length > 0 && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-4 flex flex-col gap-3">
+            <div className="text-xs font-medium uppercase tracking-wide text-[var(--md-sys-color-on-surface-variant)] px-1">
+              盲评样本列表
+            </div>
+            <div className="flex flex-col gap-2.5">
+              {queueItems.map((item) => {
+                const isSelected = selectedItem?.blindToken === item.blindToken;
+                return (
+                  <button
+                    key={item.taskId}
+                    type="button"
+                    onClick={() => handleSelectItem(item.blindToken)}
+                    className={`w-full text-left rounded-2xl border p-4 transition-all ${
+                      isSelected
+                        ? 'border-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-primary-container)]/35 shadow-sm'
+                        : 'border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] hover:bg-[var(--md-sys-color-surface-container-low)]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)]">
+                        {item.blindToken}
+                      </span>
+                      <span
+                        className={`text-xs font-medium px-2 py-0.5 rounded-full border ${getCompletionBadgeStyle(
+                          item.ratingsCount
+                        )}`}
+                      >
+                        {item.ratingsCount}/2
+                      </span>
+                    </div>
+                    <div className="text-sm font-medium text-[var(--md-sys-color-on-surface)] line-clamp-1">
+                      {item.scenarioTitle}
+                    </div>
+                    <div className="mt-2 flex items-center justify-between text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                      <span>我的评分</span>
+                      {item.myRating ? (
+                        <span className="font-medium text-[var(--md-sys-color-primary)]">
+                          已评 {item.myRating.totalScore}/4 分
+                        </span>
+                      ) : (
+                        <span>未评分</span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {selectedItem && (
+            <div className="lg:col-span-8 flex flex-col gap-5">
+              <div className="rounded-2xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] p-5 flex flex-col gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--md-sys-color-outline-variant)] pb-3">
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs font-semibold px-2.5 py-1 rounded-md bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]">
+                        {selectedItem.blindToken}
+                      </span>
+                      <span
+                        className={`text-xs font-medium px-2.5 py-0.5 rounded-full border ${getCompletionBadgeStyle(
+                          selectedItem.ratingsCount
+                        )}`}
+                      >
+                        完成度 {selectedItem.ratingsCount}/2
+                      </span>
+                      {selectedItem.myRating && (
+                        <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+                          我的评分：{selectedItem.myRating.totalScore}/4
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
+                      {selectedItem.scenarioTitle}
+                    </h3>
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-[var(--md-sys-color-surface-container-low)] p-4 border border-[var(--md-sys-color-outline-variant)]">
+                  <div className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] mb-1">
+                    场景提示
+                  </div>
+                  <p className="text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed">
+                    {selectedItem.scenarioPrompt}
+                  </p>
+                </div>
+
+                <div className="flex flex-col gap-3">
+                  <div className="text-xs font-medium uppercase tracking-wide text-[var(--md-sys-color-on-surface-variant)]">
+                    两轮行为交互记录
+                  </div>
+
+                  <div className="rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] p-3.5">
+                    <div className="text-xs font-medium text-[var(--md-sys-color-primary)] mb-1">
+                      第 1 轮 · 受试者开口回应
+                    </div>
+                    <p className="text-sm text-[var(--md-sys-color-on-surface)] whitespace-pre-wrap">
+                      {selectedItem.turn1UserText}
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container)] p-3.5">
+                    <div className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] mb-1">
+                      固定脚本 NPC 回复
+                    </div>
+                    <p className="text-sm text-[var(--md-sys-color-on-surface)] whitespace-pre-wrap">
+                      {selectedItem.turn1NpcReply}
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] p-3.5">
+                    <div className="text-xs font-medium text-[var(--md-sys-color-primary)] mb-1">
+                      第 2 轮 · 受试者推进回应
+                    </div>
+                    <p className="text-sm text-[var(--md-sys-color-on-surface)] whitespace-pre-wrap">
+                      {selectedItem.turn2UserText}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] p-5 flex flex-col gap-5">
+                <div className="flex items-center justify-between gap-4">
+                  <h4 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
+                    盲态评分面板
+                  </h4>
+                  <div
+                    data-testid="blind-total-score"
+                    className="px-3.5 py-1.5 rounded-xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-sm font-semibold"
+                  >
+                    总分：{totalScore} / 4
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-2 rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium text-[var(--md-sys-color-on-surface)]">
+                      明确表达与开口清晰度 0–2
+                    </span>
+                    <span className="text-sm font-semibold text-[var(--md-sys-color-primary)]">
+                      {criterion1Score} 分
+                    </span>
+                  </div>
+                  <md-slider
+                    data-testid="criterion1-slider"
+                    aria-label="明确表达与开口清晰度 0–2"
+                    min={0}
+                    max={2}
+                    step={1}
+                    labeled
+                    ticks
+                    value={criterion1Score}
+                    onInput={(e: React.SyntheticEvent<HTMLElement>) => {
+                      const target = e.target as HTMLElement & { value?: number | string };
+                      setCriterion1Score(clampCriterionScore(target.value));
+                    }}
+                    onChange={(e: React.SyntheticEvent<HTMLElement>) => {
+                      const target = e.target as HTMLElement & { value?: number | string };
+                      setCriterion1Score(clampCriterionScore(target.value));
+                    }}
+                    className="w-full"
+                  />
+                  <div className="flex justify-between text-xs text-[var(--md-sys-color-on-surface-variant)] px-1">
+                    <span>0 · 未明确开口</span>
+                    <span>1 · 部分清晰</span>
+                    <span>2 · 清晰明确</span>
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-2 rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium text-[var(--md-sys-color-on-surface)]">
+                      边界/需求陈述与推进 0–2
+                    </span>
+                    <span className="text-sm font-semibold text-[var(--md-sys-color-primary)]">
+                      {criterion2Score} 分
+                    </span>
+                  </div>
+                  <md-slider
+                    data-testid="criterion2-slider"
+                    aria-label="边界/需求陈述与推进 0–2"
+                    min={0}
+                    max={2}
+                    step={1}
+                    labeled
+                    ticks
+                    value={criterion2Score}
+                    onInput={(e: React.SyntheticEvent<HTMLElement>) => {
+                      const target = e.target as HTMLElement & { value?: number | string };
+                      setCriterion2Score(clampCriterionScore(target.value));
+                    }}
+                    onChange={(e: React.SyntheticEvent<HTMLElement>) => {
+                      const target = e.target as HTMLElement & { value?: number | string };
+                      setCriterion2Score(clampCriterionScore(target.value));
+                    }}
+                    className="w-full"
+                  />
+                  <div className="flex justify-between text-xs text-[var(--md-sys-color-on-surface-variant)] px-1">
+                    <span>0 · 回避未推进</span>
+                    <span>1 · 初步表达</span>
+                    <span>2 · 有效陈述并推进</span>
+                  </div>
+                </div>
+
+                <md-outlined-text-field
+                  data-testid="blind-rating-note"
+                  type="textarea"
+                  rows={3}
+                  label="评分备注（可选）"
+                  placeholder="记录关键沟通行为或评分说明..."
+                  value={note}
+                  className="w-full"
+                  onInput={(e: React.SyntheticEvent<HTMLElement>) => {
+                    const target = e.target as HTMLElement & { value?: string };
+                    setNote(target.value ?? '');
+                  }}
+                  onChange={(e: React.SyntheticEvent<HTMLElement>) => {
+                    const target = e.target as HTMLElement & { value?: string };
+                    setNote(target.value ?? '');
+                  }}
+                />
+
+                <div className="flex items-center justify-end gap-3">
+                  <md-filled-button
+                    disabled={submitMutation.isPending}
+                    onClick={handleSubmit}
+                  >
+                    {submitMutation.isPending
+                      ? '提交中...'
+                      : selectedItem.myRating
+                      ? '更新盲评'
+                      : '提交盲评'}
+                  </md-filled-button>
+                </div>
+
+                {lastResult && lastResult.blindToken === selectedItem.blindToken && (
+                  <div
+                    data-testid="blind-agreement-feedback"
+                    className="rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-secondary-container)]/40 p-4 flex flex-col gap-1.5 text-sm"
+                  >
+                    <div className="font-medium text-[var(--md-sys-color-on-surface)]">
+                      已保存评估员 #{lastResult.raterSlot} 评分（总分 {lastResult.totalScore}/4，当前完成度{' '}
+                      {lastResult.ratingsCount}/2）
+                    </div>
+                    {lastResult.ratingsCount >= 2 ||
+                    lastResult.exactMatch !== null ||
+                    lastResult.withinOnePoint !== null ? (
+                      <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                        {lastResult.meanScore !== null && (
+                          <span>双人均值：{lastResult.meanScore}</span>
+                        )}
+                        {lastResult.exactMatch !== null && (
+                          <span>
+                            完全一致：{lastResult.exactMatch ? '是（双人一致）' : '否（存在差异）'}
+                          </span>
+                        )}
+                        {lastResult.withinOnePoint !== null && (
+                          <span>
+                            ±1分一致性：{lastResult.withinOnePoint ? '一致' : '分差超过1分'}
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                        已记录第 1 位盲评结果，待第 2 位评估员提交后将自动计算双人一致性指标。
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

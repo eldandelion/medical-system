@@ -1,0 +1,621 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  intakeApi,
+  TrialOnboardingStatusDto,
+} from '../../api/intakeApi';
+import { QuestionnairePlayerPage } from '../../pages/QuestionnairePlayerPage';
+import { BehavioralTaskPlayer } from './BehavioralTaskPlayer';
+import { PrimaryButton, OutlinedButton } from '../common/Buttons';
+import { useSnackbar } from '../../contexts/SnackbarContext';
+
+export interface TrialOnboardingWizardProps {
+  open?: boolean;
+  studentNumber: string;
+  initialStatus?: TrialOnboardingStatusDto | null;
+  onClose: () => void;
+  onEnterTraining?: () => void;
+  onStatusChange?: (status: TrialOnboardingStatusDto) => void;
+}
+
+type OnboardingStep = 1 | 2 | 3 | 4 | 5;
+type BaselineScaleCode = 'comm_self_efficacy' | 'trial_baseline_covariates';
+
+function deriveInitialStep(status?: TrialOnboardingStatusDto | null): OnboardingStep {
+  if (!status || !status.consentAccepted) return 1;
+  if (status.status === 'SCREENED_INELIGIBLE' || status.meetsLsasThreshold === false) return 2;
+  if (!status.meetsLsasThreshold) return 2;
+  if (!status.baselineCovariatesCompleted) return 3;
+  if (!status.day1BehavioralTaskCompleted) return 4;
+  return 5;
+}
+
+function isScreeningIneligible(status?: TrialOnboardingStatusDto | null): boolean {
+  if (!status) return false;
+  if (status.status === 'SCREENED_INELIGIBLE' || status.meetsLsasThreshold === false) {
+    return true;
+  }
+  return typeof status.lsasTotalScore === 'number' && status.lsasTotalScore < 38;
+}
+
+function isScreeningEligible(status?: TrialOnboardingStatusDto | null): boolean {
+  if (!status) return false;
+  if (status.meetsLsasThreshold === true) return true;
+  return status.meetsLsasThreshold == null && typeof status.lsasTotalScore === 'number' && status.lsasTotalScore >= 38;
+}
+
+const STEP_TITLES: Record<OnboardingStep, string> = {
+  1: '知情同意书',
+  2: '社交焦虑筛查 (LSAS-SR)',
+  3: '基线协变量与沟通效能',
+  4: 'Day 1 基线行为任务',
+  5: '随机分组揭晓',
+};
+
+export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
+  open = true,
+  studentNumber,
+  initialStatus = null,
+  onClose,
+  onEnterTraining,
+  onStatusChange,
+}) => {
+  const { showSnackbar } = useSnackbar();
+  const [status, setStatus] = useState<TrialOnboardingStatusDto | null>(initialStatus);
+  const [step, setStep] = useState<OnboardingStep>(() => deriveInitialStep(initialStatus));
+  const [loadingStatus, setLoadingStatus] = useState<boolean>(!initialStatus);
+
+  // Step 1 state
+  const [consentChecked, setConsentChecked] = useState<boolean>(
+    Boolean(initialStatus?.consentAccepted)
+  );
+  const [submittingConsent, setSubmittingConsent] = useState<boolean>(false);
+
+  // Step 2 & 3 questionnaire player state
+  const [activePlayerScale, setActivePlayerScale] = useState<string | null>(null);
+  const [syncingScreening, setSyncingScreening] = useState<boolean>(false);
+
+  // Step 3 sub-scale tracking
+  const [baselineDone, setBaselineDone] = useState<Record<BaselineScaleCode, boolean>>({
+    comm_self_efficacy: Boolean(initialStatus?.baselineCovariatesCompleted),
+    trial_baseline_covariates: Boolean(initialStatus?.baselineCovariatesCompleted),
+  });
+
+  // Step 4 state
+  const [behavioralDone, setBehavioralDone] = useState<boolean>(
+    Boolean(initialStatus?.day1BehavioralTaskCompleted)
+  );
+
+  // Step 5 state
+  const [randomizing, setRandomizing] = useState<boolean>(false);
+  const [randomizeError, setRandomizeError] = useState<string | null>(null);
+
+  const updateStatus = useCallback(
+    (next: TrialOnboardingStatusDto) => {
+      setStatus(next);
+      onStatusChange?.(next);
+    },
+    [onStatusChange]
+  );
+
+  // Sync status on mount if initialStatus wasn't supplied
+  useEffect(() => {
+    if (!open) return;
+    if (initialStatus) {
+      setStatus(initialStatus);
+      setConsentChecked(Boolean(initialStatus.consentAccepted));
+      setBaselineDone({
+        comm_self_efficacy: Boolean(initialStatus.baselineCovariatesCompleted),
+        trial_baseline_covariates: Boolean(initialStatus.baselineCovariatesCompleted),
+      });
+      setBehavioralDone(Boolean(initialStatus.day1BehavioralTaskCompleted));
+      setStep(deriveInitialStep(initialStatus));
+      setLoadingStatus(false);
+      return;
+    }
+
+    let isMounted = true;
+    setLoadingStatus(true);
+    Promise.resolve(intakeApi.getOnboardingStatus?.())
+      .then((res) => {
+        if (!isMounted || !res) return;
+        setStatus(res);
+        setConsentChecked(Boolean(res.consentAccepted));
+        setBaselineDone({
+          comm_self_efficacy: Boolean(res.baselineCovariatesCompleted),
+          trial_baseline_covariates: Boolean(res.baselineCovariatesCompleted),
+        });
+        setBehavioralDone(Boolean(res.day1BehavioralTaskCompleted));
+        setStep(deriveInitialStep(res));
+      })
+      .catch(() => {
+        // Fresh participant fallback: stay at Step 1
+      })
+      .finally(() => {
+        if (isMounted) setLoadingStatus(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [open, initialStatus]);
+
+  // Step 5: automatically trigger randomization when entering Step 5 if not yet randomized
+  const performRandomization = useCallback(async () => {
+    setRandomizing(true);
+    setRandomizeError(null);
+    try {
+      const updated = await intakeApi.randomizeTrial();
+      updateStatus(updated);
+    } catch (err: any) {
+      setRandomizeError(err?.message || '随机分组失败，请重试');
+    } finally {
+      setRandomizing(false);
+    }
+  }, [updateStatus]);
+
+  useEffect(() => {
+    if (!open || step !== 5 || loadingStatus) return;
+    if (status?.trialArm) return;
+    performRandomization();
+  }, [open, step, loadingStatus, status?.trialArm, performRandomization]);
+
+  if (!open) return null;
+
+  const handleSubmitConsent = async () => {
+    if (!consentChecked || submittingConsent) return;
+    setSubmittingConsent(true);
+    try {
+      const updated = await intakeApi.recordTrialConsent(true);
+      updateStatus(updated);
+      setStep(deriveInitialStep(updated) === 1 ? 2 : deriveInitialStep(updated));
+    } catch (err: any) {
+      showSnackbar({
+        message: err?.message || '提交知情同意失败，请重试',
+        variant: 'error',
+        icon: 'error',
+      });
+    } finally {
+      setSubmittingConsent(false);
+    }
+  };
+
+  const handlePlayerClose = async (completed: boolean) => {
+    const scale = activePlayerScale;
+    setActivePlayerScale(null);
+    if (!completed || !scale) return;
+
+    if (scale === 'lsas_sr') {
+      setSyncingScreening(true);
+      try {
+        const synced = await intakeApi.syncTrialScreening();
+        updateStatus(synced);
+        if (isScreeningEligible(synced) && !isScreeningIneligible(synced)) {
+          setStep(3);
+        }
+      } catch (err: any) {
+        showSnackbar({
+          message: err?.message || '同步筛查结果失败，请重试',
+          variant: 'error',
+          icon: 'error',
+        });
+      } finally {
+        setSyncingScreening(false);
+      }
+      return;
+    }
+
+    if (scale === 'comm_self_efficacy' || scale === 'trial_baseline_covariates') {
+      setBaselineDone((prev) => ({ ...prev, [scale]: true }));
+      if (scale === 'trial_baseline_covariates') {
+        Promise.resolve(intakeApi.getOnboardingStatus?.())
+          .then((res) => {
+            if (res) updateStatus(res);
+          })
+          .catch(() => null);
+      }
+    }
+  };
+
+  const handleBehavioralComplete = () => {
+    setBehavioralDone(true);
+    Promise.resolve(intakeApi.getOnboardingStatus?.())
+      .then((res) => {
+        if (res) updateStatus(res);
+      })
+      .catch(() => null);
+  };
+
+  const bothBaselineScalesDone =
+    baselineDone.comm_self_efficacy && baselineDone.trial_baseline_covariates;
+
+  const ineligible = isScreeningIneligible(status);
+
+  const wizardContent = (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="7天社交沟通自主训练研究入组向导"
+      className="fixed inset-0 z-40 bg-[var(--md-sys-color-surface)] flex flex-col overflow-hidden"
+    >
+      {/* Top App Bar */}
+      <header className="shrink-0 w-full bg-[var(--md-sys-color-surface)]">
+        <md-linear-progress
+          value={step}
+          max={5}
+          style={{
+            width: '100%',
+            '--md-linear-progress-track-height': '4px',
+            display: 'block',
+          } as any}
+        ></md-linear-progress>
+        <div className="w-full px-4 sm:px-8 py-2.5 flex items-center justify-between">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <md-icon-button onClick={onClose} aria-label="关闭入组向导">
+              <md-icon>close</md-icon>
+            </md-icon-button>
+            <div className="min-w-0">
+              <span className="text-[11px] font-semibold text-[var(--md-sys-color-primary)] block leading-tight">
+                7天社交沟通自主训练研究
+              </span>
+              <h2 className="text-sm sm:text-base font-bold text-[var(--md-sys-color-on-surface)] truncate leading-tight">
+                {STEP_TITLES[step]}
+              </h2>
+            </div>
+          </div>
+
+          <span className="px-3 py-1 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-xs font-semibold shrink-0">
+            步骤 {step} / 5
+          </span>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 w-full overflow-y-auto flex justify-center">
+        <div className="w-full max-w-md p-5 pb-12 space-y-5">
+          {loadingStatus ? (
+            <div className="py-16 flex flex-col items-center justify-center gap-3">
+              <md-circular-progress indeterminate></md-circular-progress>
+              <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                正在同步研究入组进度...
+              </span>
+            </div>
+          ) : step === 1 ? (
+            /* Step 1: Informed Consent */
+            <div className="space-y-4">
+              <section className="rounded-[24px] p-5 bg-[var(--md-sys-color-surface-container-low)] space-y-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
+                    <md-icon style={{ '--md-icon-size': '22px' } as React.CSSProperties}>
+                      verified_user
+                    </md-icon>
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-[var(--md-sys-color-on-surface)]">
+                      研究知情同意书
+                    </h3>
+                    <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                      请仔细阅读以下研究说明与权益保障条款
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-3 text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+                  <div>
+                    <div className="font-semibold text-[var(--md-sys-color-on-surface)]">
+                      1. 研究目的与流程
+                    </div>
+                    <p>
+                      本研究旨在评估为期 7 天的结构化社交沟通训练对大学生社交自信与日常互动体验的支持效果。完成筛查与基线任务后，系统将为您随机分配训练方案（MIST AI 沟通训练组或标准化书面练习对照组）。
+                    </p>
+                  </div>
+
+                  <div>
+                    <div className="font-semibold text-[var(--md-sys-color-on-surface)]">
+                      2. 自愿参与与退出权
+                    </div>
+                    <p>
+                      参与本研究完全遵循自愿原则。您在研究任意阶段均有权随时暂停或退出，且不会对您的学业、心理普查档案或校内常规心理服务产生任何不利影响。
+                    </p>
+                  </div>
+
+                  <div>
+                    <div className="font-semibold text-[var(--md-sys-color-on-surface)]">
+                      3. 隐私保护与危机处理声明
+                    </div>
+                    <p>
+                      研究数据将以匿名研究编码进行加密存储与统计分析。若在测评或训练过程中出现明显心理困扰或紧急危机风险，学校心理健康教育中心将依规范启动专业关怀与线下支持转介。
+                    </p>
+                  </div>
+                </div>
+              </section>
+
+              <div
+                role="checkbox"
+                aria-checked={consentChecked}
+                tabIndex={0}
+                onClick={() => setConsentChecked((prev) => !prev)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setConsentChecked((prev) => !prev);
+                  }
+                }}
+                className="flex items-start gap-3 p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 cursor-pointer select-none"
+              >
+                <md-checkbox
+                  checked={consentChecked}
+                  tabIndex={-1}
+                  className="pointer-events-none shrink-0 mt-0.5"
+                ></md-checkbox>
+                <span className="text-sm font-medium text-[var(--md-sys-color-on-surface)] leading-relaxed">
+                  我已阅读并充分理解上述研究目的、自愿原则及隐私与危机处理声明，自愿参与本次研究
+                </span>
+              </div>
+
+              <PrimaryButton
+                label={submittingConsent ? '提交中...' : '同意并继续'}
+                icon="arrow_forward"
+                trailingIcon
+                className="w-full h-12 min-h-[48px] text-base font-medium rounded-full"
+                disabled={!consentChecked || submittingConsent}
+                onClick={handleSubmitConsent}
+              />
+            </div>
+          ) : step === 2 ? (
+            /* Step 2: LSAS-SR Screening */
+            ineligible ? (
+              <section className="rounded-[24px] p-6 bg-[var(--md-sys-color-surface-container-low)] space-y-4">
+                <div className="w-12 h-12 rounded-2xl bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] flex items-center justify-center">
+                  <md-icon style={{ '--md-icon-size': '26px' } as React.CSSProperties}>
+                    volunteer_activism
+                  </md-icon>
+                </div>
+
+                <div className="space-y-1.5">
+                  <h3 className="text-lg font-bold text-[var(--md-sys-color-on-surface)]">
+                    感谢您的参与与认真作答
+                  </h3>
+                  <p className="text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+                    根据本次 LSAS-SR 社交焦虑筛查结果
+                    {typeof status?.lsasTotalScore === 'number'
+                      ? `（总分 ${status.lsasTotalScore} 分，低于入组阈值 38 分）`
+                      : '（低于本次研究入组阈值 38 分）'}
+                    ，您的社交焦虑水平处于常规范围，暂不纳入本次 7 天随机对照研究。
+                  </p>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)]/60 space-y-2 text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+                  <div className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                    校园心理健康支持资源
+                  </div>
+                  <p>
+                    无论是否参与本次研究，如果您在日常学习或人际交往中需要倾诉与专业支持，欢迎随时联系：
+                  </p>
+                  <ul className="list-disc pl-4 space-y-1">
+                    <li>中南大学心理健康教育中心：校本部大学生心理健康教育与咨询中心预约面谈</li>
+                    <li>校内 24 小时心理支持热线与辅导员日常关怀通道</li>
+                    <li>本端“就医转诊”与“个人中心”中的辅导员联系方式</li>
+                  </ul>
+                </div>
+
+                <PrimaryButton
+                  label="返回测评中心"
+                  icon="arrow_back"
+                  className="w-full h-11 min-h-[44px] text-sm font-medium rounded-full"
+                  onClick={onClose}
+                />
+              </section>
+            ) : (
+              <section className="rounded-[24px] p-6 bg-[var(--md-sys-color-surface-container-low)] space-y-4">
+                <div className="w-12 h-12 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center">
+                  <md-icon style={{ '--md-icon-size': '26px' } as React.CSSProperties}>
+                    fact_check
+                  </md-icon>
+                </div>
+
+                <div className="space-y-1.5">
+                  <h3 className="text-lg font-bold text-[var(--md-sys-color-on-surface)]">
+                    第二步：社交焦虑筛查 (LSAS-SR)
+                  </h3>
+                  <p className="text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+                    请完成 Liebowitz 社交焦虑量表自评版（LSAS-SR，基线时间点），用于评估您的入组适配度（入组参考阈值为 38 分及以上）。
+                  </p>
+                </div>
+
+                {syncingScreening ? (
+                  <div className="py-4 flex items-center justify-center gap-3">
+                    <md-circular-progress indeterminate></md-circular-progress>
+                    <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                      正在同步筛查评分...
+                    </span>
+                  </div>
+                ) : (
+                  <PrimaryButton
+                    label="开始 LSAS-SR 筛查"
+                    icon="play_arrow"
+                    className="w-full h-12 min-h-[48px] text-base font-medium rounded-full"
+                    onClick={() => setActivePlayerScale('lsas_sr')}
+                  />
+                )}
+              </section>
+            )
+          ) : step === 3 ? (
+            /* Step 3: Baseline Covariates & Communication Self-Efficacy */
+            <div className="space-y-4">
+              <section className="rounded-[24px] p-5 bg-[var(--md-sys-color-surface-container-low)] space-y-2">
+                <h3 className="text-base font-bold text-[var(--md-sys-color-on-surface)]">
+                  第三步：完成基线两项问卷
+                </h3>
+                <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+                  您的筛查已符合入组条件！请依次完成沟通自我效能量表与基线协变量问卷，完成后即可进入 Day 1 情景任务。
+                </p>
+              </section>
+
+              {/* Card 1: comm_self_efficacy */}
+              <div className="rounded-[20px] p-4 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 flex items-center justify-between gap-3">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+                      沟通自我效能量表
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                        baselineDone.comm_self_efficacy
+                          ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
+                          : 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]'
+                      }`}
+                    >
+                      {baselineDone.comm_self_efficacy ? '已完成' : '待完成'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                    评估日常沟通信心与自我效能感（BASELINE）
+                  </p>
+                </div>
+                <OutlinedButton
+                  label={baselineDone.comm_self_efficacy ? '重填' : '开始填写'}
+                  className="h-9 min-h-[36px] px-4 text-xs rounded-full shrink-0"
+                  onClick={() => setActivePlayerScale('comm_self_efficacy')}
+                />
+              </div>
+
+              {/* Card 2: trial_baseline_covariates */}
+              <div className="rounded-[20px] p-4 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 flex items-center justify-between gap-3">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+                      基线协变量问卷
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                        baselineDone.trial_baseline_covariates
+                          ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
+                          : 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]'
+                      }`}
+                    >
+                      {baselineDone.trial_baseline_covariates ? '已完成' : '待完成'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                    采集沟通练习背景与基线特征（BASELINE）
+                  </p>
+                </div>
+                <OutlinedButton
+                  label={baselineDone.trial_baseline_covariates ? '重填' : '开始填写'}
+                  className="h-9 min-h-[36px] px-4 text-xs rounded-full shrink-0"
+                  onClick={() => setActivePlayerScale('trial_baseline_covariates')}
+                />
+              </div>
+
+              <PrimaryButton
+                label="下一步：Day 1 行为任务"
+                icon="arrow_forward"
+                trailingIcon
+                className="w-full h-12 min-h-[48px] text-base font-medium rounded-full"
+                disabled={!bothBaselineScalesDone}
+                onClick={() => setStep(4)}
+              />
+            </div>
+          ) : step === 4 ? (
+            /* Step 4: Day 1 Baseline Behavioral Task */
+            <div className="space-y-4">
+              <BehavioralTaskPlayer
+                timepoint="BASELINE"
+                onComplete={handleBehavioralComplete}
+              />
+
+              {behavioralDone && (
+                <PrimaryButton
+                  label="下一步：随机分组揭晓"
+                  icon="casino"
+                  className="w-full h-12 min-h-[48px] text-base font-medium rounded-full"
+                  onClick={() => setStep(5)}
+                />
+              )}
+            </div>
+          ) : (
+            /* Step 5: Randomization Reveal */
+            <section className="rounded-[24px] p-6 bg-[var(--md-sys-color-surface-container-low)] space-y-5 text-center">
+              {randomizing ? (
+                <div className="py-10 flex flex-col items-center justify-center gap-3">
+                  <md-circular-progress indeterminate></md-circular-progress>
+                  <p className="text-sm font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                    正在为您进行随机分组并生成匿名研究编码...
+                  </p>
+                </div>
+              ) : randomizeError ? (
+                <div className="p-4 rounded-2xl bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] space-y-3">
+                  <p className="text-sm font-medium">{randomizeError}</p>
+                  <PrimaryButton
+                    label="重试随机分组"
+                    icon="refresh"
+                    className="h-10 min-h-[40px] px-5 text-sm rounded-full"
+                    onClick={performRandomization}
+                  />
+                </div>
+              ) : (
+                <>
+                  <div className="w-16 h-16 mx-auto rounded-3xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center">
+                    <md-icon style={{ '--md-icon-size': '34px' } as React.CSSProperties}>
+                      celebration
+                    </md-icon>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-[var(--md-sys-color-primary)]">
+                      随机分组已揭晓
+                    </span>
+                    <h3 className="text-xl font-bold text-[var(--md-sys-color-on-surface)]">
+                      {status?.trialArm === 'MIST'
+                        ? 'MIST AI 沟通训练组'
+                        : '标准化书面练习对照组'}
+                    </h3>
+                  </div>
+
+                  {status?.studyCode && (
+                    <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-sm font-semibold">
+                      <md-icon style={{ '--md-icon-size': '18px' } as React.CSSProperties}>
+                        badge
+                      </md-icon>
+                      <span>匿名研究编号：{status.studyCode}</span>
+                    </div>
+                  )}
+
+                  <p className="text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+                    {status?.trialArm === 'MIST'
+                      ? '您将在接下来的 7 天内使用 MIST AI 进行多轮情景对话沟通训练，并完成每日短测记录。'
+                      : '您将在接下来的 7 天内使用标准化书面情景练习模块进行沟通训练，并完成每日短测记录。'}
+                  </p>
+
+                  <PrimaryButton
+                    label="进入自主训练"
+                    icon="psychology"
+                    className="w-full h-12 min-h-[48px] text-base font-medium rounded-full"
+                    onClick={() => {
+                      onEnterTraining?.();
+                      onClose();
+                    }}
+                  />
+                </>
+              )}
+            </section>
+          )}
+        </div>
+      </main>
+
+      {/* Nested Questionnaire Player for LSAS-SR / Baseline Scales */}
+      {activePlayerScale && (
+        <QuestionnairePlayerPage
+          key={`${activePlayerScale}_BASELINE`}
+          scaleCode={activePlayerScale}
+          studentNumber={studentNumber}
+          trialTimepoint="BASELINE"
+          onClose={handlePlayerClose}
+        />
+      )}
+    </div>
+  );
+
+  return typeof document !== 'undefined' ? createPortal(wizardContent, document.body) : wizardContent;
+};

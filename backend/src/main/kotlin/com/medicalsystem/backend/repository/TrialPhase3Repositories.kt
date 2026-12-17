@@ -1,0 +1,56 @@
+package com.medicalsystem.backend.repository
+
+import com.medicalsystem.backend.entity.BehavioralBlindRatingEntity
+import com.medicalsystem.backend.entity.BehavioralTaskEntity
+import com.medicalsystem.backend.entity.BehavioralTaskTimepoint
+import com.medicalsystem.backend.entity.MistFeedbackAuditEntity
+import com.medicalsystem.backend.entity.TrialHelpRequestEntity
+import com.medicalsystem.backend.entity.TrialHelpRequestStatus
+import com.medicalsystem.backend.entity.TrialPracticeSessionEntity
+import com.medicalsystem.backend.entity.TrialSessionState
+import org.springframework.data.jpa.repository.JpaRepository
+
+interface TrialPracticeSessionJpaRepository : JpaRepository<TrialPracticeSessionEntity, Long> {
+    fun findByStudentIdOrderByPracticeNumberAscCreatedAtAsc(studentId: Long): List<TrialPracticeSessionEntity>
+    fun findByStudentIdAndPracticeNumberOrderByCreatedAtDesc(
+        studentId: Long,
+        practiceNumber: Int
+    ): List<TrialPracticeSessionEntity>
+
+    fun findByStudentIdAndPracticeNumberAndStateNot(
+        studentId: Long,
+        practiceNumber: Int,
+        excludedState: TrialSessionState
+    ): TrialPracticeSessionEntity?
+
+    fun findByStudyCodeOrderByTrialDayAscCreatedAtAsc(studyCode: String): List<TrialPracticeSessionEntity>
+    fun findAllByOrderByUpdatedAtDesc(): List<TrialPracticeSessionEntity>
+}
+
+interface BehavioralTaskJpaRepository : JpaRepository<BehavioralTaskEntity, Long> {
+    fun findByStudentIdAndTimepoint(studentId: Long, timepoint: BehavioralTaskTimepoint): BehavioralTaskEntity?
+    fun findByStudentIdOrderBySubmittedAtAsc(studentId: Long): List<BehavioralTaskEntity>
+    fun findByBlindToken(blindToken: String): BehavioralTaskEntity?
+    fun findAllByOrderBySubmittedAtAsc(): List<BehavioralTaskEntity>
+    fun existsByBlindToken(blindToken: String): Boolean
+}
+
+interface BehavioralBlindRatingJpaRepository : JpaRepository<BehavioralBlindRatingEntity, Long> {
+    fun findByTaskIdOrderByRaterSlotAsc(taskId: Long): List<BehavioralBlindRatingEntity>
+    fun findByTaskIdIn(taskIds: Collection<Long>): List<BehavioralBlindRatingEntity>
+    fun findByTaskIdAndRaterUserId(taskId: Long, raterUserId: Long): BehavioralBlindRatingEntity?
+    fun findByRaterUserIdOrderByRatedAtDesc(raterUserId: Long): List<BehavioralBlindRatingEntity>
+    fun countByTaskId(taskId: Long): Long
+}
+
+interface TrialHelpRequestJpaRepository : JpaRepository<TrialHelpRequestEntity, Long> {
+    fun findByStudentIdOrderByCreatedAtDesc(studentId: Long): List<TrialHelpRequestEntity>
+    fun findByStatusOrderByCreatedAtDesc(status: TrialHelpRequestStatus): List<TrialHelpRequestEntity>
+    fun findAllByOrderByCreatedAtDesc(): List<TrialHelpRequestEntity>
+}
+
+interface MistFeedbackAuditJpaRepository : JpaRepository<MistFeedbackAuditEntity, Long> {
+    fun findByPracticeSessionIdOrderByAuditedAtDesc(practiceSessionId: Long): List<MistFeedbackAuditEntity>
+    fun findByStudyCodeOrderByAuditedAtDesc(studyCode: String): List<MistFeedbackAuditEntity>
+    fun findAllByOrderByAuditedAtDesc(): List<MistFeedbackAuditEntity>
+}

@@ -12,6 +12,7 @@ import com.medicalsystem.backend.model.AccountStatus
 import com.medicalsystem.backend.model.DailyMeasureStatus
 import com.medicalsystem.backend.model.DailyShortMeasureContent
 import com.medicalsystem.backend.model.EmailAddress
+import com.medicalsystem.backend.model.NotificationActionType
 import com.medicalsystem.backend.model.NotificationMessageCode
 import com.medicalsystem.backend.model.TrialArm
 import com.medicalsystem.backend.model.UserRole
@@ -25,18 +26,26 @@ import com.medicalsystem.backend.repository.UserJpaRepository
 import com.medicalsystem.backend.security.MockAuthenticationFilter
 import com.medicalsystem.backend.service.NotificationService
 import com.medicalsystem.backend.service.TrialDailyPushService
+import jakarta.servlet.ServletException
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
+import org.mockito.kotlin.doThrow
+import org.mockito.kotlin.eq
+import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.http.MediaType
 import org.springframework.test.annotation.DirtiesContext
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
@@ -91,7 +100,7 @@ class TrialDailyMeasureIntegrationTest {
     @Autowired
     private lateinit var notificationJpaRepository: NotificationJpaRepository
 
-    @Autowired
+    @MockitoSpyBean
     private lateinit var notificationService: NotificationService
 
     @Autowired
@@ -200,10 +209,80 @@ class TrialDailyMeasureIntegrationTest {
             )
                 .andExpect(status().isOk)
                 .andExpect(jsonPath("$.measureVersion").value(DailyShortMeasureContent.MEASURE_VERSION))
-                .andExpect(jsonPath("$.items.length()").value(5))
+                .andExpect(jsonPath("$.guidance").value("共4道题，约30秒"))
+                .andExpect(jsonPath("$.items.length()").value(4))
                 .andExpect(jsonPath("$.items[0].id").value("q1"))
-                .andExpect(jsonPath("$.items[4].id").value("q5"))
+                .andExpect(jsonPath("$.items[1].id").value("q2"))
+                .andExpect(jsonPath("$.items[2].id").value("q3"))
+                .andExpect(jsonPath("$.items[2].conditionalOn").value("q2 == true"))
+                .andExpect(jsonPath("$.items[3].id").value("q4"))
+                .andExpect(jsonPath("$.items[3].conditionalOn").value("q2 == true"))
         }
+    }
+
+    @Test
+    fun `GET today and history enforce 401, 403 for non-student, 204 when unassigned, and 200 after dispatch`() {
+        mockMvc.perform(get("/api/trial/daily-measure/today"))
+            .andExpect(status().isUnauthorized)
+            .andExpect(jsonPath("$.error").value(TrialDailyPushService.ERROR_UNAUTHORIZED))
+
+        mockMvc.perform(get("/api/trial/daily-measure/history"))
+            .andExpect(status().isUnauthorized)
+
+        listOf(trialAdmin, systemAdmin, teacher, doctor, headCounsellor).forEach { forbidden ->
+            mockMvc.perform(
+                get("/api/trial/daily-measure/today")
+                    .header("Authorization", authHeader(forbidden))
+            )
+                .andExpect(status().isForbidden)
+                .andExpect(jsonPath("$.error").value(TrialDailyPushService.ERROR_ACCESS_DENIED))
+
+            mockMvc.perform(
+                get("/api/trial/daily-measure/history")
+                    .header("Authorization", authHeader(forbidden))
+            )
+                .andExpect(status().isForbidden)
+        }
+
+        // Before assignment -> 204 for /today, empty array for /history
+        mockMvc.perform(
+            get("/api/trial/daily-measure/today")
+                .header("Authorization", authHeader(studentUser1))
+        )
+            .andExpect(status().isNoContent)
+
+        mockMvc.perform(
+            get("/api/trial/daily-measure/history")
+                .header("Authorization", authHeader(studentUser1))
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.length()").value(0))
+
+        // Enroll so today (in pushZone Asia/Shanghai) is trial day 1 and dispatch for today
+        val today = LocalDate.now(ZoneId.of("Asia/Shanghai"))
+        trialDailyPushService.enroll(
+            TrialEnrollRequestDto(student1.id, "MIST-TODAY-1", TrialArm.MIST, today.minusDays(1))
+        )
+        assertTrue(trialDailyPushService.dispatchTodayForStudent(student1.id))
+        // Idempotent second call
+        assertFalse(trialDailyPushService.dispatchTodayForStudent(student1.id))
+
+        mockMvc.perform(
+            get("/api/trial/daily-measure/today")
+                .header("Authorization", authHeader(studentUser1))
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.studentId").value(student1.id))
+            .andExpect(jsonPath("$.status").value("ASSIGNED"))
+            .andExpect(jsonPath("$.measureVersion").value(DailyShortMeasureContent.MEASURE_VERSION))
+
+        mockMvc.perform(
+            get("/api/trial/daily-measure/history")
+                .header("Authorization", authHeader(studentUser1))
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].trialDay").value(1))
     }
 
     @Test
@@ -244,10 +323,20 @@ class TrialDailyMeasureIntegrationTest {
             post("/api/trial/daily-measure/log")
                 .header("Authorization", authHeader(studentUser1))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(TrialDailyLogSubmitDto(q2Anhedonia = 5)))
+                .content(objectMapper.writeValueAsString(TrialDailyLogSubmitDto(q1MoodScore = 5, q2HadOpportunity = true, q4TensionScore = 11)))
         )
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.error").value(TrialDailyPushService.ERROR_ANSWER_OUT_OF_RANGE))
+
+        // Conditional answers forbidden without opportunity -> 400
+        mockMvc.perform(
+            post("/api/trial/daily-measure/log")
+                .header("Authorization", authHeader(studentUser1))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(TrialDailyLogSubmitDto(q1MoodScore = 5, q2HadOpportunity = false, q3Avoided = true)))
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error").value(TrialDailyPushService.ERROR_CONDITIONAL_ANSWERS_FORBIDDEN))
 
         // Unassigned date -> 404
         mockMvc.perform(
@@ -269,39 +358,40 @@ class TrialDailyMeasureIntegrationTest {
         val summary = trialDailyPushService.runDailyPush(pushClock)
         assertEquals(1, summary.pushed)
 
-        // First partial submit: q1=7, q2=2
+        // First partial submit: q1=7
         mockMvc.perform(
             post("/api/trial/daily-measure/log?date=2025-06-10")
                 .header("Authorization", authHeader(studentUser1))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(TrialDailyLogSubmitDto(q1MoodScore = 7, q2Anhedonia = 2)))
+                .content(objectMapper.writeValueAsString(TrialDailyLogSubmitDto(q1MoodScore = 7)))
         )
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.status").value("COMPLETED"))
             .andExpect(jsonPath("$.q1MoodScore").value(7))
-            .andExpect(jsonPath("$.q2Anhedonia").value(2))
-            .andExpect(jsonPath("$.q4SocialInteractions").doesNotExist())
+            .andExpect(jsonPath("$.q2HadOpportunity").doesNotExist())
 
-        // Second partial submit: q4=4 preserves q1=7 and q2=2 in H2
+        // Second partial submit: q2=true, q3=true, q4=6 preserves q1=7 in H2
         mockMvc.perform(
             post("/api/trial/daily-measure/log?date=2025-06-10")
                 .header("Authorization", authHeader(studentUser1))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(TrialDailyLogSubmitDto(q4SocialInteractions = 4)))
+                .content(objectMapper.writeValueAsString(TrialDailyLogSubmitDto(q2HadOpportunity = true, q3Avoided = true, q4TensionScore = 6)))
         )
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.status").value("COMPLETED"))
             .andExpect(jsonPath("$.q1MoodScore").value(7))
-            .andExpect(jsonPath("$.q2Anhedonia").value(2))
-            .andExpect(jsonPath("$.q4SocialInteractions").value(4))
+            .andExpect(jsonPath("$.q2HadOpportunity").value(true))
+            .andExpect(jsonPath("$.q3Avoided").value(true))
+            .andExpect(jsonPath("$.q4TensionScore").value(6))
 
         val persisted = dailyShortMeasureRepository.findByStudentIdAndLogDate(student1.id, targetDate)
         assertNotNull(persisted)
         assertEquals(DailyMeasureStatus.COMPLETED, persisted!!.status)
         assertEquals(7, persisted.q1MoodScore)
-        assertEquals(2, persisted.q2Anhedonia)
-        assertEquals(4, persisted.q4SocialInteractions)
-        assertNull(persisted.q3LowMood)
+        assertEquals(true, persisted.q2HadOpportunity)
+        assertEquals(true, persisted.q3Avoided)
+        assertEquals(6, persisted.q4TensionScore)
+        assertNotNull(persisted.answeredAt)
     }
 
     @Test
@@ -407,6 +497,8 @@ class TrialDailyMeasureIntegrationTest {
         val notifications = notificationService.getNotificationsForUser(student1.id)
         assertEquals(1, notifications.size)
         assertEquals(NotificationMessageCode.DAILY_LOG_REMINDER, notifications[0].messageCode)
+        assertEquals(NotificationActionType.OPEN_DAILY_MEASURE, notifications[0].actionType)
+        assertEquals(notifications[0].payload["measureId"]?.toString()?.toLong(), notifications[0].actionTargetId)
         assertEquals(1, notifications[0].payload["dayNumber"])
         assertEquals("MIST-2025-HTTP", notifications[0].payload["studyCode"])
         assertEquals(DailyShortMeasureContent.MEASURE_VERSION, notifications[0].payload["measureVersion"])
@@ -447,7 +539,16 @@ class TrialDailyMeasureIntegrationTest {
         val pushSummary2 = trialDailyPushService.runDailyPush(day1SecondCohortClock)
         assertEquals(1, pushSummary2.pushed)
 
-        // Results must isolate each enrollment's logs (1 each, not 2 each!)
+        // Submit avoidance answer on the second cohort's measure so avoidanceRate is computed
+        mockMvc.perform(
+            post("/api/trial/daily-measure/log?date=2025-06-04")
+                .header("Authorization", authHeader(studentUser1))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(TrialDailyLogSubmitDto(q1MoodScore = 5, q2HadOpportunity = true, q3Avoided = true, q4TensionScore = 7)))
+        )
+            .andExpect(status().isOk)
+
+        // Results must isolate each enrollment's logs and compute avoidance metrics
         mockMvc.perform(
             get("/api/research/trial/results?studyCode=MIST-2025-HTTP")
                 .header("Authorization", authHeader(systemAdmin))
@@ -457,7 +558,90 @@ class TrialDailyMeasureIntegrationTest {
             .andExpect(jsonPath("$.students.length()").value(2))
             .andExpect(jsonPath("$.students[0].active").value(false))
             .andExpect(jsonPath("$.students[0].assignedCount").value(1))
+            .andExpect(jsonPath("$.students[0].missedDays").value(1))
+            .andExpect(jsonPath("$.students[0].avoidanceRate").doesNotExist())
             .andExpect(jsonPath("$.students[1].active").value(true))
             .andExpect(jsonPath("$.students[1].assignedCount").value(1))
+            .andExpect(jsonPath("$.students[1].completedCount").value(1))
+            .andExpect(jsonPath("$.students[1].opportunityAnsweredDays").value(1))
+            .andExpect(jsonPath("$.students[1].avoidedOpportunityDays").value(1))
+            .andExpect(jsonPath("$.students[1].avoidanceRate").value(1.0))
+    }
+
+    @Test
+    fun `daily push no-arg call through the Spring proxy and HTTP endpoint returns a summary`() {
+        val summary = trialDailyPushService.runDailyPush()
+        assertNotNull(summary)
+
+        mockMvc.perform(
+            post("/api/research/trial/daily-push")
+                .header("Authorization", authHeader(trialAdmin))
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.pushed").isNumber)
+            .andExpect(jsonPath("$.failed").value(0))
+    }
+
+    @Test
+    fun `immediateDayOne enrollment commits enrollment and today's Day-1 measure together`() {
+        val today = LocalDate.now(ZoneId.of("Asia/Shanghai"))
+        val req = TrialEnrollRequestDto(
+            studentId = student1.id,
+            studyCode = "MIST-DAY1-ATOMIC",
+            trialArm = TrialArm.MIST,
+            startDate = LocalDate.of(2025, 1, 1),
+            immediateDayOne = true
+        )
+
+        mockMvc.perform(
+            post("/api/research/trial/enrollments")
+                .header("Authorization", authHeader(trialAdmin))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(req))
+        )
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.startDate").value(today.minusDays(1).toString()))
+            .andExpect(jsonPath("$.active").value(true))
+
+        val enrollment = trialEnrollmentRepository.findByStudentIdAndActiveTrue(student1.id)
+        assertNotNull(enrollment)
+        assertEquals(today.minusDays(1), enrollment!!.startDate)
+        val measure = dailyShortMeasureRepository.findByStudentIdAndLogDate(student1.id, today)
+        assertNotNull(measure)
+        assertEquals(1, measure!!.trialDay)
+    }
+
+    @Test
+    fun `immediateDayOne enrollment rolls back when Day-1 dispatch fails so retry is not blocked by 409`() {
+        val today = LocalDate.now(ZoneId.of("Asia/Shanghai"))
+        doThrow(RuntimeException("simulated dispatch failure"))
+            .whenever(notificationService)
+            .createNotification(
+                userId = eq(student1.id),
+                messageCode = eq(NotificationMessageCode.DAILY_LOG_REMINDER),
+                payload = any(),
+                actionType = eq(NotificationActionType.OPEN_DAILY_MEASURE),
+                actionTargetId = anyOrNull()
+            )
+        val req = TrialEnrollRequestDto(
+            studentId = student1.id,
+            studyCode = "MIST-DAY1-ATOMIC",
+            trialArm = TrialArm.MIST,
+            startDate = LocalDate.of(2025, 1, 1),
+            immediateDayOne = true
+        )
+
+        val failure = assertThrows(ServletException::class.java) {
+            mockMvc.perform(
+                post("/api/research/trial/enrollments")
+                    .header("Authorization", authHeader(trialAdmin))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(req))
+            )
+        }
+        assertTrue(failure.message.orEmpty().contains("simulated dispatch failure"))
+
+        assertNull(trialEnrollmentRepository.findByStudentIdAndActiveTrue(student1.id))
+        assertNull(dailyShortMeasureRepository.findByStudentIdAndLogDate(student1.id, today))
     }
 }

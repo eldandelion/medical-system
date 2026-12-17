@@ -27,10 +27,22 @@ interface AssessmentAssignmentJpaRepository : JpaRepository<AssessmentAssignment
         status: AssessmentStatus
     ): Optional<AssessmentAssignmentEntity>
 
+    fun findByStudentIdAndBatteryCodeAndTrialTimepoint(
+        studentId: Long,
+        batteryCode: String,
+        trialTimepoint: String
+    ): AssessmentAssignmentEntity?
+
     fun findByStudentIdInAndBatteryCodeAndStatus(
         studentIds: List<Long>,
         batteryCode: String,
         status: AssessmentStatus
+    ): List<AssessmentAssignmentEntity>
+
+    @EntityGraph(attributePaths = ["student"])
+    fun findByStatusAndBatteryCodeIn(
+        status: AssessmentStatus,
+        batteryCodes: Collection<String>
     ): List<AssessmentAssignmentEntity>
 
     fun countByStatus(status: AssessmentStatus): Long

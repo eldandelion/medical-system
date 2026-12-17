@@ -1,0 +1,88 @@
+{
+  "id": "trial_baseline_covariates",
+  "title": "试验基线协变量采集表",
+  "subtitle": "研究基线背景与协变量核对",
+  "estimatedMinutes": 3,
+  "duration": "3 分钟",
+  "description": "本问卷用于收集试验入组时的基础协变量信息，以便开展分组均衡性与混杂因素控制分析。",
+  "instructions": "请根据您目前的实际情况如实填写以下基线问题，所有信息仅用于受控试验研究分析。",
+  "introItems": [
+    {
+      "icon": "fact_check",
+      "title": "基线背景记录",
+      "description": "涵盖年龄、年级、既往社交支持及近期生活作息等基础协变量。"
+    },
+    {
+      "icon": "lock",
+      "title": "数据脱敏保密",
+      "description": "仅用于科研统计分析，不作任何非研究用途。"
+    }
+  ],
+  "questions": [
+    {
+      "id": "trial_cov_age",
+      "text": "1. 您目前的周岁年龄是：",
+      "type": "number",
+      "min": 16,
+      "max": 45,
+      "step": 1,
+      "unit": "岁",
+      "placeholder": "例如：20"
+    },
+    {
+      "id": "trial_cov_grade",
+      "text": "2. 您目前的在读学段/年级是：",
+      "type": "single_choice",
+      "options": [
+        { "value": 1, "label": "本科一年级" },
+        { "value": 2, "label": "本科二年级" },
+        { "value": 3, "label": "本科三年级" },
+        { "value": 4, "label": "本科四/五年级" },
+        { "value": 5, "label": "硕士/博士研究生" }
+      ]
+    },
+    {
+      "id": "trial_cov_prior_training",
+      "text": "3. 过去 6 个月内，您是否参加过系统的社交沟通训练或心理团体辅导？",
+      "type": "single_choice",
+      "options": [
+        { "value": 0, "label": "没有" },
+        { "value": 1, "label": "有，1–2 次" },
+        { "value": 2, "label": "有，3 次及以上" }
+      ]
+    },
+    {
+      "id": "trial_cov_social_freq",
+      "text": "4. 最近两周，您平均每周与熟人以外的同学或老师进行面对面交流的次数大约为：",
+      "type": "single_choice",
+      "options": [
+        { "value": 0, "label": "0 次" },
+        { "value": 1, "label": "1–2 次" },
+        { "value": 2, "label": "3–5 次" },
+        { "value": 3, "label": "6 次及以上" }
+      ]
+    },
+    {
+      "id": "trial_cov_sleep_hours",
+      "text": "5. 最近两周，您平均每晚的实际睡眠时长大约为：",
+      "type": "number",
+      "min": 2,
+      "max": 14,
+      "step": 0.5,
+      "unit": "小时",
+      "placeholder": "例如：7.0"
+    },
+    {
+      "id": "trial_cov_expectation",
+      "text": "6. 您对本次沟通技能训练项目的期待程度如何？（1–5分，5分表示非常期待）",
+      "type": "single_choice",
+      "options": [
+        { "value": 1, "label": "1分（几乎不期待）" },
+        { "value": 2, "label": "2分（不太期待）" },
+        { "value": 3, "label": "3分（一般）" },
+        { "value": 4, "label": "4分（比较期待）" },
+        { "value": 5, "label": "5分（非常期待）" }
+      ]
+    }
+  ]
+}

@@ -13,5 +13,7 @@ enum class PsychometricTestType {
     APQ_9_MOTHER,
     SLEEP_DISORDER,
     GHQ_12,
-    ASRS
+    ASRS,
+    LSAS_SR,
+    COMM_SELF_EFFICACY
 }

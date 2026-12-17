@@ -14,9 +14,10 @@ import { validateQuestionAnswer } from '../domain/validators';
 import type { MdDialog } from '@material/web/dialog/dialog';
 import type { MdMenu } from '@material/web/menu/menu';
 
-interface QuestionnairePlayerPageProps {
+export interface QuestionnairePlayerPageProps {
   scaleCode: string;
   studentNumber: string;
+  trialTimepoint?: string;
   onClose: (completed: boolean) => void;
 }
 
@@ -102,6 +103,7 @@ export const getFieldLeadingIcon = (question: ScaleQuestion): string => {
 export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = ({
   scaleCode,
   studentNumber,
+  trialTimepoint,
   onClose,
 }) => {
   const [scale, setScale] = useState<ScaleDetail | null>(null);
@@ -201,6 +203,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
   } = useAssessmentDraft({
     scaleCode,
     studentNumber,
+    trialTimepoint,
   });
 
   const auth = useOptionalAuth();
@@ -234,13 +237,19 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
     };
   }, []);
 
-  // Fetch scale details
+  // Fetch scale details (prepare trial timepoint assignment first when trialTimepoint is supplied)
   useEffect(() => {
     let isMounted = true;
     setError(null);
 
-    intakeApi
-      .getScaleDetail(scaleCode)
+    const loadScale = async () => {
+      if (trialTimepoint) {
+        await intakeApi.prepareTrialAssessment(trialTimepoint, scaleCode);
+      }
+      return intakeApi.getScaleDetail(scaleCode);
+    };
+
+    loadScale()
       .then((data) => {
         if (!isMounted) return;
         setScale(data);
@@ -257,7 +266,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
         clearTimeout(autoAdvanceTimerRef.current);
       }
     };
-  }, [scaleCode]);
+  }, [scaleCode, trialTimepoint]);
 
   // Atomically transition from loading to ready once BOTH scale and draft are initialized
   useEffect(() => {
@@ -465,7 +474,11 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
 
     setSubmitting(true);
     try {
-      await intakeApi.submitScale(scaleCode, answers);
+      if (trialTimepoint) {
+        await intakeApi.submitTrialAssessment(trialTimepoint, scaleCode, answers);
+      } else {
+        await intakeApi.submitScale(scaleCode, answers);
+      }
       // Clear draft on successful submission
       clearDraft();
       setIsCompleted(true);
@@ -610,7 +623,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
 
               <div className="w-full mt-10">
                 <PrimaryButton
-                  label="返回测评列表"
+                  label={trialTimepoint ? '完成并继续' : '返回测评列表'}
                   icon="arrow_back"
                   className="w-full h-12 text-base"
                   onClick={() => onClose(true)}

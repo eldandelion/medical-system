@@ -4,6 +4,7 @@ import { AppContent } from './StudentApp';
 import { AuthContext } from './contexts/AuthContext';
 import { AssessmentContext } from './contexts/AssessmentContext';
 import { ReferralContext, ReferralContextValue } from './contexts/ReferralContext';
+import { NotificationContext, NotificationContextValue } from './contexts/NotificationContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { SnackbarProvider } from './contexts/SnackbarContext';
 
@@ -48,10 +49,12 @@ describe('StudentApp', () => {
   const renderWithProviders = (
     authState: any,
     assessmentState?: any,
-    referralState?: any
+    referralState?: any,
+    notificationState?: Partial<NotificationContextValue>
   ) => {
     const defaultAuth: any = {
       student: mockStudent,
+      token: 'valid-token',
       loading: false,
       login: vi.fn(),
       logout: vi.fn(),
@@ -95,15 +98,28 @@ describe('StudentApp', () => {
       ...referralState,
     };
 
+    const defaultNotification: NotificationContextValue = {
+      notifications: [],
+      unreadCount: 0,
+      loading: false,
+      error: null,
+      markAsRead: vi.fn().mockResolvedValue(undefined),
+      markAllAsRead: vi.fn().mockResolvedValue(undefined),
+      refreshNotifications: vi.fn().mockResolvedValue(undefined),
+      ...notificationState,
+    };
+
     return render(
       <AuthContext.Provider value={defaultAuth}>
         <AssessmentContext.Provider value={defaultAssessment}>
           <ReferralContext.Provider value={defaultReferral}>
-            <ThemeProvider>
-              <SnackbarProvider>
-                <AppContent />
-              </SnackbarProvider>
-            </ThemeProvider>
+            <NotificationContext.Provider value={defaultNotification}>
+              <ThemeProvider>
+                <SnackbarProvider>
+                  <AppContent />
+                </SnackbarProvider>
+              </ThemeProvider>
+            </NotificationContext.Provider>
           </ReferralContext.Provider>
         </AssessmentContext.Provider>
       </AuthContext.Provider>
@@ -147,28 +163,58 @@ describe('StudentApp', () => {
     expect(screen.getByText('全部测评任务已完成')).toBeDefined();
   });
 
-  it('renders 3-destination bottom navigation bar with 问卷测评, 就医转诊, and 个人中心', () => {
+  it('renders 5-destination bottom navigation bar with 问卷测评, 自主训练, 消息通知, 就医转诊, and 个人中心', () => {
     renderWithProviders({});
 
     const tabs = document.querySelectorAll('md-navigation-tab');
-    expect(tabs.length).toBe(3);
+    expect(tabs.length).toBe(5);
     expect((tabs[0] as any).label ?? tabs[0].getAttribute('label')).toBe('问卷测评');
-    expect((tabs[1] as any).label ?? tabs[1].getAttribute('label')).toBe('就医转诊');
-    expect((tabs[2] as any).label ?? tabs[2].getAttribute('label')).toBe('个人中心');
+    expect((tabs[1] as any).label ?? tabs[1].getAttribute('label')).toBe('自主训练');
+    expect((tabs[2] as any).label ?? tabs[2].getAttribute('label')).toBe('消息通知');
+    expect((tabs[3] as any).label ?? tabs[3].getAttribute('label')).toBe('就医转诊');
+    expect((tabs[4] as any).label ?? tabs[4].getAttribute('label')).toBe('个人中心');
   });
 
-  it('switches between 问卷测评, 就医转诊, and 个人中心 tabs', async () => {
+  it('displays unread badge on 消息通知 tab and caps display at 99+', () => {
+    const { unmount } = renderWithProviders({}, {}, {}, { unreadCount: 3 });
+    let tabs = document.querySelectorAll('md-navigation-tab');
+    expect(tabs[2].hasAttribute('show-badge')).toBe(true);
+    expect(tabs[2].getAttribute('badge-value')).toBe('3');
+    unmount();
+
+    const { unmount: unmountMax } = renderWithProviders({}, {}, {}, { unreadCount: 120 });
+    tabs = document.querySelectorAll('md-navigation-tab');
+    expect(tabs[2].hasAttribute('show-badge')).toBe(true);
+    expect(tabs[2].getAttribute('badge-value')).toBe('99+');
+    unmountMax();
+
+    renderWithProviders({}, {}, {}, { unreadCount: 0 });
+    tabs = document.querySelectorAll('md-navigation-tab');
+    expect(tabs[2].hasAttribute('show-badge')).toBe(false);
+  });
+
+  it('switches between 问卷测评, 自主训练, 消息通知, 就医转诊, and 个人中心 tabs', async () => {
     renderWithProviders({});
 
     const tabs = document.querySelectorAll('md-navigation-tab');
 
-    // Click on 就医转诊 tab
+    // Click on 自主训练 tab
     fireEvent.click(tabs[1]);
+    await screen.findByText('中南大学 · 自主训练');
+    expect(screen.getByText('MIST 7天社交沟通训练')).toBeDefined();
+
+    // Click on 消息通知 tab
+    fireEvent.click(tabs[2]);
+    await screen.findByText('中南大学 · 消息通知');
+    expect(screen.getByText('暂无消息通知')).toBeDefined();
+
+    // Click on 就医转诊 tab
+    fireEvent.click(tabs[3]);
     await screen.findByText('中南大学 · 医疗转诊');
     expect(screen.getByText('转诊待排诊')).toBeDefined();
 
     // Click on 个人中心 tab
-    fireEvent.click(tabs[2]);
+    fireEvent.click(tabs[4]);
     await screen.findByText('中南大学 · 个人档案');
     expect(screen.getByText('医疗与数据安全须知')).toBeDefined();
 
@@ -178,21 +224,55 @@ describe('StudentApp', () => {
     expect(screen.getByText('中南大学学生心身健康综合调查问卷')).toBeDefined();
   });
 
+  it('routes OPEN_DAILY_MEASURE notification CTA to Tab 1 and triggers daily measure state', async () => {
+    const markAsRead = vi.fn().mockResolvedValue(undefined);
+    renderWithProviders(
+      {},
+      {},
+      {},
+      {
+        unreadCount: 1,
+        markAsRead,
+        notifications: [
+          {
+            id: 42,
+            userId: 1,
+            messageCode: 'DAILY_LOG_REMINDER',
+            payload: { dayNumber: 2 },
+            isRead: false,
+            createdAt: '2026-12-15T09:00:00',
+            actionType: 'OPEN_DAILY_MEASURE',
+            actionTargetId: 100,
+            isActionAvailable: true,
+          },
+        ],
+      }
+    );
+
+    const tabs = document.querySelectorAll('md-navigation-tab');
+    fireEvent.click(tabs[2]);
+    await screen.findByText('中南大学 · 消息通知');
+
+    fireEvent.click(screen.getByText('去填写今日记录'));
+    await screen.findByText('中南大学 · 自主训练');
+    expect(screen.getByText('每日短测（共4道题，约30秒）')).toBeDefined();
+  });
+
   it('synchronizes top bar headline dynamically based on active tab', async () => {
     renderWithProviders({}, {}, { inProgressCount: 2 });
 
     const tabs = document.querySelectorAll('md-navigation-tab');
-    fireEvent.click(tabs[1]);
+    fireEvent.click(tabs[3]);
 
     await screen.findByText('中南大学 · 医疗转诊');
     expect(screen.getByText('还有 2 项转诊进行中')).toBeDefined();
   });
 
-  it('scroll-triggered header filter displays REFERRAL_FILTER_ITEMS when scrolled on Tab 1', async () => {
+  it('scroll-triggered header filter displays REFERRAL_FILTER_ITEMS when scrolled on Tab 3', async () => {
     renderWithProviders({}, {}, { isScrolled: true, totalCount: 2 });
 
     const tabs = document.querySelectorAll('md-navigation-tab');
-    fireEvent.click(tabs[1]);
+    fireEvent.click(tabs[3]);
 
     // Segmented filter is in header
     const header = document.querySelector('header')!;

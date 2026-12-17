@@ -138,4 +138,69 @@ describe('DoctorPage sidebar notification badge', () => {
       expect(navBtn!.querySelector('.rounded-full')).toBeNull();
     });
   });
+
+  it('renders 盲法情境评分 tab and switches cleanly to BlindBehavioralRatingView without exposing cohort/arm/PII tabs', async () => {
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/api/research/trial/ratings/queue')) {
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve([
+              {
+                blindToken: 'BLIND-DOC-001',
+                scenarioPrompt: '高压力答辩前夕的同辈沟通情境',
+                turn1Text: '我先复述你的核心担忧。',
+                turn2Text: '我们一起拆解下一步准备。',
+                ratingsCount: 0,
+                myRating: null,
+              },
+            ]),
+        });
+      }
+      if (url.includes('/api/notifications')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve([]),
+        });
+      }
+      if (url.includes('/api/dashboard/activity')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ activities: [] }),
+        });
+      }
+      if (url.includes('/api/dashboard')) {
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              metrics: { referralsCount: 2, notificationsCount: 0 },
+              activities: [],
+            }),
+        });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+    });
+
+    global.fetch = fetchMock;
+
+    renderPage();
+
+    const blindRatingNav = await screen.findByText('盲法情境评分');
+    expect(screen.queryByText('试验入组与随机')).toBeNull();
+    expect(screen.queryByText('试验进度与支持')).toBeNull();
+    expect(screen.queryByText('MIST审计与导出')).toBeNull();
+
+    fireEvent.click(blindRatingNav);
+
+    await waitFor(() => {
+      expect(screen.getByText('行为任务盲态双人评分队列')).toBeDefined();
+      expect(screen.getAllByText('BLIND-DOC-001').length).toBeGreaterThan(0);
+    });
+
+    const queueCalls = fetchMock.mock.calls.filter(([url]) =>
+      String(url).includes('/api/research/trial/ratings/queue')
+    );
+    expect(queueCalls.length).toBeGreaterThan(0);
+  });
 });

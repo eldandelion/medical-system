@@ -15,6 +15,7 @@ import com.medicalsystem.backend.exception.NotFoundException
 import com.medicalsystem.backend.exception.ValidationException
 import com.medicalsystem.backend.model.DailyMeasureStatus
 import com.medicalsystem.backend.model.DailyShortMeasureContent
+import com.medicalsystem.backend.model.NotificationActionType
 import com.medicalsystem.backend.model.NotificationMessageCode
 import com.medicalsystem.backend.repository.DailyShortMeasureJpaRepository
 import com.medicalsystem.backend.repository.StudentJpaRepository
@@ -35,7 +36,7 @@ import java.time.temporal.ChronoUnit
 /**
  * Trial cohort management + daily short-measure (每日情绪/社交情境短测) dispatch.
  *
- * Trial protocol: day 1-7, one ~1-minute 5-item short measure per evening.
+ * Trial protocol: day 1-7, one ~30-second 4-item short measure per evening (PROTOCOL_20261207_v1).
  * - Missed days are NOT back-filled (logged and skipped).
  * - One measure per student per calendar date (DB unique constraint + batch existence check).
  * - trial day N = days between startDate and the target date (startDate+1 is day 1).
@@ -69,12 +70,10 @@ class TrialDailyPushService(
         const val ERROR_MEASURE_NOT_FOUND = "DAILY_MEASURE_NOT_FOUND"
         const val ERROR_EMPTY_ANSWERS = "DAILY_LOG_EMPTY_ANSWERS"
         const val ERROR_ANSWER_OUT_OF_RANGE = "DAILY_LOG_ANSWER_OUT_OF_RANGE"
+        const val ERROR_CONDITIONAL_ANSWERS_FORBIDDEN = "CONDITIONAL_ANSWERS_FORBIDDEN_WITHOUT_OPPORTUNITY"
 
         private const val ITEM_Q1 = "q1"
-        private const val ITEM_Q2 = "q2"
-        private const val ITEM_Q3 = "q3"
         private const val ITEM_Q4 = "q4"
-        private const val ITEM_Q5 = "q5"
 
         private const val PAYLOAD_DAY_NUMBER = "dayNumber"
         private const val PAYLOAD_MEASURE_ID = "measureId"
@@ -105,6 +104,18 @@ class TrialDailyPushService(
         return enrollment.toDto()
     }
 
+    /**
+     * Enrolls and dispatches today's short measure in one transaction (the self-calls below
+     * share this method's transaction), so a dispatch failure rolls the enrollment back
+     * instead of leaving an active enrollment that makes retries fail with 409.
+     */
+    @Transactional
+    fun enrollAndDispatchToday(request: TrialEnrollRequestDto): TrialEnrollmentDto {
+        val enrollment = enroll(request)
+        dispatchTodayForStudent(enrollment.studentId)
+        return enrollment
+    }
+
     @Transactional
     fun unenroll(enrollmentId: Long): TrialEnrollmentDto {
         val enrollment = trialEnrollmentRepository.findById(enrollmentId)
@@ -129,7 +140,9 @@ class TrialDailyPushService(
      * Each student's dispatch runs in an isolated REQUIRES_NEW transaction so one failure
      * does not roll back the nightly batch and no outer connection is held across commits.
      */
-    fun runDailyPush(clock: Clock = this.clock): DailyPushSummary {
+    fun runDailyPush(): DailyPushSummary = runDailyPush(clock)
+
+    fun runDailyPush(clock: Clock): DailyPushSummary {
         val today = LocalDate.now(clock.withZone(pushZoneId))
         var pushed = 0
         var skippedAssigned = 0
@@ -173,6 +186,25 @@ class TrialDailyPushService(
         return DailyPushSummary(pushed, skippedAssigned, skippedWindow, inactiveCount.toInt(), failed)
     }
 
+    /**
+     * Dispatches today's short measure for a single active student if their trial day is in 1..7
+     * and today's measure has not yet been assigned. Idempotent via (student_id, log_date).
+     */
+    @Transactional
+    fun dispatchTodayForStudent(studentId: Long): Boolean {
+        val today = LocalDate.now(clock.withZone(pushZoneId))
+        val enrollment = trialEnrollmentRepository.findByStudentIdAndActiveTrue(studentId) ?: return false
+        val trialDay = ChronoUnit.DAYS.between(enrollment.startDate, today)
+        if (trialDay < FIRST_TRIAL_DAY || trialDay > LAST_TRIAL_DAY) {
+            return false
+        }
+        if (dailyShortMeasureRepository.findByStudentIdAndLogDate(studentId, today) != null) {
+            return false
+        }
+        createShortMeasure(enrollment, today, trialDay.toInt())
+        return true
+    }
+
     private fun createShortMeasure(enrollment: TrialEnrollmentEntity, logDate: LocalDate, trialDay: Int) {
         val measure = dailyShortMeasureRepository.save(
             DailyShortMeasureEntity(
@@ -193,31 +225,47 @@ class TrialDailyPushService(
                 PAYLOAD_MEASURE_ID to (measure.id ?: 0L),
                 PAYLOAD_STUDY_CODE to enrollment.studyCode,
                 PAYLOAD_MEASURE_VERSION to DailyShortMeasureContent.MEASURE_VERSION
-            )
+            ),
+            actionType = NotificationActionType.OPEN_DAILY_MEASURE,
+            actionTargetId = measure.id
         )
         logger.info("Trial short measure dispatched: student={} day={} date={}", enrollment.studentId, trialDay, logDate)
     }
 
-    // ---------- measure definition (official A2a content) ----------
+    // ---------- measure definition (PROTOCOL_20261207_v1) ----------
 
     fun getDailyMeasureDefinition(): TrialDailyMeasureDefinitionDto = TrialDailyMeasureDefinitionDto(
         measureVersion = DailyShortMeasureContent.MEASURE_VERSION,
         items = DailyShortMeasureContent.ITEMS.map {
             TrialDailyMeasureItemDto(
                 id = it.id, scope = it.scope, prompt = it.prompt, type = it.type.name,
-                min = it.min, max = it.max, anchors = it.anchors
+                min = it.min, max = it.max, anchors = it.anchors,
+                conditionalOn = it.conditionalOn
             )
         },
         countingGuidance = DailyShortMeasureContent.COUNTING_GUIDANCE,
         guidance = DailyShortMeasureContent.PUSH_GUIDANCE
     )
 
-    // ---------- answer ingestion ----------
+    // ---------- student queries & answer ingestion ----------
+
+    @Transactional(readOnly = true)
+    fun getTodayMeasure(studentId: Long): TrialDailyLogDto? {
+        val today = LocalDate.now(clock.withZone(pushZoneId))
+        return dailyShortMeasureRepository.findByStudentIdAndLogDate(studentId, today)?.toDto()
+    }
+
+    @Transactional(readOnly = true)
+    fun getHistory(studentId: Long): List<TrialDailyLogDto> {
+        return dailyShortMeasureRepository.findByStudentIdOrderByLogDateDesc(studentId).map { it.toDto() }
+    }
 
     /**
-     * Validates and stores answers for the target date's daily short measure (A2a 5-item set).
-     * Partial submits are allowed (all 5 nullable) but at least one answer is required.
-     * Idempotent merge on (student_id, log_date): omitted (null) fields preserve prior answers.
+     * Validates and stores answers for the target date's daily short measure (4-item protocol).
+     * Requires at least q1MoodScore or q2HadOpportunity.
+     * Conditional answers (q3Avoided / q4TensionScore) are forbidden when q2HadOpportunity == false.
+     * Idempotent merge on (student_id, log_date): omitted (null) fields preserve prior answers,
+     * unless q2HadOpportunity is set to false, which clears q3Avoided and q4TensionScore.
      */
     @Transactional
     fun submitDailyLog(
@@ -226,35 +274,45 @@ class TrialDailyPushService(
         request: TrialDailyLogSubmitDto
     ): TrialDailyLogDto {
         val effectiveLogDate = logDate ?: LocalDate.now(clock.withZone(pushZoneId))
-        val answers = listOf(
-            ITEM_Q1 to request.q1MoodScore,
-            ITEM_Q2 to request.q2Anhedonia,
-            ITEM_Q3 to request.q3LowMood,
-            ITEM_Q4 to request.q4SocialInteractions,
-            ITEM_Q5 to request.q5AvoidedExchanges
-        )
-        if (answers.all { it.second == null }) {
+        if (request.q1MoodScore == null && request.q2HadOpportunity == null) {
             throw ValidationException(ERROR_EMPTY_ANSWERS)
         }
-        for ((itemId, value) in answers) {
-            if (value == null) continue
-            val item = ITEMS_BY_ID.getValue(itemId)
-            if (value < item.min || value > item.max) {
-                throw ValidationException(ERROR_ANSWER_OUT_OF_RANGE)
-            }
+        validateRange(ITEM_Q1, request.q1MoodScore)
+        validateRange(ITEM_Q4, request.q4TensionScore)
+        if (request.q2HadOpportunity == false && (request.q3Avoided != null || request.q4TensionScore != null)) {
+            throw ValidationException(ERROR_CONDITIONAL_ANSWERS_FORBIDDEN)
         }
+
         val measure = dailyShortMeasureRepository.findByStudentIdAndLogDate(studentId, effectiveLogDate)
             ?: throw NotFoundException(ERROR_MEASURE_NOT_FOUND)
 
+        if (request.q2HadOpportunity == null && measure.q2HadOpportunity == false &&
+            (request.q3Avoided != null || request.q4TensionScore != null)
+        ) {
+            throw ValidationException(ERROR_CONDITIONAL_ANSWERS_FORBIDDEN)
+        }
+
         request.q1MoodScore?.let { measure.q1MoodScore = it }
-        request.q2Anhedonia?.let { measure.q2Anhedonia = it }
-        request.q3LowMood?.let { measure.q3LowMood = it }
-        request.q4SocialInteractions?.let { measure.q4SocialInteractions = it }
-        request.q5AvoidedExchanges?.let { measure.q5AvoidedExchanges = it }
+        request.q2HadOpportunity?.let { measure.q2HadOpportunity = it }
+        if (measure.q2HadOpportunity == false) {
+            measure.q3Avoided = null
+            measure.q4TensionScore = null
+        } else {
+            request.q3Avoided?.let { measure.q3Avoided = it }
+            request.q4TensionScore?.let { measure.q4TensionScore = it }
+        }
         measure.measureVersion = DailyShortMeasureContent.MEASURE_VERSION
         measure.status = DailyMeasureStatus.COMPLETED
         measure.answeredAt = LocalDateTime.now(clock.withZone(pushZoneId))
         return dailyShortMeasureRepository.save(measure).toDto()
+    }
+
+    private fun validateRange(itemId: String, value: Int?) {
+        if (value == null) return
+        val item = ITEMS_BY_ID.getValue(itemId)
+        if (value < item.min || value > item.max) {
+            throw ValidationException(ERROR_ANSWER_OUT_OF_RANGE)
+        }
     }
 
     // ---------- researcher results ----------
@@ -267,6 +325,21 @@ class TrialDailyPushService(
             .groupBy { it.enrollmentId }
         val students = enrollments.map { enrollment ->
             val logs = measuresByEnrollment[enrollment.id].orEmpty().sortedBy { it.logDate }
+            val opportunityAnsweredDays = logs.count {
+                it.status == DailyMeasureStatus.COMPLETED && it.q2HadOpportunity == true
+            }.toLong()
+            val avoidedOpportunityDays = logs.count {
+                it.status == DailyMeasureStatus.COMPLETED && it.q2HadOpportunity == true && it.q3Avoided == true
+            }.toLong()
+            val noOpportunityDays = logs.count {
+                it.status == DailyMeasureStatus.COMPLETED && it.q2HadOpportunity == false
+            }.toLong()
+            val missedDays = logs.count { it.status == DailyMeasureStatus.ASSIGNED }.toLong()
+            val avoidanceRate = if (opportunityAnsweredDays > 0) {
+                avoidedOpportunityDays.toDouble() / opportunityAnsweredDays
+            } else {
+                null
+            }
             TrialStudentResultsDto(
                 studentId = enrollment.studentId,
                 studyCode = enrollment.studyCode,
@@ -275,7 +348,12 @@ class TrialDailyPushService(
                 active = enrollment.active,
                 assignedCount = logs.size.toLong(),
                 completedCount = logs.count { it.status == DailyMeasureStatus.COMPLETED }.toLong(),
-                logs = logs.map { it.toDto() }
+                logs = logs.map { it.toDto() },
+                avoidanceRate = avoidanceRate,
+                avoidedOpportunityDays = avoidedOpportunityDays,
+                opportunityAnsweredDays = opportunityAnsweredDays,
+                noOpportunityDays = noOpportunityDays,
+                missedDays = missedDays
             )
         }
         return TrialResultsDto(studyCode = normalizedStudyCode, students = students)
@@ -287,9 +365,17 @@ class TrialDailyPushService(
     )
 
     private fun DailyShortMeasureEntity.toDto() = TrialDailyLogDto(
-        studentId = studentId, trialDay = trialDay, logDate = logDate, trialArm = trialArm,
-        status = status, measureVersion = measureVersion,
-        q1MoodScore = q1MoodScore, q2Anhedonia = q2Anhedonia, q3LowMood = q3LowMood,
-        q4SocialInteractions = q4SocialInteractions, q5AvoidedExchanges = q5AvoidedExchanges
+        id = id!!,
+        studentId = studentId,
+        trialDay = trialDay,
+        logDate = logDate,
+        trialArm = trialArm,
+        status = status,
+        measureVersion = measureVersion,
+        q1MoodScore = q1MoodScore,
+        q2HadOpportunity = q2HadOpportunity,
+        q3Avoided = q3Avoided,
+        q4TensionScore = q4TensionScore,
+        answeredAt = answeredAt
     )
 }

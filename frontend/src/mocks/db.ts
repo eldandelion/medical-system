@@ -8,4 +8,5 @@ export * from './data/teachers';
 export * from './data/doctors';
 export * from './data/references';
 export * from './data/notifications';
+export * from './data/trial';
 export { generateTrackerSteps } from './data/referrals';

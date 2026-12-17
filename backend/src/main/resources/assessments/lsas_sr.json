@@ -1,0 +1,83 @@
+{
+  "id": "lsas_sr",
+  "title": "Liebowitz 社交焦虑量表自评版 (LSAS-SR)",
+  "subtitle": "社交恐惧与回避行为评估（48题）",
+  "estimatedMinutes": 8,
+  "duration": "8 分钟",
+  "description": "本量表用于评估您在24种常见社交或表现情境中的恐惧/焦虑程度以及回避频率，总分范围 0–144 分。",
+  "instructions": "请回顾过去一周（包括今天）您在以下每种情境下的感受与行为。每个情境分别评价两项：第一项为在该情境下感到的「恐惧或焦虑」程度（0=无，1=轻度，2=中度，3=重度）；第二项为「回避」该情境的频率（0=从不，1=偶尔，2=经常，3=通常）。若最近未遇到某情境，请想象若处于该情境中会有的感受与反应。",
+  "introItems": [
+    {
+      "icon": "psychology",
+      "title": "恐惧与回避双维度",
+      "description": "共 24 个典型社交与表现情境，每个情境分别评定恐惧程度（0–72分）和回避频率（0–72分）。"
+    },
+    {
+      "icon": "schedule",
+      "title": "作答参考时间",
+      "description": "预计用时约 8 分钟，请依据过去一周的真实体验或直觉反应逐项作答。"
+    },
+    {
+      "icon": "lock",
+      "title": "隐私受控保护",
+      "description": "作答结果仅用于临床研究与支持评估，严格按照隐私规范加密保存。"
+    }
+  ],
+  "sections": [
+    {
+      "id": "lsas_sr",
+      "title": "Liebowitz 社交焦虑量表自评版 (LSAS-SR)",
+      "description": "请依次评估以下 24 种情境的恐惧/焦虑程度与回避频率。",
+      "questions": [
+        { "id": "lsas_01_fear", "text": "1. [恐惧/焦虑] 在公共场合打电话", "type": "single_choice", "optionGroupName": "LSAS_FEAR_OPTIONS" },
+        { "id": "lsas_01_avoidance", "text": "1. [回避] 在公共场合打电话", "type": "single_choice", "optionGroupName": "LSAS_AVOIDANCE_OPTIONS" },
+        { "id": "lsas_02_fear", "text": "2. [恐惧/焦虑] 参加小组活动", "type": "single_choice", "optionGroupName": "LSAS_FEAR_OPTIONS" },
+        { "id": "lsas_02_avoidance", "text": "2. [回避] 参加小组活动", "type": "single_choice", "optionGroupName": "LSAS_AVOIDANCE_OPTIONS" },
+        { "id": "lsas_03_fear", "text": "3. [恐惧/焦虑] 在公共场所吃东西", "type": "single_choice", "optionGroupName": "LSAS_FEAR_OPTIONS" },
+        { "id": "lsas_03_avoidance", "text": "3. [回避] 在公共场所吃东西", "type": "single_choice", "optionGroupName": "LSAS_AVOIDANCE_OPTIONS" },
+        { "id": "lsas_04_fear", "text": "4. [恐惧/焦虑] 与他人在公共场所饮用饮料或饮酒", "type": "single_choice", "optionGroupName": "LSAS_FEAR_OPTIONS" },
+        { "id": "lsas_04_avoidance", "text": "4. [回避] 与他人在公共场所饮用饮料或饮酒", "type": "single_choice", "optionGroupName": "LSAS_AVOIDANCE_OPTIONS" },
+        { "id": "lsas_05_fear", "text": "5. [恐惧/焦虑] 与权威人士（如老师、领导）交谈", "type": "single_choice", "optionGroupName": "LSAS_FEAR_OPTIONS" },
+        { "id": "lsas_05_avoidance", "text": "5. [回避] 与权威人士（如老师、领导）交谈", "type": "single_choice", "optionGroupName": "LSAS_AVOIDANCE_OPTIONS" },
+        { "id": "lsas_06_fear", "text": "6. [恐惧/焦虑] 在观众面前表演、示范或演讲", "type": "single_choice", "optionGroupName": "LSAS_FEAR_OPTIONS" },
+        { "id": "lsas_06_avoidance", "text": "6. [回避] 在观众面前表演、示范或演讲", "type": "single_choice", "optionGroupName": "LSAS_AVOIDANCE_OPTIONS" },
+        { "id": "lsas_07_fear", "text": "7. [恐惧/焦虑] 参加聚会或社交派对", "type": "single_choice", "optionGroupName": "LSAS_FEAR_OPTIONS" },
+        { "id": "lsas_07_avoidance", "text": "7. [回避] 参加聚会或社交派对", "type": "single_choice", "optionGroupName": "LSAS_AVOIDANCE_OPTIONS" },
+        { "id": "lsas_08_fear", "text": "8. [恐惧/焦虑] 在别人注视下工作或学习", "type": "single_choice", "optionGroupName": "LSAS_FEAR_OPTIONS" },
+        { "id": "lsas_08_avoidance", "text": "8. [回避] 在别人注视下工作或学习", "type": "single_choice", "optionGroupName": "LSAS_AVOIDANCE_OPTIONS" },
+        { "id": "lsas_09_fear", "text": "9. [恐惧/焦虑] 在别人注视下写字", "type": "single_choice", "optionGroupName": "LSAS_FEAR_OPTIONS" },
+        { "id": "lsas_09_avoidance", "text": "9. [回避] 在别人注视下写字", "type": "single_choice", "optionGroupName": "LSAS_AVOIDANCE_OPTIONS" },
+        { "id": "lsas_10_fear", "text": "10. [恐惧/焦虑] 给不太熟悉的人打电话", "type": "single_choice", "optionGroupName": "LSAS_FEAR_OPTIONS" },
+        { "id": "lsas_10_avoidance", "text": "10. [回避] 给不太熟悉的人打电话", "type": "single_choice", "optionGroupName": "LSAS_AVOIDANCE_OPTIONS" },
+        { "id": "lsas_11_fear", "text": "11. [恐惧/焦虑] 与不太熟悉的人交谈", "type": "single_choice", "optionGroupName": "LSAS_FEAR_OPTIONS" },
+        { "id": "lsas_11_avoidance", "text": "11. [回避] 与不太熟悉的人交谈", "type": "single_choice", "optionGroupName": "LSAS_AVOIDANCE_OPTIONS" },
+        { "id": "lsas_12_fear", "text": "12. [恐惧/焦虑] 与陌生人见面", "type": "single_choice", "optionGroupName": "LSAS_FEAR_OPTIONS" },
+        { "id": "lsas_12_avoidance", "text": "12. [回避] 与陌生人见面", "type": "single_choice", "optionGroupName": "LSAS_AVOIDANCE_OPTIONS" },
+        { "id": "lsas_13_fear", "text": "13. [恐惧/焦虑] 在公共卫生间小便", "type": "single_choice", "optionGroupName": "LSAS_FEAR_OPTIONS" },
+        { "id": "lsas_13_avoidance", "text": "13. [回避] 在公共卫生间小便", "type": "single_choice", "optionGroupName": "LSAS_AVOIDANCE_OPTIONS" },
+        { "id": "lsas_14_fear", "text": "14. [恐惧/焦虑] 进入大家已经就座的房间", "type": "single_choice", "optionGroupName": "LSAS_FEAR_OPTIONS" },
+        { "id": "lsas_14_avoidance", "text": "14. [回避] 进入大家已经就座的房间", "type": "single_choice", "optionGroupName": "LSAS_AVOIDANCE_OPTIONS" },
+        { "id": "lsas_15_fear", "text": "15. [恐惧/焦虑] 成为大家关注的中心", "type": "single_choice", "optionGroupName": "LSAS_FEAR_OPTIONS" },
+        { "id": "lsas_15_avoidance", "text": "15. [回避] 成为大家关注的中心", "type": "single_choice", "optionGroupName": "LSAS_AVOIDANCE_OPTIONS" },
+        { "id": "lsas_16_fear", "text": "16. [恐惧/焦虑] 在会议或课堂上发言", "type": "single_choice", "optionGroupName": "LSAS_FEAR_OPTIONS" },
+        { "id": "lsas_16_avoidance", "text": "16. [回避] 在会议或课堂上发言", "type": "single_choice", "optionGroupName": "LSAS_AVOIDANCE_OPTIONS" },
+        { "id": "lsas_17_fear", "text": "17. [恐惧/焦虑] 参加书面测试或能力考试", "type": "single_choice", "optionGroupName": "LSAS_FEAR_OPTIONS" },
+        { "id": "lsas_17_avoidance", "text": "17. [回避] 参加书面测试或能力考试", "type": "single_choice", "optionGroupName": "LSAS_AVOIDANCE_OPTIONS" },
+        { "id": "lsas_18_fear", "text": "18. [恐惧/焦虑] 向不太熟悉的人表达不同意见或观点", "type": "single_choice", "optionGroupName": "LSAS_FEAR_OPTIONS" },
+        { "id": "lsas_18_avoidance", "text": "18. [回避] 向不太熟悉的人表达不同意见或观点", "type": "single_choice", "optionGroupName": "LSAS_AVOIDANCE_OPTIONS" },
+        { "id": "lsas_19_fear", "text": "19. [恐惧/焦虑] 直视不太熟悉的人的眼睛", "type": "single_choice", "optionGroupName": "LSAS_FEAR_OPTIONS" },
+        { "id": "lsas_19_avoidance", "text": "19. [回避] 直视不太熟悉的人的眼睛", "type": "single_choice", "optionGroupName": "LSAS_AVOIDANCE_OPTIONS" },
+        { "id": "lsas_20_fear", "text": "20. [恐惧/焦虑] 向一个小组做口头报告", "type": "single_choice", "optionGroupName": "LSAS_FEAR_OPTIONS" },
+        { "id": "lsas_20_avoidance", "text": "20. [回避] 向一个小组做口头报告", "type": "single_choice", "optionGroupName": "LSAS_AVOIDANCE_OPTIONS" },
+        { "id": "lsas_21_fear", "text": "21. [恐惧/焦虑] 尝试与某人搭讪（出于交友或恋爱目的）", "type": "single_choice", "optionGroupName": "LSAS_FEAR_OPTIONS" },
+        { "id": "lsas_21_avoidance", "text": "21. [回避] 尝试与某人搭讪（出于交友或恋爱目的）", "type": "single_choice", "optionGroupName": "LSAS_AVOIDANCE_OPTIONS" },
+        { "id": "lsas_22_fear", "text": "22. [恐惧/焦虑] 把购买的商品退回商店", "type": "single_choice", "optionGroupName": "LSAS_FEAR_OPTIONS" },
+        { "id": "lsas_22_avoidance", "text": "22. [回避] 把购买的商品退回商店", "type": "single_choice", "optionGroupName": "LSAS_AVOIDANCE_OPTIONS" },
+        { "id": "lsas_23_fear", "text": "23. [恐惧/焦虑] 主办或组织一个聚会", "type": "single_choice", "optionGroupName": "LSAS_FEAR_OPTIONS" },
+        { "id": "lsas_23_avoidance", "text": "23. [回避] 主办或组织一个聚会", "type": "single_choice", "optionGroupName": "LSAS_AVOIDANCE_OPTIONS" },
+        { "id": "lsas_24_fear", "text": "24. [恐惧/焦虑] 拒绝推销员的强行推销", "type": "single_choice", "optionGroupName": "LSAS_FEAR_OPTIONS" },
+        { "id": "lsas_24_avoidance", "text": "24. [回避] 拒绝推销员的强行推销", "type": "single_choice", "optionGroupName": "LSAS_AVOIDANCE_OPTIONS" }
+      ]
+    }
+  ]
+}

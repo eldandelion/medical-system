@@ -33,11 +33,13 @@ import { DashboardResponseDto, DoctorMetricsDto } from '../types';
 import { useDashboardActivity } from '../hooks/useDashboardActivity';
 import { mapActivityTypeToUI } from '../utils/activityMapper';
 import { resolveActivityNavigation } from '../utils/activityNavigation';
+import { BlindBehavioralRatingView } from '../components/trial/BlindBehavioralRatingView';
 
 export const DoctorTabs = {
   DASHBOARD: 'Dashboard',
   NOTIFICATIONS: 'Notifications',
   REFERRAL_MANAGEMENT: 'Referral Management',
+  BLIND_RATING: 'Blind Rating',
   SECURITY: 'Security & Consent',
 } as const;
 
@@ -47,6 +49,7 @@ const DOCTOR_TAB_TITLES: Record<DoctorPageName, string> = {
   [DoctorTabs.DASHBOARD]: '控制面板',
   [DoctorTabs.NOTIFICATIONS]: '通知中心',
   [DoctorTabs.REFERRAL_MANAGEMENT]: '转诊管理',
+  [DoctorTabs.BLIND_RATING]: '盲法情境评分',
   [DoctorTabs.SECURITY]: '隐私安全'
 };
 
@@ -188,6 +191,13 @@ export function DoctorPage() {
         );
       case DoctorTabs.REFERRAL_MANAGEMENT:
         return <ReferralManagementView resetToken={lastEvent?.timestamp} userRole="doctor" onReferralSelect={setSelectedItem} selectedReferralId={selectedItem?.id} header={(loading) => <CanvasHeader title={DOCTOR_TAB_TITLES[activePage]} isLoading={loading} />} />;
+      case DoctorTabs.BLIND_RATING:
+        return (
+          <>
+            <CanvasHeader title={DOCTOR_TAB_TITLES[activePage]} />
+            <BlindBehavioralRatingView />
+          </>
+        );
       case DoctorTabs.SECURITY:
         return (
           <>
@@ -274,6 +284,7 @@ export function DoctorPage() {
         <NavItem icon="notifications" label="通知中心" active={activePage === DoctorTabs.NOTIFICATIONS} onClick={() => handlePageChange(DoctorTabs.NOTIFICATIONS)} badge={unreadCount > 0} />
 
         <NavItem icon="assignment_turned_in" label="转诊管理" active={activePage === DoctorTabs.REFERRAL_MANAGEMENT} onClick={() => handlePageChange(DoctorTabs.REFERRAL_MANAGEMENT)} />
+        <NavItem icon="rate_review" label="盲法情境评分" active={activePage === DoctorTabs.BLIND_RATING} onClick={() => handlePageChange(DoctorTabs.BLIND_RATING)} />
         {/* <NavItem icon="security" label="隐私安全" active={activePage === DoctorTabs.SECURITY} onClick={() => handlePageChange(DoctorTabs.SECURITY)} /> */}
       </Sidebar>
 

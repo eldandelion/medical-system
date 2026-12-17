@@ -22,6 +22,7 @@ class AssessmentCatalogLoader(
     private val optionGroups = mutableMapOf<String, List<AssessmentOption>>()
     private val scaleDetailsMap = LinkedHashMap<String, AssessmentScale>()
     private val standaloneSurveysMap = LinkedHashMap<String, AssessmentScale>()
+    private val catalogStandaloneScalesMap = LinkedHashMap<String, AssessmentScale>()
     private val questionToScaleMap = HashMap<String, String>()
 
     @PostConstruct
@@ -35,6 +36,7 @@ class AssessmentCatalogLoader(
             optionGroups.clear()
             scaleDetailsMap.clear()
             standaloneSurveysMap.clear()
+            catalogStandaloneScalesMap.clear()
             questionToScaleMap.clear()
 
             val resolver = PathMatchingResourcePatternResolver(resourceLoader?.classLoader ?: Thread.currentThread().contextClassLoader)
@@ -73,9 +75,14 @@ class AssessmentCatalogLoader(
                 }
             }
 
-            // 2. Load standalone surveys (like demographics_survey.json and general_health_screener.json)
-            loadStandaloneSurvey(resolver, "demographics_survey.json")
-            loadStandaloneSurvey(resolver, "general_health_screener.json")
+            // 2. Load standalone surveys (internal intake sections + standalone trial/clinical scales)
+            loadStandaloneSurvey(resolver, "demographics_survey.json", includeInCatalog = false)
+            loadStandaloneSurvey(resolver, "general_health_screener.json", includeInCatalog = false)
+            loadStandaloneSurvey(resolver, "lsas_sr.json", includeInCatalog = true)
+            loadStandaloneSurvey(resolver, "comm_self_efficacy.json", includeInCatalog = true)
+            loadStandaloneSurvey(resolver, "trial_baseline_covariates.json", includeInCatalog = true)
+            loadStandaloneSurvey(resolver, "trial_post_session_check.json", includeInCatalog = true)
+            loadStandaloneSurvey(resolver, "trial_endpoint_feedback.json", includeInCatalog = true)
 
             // 3. Load assessment batteries (assessment_groups.json)
             val groupsResource = resolver.getResource("classpath:assessments/assessment_groups.json")
@@ -205,7 +212,11 @@ class AssessmentCatalogLoader(
         }
     }
 
-    private fun loadStandaloneSurvey(resolver: PathMatchingResourcePatternResolver, fileName: String) {
+    private fun loadStandaloneSurvey(
+        resolver: PathMatchingResourcePatternResolver,
+        fileName: String,
+        includeInCatalog: Boolean = false
+    ) {
         val resource = resolver.getResource("classpath:assessments/$fileName")
         if (!resource.exists()) {
             return
@@ -217,8 +228,8 @@ class AssessmentCatalogLoader(
                 val title = root.get("title")?.asText() ?: code
                 val subtitle = root.get("subtitle")?.asText()
                 val description = root.get("description")?.asText() ?: ""
-                val durationStr = root.get("duration")?.asText() ?: "10 分钟"
                 val estimatedMinutes = root.get("estimatedMinutes")?.asInt() ?: 10
+                val durationStr = root.get("duration")?.asText() ?: "$estimatedMinutes 分钟"
                 val instructions = root.get("instructions")?.asText() ?: description
 
                 val introItemsList = mutableListOf<ScaleIntroItem>()
@@ -247,6 +258,7 @@ class AssessmentCatalogLoader(
                             for (qNode in qNodes) {
                                 val q = parseQuestionNode(qNode, globalOrder++, secId, secTitle, code, seenIds, code)
                                 secQuestions.add(q)
+                                questionToScaleMap[q.code] = code
                             }
                         }
                         sectionsList.add(
@@ -261,9 +273,27 @@ class AssessmentCatalogLoader(
                             )
                         )
                     }
+                } else if (root.has("questions") && root.get("questions").isArray) {
+                    val secQuestions = mutableListOf<AssessmentQuestion>()
+                    for (qNode in root.get("questions")) {
+                        val q = parseQuestionNode(qNode, globalOrder++, code, title, code, seenIds, code)
+                        secQuestions.add(q)
+                        questionToScaleMap[q.code] = code
+                    }
+                    sectionsList.add(
+                        AssessmentSection(
+                            code = code,
+                            title = title,
+                            subtitle = subtitle,
+                            description = description,
+                            orderNum = 1,
+                            questionCount = secQuestions.size,
+                            questions = Collections.unmodifiableList(secQuestions)
+                        )
+                    )
                 }
 
-                standaloneSurveysMap[code] = AssessmentScale(
+                val scale = AssessmentScale(
                     batteryCode = code,
                     title = title,
                     subtitle = subtitle,
@@ -275,6 +305,10 @@ class AssessmentCatalogLoader(
                     orderNum = standaloneSurveysMap.size + 1,
                     sections = Collections.unmodifiableList(sectionsList)
                 )
+                standaloneSurveysMap[code] = scale
+                if (includeInCatalog) {
+                    catalogStandaloneScalesMap[code] = scale
+                }
             }
         } catch (e: Exception) {
             // Log exception type only: Jackson message embeds the parsed source content
@@ -380,6 +414,8 @@ class AssessmentCatalogLoader(
             ?: standaloneSurveysMap.entries.find { it.key.equals(code, ignoreCase = true) }?.value
 
     fun getScaleDetails(): List<AssessmentScale> = scaleDetailsMap.values.toList()
+
+    fun getCatalogStandaloneScales(): List<AssessmentScale> = catalogStandaloneScalesMap.values.toList()
 
     fun getScaleCodes(): List<String> = scaleDetailsMap.keys.toList()
 

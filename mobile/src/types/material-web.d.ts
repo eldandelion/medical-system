@@ -11,11 +11,17 @@ declare global {
         elevated?: boolean;
         disabled?: boolean;
         'has-icon'?: boolean;
+        hasIcon?: boolean;
+        'always-focusable'?: boolean;
+        onRemove?: (e: Event) => void;
       }, HTMLElement>;
       'md-assist-chip': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
         label?: string;
         elevated?: boolean;
         disabled?: boolean;
+        href?: string;
+        target?: string;
+        'always-focusable'?: boolean;
       }, HTMLElement>;
       'md-icon': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
         filled?: boolean;
@@ -43,6 +49,16 @@ declare global {
         open?: boolean;
         type?: 'alert' | 'full-screen';
         headline?: string;
+        quick?: boolean;
+        'return-value'?: string;
+        returnValue?: string;
+        'no-focus-trap'?: boolean;
+        noFocusTrap?: boolean;
+        onOpen?: (e: Event) => void;
+        onOpened?: (e: Event) => void;
+        onClose?: (e: Event) => void;
+        onClosed?: (e: Event) => void;
+        onCancel?: (e: Event) => void;
       }, HTMLElement>;
       'md-filled-button': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
         disabled?: boolean;
@@ -62,6 +78,7 @@ declare global {
       }, HTMLElement>;
       'md-outlined-text-field': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
         type?: string;
+        name?: string;
         rows?: number;
         label?: string;
         placeholder?: string;
@@ -71,6 +88,9 @@ declare global {
         step?: number | string;
         disabled?: boolean;
         required?: boolean;
+        readOnly?: boolean;
+        readonly?: boolean;
+        pattern?: string;
         'supporting-text'?: string;
         supportingText?: string;
         'suffix-text'?: string;
@@ -89,13 +109,16 @@ declare global {
       }, HTMLElement>;
       'md-outlined-select': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
         label?: string;
+        name?: string;
         value?: string;
         disabled?: boolean;
+        required?: boolean;
         error?: boolean;
         'error-text'?: string;
         errorText?: string;
         'supporting-text'?: string;
         supportingText?: string;
+        onInput?: (e: any) => void;
         onChange?: (e: any) => void;
       }, HTMLElement>;
       'md-select-option': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
@@ -108,7 +131,14 @@ declare global {
       }, HTMLElement>;
       'md-navigation-tab': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
         label?: string;
-        badge?: string;
+        active?: boolean;
+        disabled?: boolean;
+        'show-badge'?: boolean;
+        showBadge?: boolean;
+        'badge-value'?: string;
+        badgeValue?: string;
+        'hide-inactive-label'?: boolean;
+        hideInactiveLabel?: boolean;
         'active-index'?: number;
       }, HTMLElement>;
       'md-tabs': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
@@ -135,6 +165,28 @@ declare global {
         name?: string;
         value?: string;
         disabled?: boolean;
+        required?: boolean;
+        onChange?: (e: any) => void;
+        onInput?: (e: any) => void;
+      }, HTMLElement>;
+      'md-switch': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
+        selected?: boolean;
+        disabled?: boolean;
+        icons?: boolean;
+        'show-only-selected-icon'?: boolean;
+        showOnlySelectedIcon?: boolean;
+        required?: boolean;
+        name?: string;
+        value?: string;
+        onChange?: (e: any) => void;
+        onInput?: (e: any) => void;
+      }, HTMLElement>;
+      'md-list': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement>;
+      'md-list-item': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
+        disabled?: boolean;
+        type?: 'text' | 'button' | 'link';
+        href?: string;
+        target?: string;
       }, HTMLElement>;
       'md-linear-progress': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
         value?: number;

@@ -49,5 +49,45 @@ class ResearchDisabledContextTest {
             context.containsBean("trialPracticeLogController"),
             "research.enabled=false 时 TrialPracticeLogController 不应存在"
         )
+        assertFalse(
+            context.containsBean("trialCandidateService"),
+            "research.enabled=false 时 TrialCandidateService 不应存在"
+        )
+        assertFalse(
+            context.containsBean("trialStudentOnboardingController"),
+            "research.enabled=false 时 TrialStudentOnboardingController 不应存在"
+        )
+        assertFalse(
+            context.containsBean("mistHttpClient"),
+            "research.enabled=false 时 MistHttpClient 不应存在"
+        )
+        assertFalse(
+            context.containsBean("trialSessionService"),
+            "research.enabled=false 时 TrialSessionService 不应存在"
+        )
+        assertFalse(
+            context.containsBean("behavioralTaskService"),
+            "research.enabled=false 时 BehavioralTaskService 不应存在"
+        )
+        assertFalse(
+            context.containsBean("trialHelpAndAuditService"),
+            "research.enabled=false 时 TrialHelpAndAuditService 不应存在"
+        )
+        assertFalse(
+            context.containsBean("trialExportService"),
+            "research.enabled=false 时 TrialExportService 不应存在"
+        )
+        assertFalse(
+            context.containsBean("trialSessionController"),
+            "research.enabled=false 时 TrialSessionController 不应存在"
+        )
+        assertFalse(
+            context.containsBean("trialStudentBehavioralAndHelpController"),
+            "research.enabled=false 时 TrialStudentBehavioralAndHelpController 不应存在"
+        )
+        assertFalse(
+            context.containsBean("trialResearchOperationsController"),
+            "research.enabled=false 时 TrialResearchOperationsController 不应存在"
+        )
     }
 }

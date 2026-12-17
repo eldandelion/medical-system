@@ -13,6 +13,10 @@ import {
   useReferrals,
 } from './contexts/ReferralContext';
 import {
+  NotificationProvider,
+  useOptionalNotifications,
+} from './contexts/NotificationContext';
+import {
   REFERRAL_FILTER_ITEMS,
   ReferralFilter,
 } from './utils/referralConstants';
@@ -20,6 +24,8 @@ import { SnackbarProvider } from './contexts/SnackbarContext';
 import { SegmentedButton } from './components/common/Buttons';
 import { AuthPage } from './pages/AuthPage';
 import { AssessmentsPage } from './pages/AssessmentsPage';
+import { TrialHubPage } from './pages/TrialHubPage';
+import { NotificationsPage } from './pages/NotificationsPage';
 import { ReferralsPage } from './pages/ReferralsPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { TeacherDispatchPage } from './pages/TeacherDispatchPage';
@@ -49,13 +55,19 @@ export function AppContent() {
     loading: referralsLoading,
   } = useReferrals();
 
+  const notificationCtx = useOptionalNotifications();
+  const unreadCount = notificationCtx?.unreadCount ?? 0;
+
   const { isDark, toggleTheme } = useTheme();
   const [activeTab, setActiveTab] = useState(0);
+  const [dailyMeasureDeepLinkOpen, setDailyMeasureDeepLinkOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
   const navBarRef = useRef<HTMLElement | null>(null);
 
   const isTeacher = role === 'TEACHER' || role === 'HEAD_COUNSELLOR';
-  const tabCount = isTeacher ? 4 : 3;
+  const tabCount = isTeacher ? 4 : 5;
+  const maxTab = isTeacher ? 3 : 4;
+  const referralTabIndex = isTeacher ? 2 : 3;
 
   useEffect(() => {
     if (activeTab >= tabCount) {
@@ -82,16 +94,14 @@ export function AppContent() {
     if (!el) return;
     const handler = (e: any) => {
       const newIndex = e.target?.activeIndex ?? e.detail?.activeIndex;
-      const maxTab = isTeacher ? 3 : 2;
       if (typeof newIndex === 'number' && newIndex >= 0 && newIndex <= maxTab) {
         handleTabChange(newIndex);
       }
     };
     el.addEventListener('navigation-bar-change', handler);
     return () => el.removeEventListener('navigation-bar-change', handler);
-  }, [isTeacher]);
+  }, [isTeacher, maxTab, tabCount]);
 
-  const referralTabIndex = isTeacher ? 2 : 1;
   const showAssessmentHeaderFilter = activeTab === 0 && isAssessmentScrolled && totalCount > 1;
   const showReferralHeaderFilter = activeTab === referralTabIndex && isReferralScrolled && referralTotalCount > 0;
 
@@ -183,7 +193,11 @@ export function AppContent() {
                       ? '中南大学 · 心理普查'
                       : isTeacher && activeTab === 1
                       ? '中南大学 · 问卷分发'
-                      : activeTab === (isTeacher ? 2 : 1)
+                      : !isTeacher && activeTab === 1
+                      ? '中南大学 · 自主训练'
+                      : !isTeacher && activeTab === 2
+                      ? '中南大学 · 消息通知'
+                      : activeTab === referralTabIndex
                       ? '中南大学 · 医疗转诊'
                       : '中南大学 · 个人档案'}
                   </span>
@@ -200,7 +214,11 @@ export function AppContent() {
                         : `还有 ${remainingCount} 项任务待完成`
                     ) : isTeacher && activeTab === 1 ? (
                       '发放普查问卷'
-                    ) : activeTab === (isTeacher ? 2 : 1) ? (
+                    ) : !isTeacher && activeTab === 1 ? (
+                      '自主沟通训练'
+                    ) : !isTeacher && activeTab === 2 ? (
+                      unreadCount > 0 ? `还有 ${unreadCount} 条未读消息` : '消息通知'
+                    ) : activeTab === referralTabIndex ? (
                       referralsLoading
                         ? '正在获取转诊记录...'
                         : referralInProgressCount > 0
@@ -236,7 +254,7 @@ export function AppContent() {
       <main
         ref={mainRef}
         className={`w-full max-w-md flex-1 p-4 sm:p-5 pb-24 overflow-y-auto ${
-          activeTab === 0 || activeTab === (isTeacher ? 2 : 1) ? 'pt-0 -mt-[2px]' : 'pt-6 sm:pt-8'
+          activeTab === 0 || activeTab === referralTabIndex ? 'pt-0 -mt-[2px]' : 'pt-6 sm:pt-8'
         }`}
         onScroll={(e) => {
           const top = e.currentTarget.scrollTop;
@@ -246,7 +264,7 @@ export function AppContent() {
             } else if (isAssessmentScrolled && top <= 10) {
               setIsAssessmentScrolled(false);
             }
-          } else if (activeTab === (isTeacher ? 2 : 1)) {
+          } else if (activeTab === referralTabIndex) {
             if (!isReferralScrolled && top > 35) {
               setIsReferralScrolled(true);
             } else if (isReferralScrolled && top <= 10) {
@@ -256,10 +274,23 @@ export function AppContent() {
         }}
       >
         {activeTab === 0 ? (
-          <AssessmentsPage />
+          <AssessmentsPage onNavigateToTrialHub={() => handleTabChange(1)} />
         ) : isTeacher && activeTab === 1 ? (
           <TeacherDispatchPage />
-        ) : activeTab === (isTeacher ? 2 : 1) ? (
+        ) : !isTeacher && activeTab === 1 ? (
+          <TrialHubPage
+            openDailyMeasureOnMount={dailyMeasureDeepLinkOpen}
+            onDailyMeasureHandled={() => setDailyMeasureDeepLinkOpen(false)}
+          />
+        ) : !isTeacher && activeTab === 2 ? (
+          <NotificationsPage
+            onOpenDailyMeasure={() => {
+              setDailyMeasureDeepLinkOpen(true);
+              handleTabChange(1);
+            }}
+            onNavigateTab={handleTabChange}
+          />
+        ) : activeTab === referralTabIndex ? (
           <ReferralsPage />
         ) : (
           <ProfilePage />
@@ -293,7 +324,7 @@ export function AppContent() {
             </md-icon>
             <md-icon slot="inactive-icon">assignment</md-icon>
           </md-navigation-tab>
-          {isTeacher && (
+          {isTeacher ? (
             <md-navigation-tab
               label="发放问卷"
               onClick={() => handleTabChange(1)}
@@ -303,10 +334,33 @@ export function AppContent() {
               </md-icon>
               <md-icon slot="inactive-icon">send</md-icon>
             </md-navigation-tab>
+          ) : (
+            <>
+              <md-navigation-tab
+                label="自主训练"
+                onClick={() => handleTabChange(1)}
+              >
+                <md-icon slot="active-icon" filled style={{ fontVariationSettings: "'FILL' 1" } as any}>
+                  psychology
+                </md-icon>
+                <md-icon slot="inactive-icon">psychology</md-icon>
+              </md-navigation-tab>
+              <md-navigation-tab
+                label="消息通知"
+                show-badge={unreadCount > 0}
+                badge-value={unreadCount > 99 ? '99+' : String(unreadCount)}
+                onClick={() => handleTabChange(2)}
+              >
+                <md-icon slot="active-icon" filled style={{ fontVariationSettings: "'FILL' 1" } as any}>
+                  notifications
+                </md-icon>
+                <md-icon slot="inactive-icon">notifications</md-icon>
+              </md-navigation-tab>
+            </>
           )}
           <md-navigation-tab
             label={isTeacher ? "转诊进度" : "就医转诊"}
-            onClick={() => handleTabChange(isTeacher ? 2 : 1)}
+            onClick={() => handleTabChange(referralTabIndex)}
           >
             <md-icon slot="active-icon" filled style={{ fontVariationSettings: "'FILL' 1" } as any}>
               medical_services
@@ -315,7 +369,7 @@ export function AppContent() {
           </md-navigation-tab>
           <md-navigation-tab
             label="个人中心"
-            onClick={() => handleTabChange(isTeacher ? 3 : 2)}
+            onClick={() => handleTabChange(isTeacher ? 3 : 4)}
           >
             <md-icon slot="active-icon" filled style={{ fontVariationSettings: "'FILL' 1" } as any}>
               account_circle
@@ -335,7 +389,9 @@ export function StudentApp() {
         <AuthProvider>
           <AssessmentProvider>
             <ReferralProvider>
-              <AppContent />
+              <NotificationProvider>
+                <AppContent />
+              </NotificationProvider>
             </ReferralProvider>
           </AssessmentProvider>
         </AuthProvider>

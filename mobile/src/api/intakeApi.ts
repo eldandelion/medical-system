@@ -294,6 +294,454 @@ export interface SubmitScaleResponse {
   completedAt: string;
 }
 
+// ---------------------------------------------------------------------------
+// Notification DTOs
+// ---------------------------------------------------------------------------
+
+export type NotificationPayloadValue = string | number | boolean | string[] | null | undefined;
+
+export interface NotificationDto {
+  id: number;
+  userId: number;
+  messageCode: string;
+  payload: Record<string, NotificationPayloadValue>;
+  isRead: boolean;
+  createdAt: string;
+  actionType: string;
+  actionTargetId: number | null;
+  isActionAvailable: boolean;
+  canCreateReferral?: boolean | null;
+}
+
+// ---------------------------------------------------------------------------
+// MIST Trial Domain DTOs
+// ---------------------------------------------------------------------------
+
+export type TrialCandidateStatus =
+  | 'SCREENED_INELIGIBLE'
+  | 'CONSENTED'
+  | 'DEFERRED'
+  | 'BASELINE_PENDING'
+  | 'RANDOMIZED'
+  | 'ACTIVE'
+  | 'DROPPED_OUT'
+  | 'COMPLETED';
+
+export type TrialArm = 'MIST' | 'CONTROL';
+
+export type DailyMeasureStatus = 'ASSIGNED' | 'COMPLETED';
+
+export type AssessmentStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED';
+
+export type TrialSessionAction = 'PAUSE' | 'RESUME' | 'SKIP' | 'ABANDON' | 'COMPLETE';
+
+export type TrialSessionState = 'ACTIVE' | 'PAUSED' | 'SKIPPED' | 'ABANDONED' | 'COMPLETED';
+
+export type BehavioralTaskTimepoint = 'BASELINE' | 'ENDPOINT';
+
+export type BehavioralTaskStatus = 'SUBMITTED';
+
+export type SupportCategory = 'TECHNICAL' | 'PROFESSIONAL' | 'OTHER';
+
+export type TrialHelpRequestStatus = 'OPEN' | 'IN_PROGRESS' | 'RESOLVED';
+
+export type TrialAnswerValue = string | number | boolean | string[] | null;
+
+export interface TrialOnboardingStatusDto {
+  status?: TrialCandidateStatus | null;
+  consentAccepted: boolean;
+  consentedAt?: string | null;
+  consentVersion?: string | null;
+  lsasTotalScore?: number | null;
+  lsasFearScore?: number | null;
+  lsasAvoidanceScore?: number | null;
+  meetsLsasThreshold?: boolean | null;
+  lsasAssignmentId?: number | null;
+  baselineCovariatesCompleted: boolean;
+  day1BehavioralTaskCompleted: boolean;
+  eligibleForRandomization: boolean;
+  studyCode?: string | null;
+  aliasDisplay?: string | null;
+  trialArm?: TrialArm | null;
+  enrollmentId?: number | null;
+  randomizedAt?: string | null;
+  deferralReason?: string | null;
+  deferredAt?: string | null;
+  dropoutReason?: string | null;
+  dropoutStage?: string | null;
+  droppedAt?: string | null;
+}
+
+export interface TrialAssessmentOptionDto {
+  value: string | number | boolean;
+  label: string;
+  hasTextInput?: boolean;
+  textInputPlaceholder?: string | null;
+  textInputLabel?: string | null;
+}
+
+export interface TrialAssessmentQuestionDto {
+  id: string;
+  text: string;
+  orderNum?: number | null;
+  type: string;
+  field?: string | null;
+  placeholder?: string | null;
+  min?: number | null;
+  max?: number | null;
+  step?: number | null;
+  unit?: string | null;
+  minLabel?: string | null;
+  maxLabel?: string | null;
+  icon?: string | null;
+  zeroOptionLabel?: string | null;
+  sectionCode?: string | null;
+  sectionTitle?: string | null;
+  options?: TrialAssessmentOptionDto[] | null;
+}
+
+export interface TrialAssessmentSectionDto {
+  id: string;
+  title: string;
+  subtitle?: string | null;
+  description?: string | null;
+  questionCount: number;
+  orderNum: number;
+  questions: TrialAssessmentQuestionDto[];
+}
+
+export interface AssignedByDto {
+  name: string;
+  initial: string;
+}
+
+export interface AssessmentDetailsDto {
+  id: number;
+  title: string;
+  subtitle?: string | null;
+  batteryCode: string;
+  assignedBy: AssignedByDto;
+  duration: string;
+  status: AssessmentStatus;
+  sections: TrialAssessmentSectionDto[];
+  requiredQuestionIds: string[];
+  savedAnswers?: Record<string, TrialAnswerValue> | null;
+  questions?: TrialAssessmentQuestionDto[] | null;
+}
+
+export interface TrialAssessmentPrepareResponseDto {
+  assignmentId: number;
+  timepoint: string;
+  scaleCode: string;
+  status: AssessmentStatus;
+  assessment: AssessmentDetailsDto;
+}
+
+export interface TrialAssessmentSubmitResponseDto {
+  success: boolean;
+  assignmentId: number;
+  timepoint: string;
+  scaleCode: string;
+  status: string;
+  totalQuestionsAnswered: number;
+  completedAt: string;
+  onboarding?: TrialOnboardingStatusDto | null;
+}
+
+export interface ControlNpcTurnDto {
+  turnNumber: number;
+  npcName: string;
+  npcText: string;
+}
+
+export interface ControlPresetOptionDto {
+  id: string;
+  turnNumber: number;
+  label: string;
+  text: string;
+}
+
+export interface ControlRepracticeStepDto {
+  step: number;
+  instruction: string;
+}
+
+export interface ControlScriptScenarioDto {
+  dayNumber: number;
+  practiceNumber: number;
+  theme: string;
+  title: string;
+  scenarioContext: string;
+  fixedPrompt: string;
+  npcTurns: ControlNpcTurnDto[];
+  presetReplyOptions: ControlPresetOptionDto[];
+  fixedChecklist: string[];
+  repracticeSteps: ControlRepracticeStepDto[];
+}
+
+export interface TrialSessionTranscriptTurnDto {
+  turnNumber: number;
+  userText: string;
+  npcText: string;
+  userStrategy?: string | null;
+  strategySort?: string | null;
+  botEmotion?: string | null;
+  promptVersion?: string | null;
+  presetOptionId?: string | null;
+  timestamp: string;
+}
+
+export interface TrialSessionCoachingEntryDto {
+  turnNumber: number;
+  currentStage?: number | null;
+  score?: number | null;
+  goalContent?: string | null;
+  strategyName?: string | null;
+  strategyDescription?: string | null;
+  exampleSentence?: string | null;
+  checklist: string[];
+  fixedPrompt?: string | null;
+  requestedAt: string;
+}
+
+export interface TrialPracticeSessionDto {
+  id: number;
+  studyCode: string;
+  trialArm: TrialArm;
+  trialDay: number;
+  practiceNumber: number;
+  sessionDate: string;
+  scenarioTitle: string;
+  state: TrialSessionState;
+  mistConversationId?: string | null;
+  transcript: TrialSessionTranscriptTurnDto[];
+  coachingHistory: TrialSessionCoachingEntryDto[];
+  report?: Record<string, unknown> | null;
+  firstResponse?: string | null;
+  promptAdopted?: boolean | null;
+  repracticeCount: number;
+  repracticeOutcome?: string | null;
+  activeSeconds: number;
+  technicalIssueSeconds: number;
+  hadTechnicalIssue: boolean;
+  postMood?: number | null;
+  postBurden?: number | null;
+  lastClientEventAt?: string | null;
+  controlScript?: ControlScriptScenarioDto | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TrialSessionTurnRequestDto {
+  userText?: string;
+  presetOptionId?: string;
+  firstResponse?: string;
+  promptAdopted?: boolean;
+  activeSeconds?: number;
+  activeSecondsDelta?: number;
+  technicalIssueSeconds?: number;
+  technicalIssueSecondsDelta?: number;
+  clientEventAt?: string;
+  idempotencyKey?: string;
+}
+
+export interface TrialSessionCoachingRequestDto {
+  activeSeconds?: number;
+  activeSecondsDelta?: number;
+  technicalIssueSeconds?: number;
+  technicalIssueSecondsDelta?: number;
+  clientEventAt?: string;
+  idempotencyKey?: string;
+}
+
+export interface TrialSessionReportRequestDto {
+  postMood?: number;
+  postBurden?: number;
+  activeSeconds?: number;
+  activeSecondsDelta?: number;
+  technicalIssueSeconds?: number;
+  technicalIssueSecondsDelta?: number;
+  clientEventAt?: string;
+  idempotencyKey?: string;
+}
+
+export interface TrialSessionRepracticeRequestDto {
+  repracticeOutcome?: string;
+  note?: string;
+  activeSeconds?: number;
+  activeSecondsDelta?: number;
+  technicalIssueSeconds?: number;
+  technicalIssueSecondsDelta?: number;
+  clientEventAt?: string;
+}
+
+export interface TrialSessionStateRequestDto {
+  action: TrialSessionAction;
+  postMood?: number;
+  postBurden?: number;
+  firstResponse?: string;
+  promptAdopted?: boolean;
+  repracticeOutcome?: string;
+  activeSeconds?: number;
+  activeSecondsDelta?: number;
+  technicalIssueSeconds?: number;
+  technicalIssueSecondsDelta?: number;
+  clientEventAt?: string;
+}
+
+export interface TrialTimelineAssessmentStatusDto {
+  timepoint: string;
+  scaleCode: string;
+  assignmentId?: number | null;
+  status?: AssessmentStatus | null;
+}
+
+export interface TrialTimelinePracticeSlotDto {
+  dayNumber: number;
+  practiceNumber: number;
+  theme: string;
+  scenarioTitle: string;
+  unlocked: boolean;
+  session?: TrialPracticeSessionDto | null;
+}
+
+export interface TrialTimelineBehavioralTaskSlotDto {
+  timepoint: string;
+  dayNumber: number;
+  scenarioCode: string;
+  title: string;
+  unlocked: boolean;
+  status?: BehavioralTaskStatus | null;
+  blindToken?: string | null;
+}
+
+export interface TrialDailyLogDto {
+  id: number;
+  studentId: number;
+  trialDay: number;
+  logDate: string;
+  trialArm: TrialArm;
+  status: DailyMeasureStatus;
+  measureVersion: string;
+  q1MoodScore?: number | null;
+  q2HadOpportunity?: boolean | null;
+  q3Avoided?: boolean | null;
+  q4TensionScore?: number | null;
+  answeredAt?: string | null;
+}
+
+export interface TrialTimelineDto {
+  enrolled: boolean;
+  candidateStatus?: TrialCandidateStatus | null;
+  studyCode?: string | null;
+  aliasDisplay?: string | null;
+  trialArm?: TrialArm | null;
+  startDate?: string | null;
+  currentTrialDay: number;
+  strictDayLock: boolean;
+  onboardingCompleted: boolean;
+  endpointUnlocked: boolean;
+  practiceSlots: TrialTimelinePracticeSlotDto[];
+  behavioralTasks: TrialTimelineBehavioralTaskSlotDto[];
+  todayDailyMeasure?: TrialDailyLogDto | null;
+  dailyMeasuresCompleted: number;
+  dailyMeasuresAssigned: number;
+  baselineAssessments: TrialTimelineAssessmentStatusDto[];
+  endpointAssessments: TrialTimelineAssessmentStatusDto[];
+}
+
+export interface TrialDailyMeasureItemDto {
+  id: string;
+  scope: string;
+  prompt: string;
+  type: string;
+  min: number;
+  max: number;
+  anchors: string[];
+  conditionalOn?: string | null;
+}
+
+export interface TrialDailyMeasureDefinitionDto {
+  measureVersion: string;
+  items: TrialDailyMeasureItemDto[];
+  countingGuidance: string;
+  guidance: string;
+}
+
+export interface TrialDailyLogSubmitDto {
+  q1MoodScore?: number | null;
+  q2HadOpportunity?: boolean | null;
+  q3Avoided?: boolean | null;
+  q4TensionScore?: number | null;
+}
+
+export interface BehavioralRubricLevelDto {
+  score: number;
+  label: string;
+}
+
+export interface BehavioralRubricCriterionDto {
+  id: string;
+  name: string;
+  description: string;
+  maxScore: number;
+  levels: BehavioralRubricLevelDto[];
+}
+
+export interface BehavioralRubricDto {
+  totalMax: number;
+  criteria: BehavioralRubricCriterionDto[];
+}
+
+export interface BehavioralTaskSubmissionDto {
+  taskId: number;
+  blindToken: string;
+  timepoint: BehavioralTaskTimepoint;
+  scenarioCode: string;
+  turn1UserText: string;
+  turn1NpcReply: string;
+  turn2UserText: string;
+  turn2NpcReply: string;
+  status: BehavioralTaskStatus;
+  submittedAt: string;
+}
+
+export interface BehavioralTaskDefinitionResponseDto {
+  timepoint: string;
+  dayNumber: number;
+  scenarioCode: string;
+  title: string;
+  prompt: string;
+  turn1FixedNpcReply: string;
+  turn2ClosingNpcReply: string;
+  rubric: BehavioralRubricDto;
+  submitted: boolean;
+  submission?: BehavioralTaskSubmissionDto | null;
+}
+
+export interface TrialHelpRequestCreateDto {
+  category: SupportCategory;
+  description: string;
+  trialDay?: number;
+  sessionId?: number;
+}
+
+export interface TrialHelpRequestDto {
+  id: number;
+  studyCode?: string | null;
+  aliasDisplay?: string | null;
+  trialDay?: number | null;
+  sessionId?: number | null;
+  category: SupportCategory;
+  description: string;
+  status: TrialHelpRequestStatus;
+  handlingOutcome?: string | null;
+  responseMinutes?: number | null;
+  handledByStaffId?: number | null;
+  createdAt: string;
+  resolvedAt?: string | null;
+}
+
 const TOKEN_KEY = 'mobile_intake_token';
 
 export const tokenStorage = {
@@ -453,4 +901,154 @@ export const intakeApi = {
         dueDate: dueDate || undefined,
       }),
     }),
+
+  // Notifications
+  getNotifications: () => request<NotificationDto[]>('/api/notifications'),
+
+  markNotificationRead: (id: number) =>
+    request<void>(`/api/notifications/${id}/read`, {
+      method: 'PATCH',
+    }),
+
+  markAllNotificationsRead: () =>
+    request<void>('/api/notifications/read-all', {
+      method: 'PATCH',
+    }),
+
+  // Trial Onboarding
+  getOnboardingStatus: () => request<TrialOnboardingStatusDto>('/api/trial/onboarding/status'),
+
+  recordTrialConsent: (accepted: boolean, consentVersion?: string) =>
+    request<TrialOnboardingStatusDto>('/api/trial/onboarding/consent', {
+      method: 'POST',
+      body: JSON.stringify({
+        accepted,
+        ...(consentVersion ? { consentVersion } : {}),
+      }),
+    }),
+
+  syncTrialScreening: (lsasAssignmentId?: number) =>
+    request<TrialOnboardingStatusDto>('/api/trial/onboarding/screening-sync', {
+      method: 'POST',
+      body: JSON.stringify(lsasAssignmentId !== undefined ? { lsasAssignmentId } : {}),
+    }),
+
+  randomizeTrial: (startDate?: string) =>
+    request<TrialOnboardingStatusDto>('/api/trial/onboarding/randomize', {
+      method: 'POST',
+      body: JSON.stringify(startDate ? { startDate } : {}),
+    }),
+
+  // Repeat Trial Assessments
+  prepareTrialAssessment: (timepoint: string, code: string) =>
+    request<TrialAssessmentPrepareResponseDto>(
+      `/api/trial/assessments/${encodeURIComponent(timepoint)}/${encodeURIComponent(code)}/prepare`,
+      { method: 'POST' }
+    ),
+
+  submitTrialAssessment: (
+    timepoint: string,
+    code: string,
+    answers: Record<string, TrialAnswerValue>
+  ) =>
+    request<TrialAssessmentSubmitResponseDto>(
+      `/api/trial/assessments/${encodeURIComponent(timepoint)}/${encodeURIComponent(code)}/submit`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ answers }),
+      }
+    ),
+
+  // Trial Sessions & Timeline
+  getTrialTimeline: () => request<TrialTimelineDto>('/api/trial/sessions/timeline'),
+
+  startTrialSession: (dayNumber: number, practiceNumber?: number) =>
+    request<TrialPracticeSessionDto>('/api/trial/sessions/start', {
+      method: 'POST',
+      body: JSON.stringify({
+        trialDay: dayNumber,
+        ...(practiceNumber !== undefined ? { practiceNumber } : {}),
+      }),
+    }),
+
+  submitTrialTurn: (sessionId: number, payload: TrialSessionTurnRequestDto) =>
+    request<TrialPracticeSessionDto>(`/api/trial/sessions/${sessionId}/turn`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  requestTrialCoaching: (sessionId: number, payload?: TrialSessionCoachingRequestDto) =>
+    request<TrialPracticeSessionDto>(`/api/trial/sessions/${sessionId}/coaching`, {
+      method: 'POST',
+      body: JSON.stringify(payload ?? {}),
+    }),
+
+  requestTrialReport: (sessionId: number, payload?: TrialSessionReportRequestDto) =>
+    request<TrialPracticeSessionDto>(`/api/trial/sessions/${sessionId}/report`, {
+      method: 'POST',
+      body: JSON.stringify(payload ?? {}),
+    }),
+
+  recordTrialRepractice: (
+    sessionId: number,
+    outcome?: string,
+    payload?: Omit<TrialSessionRepracticeRequestDto, 'repracticeOutcome'>
+  ) =>
+    request<TrialPracticeSessionDto>(`/api/trial/sessions/${sessionId}/repractice`, {
+      method: 'POST',
+      body: JSON.stringify({
+        ...(outcome !== undefined ? { repracticeOutcome: outcome } : {}),
+        ...(payload ?? {}),
+      }),
+    }),
+
+  updateTrialSessionState: (sessionId: number, payload: TrialSessionStateRequestDto) =>
+    request<TrialPracticeSessionDto>(`/api/trial/sessions/${sessionId}/state`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  // Daily Short Measure
+  getDailyMeasureDefinition: () =>
+    request<TrialDailyMeasureDefinitionDto>('/api/trial/daily-measure/definition'),
+
+  getTodayDailyMeasure: () =>
+    request<TrialDailyLogDto | null>('/api/trial/daily-measure/today'),
+
+  getDailyMeasureHistory: () =>
+    request<TrialDailyLogDto[]>('/api/trial/daily-measure/history'),
+
+  submitDailyMeasureLog: (payload: TrialDailyLogSubmitDto, date?: string) =>
+    request<TrialDailyLogDto>(
+      date ? `/api/trial/daily-measure/log?date=${encodeURIComponent(date)}` : '/api/trial/daily-measure/log',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  // Behavioral Tasks
+  getBehavioralTaskDefinition: (timepoint: string) =>
+    request<BehavioralTaskDefinitionResponseDto>(
+      `/api/trial/behavioral-tasks/${encodeURIComponent(timepoint)}`
+    ),
+
+  submitBehavioralTask: (timepoint: string, turn1UserText: string, turn2UserText: string) =>
+    request<BehavioralTaskSubmissionDto>(
+      `/api/trial/behavioral-tasks/${encodeURIComponent(timepoint)}`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ turn1UserText, turn2UserText }),
+      }
+    ),
+
+  // Help Requests
+  submitTrialHelpRequest: (payload: TrialHelpRequestCreateDto) =>
+    request<TrialHelpRequestDto>('/api/trial/help-requests', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getMyTrialHelpRequests: () =>
+    request<TrialHelpRequestDto[]>('/api/trial/help-requests/mine'),
 };
