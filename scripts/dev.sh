@@ -109,12 +109,11 @@ if ! docker info >/dev/null 2>&1; then
   exit 1
 fi
 
-echo -e "${YELLOW}[1/4] Checking shared infrastructure (MySQL & MinIO)...${NC}"
+echo -e "${YELLOW}[1/4] Checking shared infrastructure (MySQL, MinIO & MIST)...${NC}"
 cd "$ROOT_DIR"
-if ! docker ps --format "{{.Names}}" | grep -q "medical-system-db" || ! docker ps --format "{{.Names}}" | grep -q "medical-system-minio"; then
-  echo -e "${YELLOW}Starting db, minio, and minio-init containers...${NC}"
-  docker compose -p medical-system up -d db minio minio-init
-fi
+# Local dev usually has no AxonHub key; let MIST boot so /health passes and chat returns a clear 503 until AXONHUB_API_KEY is set.
+export MIST_ALLOW_UNCONFIGURED_LLM="${MIST_ALLOW_UNCONFIGURED_LLM:-true}"
+docker compose -p medical-system up -d db minio minio-init mist
 
 echo -e "${YELLOW}[2/4] Verifying MySQL connection on port 3307...${NC}"
 MAX_RETRIES=30
@@ -162,6 +161,7 @@ if [ "$RUN_BACKEND" = true ]; then
   cd "$ROOT_DIR/backend"
   SERVER_PORT="$BACKEND_PORT" \
   SPRING_DATASOURCE_URL="jdbc:mysql://localhost:3307/${DB_NAME}?useSSL=false&allowPublicKeyRetrieval=true" \
+  MIST_BASE_URL="${MIST_BASE_URL:-http://localhost:8765}" \
   ./mvnw spring-boot:run &
   BE_PID=$!
 fi
