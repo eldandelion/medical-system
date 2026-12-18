@@ -94,7 +94,7 @@ const expectPersonalDetailsRowStyle = (row: Element | null, radiusClass: string)
   expect(row).not.toBeNull();
   const el = row as HTMLElement;
   expect(el.className).toContain('grouped-info-row');
-  expect(el.className).toContain('bg-[var(--md-sys-color-surface)]');
+  expect(el.className).toContain('bg-[var(--md-sys-color-surface-container)]');
   expect(el.className).toContain('px-4');
   expect(el.className).toContain('py-3.5');
   expect(el.className).toContain('min-h-[56px]');
@@ -114,7 +114,7 @@ const expectRowButtonDisabled = (
   expect(buttonEl?.hasAttribute('disabled')).toBe(disabled);
 };
 
-const expectNeutralTaskIcon = (
+const expectTaskIconInheritsOnColor = (
   container: Element | null,
   label: string,
   buttonTag: string
@@ -124,9 +124,7 @@ const expectNeutralTaskIcon = (
   expect(buttonEl).not.toBeNull();
   const iconEl = buttonEl?.querySelector('md-icon[slot="icon"]');
   expect(iconEl).not.toBeNull();
-  expect(iconEl?.getAttribute('style')).toContain(
-    'color: var(--md-sys-color-on-surface-variant)'
-  );
+  expect(iconEl?.getAttribute('style')).toContain('color: inherit');
 };
 
 describe('TrialHubPage', () => {
@@ -233,7 +231,7 @@ describe('TrialHubPage', () => {
     expectPersonalDetailsRowStyle(baselineTaskRow, 'rounded-t-[20px] rounded-b-[4px]');
     expect(baselineTaskRow?.textContent).toContain('已完成提交');
     expectRowButtonDisabled(baselineTaskRow, '开始任务', 'md-filled-tonal-button', true);
-    expectNeutralTaskIcon(baselineTaskRow, '开始任务', 'md-filled-tonal-button');
+    expectTaskIconInheritsOnColor(baselineTaskRow, '开始任务', 'md-filled-tonal-button');
 
     const baselineRow = screen.getByText('LSAS-SR 社交焦虑量表').closest('.grouped-info-row');
     expectPersonalDetailsRowStyle(baselineRow, 'rounded-t-[4px] rounded-b-[20px]');
@@ -252,7 +250,7 @@ describe('TrialHubPage', () => {
     expect(currentDayCard.firstElementChild?.querySelector('[role="img"]')).toBeNull();
     expect(within(currentDayCard).queryByText('未开始')).toBeNull();
     expectRowButtonDisabled(currentDayCard, '开始任务', 'md-filled-button', false);
-    expectNeutralTaskIcon(currentDayCard, '开始任务', 'md-filled-button');
+    expectTaskIconInheritsOnColor(currentDayCard, '开始任务', 'md-filled-button');
 
     // Locked practice card renders a disabled 开始任务 button instead of a lock icon/footer note
     const lockedPracticeCard = screen
@@ -263,7 +261,7 @@ describe('TrialHubPage', () => {
     expect(screen.queryByText('尚未解锁')).toBeNull();
     expect(screen.queryByText(/第 4 天开放/)).toBeNull();
     expectRowButtonDisabled(lockedPracticeCard, '开始任务', 'md-filled-button', true);
-    expectNeutralTaskIcon(lockedPracticeCard, '开始任务', 'md-filled-button');
+    expectTaskIconInheritsOnColor(lockedPracticeCard, '开始任务', 'md-filled-button');
 
     // Locked Day 7 header shows no corner status icon; rows render disabled per-task buttons
     const day7Card = screen
@@ -282,7 +280,7 @@ describe('TrialHubPage', () => {
     expectPersonalDetailsRowStyle(endpointTaskRow, 'rounded-t-[20px] rounded-b-[4px]');
     expect(endpointTaskRow?.textContent).toContain('2 轮情境迁移任务');
     expectRowButtonDisabled(endpointTaskRow, '开始任务', 'md-filled-tonal-button', true);
-    expectNeutralTaskIcon(endpointTaskRow, '开始任务', 'md-filled-tonal-button');
+    expectTaskIconInheritsOnColor(endpointTaskRow, '开始任务', 'md-filled-tonal-button');
 
     const endpointSurveyRow = screen
       .getByText('7 天训练体验与反馈问卷')
@@ -365,7 +363,7 @@ describe('TrialHubPage', () => {
     expect(within(card).queryByText('已完成')).toBeNull();
     expect(within(card).queryByText('查看复盘')).toBeNull();
     expectRowButtonDisabled(card, '开始任务', 'md-filled-button', true);
-    expectNeutralTaskIcon(card, '开始任务', 'md-filled-button');
+    expectTaskIconInheritsOnColor(card, '开始任务', 'md-filled-button');
   });
 
   it('keeps Day 7 endpoint buttons rendered but disabled when tasks are done', async () => {
@@ -397,7 +395,7 @@ describe('TrialHubPage', () => {
     expect(within(endpointTaskRow).queryByRole('img', { name: '已完成' })).toBeNull();
     expect(within(endpointTaskRow).getByText('已完成提交')).toBeDefined();
     expectRowButtonDisabled(endpointTaskRow, '开始任务', 'md-filled-tonal-button', true);
-    expectNeutralTaskIcon(endpointTaskRow, '开始任务', 'md-filled-tonal-button');
+    expectTaskIconInheritsOnColor(endpointTaskRow, '开始任务', 'md-filled-tonal-button');
 
     const endpointSurveyRow = screen
       .getByText('7 天训练体验与反馈问卷')
@@ -436,7 +434,7 @@ describe('TrialHubPage', () => {
       .closest('.grouped-info-row');
     expect(baselineTaskRow?.textContent).toContain('2 轮情境迁移任务');
     expectRowButtonDisabled(baselineTaskRow, '开始任务', 'md-filled-tonal-button', false);
-    expectNeutralTaskIcon(baselineTaskRow, '开始任务', 'md-filled-tonal-button');
+    expectTaskIconInheritsOnColor(baselineTaskRow, '开始任务', 'md-filled-tonal-button');
 
     const baselinePendingRow = screen
       .getByText('社交沟通自我效能感量表')
@@ -456,7 +454,7 @@ describe('TrialHubPage', () => {
       .closest('.grouped-info-row');
     expect(endpointTaskRow?.textContent).toContain('2 轮情境迁移任务');
     expectRowButtonDisabled(endpointTaskRow, '开始任务', 'md-filled-tonal-button', false);
-    expectNeutralTaskIcon(endpointTaskRow, '开始任务', 'md-filled-tonal-button');
+    expectTaskIconInheritsOnColor(endpointTaskRow, '开始任务', 'md-filled-tonal-button');
   });
 
   it('renders onboarding gate container borderless with assessment-matched rounded-2xl corners and hides study info row without assignment', async () => {

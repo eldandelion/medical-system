@@ -359,7 +359,7 @@ describe('MistTrainingWorkspace', () => {
     expect(screen.queryByLabelText('人工求助')).toBeNull();
     expect(screen.queryByText('人工求助')).toBeNull();
     const helpButton = screen.getByLabelText('帮助');
-    expect(helpButton.tagName.toLowerCase()).toBe('md-outlined-icon-button');
+    expect(helpButton.tagName.toLowerCase()).toBe('md-icon-button');
     expect(helpButton.getAttribute('title')).toBe('帮助');
     expect(helpButton.querySelector('md-icon')?.textContent).toBe('help');
 

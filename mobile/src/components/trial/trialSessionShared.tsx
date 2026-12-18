@@ -4,11 +4,13 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   TrialPracticeSessionDto,
   TrialSessionAction,
   TrialSessionState,
 } from '../../api/intakeApi';
+import { DestructiveButton } from '../common/DestructiveButton';
 import { OutlinedButton, SecondaryButton } from '../common/Buttons';
 
 export function formatDuration(totalSeconds: number): string {
@@ -574,6 +576,51 @@ export const PracticeSessionHeader: React.FC<PracticeSessionHeaderProps> = ({
 }) => {
   const isTerminal = session.state === 'SKIPPED' || session.state === 'ABANDONED';
   const isCompleted = session.state === 'COMPLETED';
+  const [confirmAbandonOpen, setConfirmAbandonOpen] = useState(false);
+  const abandonDialogRef = useRef<HTMLDivElement>(null);
+  const abandonDescriptionId = React.useId();
+
+  useEffect(() => {
+    if (!confirmAbandonOpen) return;
+    const dialog = abandonDialogRef.current;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    // Material Web hosts only become focusable after custom-element upgrade.
+    const focusRaf = requestAnimationFrame(() => {
+      dialog?.querySelector<HTMLElement>('md-outlined-button')?.focus();
+    });
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setConfirmAbandonOpen(false);
+        return;
+      }
+      if (e.key !== 'Tab' || !dialog) return;
+      const focusables = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'button, md-outlined-button, md-filled-button, [tabindex]:not([tabindex="-1"])'
+        )
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || !dialog.contains(active))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (active === last || !dialog.contains(active))) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => {
+      cancelAnimationFrame(focusRaf);
+      window.removeEventListener('keydown', handleKeyDown, true);
+      previouslyFocused?.focus?.();
+    };
+  }, [confirmAbandonOpen]);
 
   return (
     <header className="shrink-0 bg-[var(--md-sys-color-surface)] px-4 py-3 space-y-2.5">
@@ -592,14 +639,14 @@ export const PracticeSessionHeader: React.FC<PracticeSessionHeaderProps> = ({
           </div>
         </div>
 
-        <md-outlined-icon-button
+        <md-icon-button
           onClick={onOpenHelp}
           aria-label="帮助"
           title="帮助"
           className="cursor-pointer shrink-0"
         >
           <md-icon>help</md-icon>
-        </md-outlined-icon-button>
+        </md-icon-button>
       </div>
 
       {children}
@@ -642,7 +689,7 @@ export const PracticeSessionHeader: React.FC<PracticeSessionHeaderProps> = ({
               className="h-8 min-h-[32px] px-3 text-xs rounded-full"
               iconSize="16px"
               disabled={stateUpdating}
-              onClick={() => onStateAction('ABANDON')}
+              onClick={() => setConfirmAbandonOpen(true)}
             />
           </>
         )}
@@ -655,6 +702,53 @@ export const PracticeSessionHeader: React.FC<PracticeSessionHeaderProps> = ({
           练习 {formatDuration(activeSeconds)}
         </span>
       </div>
+
+      {confirmAbandonOpen &&
+        createPortal(
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
+            <div
+              className="absolute inset-0 bg-[var(--md-sys-color-scrim,#000)]/40"
+              aria-hidden="true"
+              onClick={() => setConfirmAbandonOpen(false)}
+            />
+            <div
+              ref={abandonDialogRef}
+              role="alertdialog"
+              aria-modal="true"
+              aria-label="中止本次练习"
+              aria-describedby={abandonDescriptionId}
+              className="relative w-full max-w-sm rounded-[28px] bg-[var(--md-sys-color-surface-container-high)] p-6 space-y-4 shadow-2xl"
+            >
+              <div className="flex items-center gap-2 text-base font-bold text-[var(--md-sys-color-on-surface)]">
+                <md-icon className="text-[var(--md-sys-color-error)]">stop_circle</md-icon>
+                中止本次练习？
+              </div>
+              <p
+                id={abandonDescriptionId}
+                className="text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)]"
+              >
+                中止后本次练习将结束，无法再继续；已记录的对话和计时会保留。确定要中止吗？
+              </p>
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <OutlinedButton
+                  label="取消"
+                  className="h-10 min-h-[40px] px-5 text-sm rounded-full"
+                  onClick={() => setConfirmAbandonOpen(false)}
+                />
+                <DestructiveButton
+                  label="确认中止"
+                  icon="stop_circle"
+                  className="h-10 min-h-[40px] px-5 text-sm rounded-full"
+                  onClick={() => {
+                    setConfirmAbandonOpen(false);
+                    onStateAction('ABANDON');
+                  }}
+                />
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </header>
   );
 };

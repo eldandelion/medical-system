@@ -74,13 +74,13 @@ export const TrialHelpSheet: React.FC<TrialHelpSheetProps> = ({
               />
             </div>
 
-            <div className="px-5 pt-1 pb-2 shrink-0">
+            <div className="px-4 pt-1 pb-2 shrink-0">
               <h3 className="text-base font-bold text-[var(--md-sys-color-on-surface)] leading-tight">
                 帮助
               </h3>
             </div>
 
-            <div className="p-5 pt-2 overflow-y-auto overscroll-contain flex-1 space-y-4">
+            <div className="p-4 pt-2 overflow-y-auto overscroll-contain flex-1 space-y-3">
               {topic}
               {checklist}
             </div>

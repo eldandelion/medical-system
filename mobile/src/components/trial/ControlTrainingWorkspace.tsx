@@ -16,6 +16,7 @@ import { useOptionalAuth } from '../../contexts/AuthContext';
 import { useSnackbar } from '../../contexts/SnackbarContext';
 import { QuestionnairePlayerPage } from '../../pages/QuestionnairePlayerPage';
 import { OutlinedButton, PrimaryButton, SecondaryButton } from '../common/Buttons';
+import { GroupedInfoList } from '../common/GroupedInfoList';
 import { TrialHelpSheet } from './TrialHelpSheet';
 import {
   ChatComposer,
@@ -278,13 +279,13 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
   const helpTopic = script ? (
     <section
       aria-label="情境脚本说明"
-      className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-2.5"
+      className="rounded-2xl p-3 bg-[var(--md-sys-color-surface-container-low)] space-y-2.5"
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]">
+        <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
           主题：{script.theme}
-        </span>
-        <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+        </h3>
+        <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] shrink-0">
           第 {session.transcript.length} / {script.npcTurns.length || 3} 轮
         </span>
       </div>
@@ -293,9 +294,12 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
         {script.scenarioContext}
       </p>
 
-      <div className="p-3 rounded-xl bg-[var(--md-sys-color-secondary-container)]/40 text-xs leading-relaxed text-[var(--md-sys-color-on-surface)]">
-        <span className="font-semibold text-[var(--md-sys-color-primary)]">引导提示：</span>
-        {script.fixedPrompt}
+      <div className="p-3 rounded-xl bg-[var(--md-sys-color-secondary-container)]/40 text-xs text-[var(--md-sys-color-on-surface)]">
+        <div className="flex items-center gap-1.5 font-semibold text-[var(--md-sys-color-primary)]">
+          <md-icon style={{ '--md-icon-size': '16px' } as React.CSSProperties}>lightbulb</md-icon>
+          引导提示
+        </div>
+        <p className="mt-1 leading-relaxed">{script.fixedPrompt}</p>
       </div>
     </section>
   ) : null;
@@ -303,7 +307,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
   const helpChecklist = checklistItems.length > 0 ? (
     <section
       aria-label="自我核对清单"
-      className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-3"
+      className="rounded-2xl p-3 bg-[var(--md-sys-color-surface-container-low)] space-y-3"
     >
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
@@ -314,31 +318,28 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
         </span>
       </div>
 
-      <div className="space-y-2">
-        {checklistItems.map((item, idx) => {
-          const isChecked = Boolean(checkedItems[idx]);
-          return (
-            <div
-              key={idx}
-              className="flex items-start gap-2.5 p-2.5 rounded-xl bg-[var(--md-sys-color-surface)] cursor-pointer"
-              onClick={() => handleToggleChecklist(idx)}
-            >
-              <md-checkbox
-                checked={isChecked}
-                aria-label={item}
-                onClick={(e: React.MouseEvent) => e.stopPropagation()}
-                onChange={(e: Event) => {
-                  const target = e.target as HTMLInputElement | null;
-                  handleToggleChecklist(idx, Boolean(target?.checked));
-                }}
-              />
-              <span className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface)] pt-0.5">
-                {item}
-              </span>
-            </div>
-          );
-        })}
-      </div>
+      <GroupedInfoList
+        fallbackText=""
+        rowClassName="bg-[var(--md-sys-color-surface-container)]"
+        items={checklistItems.map((item, idx) => ({
+          id: `checklist-${idx}`,
+          label: item,
+          value: '',
+          labelClassName: 'whitespace-normal!',
+          onClick: () => handleToggleChecklist(idx),
+          trailing: (
+            <md-checkbox
+              checked={Boolean(checkedItems[idx])}
+              aria-label={item}
+              onClick={(e: React.MouseEvent) => e.stopPropagation()}
+              onChange={(e: Event) => {
+                const target = e.target as HTMLInputElement | null;
+                handleToggleChecklist(idx, Boolean(target?.checked));
+              }}
+            />
+          ),
+        }))}
+      />
 
       <div className="flex items-center justify-between gap-2 pt-1">
         <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">

@@ -156,7 +156,6 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
         <SecondaryButton
           label="开始任务"
           icon="play_arrow"
-          iconColor="var(--md-sys-color-on-surface-variant)"
           className="h-8 min-h-[32px] px-3 text-xs rounded-full"
           iconSize="16px"
           disabled={isSubmitted || !baselineBehavioral.unlocked}
@@ -195,7 +194,6 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
         <SecondaryButton
           label="开始任务"
           icon="play_arrow"
-          iconColor="var(--md-sys-color-on-surface-variant)"
           className="h-8 min-h-[32px] px-3 text-xs rounded-full"
           iconSize="16px"
           disabled={!timeline?.endpointUnlocked || isSubmitted}
@@ -390,7 +388,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
             {baselineItems.length > 0 && (
               <div className="pt-1">
                 <GroupedInfoList
-                  rowClassName="bg-[var(--md-sys-color-surface)]"
+                  rowClassName="bg-[var(--md-sys-color-surface-container)]"
                   items={baselineItems}
                 />
               </div>
@@ -449,7 +447,6 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
                   <PrimaryButton
                     label={actionLabel}
                     icon="play_arrow"
-                    iconColor="var(--md-sys-color-on-surface-variant)"
                     className="h-9 min-h-[36px] px-4 text-xs rounded-full"
                     iconSize="16px"
                     disabled={isStarting || !slot.unlocked || isPracticeDone}
@@ -476,7 +473,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
             {endpointItems.length > 0 && (
               <div className="pt-1">
                 <GroupedInfoList
-                  rowClassName="bg-[var(--md-sys-color-surface)]"
+                  rowClassName="bg-[var(--md-sys-color-surface-container)]"
                   items={endpointItems}
                 />
               </div>

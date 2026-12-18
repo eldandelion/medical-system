@@ -10,6 +10,7 @@ export interface GroupedInfoItemProps {
   copyValue?: string;
   copyLabel?: string;
   trailing?: React.ReactNode;
+  onClick?: () => void;
   className?: string;
   valueClassName?: string;
   labelClassName?: string;
@@ -126,9 +127,10 @@ export function GroupedInfoList({
             return (
               <div
                 key={item.id || `${item.label}-${index}`}
+                onClick={item.onClick}
                 className={`grouped-info-row px-4 py-3 ${rowBgClass} flex items-center justify-between gap-3 min-h-[48px] sm:min-h-[52px] ${cornerRadius} ${
-                  item.className || ''
-                }`}
+                  item.onClick ? 'cursor-pointer' : ''
+                } ${item.className || ''}`}
               >
                 {/* Left Column: Icon + Label */}
                 <div className="flex items-center gap-3 min-w-0 shrink-0">
@@ -153,13 +155,15 @@ export function GroupedInfoList({
 
                 {/* Right Column: Value + Copy Button + Trailing Content */}
                 <div className="flex items-center gap-2 min-w-0 justify-end flex-1 pl-2">
-                  <div
-                    className={`text-[13px] sm:text-[14px] font-semibold text-[var(--md-sys-color-on-surface)] truncate text-right tabular-nums select-text ${
-                      item.valueClassName || ''
-                    } ${isValueEmpty ? 'opacity-50 font-normal' : ''}`}
-                  >
-                    {displayValue}
-                  </div>
+                  {displayValue !== '' && (
+                    <div
+                      className={`text-[13px] sm:text-[14px] font-semibold text-[var(--md-sys-color-on-surface)] truncate text-right tabular-nums select-text ${
+                        item.valueClassName || ''
+                      } ${isValueEmpty ? 'opacity-50 font-normal' : ''}`}
+                    >
+                      {displayValue}
+                    </div>
+                  )}
 
                   {showCopyButton && textToCopy && (
                     <button
@@ -185,9 +189,10 @@ export function GroupedInfoList({
           return (
             <div
               key={item.id || `${item.label}-${index}`}
+              onClick={item.onClick}
               className={`grouped-info-row px-4 py-3.5 ${rowBgClass} flex items-center gap-4 min-h-[56px] ${cornerRadius} ${
-                item.className || ''
-              }`}
+                item.onClick ? 'cursor-pointer' : ''
+              } ${item.className || ''}`}
             >
               {/* Leading Icon */}
               {item.icon && (
@@ -210,13 +215,15 @@ export function GroupedInfoList({
                 >
                   {item.label}
                 </div>
-                <div
-                  className={`text-xs text-[var(--md-sys-color-on-surface-variant)] mt-0.5 truncate font-normal select-text ${
-                    item.valueClassName || ''
-                  } ${isValueEmpty ? 'opacity-50' : ''}`}
-                >
-                  {displayValue}
-                </div>
+                {displayValue !== '' && (
+                  <div
+                    className={`text-xs text-[var(--md-sys-color-on-surface-variant)] mt-0.5 truncate font-normal select-text ${
+                      item.valueClassName || ''
+                    } ${isValueEmpty ? 'opacity-50' : ''}`}
+                  >
+                    {displayValue}
+                  </div>
+                )}
               </div>
 
               {/* Trailing Area: Copy Button + Custom Trailing Content */}

@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, render, renderHook, act, screen } from '@testing-library/react';
+import { fireEvent, render, renderHook, act, screen, within } from '@testing-library/react';
 import {
   ChatInputField,
   PENDING_TECH_ISSUE_THRESHOLD_MS,
@@ -708,11 +708,117 @@ describe('PracticeSessionHeader', () => {
 
     expect(screen.queryByLabelText('人工求助')).toBeNull();
     const helpButton = screen.getByLabelText('帮助');
-    expect(helpButton.tagName.toLowerCase()).toBe('md-outlined-icon-button');
+    expect(helpButton.tagName.toLowerCase()).toBe('md-icon-button');
     expect(helpButton.getAttribute('title')).toBe('帮助');
     expect(helpButton.querySelector('md-icon')?.textContent).toBe('help');
 
     fireEvent.click(helpButton);
     expect(onOpenHelp).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for confirmation before abandoning: clicking 中止 opens a dialog without dispatching ABANDON', () => {
+    const onStateAction = vi.fn();
+    render(
+      <PracticeSessionHeader
+        session={session}
+        armLabel="MIST AI 沟通训练"
+        activeSeconds={0}
+        stateUpdating={false}
+        onStateAction={onStateAction}
+        onOpenHelp={vi.fn()}
+        onBack={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByText('中止'));
+
+    const dialog = screen.getByRole('alertdialog', { name: '中止本次练习' });
+    expect(dialog).toBeDefined();
+    expect(onStateAction).not.toHaveBeenCalled();
+  });
+
+  it('cancelling the abandon confirmation closes the dialog without dispatching any action', () => {
+    const onStateAction = vi.fn();
+    render(
+      <PracticeSessionHeader
+        session={session}
+        armLabel="MIST AI 沟通训练"
+        activeSeconds={0}
+        stateUpdating={false}
+        onStateAction={onStateAction}
+        onOpenHelp={vi.fn()}
+        onBack={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByText('中止'));
+    const dialog = screen.getByRole('alertdialog', { name: '中止本次练习' });
+    fireEvent.click(within(dialog).getByText('取消'));
+
+    expect(screen.queryByRole('alertdialog', { name: '中止本次练习' })).toBeNull();
+    expect(onStateAction).not.toHaveBeenCalled();
+  });
+
+  it('pressing Escape dismisses the abandon confirmation without dispatching any action', () => {
+    const onStateAction = vi.fn();
+    render(
+      <PracticeSessionHeader
+        session={session}
+        armLabel="MIST AI 沟通训练"
+        activeSeconds={0}
+        stateUpdating={false}
+        onStateAction={onStateAction}
+        onOpenHelp={vi.fn()}
+        onBack={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByText('中止'));
+    expect(screen.getByRole('alertdialog', { name: '中止本次练习' })).toBeDefined();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+
+    expect(screen.queryByRole('alertdialog', { name: '中止本次练习' })).toBeNull();
+    expect(onStateAction).not.toHaveBeenCalled();
+  });
+
+  it('confirming the abandon dialog dispatches ABANDON exactly once and closes the dialog', () => {
+    const onStateAction = vi.fn();
+    render(
+      <PracticeSessionHeader
+        session={session}
+        armLabel="MIST AI 沟通训练"
+        activeSeconds={0}
+        stateUpdating={false}
+        onStateAction={onStateAction}
+        onOpenHelp={vi.fn()}
+        onBack={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByText('中止'));
+    const dialog = screen.getByRole('alertdialog', { name: '中止本次练习' });
+    fireEvent.click(within(dialog).getByText('确认中止'));
+
+    expect(onStateAction).toHaveBeenCalledTimes(1);
+    expect(onStateAction).toHaveBeenCalledWith('ABANDON');
+    expect(screen.queryByRole('alertdialog', { name: '中止本次练习' })).toBeNull();
+  });
+
+  it('does not offer 中止 or its confirmation for terminal sessions', () => {
+    render(
+      <PracticeSessionHeader
+        session={{ ...session, state: 'ABANDONED' }}
+        armLabel="MIST AI 沟通训练"
+        activeSeconds={0}
+        stateUpdating={false}
+        onStateAction={vi.fn()}
+        onOpenHelp={vi.fn()}
+        onBack={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByText('中止')).toBeNull();
+    expect(screen.queryByRole('alertdialog', { name: '中止本次练习' })).toBeNull();
   });
 });

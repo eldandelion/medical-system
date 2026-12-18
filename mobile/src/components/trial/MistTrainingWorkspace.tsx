@@ -17,6 +17,7 @@ import { useOptionalAuth } from '../../contexts/AuthContext';
 import { useSnackbar } from '../../contexts/SnackbarContext';
 import { QuestionnairePlayerPage } from '../../pages/QuestionnairePlayerPage';
 import { OutlinedButton, PrimaryButton, SecondaryButton } from '../common/Buttons';
+import { GroupedInfoList } from '../common/GroupedInfoList';
 import { TrialHelpSheet } from './TrialHelpSheet';
 import {
   ChatComposer,
@@ -401,7 +402,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
   const helpTopic = (
     <section
       aria-label="当前主题"
-      className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-1.5"
+      className="rounded-2xl p-3 bg-[var(--md-sys-color-surface-container-low)] space-y-1.5"
     >
       <div className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
         当前主题
@@ -414,21 +415,21 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
   const helpChecklist = helpChecklistItems.length > 0 ? (
     <section
       aria-label="自我核对清单"
-      className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-2.5"
+      className="rounded-2xl p-3 bg-[var(--md-sys-color-surface-container-low)] space-y-2.5"
     >
       <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
         核对清单
       </h3>
-      <ul className="space-y-2">
-        {helpChecklistItems.map((item, idx) => (
-          <li
-            key={idx}
-            className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface)] bg-[var(--md-sys-color-surface)] px-3 py-2 rounded-xl"
-          >
-            {item}
-          </li>
-        ))}
-      </ul>
+      <GroupedInfoList
+        fallbackText=""
+        rowClassName="bg-[var(--md-sys-color-surface-container)]"
+        items={helpChecklistItems.map((item, idx) => ({
+          id: `checklist-${idx}`,
+          label: item,
+          value: '',
+          labelClassName: 'whitespace-normal!',
+        }))}
+      />
     </section>
   ) : null;
 
