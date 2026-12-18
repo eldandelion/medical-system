@@ -18,13 +18,6 @@ vi.mock('../../pages/QuestionnairePlayerPage', () => ({
   ),
 }));
 
-function simulateInput(element: Element, value: string) {
-  act(() => {
-    (element as HTMLInputElement).value = value;
-    fireEvent(element, new Event('input', { bubbles: true, composed: true }));
-  });
-}
-
 function changeInput(element: Element, value: string) {
   fireEvent.change(element, { target: { value } });
 }
@@ -347,60 +340,47 @@ describe('MistTrainingWorkspace', () => {
     expect(secondKey).toBe(firstKey);
   });
 
-  it('keeps 人工求助 help request fullscreen page completely isolated from MIST chat', async () => {
+  it('opens a help bottom sheet with topic and checklist instead of 人工求助 without calling APIs', async () => {
+    const sessionWithChecklist: TrialPracticeSessionDto = {
+      ...baseSession,
+      coachingHistory: [
+        {
+          turnNumber: 1,
+          checklist: ['先礼貌问候', '说明来意'],
+          requestedAt: '2026-12-15T10:01:00Z',
+        },
+      ],
+    };
     const turnSpy = vi.spyOn(intakeApi, 'submitTrialTurn');
-    const helpSpy = vi
-      .spyOn(intakeApi, 'submitTrialHelpRequest')
-      .mockResolvedValue({
-        id: 55,
-        studyCode: 'STUDY-001',
-        trialDay: 2,
-        sessionId: 101,
-        category: 'PROFESSIONAL',
-        description: '对话中感到紧张，需要老师协助',
-        status: 'OPEN',
-        createdAt: '2026-12-15T10:05:00Z',
-      });
+    const helpSpy = vi.spyOn(intakeApi, 'submitTrialHelpRequest');
 
-    renderWorkspace();
+    renderWorkspace(sessionWithChecklist);
 
-    // Open separated help page from top bar icon button
+    expect(screen.queryByLabelText('人工求助')).toBeNull();
     expect(screen.queryByText('人工求助')).toBeNull();
-    const helpButton = screen.getByLabelText('人工求助');
+    const helpButton = screen.getByLabelText('帮助');
     expect(helpButton.tagName.toLowerCase()).toBe('md-outlined-icon-button');
-    expect(helpButton.getAttribute('title')).toBe('人工求助');
-    expect(helpButton.querySelector('md-icon')?.textContent).toBe('support_agent');
+    expect(helpButton.getAttribute('title')).toBe('帮助');
+    expect(helpButton.querySelector('md-icon')?.textContent).toBe('help');
+
     fireEvent.click(helpButton);
 
-    const dialog = screen.getByRole('dialog', { name: '人工求助' });
+    const dialog = screen.getByRole('dialog', { name: '帮助' });
     expect(dialog.tagName.toLowerCase()).toBe('div');
     expect(dialog.className).toContain('fixed');
-    expect(dialog.className).toContain('inset-0');
-    expect(dialog.className).toContain('z-50');
-    expect(within(dialog).getByLabelText('返回')).toBeDefined();
+    expect(dialog.className).toContain('bottom-0');
+    expect(dialog.className).toContain('rounded-t-[28px]');
+    expect(within(dialog).getByText('当前主题')).toBeDefined();
+    expect(within(dialog).getByText('课堂讨论主动加入陌生小组')).toBeDefined();
+    expect(within(dialog).getByText('先礼貌问候')).toBeDefined();
+    expect(within(dialog).getByText('说明来意')).toBeDefined();
 
-    const profChip = dialog.querySelector('md-filter-chip[data-category="PROFESSIONAL"]')!;
-    fireEvent.click(profChip);
-
-    const descField = dialog.querySelector('md-outlined-text-field[label="请描述您遇到的问题"]')!;
-    simulateInput(descField, '对话中感到紧张，需要老师协助');
-
-    fireEvent.click(within(dialog).getByText('提交求助'));
-
+    fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => {
-      expect(helpSpy).toHaveBeenCalledWith({
-        category: 'PROFESSIONAL',
-        description: '对话中感到紧张，需要老师协助',
-        trialDay: 2,
-        sessionId: 101,
-      });
+      expect(screen.queryByRole('dialog', { name: '帮助' })).toBeNull();
     });
 
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: '人工求助' })).toBeNull();
-    });
-
-    // Must never send help description to MIST chat endpoint
+    expect(helpSpy).not.toHaveBeenCalled();
     expect(turnSpy).not.toHaveBeenCalled();
   });
 

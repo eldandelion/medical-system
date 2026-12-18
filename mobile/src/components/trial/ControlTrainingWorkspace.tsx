@@ -2,7 +2,7 @@
  * Control Group Training Workspace (Mobile MD3)
  * Structured scripted practice for Days 2/4/6 with preset reply <md-filter-chip> options,
  * <md-outlined-text-field> reflection input, fixed <md-checkbox> self-check checklist,
- * re-practice steps, completion summary, post-session check, and isolated "人工求助" modal.
+ * re-practice steps, completion summary, post-session check, and help bottom sheet.
  */
 
 import React, { useMemo, useRef, useState } from 'react';
@@ -16,7 +16,7 @@ import { useOptionalAuth } from '../../contexts/AuthContext';
 import { useSnackbar } from '../../contexts/SnackbarContext';
 import { QuestionnairePlayerPage } from '../../pages/QuestionnairePlayerPage';
 import { OutlinedButton, PrimaryButton, SecondaryButton } from '../common/Buttons';
-import { TrialHelpModal } from './TrialHelpModal';
+import { TrialHelpSheet } from './TrialHelpSheet';
 import {
   ChatComposer,
   ChatDateDivider,
@@ -64,7 +64,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
   const [savingRatings, setSavingRatings] = useState(false);
   const [postCheckOpen, setPostCheckOpen] = useState(false);
   const [postCheckCompleted, setPostCheckCompleted] = useState(false);
-  const [helpModalOpen, setHelpModalOpen] = useState(false);
+  const [helpSheetOpen, setHelpSheetOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
   useVisualViewportSync(rootRef);
@@ -275,6 +275,89 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
     }
   };
 
+  const helpTopic = script ? (
+    <section
+      aria-label="情境脚本说明"
+      className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-2.5"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]">
+          主题：{script.theme}
+        </span>
+        <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+          第 {session.transcript.length} / {script.npcTurns.length || 3} 轮
+        </span>
+      </div>
+
+      <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface)]">
+        {script.scenarioContext}
+      </p>
+
+      <div className="p-3 rounded-xl bg-[var(--md-sys-color-secondary-container)]/40 text-xs leading-relaxed text-[var(--md-sys-color-on-surface)]">
+        <span className="font-semibold text-[var(--md-sys-color-primary)]">引导提示：</span>
+        {script.fixedPrompt}
+      </div>
+    </section>
+  ) : null;
+
+  const helpChecklist = checklistItems.length > 0 ? (
+    <section
+      aria-label="自我核对清单"
+      className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-3"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+          固定自我核对清单
+        </h3>
+        <span className="text-xs font-mono font-semibold text-[var(--md-sys-color-primary)]">
+          {checkedCount} / {checklistItems.length}
+        </span>
+      </div>
+
+      <div className="space-y-2">
+        {checklistItems.map((item, idx) => {
+          const isChecked = Boolean(checkedItems[idx]);
+          return (
+            <div
+              key={idx}
+              className="flex items-start gap-2.5 p-2.5 rounded-xl bg-[var(--md-sys-color-surface)] cursor-pointer"
+              onClick={() => handleToggleChecklist(idx)}
+            >
+              <md-checkbox
+                checked={isChecked}
+                aria-label={item}
+                onClick={(e: React.MouseEvent) => e.stopPropagation()}
+                onChange={(e: Event) => {
+                  const target = e.target as HTMLInputElement | null;
+                  handleToggleChecklist(idx, Boolean(target?.checked));
+                }}
+              />
+              <span className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface)] pt-0.5">
+                {item}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="flex items-center justify-between gap-2 pt-1">
+        <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+          {session.coachingHistory.length > 0
+            ? `已同步核对记录 ${session.coachingHistory.length} 次`
+            : '完成一轮回应后可同步核对记录'}
+        </span>
+        <SecondaryButton
+          label={syncingChecklist ? '同步中...' : '同步核对记录'}
+          icon="checklist"
+          className="h-9 min-h-[36px] px-4 text-xs rounded-full"
+          iconSize="16px"
+          disabled={!isActive || !hasDialogue || syncingChecklist}
+          onClick={() => void handleSyncChecklist()}
+        />
+      </div>
+    </section>
+  ) : null;
+
   return (
     <div
       ref={rootRef}
@@ -287,38 +370,12 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
         activeSeconds={activeSeconds}
         stateUpdating={stateUpdating}
         onStateAction={(action) => void handleStateAction(action)}
-        onOpenHelp={() => setHelpModalOpen(true)}
+        onOpenHelp={() => setHelpSheetOpen(true)}
         onBack={onBack}
       />
 
       <TrialChatScrollArea scrollKey={session.transcript.length} endAnchorRef={chatEndRef}>
         <div className="max-w-md mx-auto space-y-4 pb-8">
-          {/* Scenario Context & Fixed Prompt */}
-          {script && (
-            <section
-              aria-label="情境脚本说明"
-              className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-2.5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]">
-                  主题：{script.theme}
-                </span>
-                <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                  第 {session.transcript.length} / {script.npcTurns.length || 3} 轮
-                </span>
-              </div>
-
-              <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface)]">
-                {script.scenarioContext}
-              </p>
-
-              <div className="p-3 rounded-xl bg-[var(--md-sys-color-secondary-container)]/40 text-xs leading-relaxed text-[var(--md-sys-color-on-surface)]">
-                <span className="font-semibold text-[var(--md-sys-color-primary)]">引导提示：</span>
-                {script.fixedPrompt}
-              </div>
-            </section>
-          )}
-
           {/* Dialogue History */}
           {session.transcript.length > 0 && (
             <section aria-label="脚本练习记录" className="space-y-3">
@@ -345,65 +402,6 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
           )}
 
           <div ref={chatEndRef} aria-hidden="true" className="-mt-4 h-0" />
-
-          {/* Fixed Self-Check Checklist */}
-          {checklistItems.length > 0 && (
-            <section
-              aria-label="自我核对清单"
-              className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-3"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
-                  固定自我核对清单
-                </h3>
-                <span className="text-xs font-mono font-semibold text-[var(--md-sys-color-primary)]">
-                  {checkedCount} / {checklistItems.length}
-                </span>
-              </div>
-
-              <div className="space-y-2">
-                {checklistItems.map((item, idx) => {
-                  const isChecked = Boolean(checkedItems[idx]);
-                  return (
-                    <div
-                      key={idx}
-                      className="flex items-start gap-2.5 p-2.5 rounded-xl bg-[var(--md-sys-color-surface)] cursor-pointer"
-                      onClick={() => handleToggleChecklist(idx)}
-                    >
-                      <md-checkbox
-                        checked={isChecked}
-                        aria-label={item}
-                        onClick={(e: React.MouseEvent) => e.stopPropagation()}
-                        onChange={(e: Event) => {
-                          const target = e.target as HTMLInputElement | null;
-                          handleToggleChecklist(idx, Boolean(target?.checked));
-                        }}
-                      />
-                      <span className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface)] pt-0.5">
-                        {item}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="flex items-center justify-between gap-2 pt-1">
-                <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                  {session.coachingHistory.length > 0
-                    ? `已同步核对记录 ${session.coachingHistory.length} 次`
-                    : '完成一轮回应后可同步核对记录'}
-                </span>
-                <SecondaryButton
-                  label={syncingChecklist ? '同步中...' : '同步核对记录'}
-                  icon="checklist"
-                  className="h-9 min-h-[36px] px-4 text-xs rounded-full"
-                  iconSize="16px"
-                  disabled={!isActive || !hasDialogue || syncingChecklist}
-                  onClick={() => void handleSyncChecklist()}
-                />
-              </div>
-            </section>
-          )}
 
           {/* Re-practice Steps Card */}
           {(script?.repracticeSteps?.length || hasDialogue) && !isTerminal && (
@@ -569,11 +567,11 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
         </ChatComposer>
       )}
 
-      <TrialHelpModal
-        open={helpModalOpen}
-        trialDay={session.trialDay}
-        sessionId={session.id}
-        onClose={() => setHelpModalOpen(false)}
+      <TrialHelpSheet
+        open={helpSheetOpen}
+        onClose={() => setHelpSheetOpen(false)}
+        topic={helpTopic}
+        checklist={helpChecklist}
       />
 
       {postCheckOpen && (

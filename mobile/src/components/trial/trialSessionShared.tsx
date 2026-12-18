@@ -594,11 +594,11 @@ export const PracticeSessionHeader: React.FC<PracticeSessionHeaderProps> = ({
 
         <md-outlined-icon-button
           onClick={onOpenHelp}
-          aria-label="人工求助"
-          title="人工求助"
+          aria-label="帮助"
+          title="帮助"
           className="cursor-pointer shrink-0"
         >
-          <md-icon>support_agent</md-icon>
+          <md-icon>help</md-icon>
         </md-outlined-icon-button>
       </div>
 

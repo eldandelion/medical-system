@@ -4,6 +4,7 @@ import { fireEvent, render, renderHook, act, screen } from '@testing-library/rea
 import {
   ChatInputField,
   PENDING_TECH_ISSUE_THRESHOLD_MS,
+  PracticeSessionHeader,
   TrialChatScrollArea,
   formatChatDayLabel,
   groupTurnsByDay,
@@ -11,7 +12,7 @@ import {
   useSessionTimers,
   useVisualViewportSync,
 } from './trialSessionShared';
-import type { TrialSessionState } from '../../api/intakeApi';
+import type { TrialPracticeSessionDto, TrialSessionState } from '../../api/intakeApi';
 
 function createDeferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
@@ -667,5 +668,51 @@ describe('useVisualViewportSync', () => {
 
     const { getByTestId } = render(<Harness />);
     expect(getByTestId('viewport-container').style.height).toBe('');
+  });
+});
+
+describe('PracticeSessionHeader', () => {
+  const session: TrialPracticeSessionDto = {
+    id: 101,
+    studyCode: 'STUDY-001',
+    trialArm: 'MIST',
+    trialDay: 2,
+    practiceNumber: 1,
+    sessionDate: '2026-12-15',
+    scenarioTitle: '课堂讨论主动加入陌生小组',
+    state: 'ACTIVE',
+    transcript: [],
+    coachingHistory: [],
+    report: null,
+    repracticeCount: 0,
+    activeSeconds: 0,
+    technicalIssueSeconds: 0,
+    hadTechnicalIssue: false,
+    createdAt: '2026-12-15T10:00:00Z',
+    updatedAt: '2026-12-15T10:00:00Z',
+  };
+
+  it('renders a help icon button instead of 人工求助 and opens help on click', () => {
+    const onOpenHelp = vi.fn();
+    render(
+      <PracticeSessionHeader
+        session={session}
+        armLabel="MIST AI 沟通训练"
+        activeSeconds={0}
+        stateUpdating={false}
+        onStateAction={vi.fn()}
+        onOpenHelp={onOpenHelp}
+        onBack={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByLabelText('人工求助')).toBeNull();
+    const helpButton = screen.getByLabelText('帮助');
+    expect(helpButton.tagName.toLowerCase()).toBe('md-outlined-icon-button');
+    expect(helpButton.getAttribute('title')).toBe('帮助');
+    expect(helpButton.querySelector('md-icon')?.textContent).toBe('help');
+
+    fireEvent.click(helpButton);
+    expect(onOpenHelp).toHaveBeenCalledTimes(1);
   });
 });

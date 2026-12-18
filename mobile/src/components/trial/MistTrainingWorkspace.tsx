@@ -3,7 +3,7 @@
  * Interactive roleplay workspace with stage progress (1..4 -> 完成),
  * active vs technical-wait timers, coaching strategy & editable example chip,
  * multi-dimension review report, re-practice tracking, post-session check,
- * and completely isolated "人工求助" modal.
+ * and help bottom sheet.
  */
 
 import React, { useMemo, useRef, useState } from 'react';
@@ -17,7 +17,7 @@ import { useOptionalAuth } from '../../contexts/AuthContext';
 import { useSnackbar } from '../../contexts/SnackbarContext';
 import { QuestionnairePlayerPage } from '../../pages/QuestionnairePlayerPage';
 import { OutlinedButton, PrimaryButton, SecondaryButton } from '../common/Buttons';
-import { TrialHelpModal } from './TrialHelpModal';
+import { TrialHelpSheet } from './TrialHelpSheet';
 import {
   ChatComposer,
   ChatDateDivider,
@@ -172,7 +172,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
   const [savingRatings, setSavingRatings] = useState(false);
   const [postCheckOpen, setPostCheckOpen] = useState(false);
   const [postCheckCompleted, setPostCheckCompleted] = useState(false);
-  const [helpModalOpen, setHelpModalOpen] = useState(false);
+  const [helpSheetOpen, setHelpSheetOpen] = useState(false);
 
   const reportIdempotencyKeyRef = useRef<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -397,6 +397,41 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
 
   const chatScrollKey = `${session.transcript.length}|${pendingUserText ? 'pending' : ''}|${failedTurn ? 'failed' : ''}|${session.coachingHistory?.length ?? 0}`;
 
+  const helpChecklistItems = latestCoaching?.checklist ?? [];
+  const helpTopic = (
+    <section
+      aria-label="当前主题"
+      className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-1.5"
+    >
+      <div className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+        当前主题
+      </div>
+      <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+        {session.scenarioTitle}
+      </h3>
+    </section>
+  );
+  const helpChecklist = helpChecklistItems.length > 0 ? (
+    <section
+      aria-label="自我核对清单"
+      className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-2.5"
+    >
+      <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+        核对清单
+      </h3>
+      <ul className="space-y-2">
+        {helpChecklistItems.map((item, idx) => (
+          <li
+            key={idx}
+            className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface)] bg-[var(--md-sys-color-surface)] px-3 py-2 rounded-xl"
+          >
+            {item}
+          </li>
+        ))}
+      </ul>
+    </section>
+  ) : null;
+
   return (
     <div
       ref={rootRef}
@@ -409,7 +444,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
         activeSeconds={activeSeconds}
         stateUpdating={stateUpdating}
         onStateAction={(action) => void handleStateAction(action)}
-        onOpenHelp={() => setHelpModalOpen(true)}
+        onOpenHelp={() => setHelpSheetOpen(true)}
         onBack={onBack}
       >
         {/* Stage Progress Indicator (1..4 -> 完成) */}
@@ -800,11 +835,11 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
         </ChatComposer>
       )}
 
-      <TrialHelpModal
-        open={helpModalOpen}
-        trialDay={session.trialDay}
-        sessionId={session.id}
-        onClose={() => setHelpModalOpen(false)}
+      <TrialHelpSheet
+        open={helpSheetOpen}
+        onClose={() => setHelpSheetOpen(false)}
+        topic={helpTopic}
+        checklist={helpChecklist}
       />
 
       {postCheckOpen && (

@@ -18,13 +18,6 @@ vi.mock('../../pages/QuestionnairePlayerPage', () => ({
   ),
 }));
 
-function simulateInput(element: Element, value: string) {
-  act(() => {
-    (element as HTMLInputElement).value = value;
-    fireEvent(element, new Event('input', { bubbles: true, composed: true }));
-  });
-}
-
 function createDeferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
   let reject!: (reason?: unknown) => void;
@@ -139,8 +132,16 @@ describe('ControlTrainingWorkspace', () => {
 
     renderWorkspace();
 
-    expect(screen.getByText('主题：表达需要')).toBeDefined();
-    expect(screen.getByText(/最近两天室友十一点半后仍在客厅通话/)).toBeDefined();
+    expect(screen.queryByText('主题：表达需要')).toBeNull();
+    expect(screen.queryByText(/最近两天室友十一点半后仍在客厅通话/)).toBeNull();
+    fireEvent.click(screen.getByLabelText('帮助'));
+    const helpDialog = screen.getByRole('dialog', { name: '帮助' });
+    expect(within(helpDialog).getByText('主题：表达需要')).toBeDefined();
+    expect(within(helpDialog).getByText(/最近两天室友十一点半后仍在客厅通话/)).toBeDefined();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: '帮助' })).toBeNull();
+    });
 
     const chipSet = document.querySelector('md-chip-set[aria-label="预设回应选项"]') as HTMLElement;
     expect(chipSet).not.toBeNull();
@@ -202,15 +203,24 @@ describe('ControlTrainingWorkspace', () => {
 
     renderWorkspace(sessionWithTurn);
 
-    expect(screen.getByText('0 / 2')).toBeDefined();
+    expect(screen.queryByText('0 / 2')).toBeNull();
     expect(document.querySelectorAll('main [class*="border"], main [class*="divide-"]')).toHaveLength(0);
-    const firstCheckbox = document.querySelectorAll('md-checkbox')[0];
-    fireEvent.click(firstCheckbox.closest('div')!);
-    expect(screen.getByText('1 / 2')).toBeDefined();
 
-    fireEvent.click(screen.getByText('同步核对记录'));
+    fireEvent.click(screen.getByLabelText('帮助'));
+    const helpDialog = screen.getByRole('dialog', { name: '帮助' });
+    expect(within(helpDialog).getByText('0 / 2')).toBeDefined();
+    const firstCheckbox = helpDialog.querySelectorAll('md-checkbox')[0];
+    fireEvent.click(firstCheckbox.closest('div')!);
+    expect(within(helpDialog).getByText('1 / 2')).toBeDefined();
+
+    fireEvent.click(within(helpDialog).getByText('同步核对记录'));
     await waitFor(() => {
       expect(coachingSpy).toHaveBeenCalledTimes(1);
+    });
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: '帮助' })).toBeNull();
     });
 
     fireEvent.click(screen.getByText('生成练习小结'));
@@ -275,51 +285,36 @@ describe('ControlTrainingWorkspace', () => {
     expect(screen.getByTestId('active-timer').textContent).toContain('00:04');
   });
 
-  it('submits separated 人工求助 fullscreen help page without triggering turn API', async () => {
+  it('opens a help bottom sheet with topic and checklist containers instead of 人工求助', async () => {
     const turnSpy = vi.spyOn(intakeApi, 'submitTrialTurn');
-    const helpSpy = vi.spyOn(intakeApi, 'submitTrialHelpRequest').mockResolvedValue({
-      id: 88,
-      studyCode: 'STUDY-002',
-      trialDay: 4,
-      sessionId: 202,
-      category: 'TECHNICAL',
-      description: '脚本内容显示不全',
-      status: 'OPEN',
-      createdAt: '2026-12-15T10:05:00Z',
-    });
+    const helpSpy = vi.spyOn(intakeApi, 'submitTrialHelpRequest');
 
     renderWorkspace();
 
+    expect(screen.queryByLabelText('人工求助')).toBeNull();
     expect(screen.queryByText('人工求助')).toBeNull();
-    const helpButton = screen.getByLabelText('人工求助');
+    const helpButton = screen.getByLabelText('帮助');
     expect(helpButton.tagName.toLowerCase()).toBe('md-outlined-icon-button');
-    expect(helpButton.getAttribute('title')).toBe('人工求助');
-    expect(helpButton.querySelector('md-icon')?.textContent).toBe('support_agent');
+    expect(helpButton.getAttribute('title')).toBe('帮助');
+    expect(helpButton.querySelector('md-icon')?.textContent).toBe('help');
+
     fireEvent.click(helpButton);
 
-    const dialog = screen.getByRole('dialog', { name: '人工求助' });
+    const dialog = screen.getByRole('dialog', { name: '帮助' });
     expect(dialog.tagName.toLowerCase()).toBe('div');
     expect(dialog.className).toContain('fixed');
-    expect(dialog.className).toContain('inset-0');
-    expect(within(dialog).getByLabelText('返回')).toBeDefined();
-    const descField = dialog.querySelector('md-outlined-text-field[label="请描述您遇到的问题"]')!;
-    simulateInput(descField, '脚本内容显示不全');
+    expect(dialog.className).toContain('bottom-0');
+    expect(dialog.className).toContain('rounded-t-[28px]');
+    expect(within(dialog).getByText('主题：表达需要')).toBeDefined();
+    expect(within(dialog).getByText('固定自我核对清单')).toBeDefined();
+    expect(within(dialog).getByText('0 / 2')).toBeDefined();
 
-    fireEvent.click(within(dialog).getByText('提交求助'));
-
+    fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => {
-      expect(helpSpy).toHaveBeenCalledWith({
-        category: 'TECHNICAL',
-        description: '脚本内容显示不全',
-        trialDay: 4,
-        sessionId: 202,
-      });
+      expect(screen.queryByRole('dialog', { name: '帮助' })).toBeNull();
     });
 
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: '人工求助' })).toBeNull();
-    });
-
+    expect(helpSpy).not.toHaveBeenCalled();
     expect(turnSpy).not.toHaveBeenCalled();
   });
 
