@@ -491,7 +491,7 @@ export const TrialChatScrollArea: React.FC<TrialChatScrollAreaProps> = ({
 export const ChatComposer: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <footer
     aria-label="消息输入"
-    className="shrink-0 border-t border-[var(--md-sys-color-outline-variant)]/60 bg-[var(--md-sys-color-surface-container-low)] px-3 pt-2.5 pb-[calc(env(safe-area-inset-bottom,0px)+0.625rem)]"
+    className="shrink-0 bg-[var(--md-sys-color-surface)] px-3 pt-2.5 pb-[calc(env(safe-area-inset-bottom,0px)+0.625rem)]"
   >
     <div className="max-w-md mx-auto space-y-2">{children}</div>
   </footer>
@@ -509,7 +509,6 @@ export interface PracticeSessionHeaderProps {
   session: TrialPracticeSessionDto;
   armLabel: string;
   activeSeconds: number;
-  technicalIssueSeconds: number;
   stateUpdating: boolean;
   onStateAction: (action: TrialSessionAction) => void;
   onOpenHelp: () => void;
@@ -521,7 +520,6 @@ export const PracticeSessionHeader: React.FC<PracticeSessionHeaderProps> = ({
   session,
   armLabel,
   activeSeconds,
-  technicalIssueSeconds,
   stateUpdating,
   onStateAction,
   onOpenHelp,
@@ -532,7 +530,7 @@ export const PracticeSessionHeader: React.FC<PracticeSessionHeaderProps> = ({
   const isCompleted = session.state === 'COMPLETED';
 
   return (
-    <header className="shrink-0 bg-[var(--md-sys-color-surface)] border-b border-[var(--md-sys-color-outline-variant)]/60 px-4 py-3 space-y-2.5">
+    <header className="shrink-0 bg-[var(--md-sys-color-surface)] px-4 py-3 space-y-2.5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
           <md-icon-button onClick={onBack} aria-label="返回训练中心">
@@ -548,81 +546,69 @@ export const PracticeSessionHeader: React.FC<PracticeSessionHeaderProps> = ({
           </div>
         </div>
 
-        <md-outlined-button
-          role="button"
-          className="h-9 min-h-[36px] px-3 text-xs shrink-0"
+        <md-outlined-icon-button
           onClick={onOpenHelp}
+          aria-label="人工求助"
+          title="人工求助"
+          className="cursor-pointer shrink-0"
         >
-          <md-icon slot="icon" style={{ '--md-icon-size': '16px' } as React.CSSProperties}>
-            support_agent
-          </md-icon>
-          人工求助
-        </md-outlined-button>
-      </div>
-
-      {/* Timers */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span
-            data-testid="active-timer"
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-mono font-semibold"
-          >
-            <md-icon style={{ '--md-icon-size': '14px' } as React.CSSProperties}>timer</md-icon>
-            练习 {formatDuration(activeSeconds)}
-          </span>
-          <span
-            data-testid="tech-wait-timer"
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] font-mono font-semibold"
-          >
-            <md-icon style={{ '--md-icon-size': '14px' } as React.CSSProperties}>hourglass_top</md-icon>
-            故障/等待 {formatDuration(technicalIssueSeconds)}
-          </span>
-        </div>
+          <md-icon>support_agent</md-icon>
+        </md-outlined-icon-button>
       </div>
 
       {children}
 
-      {/* Session Lifecycle Controls */}
-      {!isTerminal && !isCompleted && (
-        <div className="flex flex-wrap items-center gap-2 pt-0.5">
-          {session.state === 'ACTIVE' ? (
-            <OutlinedButton
-              label="暂停"
-              icon="pause"
-              className="h-8 min-h-[32px] px-3 text-xs rounded-full"
-              iconSize="16px"
-              disabled={stateUpdating}
-              onClick={() => onStateAction('PAUSE')}
-            />
-          ) : session.state === 'PAUSED' ? (
-            <SecondaryButton
-              label="继续"
-              icon="play_arrow"
-              className="h-8 min-h-[32px] px-3 text-xs rounded-full"
-              iconSize="16px"
-              disabled={stateUpdating}
-              onClick={() => onStateAction('RESUME')}
-            />
-          ) : null}
+      {/* Session Lifecycle Controls and Main Timer */}
+      <div className="flex flex-wrap items-center gap-2">
+        {!isTerminal && !isCompleted && (
+          <>
+            {session.state === 'ACTIVE' ? (
+              <OutlinedButton
+                label="暂停"
+                icon="pause"
+                className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+                iconSize="16px"
+                disabled={stateUpdating}
+                onClick={() => onStateAction('PAUSE')}
+              />
+            ) : session.state === 'PAUSED' ? (
+              <SecondaryButton
+                label="继续"
+                icon="play_arrow"
+                className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+                iconSize="16px"
+                disabled={stateUpdating}
+                onClick={() => onStateAction('RESUME')}
+              />
+            ) : null}
 
-          <OutlinedButton
-            label="跳过"
-            icon="skip_next"
-            className="h-8 min-h-[32px] px-3 text-xs rounded-full"
-            iconSize="16px"
-            disabled={stateUpdating}
-            onClick={() => onStateAction('SKIP')}
-          />
-          <OutlinedButton
-            label="中止"
-            icon="stop_circle"
-            className="h-8 min-h-[32px] px-3 text-xs rounded-full"
-            iconSize="16px"
-            disabled={stateUpdating}
-            onClick={() => onStateAction('ABANDON')}
-          />
-        </div>
-      )}
+            <OutlinedButton
+              label="跳过"
+              icon="skip_next"
+              className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+              iconSize="16px"
+              disabled={stateUpdating}
+              onClick={() => onStateAction('SKIP')}
+            />
+            <OutlinedButton
+              label="中止"
+              icon="stop_circle"
+              className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+              iconSize="16px"
+              disabled={stateUpdating}
+              onClick={() => onStateAction('ABANDON')}
+            />
+          </>
+        )}
+
+        <span
+          data-testid="active-timer"
+          className="ml-auto shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-mono font-semibold text-xs"
+        >
+          <md-icon style={{ '--md-icon-size': '14px' } as React.CSSProperties}>timer</md-icon>
+          练习 {formatDuration(activeSeconds)}
+        </span>
+      </div>
     </header>
   );
 };
@@ -653,7 +639,7 @@ export const PostSessionRatingSection: React.FC<PostSessionRatingSectionProps> =
   onSaveRatings,
 }) => {
   return (
-    <div className="rounded-2xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 p-4 space-y-4">
+    <div className="rounded-2xl bg-[var(--md-sys-color-surface-container-low)] p-4 space-y-4">
       <div className="flex items-center justify-between gap-2">
         <h4 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
           练习后即时心情与负担记录（第 {trialDay} 天）

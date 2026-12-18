@@ -406,7 +406,6 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
         session={session}
         armLabel="MIST AI 沟通训练"
         activeSeconds={activeSeconds}
-        technicalIssueSeconds={technicalIssueSeconds}
         stateUpdating={stateUpdating}
         onStateAction={(action) => void handleStateAction(action)}
         onOpenHelp={() => setHelpModalOpen(true)}
@@ -460,7 +459,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
           {/* Dialogue Stream */}
           <section aria-label="情景对话记录" className="space-y-3">
             {session.transcript.length === 0 && !pendingUserText && (
-              <div className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+              <div className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
                 请像在真实生活场景中一样，在下方输入您的第一句话，开启与模拟角色的沟通练习。
               </div>
             )}
@@ -539,7 +538,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
           {latestCoaching && (
             <section
               aria-label="策略辅导建议"
-              className="rounded-2xl p-4 bg-[var(--md-sys-color-secondary-container)]/50 border border-[var(--md-sys-color-primary)]/30 space-y-2.5"
+              className="rounded-2xl p-4 bg-[var(--md-sys-color-secondary-container)]/50 space-y-2.5"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-sm font-bold text-[var(--md-sys-color-on-surface)]">
@@ -618,7 +617,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
           {/* Review Report & Re-practice View */}
           {parsedReport && (
             <section aria-label="练习复盘报告" className="space-y-4">
-              <div className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 space-y-3">
+              <div className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-base font-bold text-[var(--md-sys-color-on-surface)]">
                     练习复盘报告
@@ -662,7 +661,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
                     {parsedReport.dimensions.map((dim) => (
                       <div
                         key={dim.dimension}
-                        className="rounded-xl p-3 bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)]/50 space-y-1.5"
+                        className="rounded-xl p-3 bg-[var(--md-sys-color-surface)] space-y-1.5"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-bold text-[var(--md-sys-color-on-surface)]">
@@ -703,7 +702,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
               />
 
               {/* Re-practice Card */}
-              <div className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 space-y-3">
+              <div className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-3">
                 <div className="flex items-center justify-between">
                   <h4 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
                     难点巩固再练
@@ -768,17 +767,25 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
               <md-icon>{loadingCoaching ? 'hourglass_top' : 'lightbulb'}</md-icon>
             </md-filled-tonal-icon-button>
 
-            <md-outlined-text-field
-              type="textarea"
-              rows={2}
+            <md-filled-text-field
               label="输入您的沟通回复"
-              placeholder="请输入想对模拟角色说的话..."
               value={inputText}
               disabled={!isActive || sendingTurn}
               className="flex-1 min-w-0"
               style={
                 {
-                  '--md-outlined-text-field-container-shape': '24px',
+                  '--md-filled-text-field-container-shape': '24px',
+                  '--md-filled-text-field-container-color':
+                    'var(--md-sys-color-surface-container-high)',
+                  '--md-filled-text-field-active-indicator-height': '0px',
+                  '--md-filled-text-field-focus-active-indicator-height': '0px',
+                  '--md-filled-text-field-hover-active-indicator-height': '0px',
+                  '--md-filled-text-field-disabled-active-indicator-height': '0px',
+                  '--md-filled-text-field-disabled-container-color':
+                    'var(--md-sys-color-surface-container-high)',
+                  '--md-filled-text-field-disabled-container-opacity': '1',
+                  '--md-filled-text-field-with-label-top-space': '4px',
+                  '--md-filled-text-field-with-label-bottom-space': '4px',
                 } as React.CSSProperties
               }
               onInput={(e: Event) => {

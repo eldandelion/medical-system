@@ -139,6 +139,7 @@ describe('MistTrainingWorkspace', () => {
 
     expect(screen.getByText(/承接对方问题并表达想承担的分工/)).toBeDefined();
     expect(screen.getByText(/具体承接法/)).toBeDefined();
+    expect(document.querySelectorAll('main [class*="border"], main [class*="divide-"]')).toHaveLength(0);
 
     // Click "填入可编辑示例句" chip
     const chip = document.querySelector('md-assist-chip[label="填入可编辑示例句"]')!;
@@ -148,7 +149,7 @@ describe('MistTrainingWorkspace', () => {
     // Must NOT auto-send
     expect(turnSpy).not.toHaveBeenCalled();
 
-    const textField = document.querySelector('md-outlined-text-field[label="输入您的沟通回复"]') as HTMLInputElement;
+    const textField = document.querySelector('md-filled-text-field[label="输入您的沟通回复"]') as HTMLInputElement;
     expect(textField.getAttribute('value') ?? textField.value).toBe('我对活动流程梳理挺感兴趣的，可以先帮忙整理大纲吗？');
 
     // User edits the pre-filled sentence before sending
@@ -177,7 +178,7 @@ describe('MistTrainingWorkspace', () => {
     renderWorkspace();
 
     expect(screen.getByTestId('active-timer').textContent).toContain('00:10');
-    expect(screen.getByTestId('tech-wait-timer').textContent).toContain('00:00');
+    expect(screen.queryByTestId('tech-wait-timer')).toBeNull();
     expect(document.querySelector('md-filter-chip[label="技术故障/等待"]')).toBeNull();
     expect(document.querySelector('md-filter-chip[label="结束故障等待"]')).toBeNull();
 
@@ -187,19 +188,18 @@ describe('MistTrainingWorkspace', () => {
     });
     expect(screen.getByTestId('active-timer').textContent).toContain('00:13');
 
-    const textField = document.querySelector('md-outlined-text-field[label="输入您的沟通回复"]')!;
+    const textField = document.querySelector('md-filled-text-field[label="输入您的沟通回复"]')!;
     simulateInput(textField, '可以加我一个吗？');
     fireEvent.click(screen.getByLabelText('发送'));
 
     expect(screen.getByText('AI 角色正在思考回复...')).toBeDefined();
     expect(screen.getByText('若等待超过 15 秒，本次等待将自动计入“故障/等待”')).toBeDefined();
 
-    // 5s pending < 15s threshold: active frozen, tech unchanged
+    // 5s pending < 15s threshold: active frozen
     act(() => {
       vi.advanceTimersByTime(5000);
     });
     expect(screen.getByTestId('active-timer').textContent).toContain('00:13');
-    expect(screen.getByTestId('tech-wait-timer').textContent).toContain('00:00');
 
     await act(async () => {
       deferred.resolve({
@@ -220,10 +220,9 @@ describe('MistTrainingWorkspace', () => {
       vi.advanceTimersByTime(2000);
     });
     expect(screen.getByTestId('active-timer').textContent).toContain('00:15');
-    expect(screen.getByTestId('tech-wait-timer').textContent).toContain('00:00');
   });
 
-  it('counts >15s response waits into technical-wait timer without inflating active time', async () => {
+  it('keeps active time frozen during long response waits without rendering the removed fault timer', async () => {
     vi.useFakeTimers({
       toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'],
     });
@@ -232,7 +231,7 @@ describe('MistTrainingWorkspace', () => {
 
     renderWorkspace();
 
-    const textField = document.querySelector('md-outlined-text-field[label="输入您的沟通回复"]')!;
+    const textField = document.querySelector('md-filled-text-field[label="输入您的沟通回复"]')!;
     simulateInput(textField, '可以加我一个吗？');
     fireEvent.click(screen.getByLabelText('发送'));
 
@@ -240,7 +239,7 @@ describe('MistTrainingWorkspace', () => {
       vi.advanceTimersByTime(16000);
     });
     expect(screen.getByTestId('active-timer').textContent).toContain('00:10');
-    expect(screen.getByTestId('tech-wait-timer').textContent).toContain('00:00');
+    expect(screen.queryByTestId('tech-wait-timer')).toBeNull();
 
     await act(async () => {
       deferred.resolve({
@@ -257,8 +256,13 @@ describe('MistTrainingWorkspace', () => {
       });
     });
 
-    expect(screen.getByTestId('tech-wait-timer').textContent).toContain('00:16');
     expect(screen.getByTestId('active-timer').textContent).toContain('00:10');
+    expect(screen.queryByTestId('tech-wait-timer')).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(screen.getByTestId('active-timer').textContent).toContain('00:12');
   });
 
   it('counts failed turn waits into technical-wait timer and shows the retry panel', async () => {
@@ -270,7 +274,7 @@ describe('MistTrainingWorkspace', () => {
 
     renderWorkspace();
 
-    const textField = document.querySelector('md-outlined-text-field[label="输入您的沟通回复"]')!;
+    const textField = document.querySelector('md-filled-text-field[label="输入您的沟通回复"]')!;
     simulateInput(textField, '可以加我一个吗？');
     fireEvent.click(screen.getByLabelText('发送'));
 
@@ -285,7 +289,7 @@ describe('MistTrainingWorkspace', () => {
     });
 
     expect(screen.getByText(/发送失败：网络中断/)).toBeDefined();
-    expect(screen.getByTestId('tech-wait-timer').textContent).toContain('00:04');
+    expect(screen.queryByTestId('tech-wait-timer')).toBeNull();
     expect(screen.getByTestId('active-timer').textContent).toContain('00:10');
   });
 
@@ -314,7 +318,7 @@ describe('MistTrainingWorkspace', () => {
 
     renderWorkspace();
 
-    const textField = document.querySelector('md-outlined-text-field[label="输入您的沟通回复"]')!;
+    const textField = document.querySelector('md-filled-text-field[label="输入您的沟通回复"]')!;
     simulateInput(textField, '可以加我一个吗？');
     fireEvent.click(screen.getByLabelText('发送'));
 
@@ -356,8 +360,13 @@ describe('MistTrainingWorkspace', () => {
 
     renderWorkspace();
 
-    // Open separated help page from top bar
-    fireEvent.click(screen.getByText('人工求助'));
+    // Open separated help page from top bar icon button
+    expect(screen.queryByText('人工求助')).toBeNull();
+    const helpButton = screen.getByLabelText('人工求助');
+    expect(helpButton.tagName.toLowerCase()).toBe('md-outlined-icon-button');
+    expect(helpButton.getAttribute('title')).toBe('人工求助');
+    expect(helpButton.querySelector('md-icon')?.textContent).toBe('support_agent');
+    fireEvent.click(helpButton);
 
     const dialog = screen.getByRole('dialog', { name: '人工求助' });
     expect(dialog.tagName.toLowerCase()).toBe('div');
@@ -445,6 +454,7 @@ describe('MistTrainingWorkspace', () => {
       expect(screen.getByText('8 / 10')).toBeDefined();
       expect(screen.getByText('解决方案的可执行性')).toBeDefined();
     });
+    expect(document.querySelectorAll('main [class*="border"], main [class*="divide-"]')).toHaveLength(0);
 
     // Composer is hidden once the review report replaces the dialogue view
     expect(screen.queryByLabelText('发送')).toBeNull();
@@ -484,19 +494,54 @@ describe('MistTrainingWorkspace', () => {
 
     renderWorkspace(session);
 
+    const header = document.querySelector('header')!;
+    expect(header.className).not.toContain('border');
+    expect(screen.queryByTestId('tech-wait-timer')).toBeNull();
+    const activeTimer = screen.getByTestId('active-timer');
+    expect(activeTimer.className).toContain('ml-auto');
+    const timerRow = activeTimer.parentElement!;
+    expect(timerRow.contains(screen.getByText('暂停'))).toBe(true);
+    expect(timerRow.contains(screen.getByText('跳过'))).toBe(true);
+    expect(timerRow.contains(screen.getByText('中止'))).toBe(true);
+
     const main = screen.getByRole('main');
     expect(main.className).toContain('overflow-y-auto');
     expect(within(main).getByText('你好，请问这组还方便加人吗？')).toBeDefined();
     expect(within(main).getByText('太好了，那我们先从分工开始吧。')).toBeDefined();
     expect(within(main).getByText('12月15日 周二')).toBeDefined();
     expect(within(main).getByText('12月16日 周三')).toBeDefined();
+    expect(document.querySelectorAll('main [class*="border"], main [class*="divide-"]')).toHaveLength(0);
 
-    const textField = document.querySelector('md-outlined-text-field[label="输入您的沟通回复"]')!;
+    const textField = document.querySelector('md-filled-text-field[label="输入您的沟通回复"]') as HTMLElement;
+    expect(textField).not.toBeNull();
+    expect(textField.hasAttribute('placeholder')).toBe(false);
+    expect(textField.getAttribute('type')).not.toBe('textarea');
+    expect(textField.style.getPropertyValue('--md-filled-text-field-container-shape')).toBe('24px');
+    expect(textField.style.getPropertyValue('--md-filled-text-field-container-color')).toBe(
+      'var(--md-sys-color-surface-container-high)'
+    );
+    expect(textField.style.getPropertyValue('--md-filled-text-field-active-indicator-height')).toBe('0px');
+    expect(textField.style.getPropertyValue('--md-filled-text-field-focus-active-indicator-height')).toBe(
+      '0px'
+    );
+    expect(textField.style.getPropertyValue('--md-filled-text-field-hover-active-indicator-height')).toBe('0px');
+    expect(textField.style.getPropertyValue('--md-filled-text-field-disabled-active-indicator-height')).toBe(
+      '0px'
+    );
+    expect(textField.style.getPropertyValue('--md-filled-text-field-disabled-container-color')).toBe(
+      'var(--md-sys-color-surface-container-high)'
+    );
+    expect(textField.style.getPropertyValue('--md-filled-text-field-disabled-container-opacity')).toBe('1');
+    expect(textField.style.getPropertyValue('--md-filled-text-field-with-label-top-space')).toBe('4px');
+    expect(textField.style.getPropertyValue('--md-filled-text-field-with-label-bottom-space')).toBe('4px');
+
     expect(main.contains(textField)).toBe(false);
     const footer = textField.closest('footer');
     expect(footer).not.toBeNull();
     expect(footer?.getAttribute('aria-label')).toBe('消息输入');
     expect(footer?.className).toContain('shrink-0');
+    expect(footer?.className).not.toContain('border');
+    expect(footer?.className).toContain('bg-[var(--md-sys-color-surface)]');
     expect(footer?.parentElement).toBe(main.parentElement?.parentElement);
     expect(footer?.contains(screen.getByLabelText('发送'))).toBe(true);
     expect(footer?.contains(screen.getByLabelText('获取策略建议'))).toBe(true);
@@ -531,7 +576,7 @@ describe('MistTrainingWorkspace', () => {
     fireEvent.scroll(main);
     expect(screen.getByLabelText('滚动到最新消息')).toBeDefined();
 
-    const textField = document.querySelector('md-outlined-text-field[label="输入您的沟通回复"]')!;
+    const textField = document.querySelector('md-filled-text-field[label="输入您的沟通回复"]')!;
     simulateInput(textField, '可以加我一个吗？');
     fireEvent.click(screen.getByLabelText('发送'));
 

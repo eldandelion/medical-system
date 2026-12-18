@@ -439,6 +439,7 @@ describe('TrialChatScrollArea', () => {
     main.scrollTop = 100;
     fireEvent.scroll(main);
     const jumpButton = getByLabelText('滚动到最新消息');
+    expect(jumpButton.tagName.toLowerCase()).toBe('md-filled-tonal-icon-button');
     expect(jumpButton).toBeDefined();
 
     fireEvent.click(jumpButton);

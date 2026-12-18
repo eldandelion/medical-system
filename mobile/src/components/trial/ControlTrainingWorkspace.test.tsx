@@ -146,7 +146,7 @@ describe('ControlTrainingWorkspace', () => {
     expect(presetChip).not.toBeNull();
     fireEvent.click(presetChip);
 
-    const textField = document.querySelector('md-outlined-text-field[label="您的书面回应 / 练习反思"]') as HTMLInputElement;
+    const textField = document.querySelector('md-filled-text-field[label="您的书面回应 / 练习反思"]') as HTMLInputElement;
     expect(textField.getAttribute('value') ?? textField.value).toBe('最近两天晚上十一点半后客厅还有通话声，我比较浅睡，想跟你商量下休息时间。');
 
     fireEvent.click(screen.getByLabelText('提交本轮回应'));
@@ -194,6 +194,7 @@ describe('ControlTrainingWorkspace', () => {
     renderWorkspace(sessionWithTurn);
 
     expect(screen.getByText('0 / 2')).toBeDefined();
+    expect(document.querySelectorAll('main [class*="border"], main [class*="divide-"]')).toHaveLength(0);
     const firstCheckbox = document.querySelectorAll('md-checkbox')[0];
     fireEvent.click(firstCheckbox.closest('div')!);
     expect(screen.getByText('1 / 2')).toBeDefined();
@@ -208,6 +209,7 @@ describe('ControlTrainingWorkspace', () => {
       expect(reportSpy).toHaveBeenCalledTimes(1);
       expect(screen.getByText('本次标准化脚本练习已完成')).toBeDefined();
     });
+    expect(document.querySelectorAll('main [class*="border"], main [class*="divide-"]')).toHaveLength(0);
 
     fireEvent.click(screen.getByText('填写干预后即时体验评估'));
     const player = screen.getByTestId('mock-questionnaire-player');
@@ -227,7 +229,7 @@ describe('ControlTrainingWorkspace', () => {
     expect(document.querySelector('md-filter-chip[label="技术故障/等待"]')).toBeNull();
     expect(document.querySelector('md-filter-chip[label="结束故障等待"]')).toBeNull();
     expect(screen.getByTestId('active-timer').textContent).toContain('00:00');
-    expect(screen.getByTestId('tech-wait-timer').textContent).toContain('00:00');
+    expect(screen.queryByTestId('tech-wait-timer')).toBeNull();
 
     act(() => {
       vi.advanceTimersByTime(2000);
@@ -242,7 +244,6 @@ describe('ControlTrainingWorkspace', () => {
       vi.advanceTimersByTime(4000);
     });
     expect(screen.getByTestId('active-timer').textContent).toContain('00:02');
-    expect(screen.getByTestId('tech-wait-timer').textContent).toContain('00:00');
 
     await act(async () => {
       deferred.resolve({
@@ -263,7 +264,6 @@ describe('ControlTrainingWorkspace', () => {
       vi.advanceTimersByTime(2000);
     });
     expect(screen.getByTestId('active-timer').textContent).toContain('00:04');
-    expect(screen.getByTestId('tech-wait-timer').textContent).toContain('00:00');
   });
 
   it('submits separated 人工求助 fullscreen help page without triggering turn API', async () => {
@@ -281,7 +281,12 @@ describe('ControlTrainingWorkspace', () => {
 
     renderWorkspace();
 
-    fireEvent.click(screen.getByText('人工求助'));
+    expect(screen.queryByText('人工求助')).toBeNull();
+    const helpButton = screen.getByLabelText('人工求助');
+    expect(helpButton.tagName.toLowerCase()).toBe('md-outlined-icon-button');
+    expect(helpButton.getAttribute('title')).toBe('人工求助');
+    expect(helpButton.querySelector('md-icon')?.textContent).toBe('support_agent');
+    fireEvent.click(helpButton);
 
     const dialog = screen.getByRole('dialog', { name: '人工求助' });
     expect(dialog.tagName.toLowerCase()).toBe('div');
@@ -332,18 +337,53 @@ describe('ControlTrainingWorkspace', () => {
 
     renderWorkspace(sessionWithDialogue);
 
+    const header = document.querySelector('header')!;
+    expect(header.className).not.toContain('border');
+    expect(screen.queryByTestId('tech-wait-timer')).toBeNull();
+    const activeTimer = screen.getByTestId('active-timer');
+    expect(activeTimer.className).toContain('ml-auto');
+    const timerRow = activeTimer.parentElement!;
+    expect(timerRow.contains(screen.getByText('暂停'))).toBe(true);
+    expect(timerRow.contains(screen.getByText('跳过'))).toBe(true);
+    expect(timerRow.contains(screen.getByText('中止'))).toBe(true);
+
     const main = screen.getByRole('main');
     expect(main.className).toContain('overflow-y-auto');
     expect(within(main).getByText('希望晚上十一点半以后能保持安静。')).toBeDefined();
     expect(within(main).getByText('12月15日 周二')).toBeDefined();
     expect(within(main).getByText('12月16日 周三')).toBeDefined();
+    expect(document.querySelectorAll('main [class*="border"], main [class*="divide-"]')).toHaveLength(0);
 
-    const textField = document.querySelector('md-outlined-text-field[label="您的书面回应 / 练习反思"]')!;
+    const textField = document.querySelector('md-filled-text-field[label="您的书面回应 / 练习反思"]') as HTMLElement;
+    expect(textField).not.toBeNull();
+    expect(textField.hasAttribute('placeholder')).toBe(false);
+    expect(textField.getAttribute('type')).not.toBe('textarea');
+    expect(textField.style.getPropertyValue('--md-filled-text-field-container-shape')).toBe('24px');
+    expect(textField.style.getPropertyValue('--md-filled-text-field-container-color')).toBe(
+      'var(--md-sys-color-surface-container-high)'
+    );
+    expect(textField.style.getPropertyValue('--md-filled-text-field-active-indicator-height')).toBe('0px');
+    expect(textField.style.getPropertyValue('--md-filled-text-field-focus-active-indicator-height')).toBe(
+      '0px'
+    );
+    expect(textField.style.getPropertyValue('--md-filled-text-field-hover-active-indicator-height')).toBe('0px');
+    expect(textField.style.getPropertyValue('--md-filled-text-field-disabled-active-indicator-height')).toBe(
+      '0px'
+    );
+    expect(textField.style.getPropertyValue('--md-filled-text-field-disabled-container-color')).toBe(
+      'var(--md-sys-color-surface-container-high)'
+    );
+    expect(textField.style.getPropertyValue('--md-filled-text-field-disabled-container-opacity')).toBe('1');
+    expect(textField.style.getPropertyValue('--md-filled-text-field-with-label-top-space')).toBe('4px');
+    expect(textField.style.getPropertyValue('--md-filled-text-field-with-label-bottom-space')).toBe('4px');
+
     expect(main.contains(textField)).toBe(false);
     const footer = textField.closest('footer');
     expect(footer).not.toBeNull();
     expect(footer?.getAttribute('aria-label')).toBe('消息输入');
     expect(footer?.className).toContain('shrink-0');
+    expect(footer?.className).not.toContain('border');
+    expect(footer?.className).toContain('bg-[var(--md-sys-color-surface)]');
     expect(footer?.parentElement).toBe(main.parentElement?.parentElement);
     expect(footer?.contains(screen.getByLabelText('提交本轮回应'))).toBe(true);
     expect(

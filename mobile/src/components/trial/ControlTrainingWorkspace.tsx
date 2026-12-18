@@ -284,7 +284,6 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
         session={session}
         armLabel="标准化书面练习"
         activeSeconds={activeSeconds}
-        technicalIssueSeconds={technicalIssueSeconds}
         stateUpdating={stateUpdating}
         onStateAction={(action) => void handleStateAction(action)}
         onOpenHelp={() => setHelpModalOpen(true)}
@@ -297,7 +296,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
           {script && (
             <section
               aria-label="情境脚本说明"
-              className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 space-y-2.5"
+              className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-2.5"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]">
@@ -350,7 +349,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
           {checklistItems.length > 0 && (
             <section
               aria-label="自我核对清单"
-              className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 space-y-3"
+              className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-3"
             >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
@@ -367,7 +366,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
                   return (
                     <div
                       key={idx}
-                      className="flex items-start gap-2.5 p-2.5 rounded-xl bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)]/40 cursor-pointer"
+                      className="flex items-start gap-2.5 p-2.5 rounded-xl bg-[var(--md-sys-color-surface)] cursor-pointer"
                       onClick={() => handleToggleChecklist(idx)}
                     >
                       <md-checkbox
@@ -409,7 +408,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
           {(script?.repracticeSteps?.length || hasDialogue) && !isTerminal && (
             <section
               aria-label="难点再练步骤"
-              className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 space-y-3"
+              className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-3"
             >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
@@ -489,7 +488,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
               aria-label="练习完成小结"
               className="space-y-4"
             >
-              <div className="rounded-2xl p-4 bg-[var(--md-sys-color-primary-container)]/40 border border-[var(--md-sys-color-primary)]/30 space-y-2">
+              <div className="rounded-2xl p-4 bg-[var(--md-sys-color-primary-container)]/40 space-y-2">
                 <div className="flex items-center gap-2 text-sm font-bold text-[var(--md-sys-color-on-surface)]">
                   <md-icon className="text-[var(--md-sys-color-primary)]">task_alt</md-icon>
                   <span>本次标准化脚本练习已完成</span>
@@ -543,17 +542,25 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
           )}
 
           <div className="flex items-end gap-2">
-            <md-outlined-text-field
-              type="textarea"
-              rows={2}
+            <md-filled-text-field
               label="您的书面回应 / 练习反思"
-              placeholder="可点击上方预设句式后修改，或直接写下您的表达..."
               value={reflectionText}
               disabled={!isActive || sendingTurn}
               className="flex-1 min-w-0"
               style={
                 {
-                  '--md-outlined-text-field-container-shape': '24px',
+                  '--md-filled-text-field-container-shape': '24px',
+                  '--md-filled-text-field-container-color':
+                    'var(--md-sys-color-surface-container-high)',
+                  '--md-filled-text-field-active-indicator-height': '0px',
+                  '--md-filled-text-field-focus-active-indicator-height': '0px',
+                  '--md-filled-text-field-hover-active-indicator-height': '0px',
+                  '--md-filled-text-field-disabled-active-indicator-height': '0px',
+                  '--md-filled-text-field-disabled-container-color':
+                    'var(--md-sys-color-surface-container-high)',
+                  '--md-filled-text-field-disabled-container-opacity': '1',
+                  '--md-filled-text-field-with-label-top-space': '4px',
+                  '--md-filled-text-field-with-label-bottom-space': '4px',
                 } as React.CSSProperties
               }
               onInput={(e: Event) => {
