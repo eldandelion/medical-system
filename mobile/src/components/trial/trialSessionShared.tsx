@@ -1,6 +1,6 @@
 /**
- * Shared timers, session controls header, and post-session check widgets
- * for MIST and Control training workspaces.
+ * Shared timers, session controls header, messenger-style chat scaffolding,
+ * and post-session check widgets for MIST and Control training workspaces.
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -295,6 +295,207 @@ export function useSessionTimers(
     runTrackedRequest,
   };
 }
+
+/**
+ * Keeps a fixed full-screen container fitted to the visual viewport so
+ * bottom-pinned UI (the chat composer) rises above the virtual keyboard on
+ * mobile browsers, where the layout viewport stays full-height while the
+ * visual viewport shrinks.
+ */
+export function useVisualViewportSync<T extends HTMLElement>(
+  containerRef: React.RefObject<T | null>
+): void {
+  useEffect(() => {
+    const el = containerRef.current;
+    const viewport = typeof window === 'undefined' ? null : window.visualViewport;
+    if (!el || !viewport) return;
+
+    const sync = () => {
+      el.style.height = `${viewport.height}px`;
+      el.style.bottom = 'auto';
+      el.style.transform = `translateY(${viewport.offsetTop}px)`;
+    };
+
+    sync();
+    viewport.addEventListener('resize', sync);
+    viewport.addEventListener('scroll', sync);
+    return () => {
+      viewport.removeEventListener('resize', sync);
+      viewport.removeEventListener('scroll', sync);
+      el.style.height = '';
+      el.style.bottom = '';
+      el.style.transform = '';
+    };
+  }, [containerRef]);
+}
+
+const WEEKDAY_LABELS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+function parseTimestamp(timestamp: string): Date | null {
+  const date = new Date(timestamp);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+export function formatChatDayLabel(timestamp: string): string {
+  const date = parseTimestamp(timestamp);
+  if (!date) return '';
+  return `${date.getMonth() + 1}月${date.getDate()}日 ${WEEKDAY_LABELS[date.getDay()]}`;
+}
+
+export interface ChatDayGroup<T extends { timestamp: string }> {
+  key: string;
+  label: string;
+  turns: T[];
+}
+
+export function groupTurnsByDay<T extends { timestamp: string }>(
+  turns: T[]
+): ChatDayGroup<T>[] {
+  const groups: ChatDayGroup<T>[] = [];
+  for (const turn of turns) {
+    const date = parseTimestamp(turn.timestamp);
+    const key = date
+      ? `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`
+      : 'unknown';
+    const last = groups[groups.length - 1];
+    if (last && last.key === key) {
+      last.turns.push(turn);
+    } else {
+      groups.push({ key, label: formatChatDayLabel(turn.timestamp), turns: [turn] });
+    }
+  }
+  return groups;
+}
+
+export const ChatDateDivider: React.FC<{ label: string }> = ({ label }) => (
+  <div className="flex items-center justify-center py-1">
+    <span className="text-[11px] font-medium text-[var(--md-sys-color-on-surface-variant)]">
+      {label}
+    </span>
+  </div>
+);
+
+export interface TrialChatScrollAreaProps {
+  scrollKey: string | number;
+  children: React.ReactNode;
+  /** Marks the end of the message stream when trailing panels follow it. */
+  endAnchorRef?: React.RefObject<HTMLElement | null>;
+}
+
+const SCROLL_TO_BOTTOM_THRESHOLD_PX = 80;
+
+/**
+ * Scrollable messenger chat region: keeps the newest content in view whenever
+ * scrollKey changes, layout grows, or the viewport shrinks, and offers a
+ * floating jump control when the user scrolls away from the latest message.
+ */
+export const TrialChatScrollArea: React.FC<TrialChatScrollAreaProps> = ({
+  scrollKey,
+  children,
+  endAnchorRef,
+}) => {
+  const scrollRef = useRef<HTMLElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const autoFollowRef = useRef(true);
+  const lastScrollTopRef = useRef(0);
+  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
+
+  const scrollToLatest = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    autoFollowRef.current = true;
+    const anchor = endAnchorRef?.current;
+    if (anchor && el.contains(anchor) && typeof anchor.scrollIntoView === 'function') {
+      anchor.scrollIntoView({ block: 'end', inline: 'nearest' });
+    } else {
+      el.scrollTop = el.scrollHeight;
+    }
+    lastScrollTopRef.current = el.scrollTop;
+    setShowScrollToBottom(false);
+  }, [endAnchorRef]);
+
+  useEffect(() => {
+    scrollToLatest();
+  }, [scrollKey, scrollToLatest]);
+
+  // Custom element upgrades, font swaps, and keyboard resizes change layout
+  // after the first paint, so re-pin to the newest message while auto-following.
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return;
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    const observer = new ResizeObserver(() => {
+      if (!autoFollowRef.current) return;
+      scrollToLatest();
+    });
+    observer.observe(scroller);
+    if (contentRef.current) observer.observe(contentRef.current);
+    return () => observer.disconnect();
+  }, [scrollToLatest]);
+
+  const handleScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const currentTop = el.scrollTop;
+    const previousTop = lastScrollTopRef.current;
+    lastScrollTopRef.current = currentTop;
+    const anchor = endAnchorRef?.current;
+    const elRect = el.getBoundingClientRect();
+    let nearLatest: boolean;
+    if (anchor && el.contains(anchor) && elRect.height > 0) {
+      const anchorRect = anchor.getBoundingClientRect();
+      nearLatest =
+        anchorRect.bottom <= elRect.bottom + SCROLL_TO_BOTTOM_THRESHOLD_PX &&
+        anchorRect.bottom >= elRect.top;
+    } else {
+      nearLatest =
+        el.scrollHeight - currentTop - el.clientHeight <= SCROLL_TO_BOTTOM_THRESHOLD_PX;
+    }
+    if (nearLatest) {
+      autoFollowRef.current = true;
+      setShowScrollToBottom(false);
+      return;
+    }
+    if (autoFollowRef.current && currentTop === previousTop) {
+      // A scroll event queued before late layout growth can land after the
+      // content expanded; stay pinned instead of treating it as a user scroll.
+      scrollToLatest();
+      return;
+    }
+    autoFollowRef.current = false;
+    setShowScrollToBottom(true);
+  }, [endAnchorRef, scrollToLatest]);
+
+  return (
+    <div className="relative flex-1 min-h-0 flex flex-col">
+      <main
+        ref={scrollRef}
+        onScroll={handleScroll}
+        className="flex-1 overflow-y-auto overscroll-contain px-4 py-4"
+      >
+        <div ref={contentRef}>{children}</div>
+      </main>
+      {showScrollToBottom && (
+        <md-filled-tonal-icon-button
+          aria-label="滚动到最新消息"
+          className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 shadow-md"
+          onClick={scrollToLatest}
+        >
+          <md-icon>arrow_downward</md-icon>
+        </md-filled-tonal-icon-button>
+      )}
+    </div>
+  );
+};
+
+export const ChatComposer: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <footer
+    aria-label="消息输入"
+    className="shrink-0 border-t border-[var(--md-sys-color-outline-variant)]/60 bg-[var(--md-sys-color-surface-container-low)] px-3 pt-2.5 pb-[calc(env(safe-area-inset-bottom,0px)+0.625rem)]"
+  >
+    <div className="max-w-md mx-auto space-y-2">{children}</div>
+  </footer>
+);
 
 export const SESSION_STATE_LABELS: Record<TrialSessionState, string> = {
   ACTIVE: '进行中',

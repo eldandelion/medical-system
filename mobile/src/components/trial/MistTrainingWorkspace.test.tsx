@@ -132,7 +132,7 @@ describe('MistTrainingWorkspace', () => {
     renderWorkspace();
 
     // Request coaching
-    fireEvent.click(screen.getByText('获取策略建议'));
+    fireEvent.click(screen.getByLabelText('获取策略建议'));
     await waitFor(() => {
       expect(coachingSpy).toHaveBeenCalledTimes(1);
     });
@@ -153,7 +153,7 @@ describe('MistTrainingWorkspace', () => {
 
     // User edits the pre-filled sentence before sending
     simulateInput(textField, '我对活动流程梳理挺感兴趣的，我先记一下大纲可以吗？');
-    fireEvent.click(screen.getByText('发送'));
+    fireEvent.click(screen.getByLabelText('发送'));
 
     await waitFor(() => {
       expect(turnSpy).toHaveBeenCalledTimes(1);
@@ -189,7 +189,7 @@ describe('MistTrainingWorkspace', () => {
 
     const textField = document.querySelector('md-outlined-text-field[label="输入您的沟通回复"]')!;
     simulateInput(textField, '可以加我一个吗？');
-    fireEvent.click(screen.getByText('发送'));
+    fireEvent.click(screen.getByLabelText('发送'));
 
     expect(screen.getByText('AI 角色正在思考回复...')).toBeDefined();
     expect(screen.getByText('若等待超过 15 秒，本次等待将自动计入“故障/等待”')).toBeDefined();
@@ -234,7 +234,7 @@ describe('MistTrainingWorkspace', () => {
 
     const textField = document.querySelector('md-outlined-text-field[label="输入您的沟通回复"]')!;
     simulateInput(textField, '可以加我一个吗？');
-    fireEvent.click(screen.getByText('发送'));
+    fireEvent.click(screen.getByLabelText('发送'));
 
     act(() => {
       vi.advanceTimersByTime(16000);
@@ -272,7 +272,7 @@ describe('MistTrainingWorkspace', () => {
 
     const textField = document.querySelector('md-outlined-text-field[label="输入您的沟通回复"]')!;
     simulateInput(textField, '可以加我一个吗？');
-    fireEvent.click(screen.getByText('发送'));
+    fireEvent.click(screen.getByLabelText('发送'));
 
     act(() => {
       vi.advanceTimersByTime(4000);
@@ -316,7 +316,7 @@ describe('MistTrainingWorkspace', () => {
 
     const textField = document.querySelector('md-outlined-text-field[label="输入您的沟通回复"]')!;
     simulateInput(textField, '可以加我一个吗？');
-    fireEvent.click(screen.getByText('发送'));
+    fireEvent.click(screen.getByLabelText('发送'));
 
     expect(screen.getByText('AI 角色正在思考回复...')).toBeDefined();
 
@@ -446,6 +446,9 @@ describe('MistTrainingWorkspace', () => {
       expect(screen.getByText('解决方案的可执行性')).toBeDefined();
     });
 
+    // Composer is hidden once the review report replaces the dialogue view
+    expect(screen.queryByLabelText('发送')).toBeNull();
+
     fireEvent.click(screen.getByText('针对难点再练一次'));
     await waitFor(() => {
       expect(repracticeSpy).toHaveBeenCalledTimes(1);
@@ -456,5 +459,110 @@ describe('MistTrainingWorkspace', () => {
     const player = screen.getByTestId('mock-questionnaire-player');
     expect(player.textContent).toContain('trial_post_session_check');
     expect(player.textContent).toContain('DAY_2');
+  });
+
+  it('renders dialogue as a scrollable chat log with date dividers and the composer pinned in a bottom footer', () => {
+    const dayOne = new Date(2026, 11, 15, 10, 0).toISOString();
+    const dayTwo = new Date(2026, 11, 16, 9, 0).toISOString();
+    const session: TrialPracticeSessionDto = {
+      ...baseSession,
+      transcript: [
+        {
+          turnNumber: 1,
+          userText: '你好，请问这组还方便加人吗？',
+          npcText: '你好！我们刚在看宣传活动分工表。',
+          timestamp: dayOne,
+        },
+        {
+          turnNumber: 2,
+          userText: '我对活动流程梳理挺感兴趣的。',
+          npcText: '太好了，那我们先从分工开始吧。',
+          timestamp: dayTwo,
+        },
+      ],
+    };
+
+    renderWorkspace(session);
+
+    const main = screen.getByRole('main');
+    expect(main.className).toContain('overflow-y-auto');
+    expect(within(main).getByText('你好，请问这组还方便加人吗？')).toBeDefined();
+    expect(within(main).getByText('太好了，那我们先从分工开始吧。')).toBeDefined();
+    expect(within(main).getByText('12月15日 周二')).toBeDefined();
+    expect(within(main).getByText('12月16日 周三')).toBeDefined();
+
+    const textField = document.querySelector('md-outlined-text-field[label="输入您的沟通回复"]')!;
+    expect(main.contains(textField)).toBe(false);
+    const footer = textField.closest('footer');
+    expect(footer).not.toBeNull();
+    expect(footer?.getAttribute('aria-label')).toBe('消息输入');
+    expect(footer?.className).toContain('shrink-0');
+    expect(footer?.parentElement).toBe(main.parentElement?.parentElement);
+    expect(footer?.contains(screen.getByLabelText('发送'))).toBe(true);
+    expect(footer?.contains(screen.getByLabelText('获取策略建议'))).toBe(true);
+  });
+
+  it('auto-scrolls the chat to newest content and shows scroll-to-bottom control when scrolled up', async () => {
+    vi.spyOn(intakeApi, 'submitTrialTurn').mockResolvedValue({
+      ...baseSession,
+      transcript: [
+        ...baseSession.transcript,
+        {
+          turnNumber: 2,
+          userText: '可以加我一个吗？',
+          npcText: '没问题！',
+          timestamp: new Date(2026, 11, 15, 11, 0).toISOString(),
+        },
+      ],
+    });
+
+    renderWorkspace();
+
+    const main = screen.getByRole('main');
+    Object.defineProperty(main, 'scrollHeight', { configurable: true, value: 1200 });
+    Object.defineProperty(main, 'clientHeight', { configurable: true, value: 400 });
+
+    main.scrollTop = 200;
+    fireEvent.scroll(main);
+    fireEvent.click(screen.getByLabelText('滚动到最新消息'));
+    expect(main.scrollTop).toBe(1200);
+
+    main.scrollTop = 100;
+    fireEvent.scroll(main);
+    expect(screen.getByLabelText('滚动到最新消息')).toBeDefined();
+
+    const textField = document.querySelector('md-outlined-text-field[label="输入您的沟通回复"]')!;
+    simulateInput(textField, '可以加我一个吗？');
+    fireEvent.click(screen.getByLabelText('发送'));
+
+    await waitFor(() => {
+      expect(main.textContent).toContain('没问题！');
+    });
+    expect(main.scrollTop).toBe(1200);
+    expect(screen.queryByLabelText('滚动到最新消息')).toBeNull();
+  });
+
+  it('fits the fullscreen workspace to the visual viewport so the pinned composer rises above the keyboard', () => {
+    const vv = Object.assign(new EventTarget(), { height: 800, offsetTop: 0 });
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: vv });
+
+    try {
+      renderWorkspace();
+      const root = screen.getByTestId('training-workspace');
+      expect(root.style.height).toBe('800px');
+      expect(root.style.transform).toBe('translateY(0px)');
+      expect(root.contains(document.querySelector('footer')!)).toBe(true);
+
+      act(() => {
+        vv.height = 460;
+        vv.offsetTop = 30;
+        vv.dispatchEvent(new Event('resize'));
+      });
+
+      expect(root.style.height).toBe('460px');
+      expect(root.style.transform).toBe('translateY(30px)');
+    } finally {
+      Reflect.deleteProperty(window, 'visualViewport');
+    }
   });
 });

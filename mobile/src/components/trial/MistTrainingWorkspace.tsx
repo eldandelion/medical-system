@@ -19,10 +19,15 @@ import { QuestionnairePlayerPage } from '../../pages/QuestionnairePlayerPage';
 import { OutlinedButton, PrimaryButton, SecondaryButton } from '../common/Buttons';
 import { TrialHelpModal } from './TrialHelpModal';
 import {
+  ChatComposer,
+  ChatDateDivider,
   createIdempotencyKey,
+  groupTurnsByDay,
   PostSessionRatingSection,
   PracticeSessionHeader,
+  TrialChatScrollArea,
   useSessionTimers,
+  useVisualViewportSync,
 } from './trialSessionShared';
 
 export interface MistTrainingWorkspaceProps {
@@ -169,6 +174,9 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
   const [helpModalOpen, setHelpModalOpen] = useState(false);
 
   const reportIdempotencyKeyRef = useRef<string | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const chatEndRef = useRef<HTMLDivElement>(null);
+  useVisualViewportSync(rootRef);
 
   const {
     activeSeconds,
@@ -386,8 +394,14 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
     }
   };
 
+  const chatScrollKey = `${session.transcript.length}|${pendingUserText ? 'pending' : ''}|${failedTurn ? 'failed' : ''}|${session.coachingHistory?.length ?? 0}`;
+
   return (
-    <div className="fixed inset-0 z-40 bg-[var(--md-sys-color-surface)] flex flex-col overflow-hidden">
+    <div
+      ref={rootRef}
+      data-testid="training-workspace"
+      className="fixed inset-0 z-40 bg-[var(--md-sys-color-surface)] flex flex-col overflow-hidden"
+    >
       <PracticeSessionHeader
         session={session}
         armLabel="MIST AI 沟通训练"
@@ -429,7 +443,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
         </div>
       </PracticeSessionHeader>
 
-      <main className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 space-y-4">
+      <TrialChatScrollArea scrollKey={chatScrollKey} endAnchorRef={chatEndRef}>
         <div className="max-w-md mx-auto space-y-4 pb-8">
           {/* Paused / Terminal Banner */}
           {session.state === 'PAUSED' && (
@@ -451,25 +465,30 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
               </div>
             )}
 
-            {session.transcript.map((turn) => (
-              <div key={`${turn.turnNumber}-${turn.timestamp}`} className="space-y-2.5">
-                <div className="flex justify-end">
-                  <div className="max-w-[85%] rounded-2xl rounded-tr-sm px-4 py-2.5 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-sm leading-relaxed">
-                    {turn.userText}
-                  </div>
-                </div>
-
-                <div className="flex justify-start">
-                  <div className="max-w-[85%] rounded-2xl rounded-tl-sm px-4 py-2.5 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] text-sm leading-relaxed space-y-1">
-                    <div>{turn.npcText}</div>
-                    {turn.botEmotion && (
-                      <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                        角色状态：{turn.botEmotion}
+            {groupTurnsByDay(session.transcript).map((group) => (
+              <React.Fragment key={group.key}>
+                {group.label && <ChatDateDivider label={group.label} />}
+                {group.turns.map((turn) => (
+                  <div key={`${turn.turnNumber}-${turn.timestamp}`} className="space-y-2.5">
+                    <div className="flex justify-end">
+                      <div className="max-w-[85%] rounded-2xl rounded-tr-sm px-4 py-2.5 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-sm leading-relaxed">
+                        {turn.userText}
                       </div>
-                    )}
+                    </div>
+
+                    <div className="flex justify-start">
+                      <div className="max-w-[85%] rounded-2xl rounded-tl-sm px-4 py-2.5 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] text-sm leading-relaxed space-y-1">
+                        <div>{turn.npcText}</div>
+                        {turn.botEmotion && (
+                          <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                            角色状态：{turn.botEmotion}
+                          </div>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
+                ))}
+              </React.Fragment>
             ))}
 
             {pendingUserText && (
@@ -514,54 +533,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
             )}
           </section>
 
-          {/* Message Input Area */}
-          {!parsedReport && !isTerminal && (
-            <section className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 space-y-3">
-              <md-outlined-text-field
-                type="textarea"
-                rows={3}
-                label="输入您的沟通回复"
-                placeholder="请输入想对模拟角色说的话..."
-                value={inputText}
-                disabled={!isActive || sendingTurn}
-                className="w-full bg-[var(--md-sys-color-surface)] rounded-xl"
-                onInput={(e: Event) => {
-                  const target = e.target as HTMLInputElement | null;
-                  setInputText(target?.value ?? '');
-                }}
-                onChange={(e: Event) => {
-                  const target = e.target as HTMLInputElement | null;
-                  setInputText(target?.value ?? '');
-                }}
-              />
-
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <SecondaryButton
-                  label={loadingCoaching ? '生成建议中...' : '获取策略建议'}
-                  icon="lightbulb"
-                  className="h-10 min-h-[40px] px-4 text-xs rounded-full"
-                  iconSize="18px"
-                  disabled={!isActive || !hasDialogue || loadingCoaching || sendingTurn}
-                  onClick={() => void handleRequestCoaching()}
-                />
-
-                <PrimaryButton
-                  label={sendingTurn ? '发送中...' : '发送'}
-                  icon="send"
-                  className="h-10 min-h-[40px] px-5 text-xs rounded-full"
-                  iconSize="18px"
-                  disabled={!isActive || sendingTurn || !inputText.trim()}
-                  onClick={() => void handleSendTurn()}
-                />
-              </div>
-
-              {!hasDialogue && (
-                <p className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                  完成第一轮对话后，即可点击“获取策略建议”查看分步沟通技巧。
-                </p>
-              )}
-            </section>
-          )}
+          <div ref={chatEndRef} aria-hidden="true" className="-mt-4 h-0" />
 
           {/* Coaching Strategy Panel */}
           {latestCoaching && (
@@ -774,7 +746,75 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
             </section>
           )}
         </div>
-      </main>
+      </TrialChatScrollArea>
+
+      {/* Message Composer pinned to the bottom, riding above the virtual keyboard */}
+      {!parsedReport && !isTerminal && (
+        <ChatComposer>
+          <div className="flex items-end gap-2">
+            <md-filled-tonal-icon-button
+              aria-label={loadingCoaching ? '生成建议中' : '获取策略建议'}
+              className="shrink-0"
+              style={
+                {
+                  '--md-filled-tonal-icon-button-container-height': '48px',
+                  '--md-filled-tonal-icon-button-container-width': '48px',
+                  '--md-filled-tonal-icon-button-icon-size': '22px',
+                } as React.CSSProperties
+              }
+              disabled={!isActive || !hasDialogue || loadingCoaching || sendingTurn}
+              onClick={() => void handleRequestCoaching()}
+            >
+              <md-icon>{loadingCoaching ? 'hourglass_top' : 'lightbulb'}</md-icon>
+            </md-filled-tonal-icon-button>
+
+            <md-outlined-text-field
+              type="textarea"
+              rows={2}
+              label="输入您的沟通回复"
+              placeholder="请输入想对模拟角色说的话..."
+              value={inputText}
+              disabled={!isActive || sendingTurn}
+              className="flex-1 min-w-0"
+              style={
+                {
+                  '--md-outlined-text-field-container-shape': '24px',
+                } as React.CSSProperties
+              }
+              onInput={(e: Event) => {
+                const target = e.target as HTMLInputElement | null;
+                setInputText(target?.value ?? '');
+              }}
+              onChange={(e: Event) => {
+                const target = e.target as HTMLInputElement | null;
+                setInputText(target?.value ?? '');
+              }}
+            />
+
+            <md-filled-icon-button
+              aria-label={sendingTurn ? '发送中' : '发送'}
+              className="shrink-0"
+              style={
+                {
+                  '--md-filled-icon-button-container-height': '48px',
+                  '--md-filled-icon-button-container-width': '48px',
+                  '--md-filled-icon-button-icon-size': '22px',
+                } as React.CSSProperties
+              }
+              disabled={!isActive || sendingTurn || !inputText.trim()}
+              onClick={() => void handleSendTurn()}
+            >
+              <md-icon>{sendingTurn ? 'hourglass_top' : 'send'}</md-icon>
+            </md-filled-icon-button>
+          </div>
+
+          {!hasDialogue && (
+            <p className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+              完成第一轮对话后，即可点击“获取策略建议”查看分步沟通技巧。
+            </p>
+          )}
+        </ChatComposer>
+      )}
 
       <TrialHelpModal
         open={helpModalOpen}

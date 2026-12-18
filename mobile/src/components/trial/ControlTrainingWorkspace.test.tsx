@@ -149,7 +149,7 @@ describe('ControlTrainingWorkspace', () => {
     const textField = document.querySelector('md-outlined-text-field[label="您的书面回应 / 练习反思"]') as HTMLInputElement;
     expect(textField.getAttribute('value') ?? textField.value).toBe('最近两天晚上十一点半后客厅还有通话声，我比较浅睡，想跟你商量下休息时间。');
 
-    fireEvent.click(screen.getByText('提交本轮回应'));
+    fireEvent.click(screen.getByLabelText('提交本轮回应'));
 
     await waitFor(() => {
       expect(turnSpy).toHaveBeenCalledWith(
@@ -236,7 +236,7 @@ describe('ControlTrainingWorkspace', () => {
 
     const presetChip = document.querySelector('md-filter-chip[label="客观陈述影响并提出时段"]')!;
     fireEvent.click(presetChip);
-    fireEvent.click(screen.getByText('提交本轮回应'));
+    fireEvent.click(screen.getByLabelText('提交本轮回应'));
 
     act(() => {
       vi.advanceTimersByTime(4000);
@@ -307,5 +307,70 @@ describe('ControlTrainingWorkspace', () => {
     });
 
     expect(turnSpy).not.toHaveBeenCalled();
+  });
+
+  it('renders dialogue as a scrollable chat log with date dividers and pins the composer footer below it', () => {
+    const dayOne = new Date(2026, 11, 15, 10, 0).toISOString();
+    const dayTwo = new Date(2026, 11, 16, 10, 0).toISOString();
+    const sessionWithDialogue: TrialPracticeSessionDto = {
+      ...controlSession,
+      transcript: [
+        {
+          turnNumber: 1,
+          userText: '最近两天晚上十一点半后客厅还有通话声。',
+          npcText: '不好意思吵到你了，你平时大概几点需要休息？',
+          timestamp: dayOne,
+        },
+        {
+          turnNumber: 2,
+          userText: '希望晚上十一点半以后能保持安静。',
+          npcText: '好的，我会注意。',
+          timestamp: dayTwo,
+        },
+      ],
+    };
+
+    renderWorkspace(sessionWithDialogue);
+
+    const main = screen.getByRole('main');
+    expect(main.className).toContain('overflow-y-auto');
+    expect(within(main).getByText('希望晚上十一点半以后能保持安静。')).toBeDefined();
+    expect(within(main).getByText('12月15日 周二')).toBeDefined();
+    expect(within(main).getByText('12月16日 周三')).toBeDefined();
+
+    const textField = document.querySelector('md-outlined-text-field[label="您的书面回应 / 练习反思"]')!;
+    expect(main.contains(textField)).toBe(false);
+    const footer = textField.closest('footer');
+    expect(footer).not.toBeNull();
+    expect(footer?.getAttribute('aria-label')).toBe('消息输入');
+    expect(footer?.className).toContain('shrink-0');
+    expect(footer?.parentElement).toBe(main.parentElement?.parentElement);
+    expect(footer?.contains(screen.getByLabelText('提交本轮回应'))).toBe(true);
+    expect(
+      footer?.contains(document.querySelector('md-filter-chip[label="客观陈述影响并提出时段"]')!)
+    ).toBe(true);
+  });
+
+  it('fits the fullscreen workspace to the visual viewport so the pinned composer rises above the keyboard', () => {
+    const vv = Object.assign(new EventTarget(), { height: 800, offsetTop: 0 });
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: vv });
+
+    try {
+      renderWorkspace();
+      const root = screen.getByTestId('training-workspace');
+      expect(root.style.height).toBe('800px');
+      expect(root.style.transform).toBe('translateY(0px)');
+
+      act(() => {
+        vv.height = 470;
+        vv.offsetTop = 40;
+        vv.dispatchEvent(new Event('resize'));
+      });
+
+      expect(root.style.height).toBe('470px');
+      expect(root.style.transform).toBe('translateY(40px)');
+    } finally {
+      Reflect.deleteProperty(window, 'visualViewport');
+    }
   });
 });

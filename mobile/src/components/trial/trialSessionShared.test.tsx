@@ -1,9 +1,14 @@
+import { useRef } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { fireEvent, render, renderHook, act, screen } from '@testing-library/react';
 import {
   PENDING_TECH_ISSUE_THRESHOLD_MS,
+  TrialChatScrollArea,
+  formatChatDayLabel,
+  groupTurnsByDay,
   timerJournalKey,
   useSessionTimers,
+  useVisualViewportSync,
 } from './trialSessionShared';
 import type { TrialSessionState } from '../../api/intakeApi';
 
@@ -364,5 +369,254 @@ describe('useSessionTimers', () => {
 
     rerender({ active: 20, tech: 0, state: 'ACTIVE' });
     expect(result.current.activeSeconds).toBe(50);
+  });
+});
+
+describe('chat day grouping', () => {
+  it('groups turns by local calendar day and formats centered Chinese labels', () => {
+    const dayOneMorning = new Date(2026, 11, 15, 9, 30).toISOString();
+    const dayOneEvening = new Date(2026, 11, 15, 21, 5).toISOString();
+    const dayTwo = new Date(2026, 11, 16, 8, 0).toISOString();
+
+    expect(formatChatDayLabel(dayOneMorning)).toBe('12月15日 周二');
+
+    const groups = groupTurnsByDay([
+      { id: 'a', timestamp: dayOneMorning },
+      { id: 'b', timestamp: dayOneEvening },
+      { id: 'c', timestamp: dayTwo },
+    ]);
+
+    expect(groups).toHaveLength(2);
+    expect(groups[0].label).toBe('12月15日 周二');
+    expect(groups[0].turns.map((t) => t.id)).toEqual(['a', 'b']);
+    expect(groups[1].label).toBe('12月16日 周三');
+    expect(groups[1].turns.map((t) => t.id)).toEqual(['c']);
+  });
+
+  it('returns an empty label for an invalid timestamp', () => {
+    expect(formatChatDayLabel('not-a-date')).toBe('');
+  });
+});
+
+function installMockResizeObserver() {
+  const callbacks: Array<() => void> = [];
+  const original = (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
+  class MockResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+    constructor(callback: () => void) {
+      callbacks.push(callback);
+    }
+  }
+  Object.defineProperty(globalThis, 'ResizeObserver', {
+    configurable: true,
+    value: MockResizeObserver,
+  });
+  return {
+    callbacks,
+    restore: () =>
+      Object.defineProperty(globalThis, 'ResizeObserver', {
+        configurable: true,
+        value: original,
+      }),
+  };
+}
+
+describe('TrialChatScrollArea', () => {
+  it('auto-scrolls to newest content and shows a scroll-to-bottom button when scrolled up', () => {
+    const { rerender, getByLabelText, queryByLabelText } = render(
+      <TrialChatScrollArea scrollKey="1">
+        <p>第一条消息</p>
+      </TrialChatScrollArea>
+    );
+    const main = screen.getByRole('main');
+    expect(main.textContent).toContain('第一条消息');
+
+    Object.defineProperty(main, 'scrollHeight', { configurable: true, value: 1000 });
+    Object.defineProperty(main, 'clientHeight', { configurable: true, value: 300 });
+
+    main.scrollTop = 100;
+    fireEvent.scroll(main);
+    const jumpButton = getByLabelText('滚动到最新消息');
+    expect(jumpButton).toBeDefined();
+
+    fireEvent.click(jumpButton);
+    expect(main.scrollTop).toBe(1000);
+    expect(queryByLabelText('滚动到最新消息')).toBeNull();
+
+    main.scrollTop = 50;
+    fireEvent.scroll(main);
+    expect(getByLabelText('滚动到最新消息')).toBeDefined();
+
+    rerender(
+      <TrialChatScrollArea scrollKey="2">
+        <p>第二条消息</p>
+      </TrialChatScrollArea>
+    );
+    expect(main.scrollTop).toBe(1000);
+    expect(queryByLabelText('滚动到最新消息')).toBeNull();
+  });
+
+  it('re-pins to the bottom on late layout growth unless the user scrolled up', () => {
+    const observer = installMockResizeObserver();
+
+    try {
+      const { getByLabelText, queryByLabelText } = render(
+        <TrialChatScrollArea scrollKey="1">
+          <p>消息</p>
+        </TrialChatScrollArea>
+      );
+      const main = screen.getByRole('main');
+      expect(observer.callbacks.length).toBeGreaterThan(0);
+
+      Object.defineProperty(main, 'scrollHeight', { configurable: true, value: 900 });
+      Object.defineProperty(main, 'clientHeight', { configurable: true, value: 300 });
+      main.scrollTop = 0;
+
+      act(() => {
+        observer.callbacks.forEach((cb) => cb());
+      });
+      expect(main.scrollTop).toBe(900);
+      expect(queryByLabelText('滚动到最新消息')).toBeNull();
+
+      main.scrollTop = 100;
+      fireEvent.scroll(main);
+      expect(getByLabelText('滚动到最新消息')).toBeDefined();
+
+      act(() => {
+        observer.callbacks.forEach((cb) => cb());
+      });
+      expect(main.scrollTop).toBe(100);
+      expect(getByLabelText('滚动到最新消息')).toBeDefined();
+    } finally {
+      observer.restore();
+    }
+  });
+
+  it('scrolls the end-of-dialogue anchor into view for the jump control and resize re-pins', () => {
+    const observer = installMockResizeObserver();
+
+    try {
+      function Harness() {
+        const anchorRef = useRef<HTMLDivElement>(null);
+        return (
+          <TrialChatScrollArea scrollKey="1" endAnchorRef={anchorRef}>
+            <p>最新回复</p>
+            <div ref={anchorRef} data-testid="chat-end" />
+            <p>评估卡片</p>
+          </TrialChatScrollArea>
+        );
+      }
+
+      const { getByLabelText, getByTestId } = render(<Harness />);
+      const main = screen.getByRole('main');
+      Object.defineProperty(main, 'scrollHeight', { configurable: true, value: 1000 });
+      Object.defineProperty(main, 'clientHeight', { configurable: true, value: 300 });
+
+      const anchor = getByTestId('chat-end');
+      const scrollIntoView = vi.fn();
+      Object.defineProperty(anchor, 'scrollIntoView', {
+        configurable: true,
+        value: scrollIntoView,
+      });
+
+      main.scrollTop = 100;
+      fireEvent.scroll(main);
+      fireEvent.click(getByLabelText('滚动到最新消息'));
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'end', inline: 'nearest' });
+
+      scrollIntoView.mockClear();
+      act(() => {
+        observer.callbacks.forEach((cb) => cb());
+      });
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'end', inline: 'nearest' });
+    } finally {
+      observer.restore();
+    }
+  });
+
+  it('resumes auto-follow after the user scrolls back to the newest message', () => {
+    const observer = installMockResizeObserver();
+
+    try {
+      const { getByLabelText, queryByLabelText } = render(
+        <TrialChatScrollArea scrollKey="1">
+          <p>消息</p>
+        </TrialChatScrollArea>
+      );
+      const main = screen.getByRole('main');
+      Object.defineProperty(main, 'scrollHeight', { configurable: true, value: 900 });
+      Object.defineProperty(main, 'clientHeight', { configurable: true, value: 300 });
+
+      main.scrollTop = 100;
+      fireEvent.scroll(main);
+      expect(getByLabelText('滚动到最新消息')).toBeDefined();
+
+      main.scrollTop = 600;
+      fireEvent.scroll(main);
+      expect(queryByLabelText('滚动到最新消息')).toBeNull();
+
+      Object.defineProperty(main, 'scrollHeight', { configurable: true, value: 1100 });
+      act(() => {
+        observer.callbacks.forEach((cb) => cb());
+      });
+      expect(main.scrollTop).toBe(1100);
+    } finally {
+      observer.restore();
+    }
+  });
+});
+
+describe('useVisualViewportSync', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(window, 'visualViewport');
+  });
+
+  it('fits a fixed container to the visual viewport and follows keyboard resize and offset', () => {
+    const vv = Object.assign(new EventTarget(), { height: 800, offsetTop: 0 });
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: vv });
+
+    function Harness() {
+      const ref = useRef<HTMLDivElement>(null);
+      useVisualViewportSync(ref);
+      return <div ref={ref} data-testid="viewport-container" className="fixed inset-0" />;
+    }
+
+    const { getByTestId, unmount } = render(<Harness />);
+    const container = getByTestId('viewport-container');
+
+    expect(container.style.height).toBe('800px');
+    expect(container.style.transform).toBe('translateY(0px)');
+
+    act(() => {
+      vv.height = 480;
+      vv.dispatchEvent(new Event('resize'));
+    });
+    expect(container.style.height).toBe('480px');
+
+    act(() => {
+      vv.offsetTop = 120;
+      vv.dispatchEvent(new Event('scroll'));
+    });
+    expect(container.style.transform).toBe('translateY(120px)');
+
+    unmount();
+    act(() => {
+      vv.height = 700;
+      vv.dispatchEvent(new Event('resize'));
+    });
+    expect(container.style.height).toBe('');
+  });
+
+  it('is a no-op when visualViewport is unavailable', () => {
+    function Harness() {
+      const ref = useRef<HTMLDivElement>(null);
+      useVisualViewportSync(ref);
+      return <div ref={ref} data-testid="viewport-container" className="fixed inset-0" />;
+    }
+
+    const { getByTestId } = render(<Harness />);
+    expect(getByTestId('viewport-container').style.height).toBe('');
   });
 });

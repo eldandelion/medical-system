@@ -5,7 +5,7 @@
  * re-practice steps, completion summary, post-session check, and isolated "人工求助" modal.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ControlPresetOptionDto,
   intakeApi,
@@ -18,10 +18,15 @@ import { QuestionnairePlayerPage } from '../../pages/QuestionnairePlayerPage';
 import { OutlinedButton, PrimaryButton, SecondaryButton } from '../common/Buttons';
 import { TrialHelpModal } from './TrialHelpModal';
 import {
+  ChatComposer,
+  ChatDateDivider,
   createIdempotencyKey,
+  groupTurnsByDay,
   PostSessionRatingSection,
   PracticeSessionHeader,
+  TrialChatScrollArea,
   useSessionTimers,
+  useVisualViewportSync,
 } from './trialSessionShared';
 
 export interface ControlTrainingWorkspaceProps {
@@ -59,6 +64,9 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
   const [postCheckOpen, setPostCheckOpen] = useState(false);
   const [postCheckCompleted, setPostCheckCompleted] = useState(false);
   const [helpModalOpen, setHelpModalOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const chatEndRef = useRef<HTMLDivElement>(null);
+  useVisualViewportSync(rootRef);
 
   const {
     activeSeconds,
@@ -267,7 +275,11 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
   };
 
   return (
-    <div className="fixed inset-0 z-40 bg-[var(--md-sys-color-surface)] flex flex-col overflow-hidden">
+    <div
+      ref={rootRef}
+      data-testid="training-workspace"
+      className="fixed inset-0 z-40 bg-[var(--md-sys-color-surface)] flex flex-col overflow-hidden"
+    >
       <PracticeSessionHeader
         session={session}
         armLabel="标准化书面练习"
@@ -279,7 +291,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
         onBack={onBack}
       />
 
-      <main className="flex-1 overflow-y-auto overscroll-contain px-4 py-4">
+      <TrialChatScrollArea scrollKey={session.transcript.length} endAnchorRef={chatEndRef}>
         <div className="max-w-md mx-auto space-y-4 pb-8">
           {/* Scenario Context & Fixed Prompt */}
           {script && (
@@ -310,76 +322,29 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
           {/* Dialogue History */}
           {session.transcript.length > 0 && (
             <section aria-label="脚本练习记录" className="space-y-3">
-              {session.transcript.map((turn) => (
-                <div key={`${turn.turnNumber}-${turn.timestamp}`} className="space-y-2">
-                  <div className="flex justify-end">
-                    <div className="max-w-[85%] rounded-2xl rounded-tr-sm px-4 py-2.5 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-sm leading-relaxed">
-                      {turn.userText}
+              {groupTurnsByDay(session.transcript).map((group) => (
+                <React.Fragment key={group.key}>
+                  {group.label && <ChatDateDivider label={group.label} />}
+                  {group.turns.map((turn) => (
+                    <div key={`${turn.turnNumber}-${turn.timestamp}`} className="space-y-2">
+                      <div className="flex justify-end">
+                        <div className="max-w-[85%] rounded-2xl rounded-tr-sm px-4 py-2.5 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-sm leading-relaxed">
+                          {turn.userText}
+                        </div>
+                      </div>
+                      <div className="flex justify-start">
+                        <div className="max-w-[85%] rounded-2xl rounded-tl-sm px-4 py-2.5 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] text-sm leading-relaxed">
+                          {turn.npcText}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex justify-start">
-                    <div className="max-w-[85%] rounded-2xl rounded-tl-sm px-4 py-2.5 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] text-sm leading-relaxed">
-                      {turn.npcText}
-                    </div>
-                  </div>
-                </div>
+                  ))}
+                </React.Fragment>
               ))}
             </section>
           )}
 
-          {/* Preset Reply Chips + Reflection Input */}
-          {!hasReport && !isTerminal && (
-            <section className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 space-y-3">
-              {presetOptionsForTurn.length > 0 && (
-                <div className="space-y-2">
-                  <div className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
-                    选择预设回应句式（可直接发送或编辑后发送）
-                  </div>
-                  <md-chip-set aria-label="预设回应选项">
-                    {presetOptionsForTurn.map((opt) => (
-                      <md-filter-chip
-                        key={opt.id}
-                        label={opt.label}
-                        aria-label={opt.label}
-                        selected={selectedPresetId === opt.id}
-                        disabled={!isActive || sendingTurn}
-                        onClick={() => handleSelectPreset(opt)}
-                      />
-                    ))}
-                  </md-chip-set>
-                </div>
-              )}
-
-              <md-outlined-text-field
-                type="textarea"
-                rows={3}
-                label="您的书面回应 / 练习反思"
-                placeholder="可点击上方预设句式后修改，或直接写下您的表达..."
-                value={reflectionText}
-                disabled={!isActive || sendingTurn}
-                className="w-full bg-[var(--md-sys-color-surface)] rounded-xl"
-                onInput={(e: Event) => {
-                  const target = e.target as HTMLInputElement | null;
-                  setReflectionText(target?.value ?? '');
-                }}
-                onChange={(e: Event) => {
-                  const target = e.target as HTMLInputElement | null;
-                  setReflectionText(target?.value ?? '');
-                }}
-              />
-
-              <div className="flex justify-end">
-                <PrimaryButton
-                  label={sendingTurn ? '提交中...' : '提交本轮回应'}
-                  icon="send"
-                  className="h-10 min-h-[40px] px-5 text-xs rounded-full"
-                  iconSize="18px"
-                  disabled={!isActive || sendingTurn || (!reflectionText.trim() && !selectedPresetId)}
-                  onClick={() => void handleSubmitTurn()}
-                />
-              </div>
-            </section>
-          )}
+          <div ref={chatEndRef} aria-hidden="true" className="-mt-4 h-0" />
 
           {/* Fixed Self-Check Checklist */}
           {checklistItems.length > 0 && (
@@ -555,7 +520,70 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
             </section>
           )}
         </div>
-      </main>
+      </TrialChatScrollArea>
+
+      {/* Message Composer pinned to the bottom, riding above the virtual keyboard */}
+      {!hasReport && !isTerminal && (
+        <ChatComposer>
+          {presetOptionsForTurn.length > 0 && (
+            <div className="overflow-x-auto -mx-1 px-1">
+              <md-chip-set aria-label="预设回应选项" className="flex-nowrap">
+                {presetOptionsForTurn.map((opt) => (
+                  <md-filter-chip
+                    key={opt.id}
+                    label={opt.label}
+                    aria-label={opt.label}
+                    selected={selectedPresetId === opt.id}
+                    disabled={!isActive || sendingTurn}
+                    onClick={() => handleSelectPreset(opt)}
+                  />
+                ))}
+              </md-chip-set>
+            </div>
+          )}
+
+          <div className="flex items-end gap-2">
+            <md-outlined-text-field
+              type="textarea"
+              rows={2}
+              label="您的书面回应 / 练习反思"
+              placeholder="可点击上方预设句式后修改，或直接写下您的表达..."
+              value={reflectionText}
+              disabled={!isActive || sendingTurn}
+              className="flex-1 min-w-0"
+              style={
+                {
+                  '--md-outlined-text-field-container-shape': '24px',
+                } as React.CSSProperties
+              }
+              onInput={(e: Event) => {
+                const target = e.target as HTMLInputElement | null;
+                setReflectionText(target?.value ?? '');
+              }}
+              onChange={(e: Event) => {
+                const target = e.target as HTMLInputElement | null;
+                setReflectionText(target?.value ?? '');
+              }}
+            />
+
+            <md-filled-icon-button
+              aria-label={sendingTurn ? '提交中' : '提交本轮回应'}
+              className="shrink-0"
+              style={
+                {
+                  '--md-filled-icon-button-container-height': '48px',
+                  '--md-filled-icon-button-container-width': '48px',
+                  '--md-filled-icon-button-icon-size': '22px',
+                } as React.CSSProperties
+              }
+              disabled={!isActive || sendingTurn || (!reflectionText.trim() && !selectedPresetId)}
+              onClick={() => void handleSubmitTurn()}
+            >
+              <md-icon>{sendingTurn ? 'hourglass_top' : 'send'}</md-icon>
+            </md-filled-icon-button>
+          </div>
+        </ChatComposer>
+      )}
 
       <TrialHelpModal
         open={helpModalOpen}
