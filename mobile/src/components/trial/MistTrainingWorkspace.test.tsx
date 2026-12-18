@@ -25,6 +25,10 @@ function simulateInput(element: Element, value: string) {
   });
 }
 
+function changeInput(element: Element, value: string) {
+  fireEvent.change(element, { target: { value } });
+}
+
 function createDeferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
   let reject!: (reason?: unknown) => void;
@@ -149,11 +153,11 @@ describe('MistTrainingWorkspace', () => {
     // Must NOT auto-send
     expect(turnSpy).not.toHaveBeenCalled();
 
-    const textField = document.querySelector('md-filled-text-field[label="输入您的沟通回复"]') as HTMLInputElement;
-    expect(textField.getAttribute('value') ?? textField.value).toBe('我对活动流程梳理挺感兴趣的，可以先帮忙整理大纲吗？');
+    const textField = screen.getByLabelText('您的练习反思') as HTMLInputElement;
+    expect(textField.value).toBe('我对活动流程梳理挺感兴趣的，可以先帮忙整理大纲吗？');
 
     // User edits the pre-filled sentence before sending
-    simulateInput(textField, '我对活动流程梳理挺感兴趣的，我先记一下大纲可以吗？');
+    changeInput(textField, '我对活动流程梳理挺感兴趣的，我先记一下大纲可以吗？');
     fireEvent.click(screen.getByLabelText('发送'));
 
     await waitFor(() => {
@@ -188,8 +192,8 @@ describe('MistTrainingWorkspace', () => {
     });
     expect(screen.getByTestId('active-timer').textContent).toContain('00:13');
 
-    const textField = document.querySelector('md-filled-text-field[label="输入您的沟通回复"]')!;
-    simulateInput(textField, '可以加我一个吗？');
+    const textField = screen.getByLabelText('您的练习反思');
+    changeInput(textField, '可以加我一个吗？');
     fireEvent.click(screen.getByLabelText('发送'));
 
     expect(screen.getByText('AI 角色正在思考回复...')).toBeDefined();
@@ -231,8 +235,8 @@ describe('MistTrainingWorkspace', () => {
 
     renderWorkspace();
 
-    const textField = document.querySelector('md-filled-text-field[label="输入您的沟通回复"]')!;
-    simulateInput(textField, '可以加我一个吗？');
+    const textField = screen.getByLabelText('您的练习反思');
+    changeInput(textField, '可以加我一个吗？');
     fireEvent.click(screen.getByLabelText('发送'));
 
     act(() => {
@@ -274,8 +278,8 @@ describe('MistTrainingWorkspace', () => {
 
     renderWorkspace();
 
-    const textField = document.querySelector('md-filled-text-field[label="输入您的沟通回复"]')!;
-    simulateInput(textField, '可以加我一个吗？');
+    const textField = screen.getByLabelText('您的练习反思');
+    changeInput(textField, '可以加我一个吗？');
     fireEvent.click(screen.getByLabelText('发送'));
 
     act(() => {
@@ -318,8 +322,8 @@ describe('MistTrainingWorkspace', () => {
 
     renderWorkspace();
 
-    const textField = document.querySelector('md-filled-text-field[label="输入您的沟通回复"]')!;
-    simulateInput(textField, '可以加我一个吗？');
+    const textField = screen.getByLabelText('您的练习反思');
+    changeInput(textField, '可以加我一个吗？');
     fireEvent.click(screen.getByLabelText('发送'));
 
     expect(screen.getByText('AI 角色正在思考回复...')).toBeDefined();
@@ -512,28 +516,23 @@ describe('MistTrainingWorkspace', () => {
     expect(within(main).getByText('12月16日 周三')).toBeDefined();
     expect(document.querySelectorAll('main [class*="border"], main [class*="divide-"]')).toHaveLength(0);
 
-    const textField = document.querySelector('md-filled-text-field[label="输入您的沟通回复"]') as HTMLElement;
+    const textField = screen.getByLabelText('您的练习反思') as HTMLInputElement;
     expect(textField).not.toBeNull();
+    expect(textField.tagName.toLowerCase()).toBe('input');
     expect(textField.hasAttribute('placeholder')).toBe(false);
-    expect(textField.getAttribute('type')).not.toBe('textarea');
-    expect(textField.style.getPropertyValue('--md-filled-text-field-container-shape')).toBe('24px');
-    expect(textField.style.getPropertyValue('--md-filled-text-field-container-color')).toBe(
-      'var(--md-sys-color-surface-container-high)'
-    );
-    expect(textField.style.getPropertyValue('--md-filled-text-field-active-indicator-height')).toBe('0px');
-    expect(textField.style.getPropertyValue('--md-filled-text-field-focus-active-indicator-height')).toBe(
-      '0px'
-    );
-    expect(textField.style.getPropertyValue('--md-filled-text-field-hover-active-indicator-height')).toBe('0px');
-    expect(textField.style.getPropertyValue('--md-filled-text-field-disabled-active-indicator-height')).toBe(
-      '0px'
-    );
-    expect(textField.style.getPropertyValue('--md-filled-text-field-disabled-container-color')).toBe(
-      'var(--md-sys-color-surface-container-high)'
-    );
-    expect(textField.style.getPropertyValue('--md-filled-text-field-disabled-container-opacity')).toBe('1');
-    expect(textField.style.getPropertyValue('--md-filled-text-field-with-label-top-space')).toBe('4px');
-    expect(textField.style.getPropertyValue('--md-filled-text-field-with-label-bottom-space')).toBe('4px');
+    expect(textField.getAttribute('type')).toBe('text');
+    expect(document.querySelector('md-filled-text-field')).toBeNull();
+    const inputShell = textField.parentElement!;
+    expect(inputShell.className).toContain('h-12');
+    expect(inputShell.className).toContain('rounded-[24px]');
+    expect(inputShell.className).toContain('bg-[var(--md-sys-color-surface-container-high)]');
+    const floatingLabel = inputShell.querySelector('label')!;
+    expect(floatingLabel.textContent).toBe('您的练习反思');
+    expect(floatingLabel.className).toContain('top-1/2');
+    expect(textField.className).toContain('bg-transparent');
+    expect(textField.className).toContain('outline-none');
+    expect(textField.className).toContain('focus-visible:outline-2');
+    expect(textField.className).toContain('focus-visible:outline-[var(--md-sys-color-primary)]');
 
     expect(main.contains(textField)).toBe(false);
     const footer = textField.closest('footer');
@@ -576,8 +575,8 @@ describe('MistTrainingWorkspace', () => {
     fireEvent.scroll(main);
     expect(screen.getByLabelText('滚动到最新消息')).toBeDefined();
 
-    const textField = document.querySelector('md-filled-text-field[label="输入您的沟通回复"]')!;
-    simulateInput(textField, '可以加我一个吗？');
+    const textField = screen.getByLabelText('您的练习反思');
+    changeInput(textField, '可以加我一个吗？');
     fireEvent.click(screen.getByLabelText('发送'));
 
     await waitFor(() => {

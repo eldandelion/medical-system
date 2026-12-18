@@ -476,13 +476,18 @@ export const TrialChatScrollArea: React.FC<TrialChatScrollAreaProps> = ({
         <div ref={contentRef}>{children}</div>
       </main>
       {showScrollToBottom && (
-        <md-filled-tonal-icon-button
-          aria-label="滚动到最新消息"
-          className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 shadow-md"
-          onClick={scrollToLatest}
-        >
-          <md-icon>arrow_downward</md-icon>
-        </md-filled-tonal-icon-button>
+        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 rounded-full">
+          <md-elevation
+            style={{ '--md-elevation-level': '3' } as React.CSSProperties}
+          />
+          <md-filled-tonal-icon-button
+            aria-label="滚动到最新消息"
+            className="relative"
+            onClick={scrollToLatest}
+          >
+            <md-icon>arrow_downward</md-icon>
+          </md-filled-tonal-icon-button>
+        </div>
       )}
     </div>
   );
@@ -496,6 +501,47 @@ export const ChatComposer: React.FC<{ children: React.ReactNode }> = ({ children
     <div className="max-w-md mx-auto space-y-2">{children}</div>
   </footer>
 );
+
+export interface ChatInputFieldProps {
+  label: string;
+  value: string;
+  disabled?: boolean;
+  onChange: (value: string) => void;
+}
+
+export const ChatInputField: React.FC<ChatInputFieldProps> = ({
+  label,
+  value,
+  disabled = false,
+  onChange,
+}) => {
+  const inputId = React.useId();
+  const [focused, setFocused] = useState(false);
+  const floated = focused || value.length > 0;
+
+  return (
+    <div className="relative flex-1 min-w-0 h-12 rounded-[24px] bg-[var(--md-sys-color-surface-container-high)]">
+      <input
+        id={inputId}
+        type="text"
+        value={value}
+        disabled={disabled}
+        className="h-full w-full rounded-[24px] bg-transparent px-4 pt-5 pb-1 text-sm leading-6 text-[var(--md-sys-color-on-surface)] outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[var(--md-sys-color-primary)] focus-visible:outline-offset-[-2px] disabled:cursor-not-allowed disabled:opacity-60"
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <label
+        htmlFor={inputId}
+        className={`pointer-events-none absolute left-4 text-[var(--md-sys-color-on-surface-variant)] transition-all duration-150 ${
+          floated ? 'top-1 text-[11px] leading-4' : 'top-1/2 -translate-y-1/2 text-sm leading-6'
+        } ${disabled ? 'opacity-60' : ''}`}
+      >
+        {label}
+      </label>
+    </div>
+  );
+};
 
 export const SESSION_STATE_LABELS: Record<TrialSessionState, string> = {
   ACTIVE: '进行中',

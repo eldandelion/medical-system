@@ -20,6 +20,7 @@ import { TrialHelpModal } from './TrialHelpModal';
 import {
   ChatComposer,
   ChatDateDivider,
+  ChatInputField,
   createIdempotencyKey,
   groupTurnsByDay,
   PostSessionRatingSection,
@@ -525,8 +526,8 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
       {!hasReport && !isTerminal && (
         <ChatComposer>
           {presetOptionsForTurn.length > 0 && (
-            <div className="overflow-x-auto -mx-1 px-1">
-              <md-chip-set aria-label="预设回应选项" className="flex-nowrap">
+            <div className="overflow-y-auto overscroll-contain max-h-20 -mx-1 px-1">
+              <md-chip-set aria-label="预设回应选项" className="flex-wrap">
                 {presetOptionsForTurn.map((opt) => (
                   <md-filter-chip
                     key={opt.id}
@@ -542,35 +543,11 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
           )}
 
           <div className="flex items-end gap-2">
-            <md-filled-text-field
-              label="您的书面回应 / 练习反思"
+            <ChatInputField
+              label="您的练习反思"
               value={reflectionText}
               disabled={!isActive || sendingTurn}
-              className="flex-1 min-w-0"
-              style={
-                {
-                  '--md-filled-text-field-container-shape': '24px',
-                  '--md-filled-text-field-container-color':
-                    'var(--md-sys-color-surface-container-high)',
-                  '--md-filled-text-field-active-indicator-height': '0px',
-                  '--md-filled-text-field-focus-active-indicator-height': '0px',
-                  '--md-filled-text-field-hover-active-indicator-height': '0px',
-                  '--md-filled-text-field-disabled-active-indicator-height': '0px',
-                  '--md-filled-text-field-disabled-container-color':
-                    'var(--md-sys-color-surface-container-high)',
-                  '--md-filled-text-field-disabled-container-opacity': '1',
-                  '--md-filled-text-field-with-label-top-space': '4px',
-                  '--md-filled-text-field-with-label-bottom-space': '4px',
-                } as React.CSSProperties
-              }
-              onInput={(e: Event) => {
-                const target = e.target as HTMLInputElement | null;
-                setReflectionText(target?.value ?? '');
-              }}
-              onChange={(e: Event) => {
-                const target = e.target as HTMLInputElement | null;
-                setReflectionText(target?.value ?? '');
-              }}
+              onChange={setReflectionText}
             />
 
             <md-filled-icon-button

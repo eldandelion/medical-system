@@ -23,6 +23,7 @@ declare global {
         target?: string;
         'always-focusable'?: boolean;
       }, HTMLElement>;
+      'md-elevation': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement>;
       'md-icon': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
         filled?: boolean;
         slot?: string;
@@ -95,37 +96,6 @@ declare global {
         'trailing-icon'?: string;
       }, HTMLElement>;
       'md-outlined-text-field': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
-        type?: string;
-        name?: string;
-        rows?: number;
-        label?: string;
-        placeholder?: string;
-        value?: string | number;
-        min?: number | string;
-        max?: number | string;
-        step?: number | string;
-        disabled?: boolean;
-        required?: boolean;
-        readOnly?: boolean;
-        readonly?: boolean;
-        pattern?: string;
-        'supporting-text'?: string;
-        supportingText?: string;
-        'suffix-text'?: string;
-        suffixText?: string;
-        maxLength?: number;
-        error?: boolean;
-        'error-text'?: string;
-        errorText?: string;
-        'prefix-text'?: string;
-        prefixText?: string;
-        autocomplete?: string;
-        inputmode?: string;
-        onInput?: (e: any) => void;
-        onChange?: (e: any) => void;
-        onKeyDown?: (e: any) => void;
-      }, HTMLElement>;
-      'md-filled-text-field': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
         type?: string;
         name?: string;
         rows?: number;

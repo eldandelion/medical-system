@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, render, renderHook, act, screen } from '@testing-library/react';
 import {
+  ChatInputField,
   PENDING_TECH_ISSUE_THRESHOLD_MS,
   TrialChatScrollArea,
   formatChatDayLabel,
@@ -423,6 +424,47 @@ function installMockResizeObserver() {
   };
 }
 
+describe('ChatInputField', () => {
+  it('renders a styled plain input, floats its label, propagates changes, and honors disabled', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <ChatInputField label="您的练习反思" value="" onChange={onChange} />
+    );
+    const input = screen.getByLabelText('您的练习反思') as HTMLInputElement;
+    const shell = input.parentElement!;
+    const label = shell.querySelector('label')!;
+
+    expect(input.tagName.toLowerCase()).toBe('input');
+    expect(input.getAttribute('type')).toBe('text');
+    expect(input.hasAttribute('placeholder')).toBe(false);
+    expect(shell.className).toContain('h-12');
+    expect(shell.className).toContain('rounded-[24px]');
+    expect(shell.className).toContain('bg-[var(--md-sys-color-surface-container-high)]');
+    expect(input.className).toContain('focus-visible:outline-2');
+    expect(input.className).toContain('focus-visible:outline-[var(--md-sys-color-primary)]');
+    expect(label.textContent).toBe('您的练习反思');
+    expect(label.className).toContain('top-1/2');
+
+    fireEvent.focus(input);
+    expect(label.className).toContain('top-1 text-[11px]');
+    expect(label.className).not.toContain('top-1/2');
+
+    fireEvent.blur(input);
+    expect(label.className).toContain('top-1/2');
+
+    fireEvent.change(input, { target: { value: '练习内容' } });
+    expect(onChange).toHaveBeenCalledWith('练习内容');
+
+    rerender(<ChatInputField label="您的练习反思" value="练习内容" onChange={onChange} />);
+    expect(label.className).toContain('top-1 text-[11px]');
+    expect(label.className).not.toContain('top-1/2');
+
+    rerender(<ChatInputField label="您的练习反思" value="" disabled onChange={onChange} />);
+    expect(input.disabled).toBe(true);
+    expect(label.className).toContain('opacity-60');
+  });
+});
+
 describe('TrialChatScrollArea', () => {
   it('auto-scrolls to newest content and shows a scroll-to-bottom button when scrolled up', () => {
     const { rerender, getByLabelText, queryByLabelText } = render(
@@ -440,6 +482,12 @@ describe('TrialChatScrollArea', () => {
     fireEvent.scroll(main);
     const jumpButton = getByLabelText('滚动到最新消息');
     expect(jumpButton.tagName.toLowerCase()).toBe('md-filled-tonal-icon-button');
+    expect(jumpButton.className).not.toContain('shadow-md');
+    const elevationWrapper = jumpButton.parentElement!;
+    expect(elevationWrapper.className).toContain('rounded-full');
+    const elevation = elevationWrapper.querySelector('md-elevation') as HTMLElement | null;
+    expect(elevation).not.toBeNull();
+    expect(elevation?.style.getPropertyValue('--md-elevation-level')).toBe('3');
     expect(jumpButton).toBeDefined();
 
     fireEvent.click(jumpButton);

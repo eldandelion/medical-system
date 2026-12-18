@@ -142,12 +142,21 @@ describe('ControlTrainingWorkspace', () => {
     expect(screen.getByText('主题：表达需要')).toBeDefined();
     expect(screen.getByText(/最近两天室友十一点半后仍在客厅通话/)).toBeDefined();
 
+    const chipSet = document.querySelector('md-chip-set[aria-label="预设回应选项"]') as HTMLElement;
+    expect(chipSet).not.toBeNull();
+    expect(chipSet.className).toContain('flex-wrap');
+    expect(chipSet.className).not.toContain('flex-nowrap');
+    const chipScrollArea = chipSet.parentElement!;
+    expect(chipScrollArea.className).toContain('overflow-y-auto');
+    expect(chipScrollArea.className).toContain('max-h-20');
+    expect(chipScrollArea.className).not.toContain('overflow-x-auto');
+
     const presetChip = document.querySelector('md-filter-chip[label="客观陈述影响并提出时段"]')!;
     expect(presetChip).not.toBeNull();
     fireEvent.click(presetChip);
 
-    const textField = document.querySelector('md-filled-text-field[label="您的书面回应 / 练习反思"]') as HTMLInputElement;
-    expect(textField.getAttribute('value') ?? textField.value).toBe('最近两天晚上十一点半后客厅还有通话声，我比较浅睡，想跟你商量下休息时间。');
+    const textField = screen.getByLabelText('您的练习反思') as HTMLInputElement;
+    expect(textField.value).toBe('最近两天晚上十一点半后客厅还有通话声，我比较浅睡，想跟你商量下休息时间。');
 
     fireEvent.click(screen.getByLabelText('提交本轮回应'));
 
@@ -354,28 +363,23 @@ describe('ControlTrainingWorkspace', () => {
     expect(within(main).getByText('12月16日 周三')).toBeDefined();
     expect(document.querySelectorAll('main [class*="border"], main [class*="divide-"]')).toHaveLength(0);
 
-    const textField = document.querySelector('md-filled-text-field[label="您的书面回应 / 练习反思"]') as HTMLElement;
+    const textField = screen.getByLabelText('您的练习反思') as HTMLInputElement;
     expect(textField).not.toBeNull();
+    expect(textField.tagName.toLowerCase()).toBe('input');
     expect(textField.hasAttribute('placeholder')).toBe(false);
-    expect(textField.getAttribute('type')).not.toBe('textarea');
-    expect(textField.style.getPropertyValue('--md-filled-text-field-container-shape')).toBe('24px');
-    expect(textField.style.getPropertyValue('--md-filled-text-field-container-color')).toBe(
-      'var(--md-sys-color-surface-container-high)'
-    );
-    expect(textField.style.getPropertyValue('--md-filled-text-field-active-indicator-height')).toBe('0px');
-    expect(textField.style.getPropertyValue('--md-filled-text-field-focus-active-indicator-height')).toBe(
-      '0px'
-    );
-    expect(textField.style.getPropertyValue('--md-filled-text-field-hover-active-indicator-height')).toBe('0px');
-    expect(textField.style.getPropertyValue('--md-filled-text-field-disabled-active-indicator-height')).toBe(
-      '0px'
-    );
-    expect(textField.style.getPropertyValue('--md-filled-text-field-disabled-container-color')).toBe(
-      'var(--md-sys-color-surface-container-high)'
-    );
-    expect(textField.style.getPropertyValue('--md-filled-text-field-disabled-container-opacity')).toBe('1');
-    expect(textField.style.getPropertyValue('--md-filled-text-field-with-label-top-space')).toBe('4px');
-    expect(textField.style.getPropertyValue('--md-filled-text-field-with-label-bottom-space')).toBe('4px');
+    expect(textField.getAttribute('type')).toBe('text');
+    expect(document.querySelector('md-filled-text-field')).toBeNull();
+    const inputShell = textField.parentElement!;
+    expect(inputShell.className).toContain('h-12');
+    expect(inputShell.className).toContain('rounded-[24px]');
+    expect(inputShell.className).toContain('bg-[var(--md-sys-color-surface-container-high)]');
+    const floatingLabel = inputShell.querySelector('label')!;
+    expect(floatingLabel.textContent).toBe('您的练习反思');
+    expect(floatingLabel.className).toContain('top-1/2');
+    expect(textField.className).toContain('bg-transparent');
+    expect(textField.className).toContain('outline-none');
+    expect(textField.className).toContain('focus-visible:outline-2');
+    expect(textField.className).toContain('focus-visible:outline-[var(--md-sys-color-primary)]');
 
     expect(main.contains(textField)).toBe(false);
     const footer = textField.closest('footer');

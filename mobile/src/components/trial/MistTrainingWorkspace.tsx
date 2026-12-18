@@ -21,6 +21,7 @@ import { TrialHelpModal } from './TrialHelpModal';
 import {
   ChatComposer,
   ChatDateDivider,
+  ChatInputField,
   createIdempotencyKey,
   groupTurnsByDay,
   PostSessionRatingSection,
@@ -767,35 +768,11 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
               <md-icon>{loadingCoaching ? 'hourglass_top' : 'lightbulb'}</md-icon>
             </md-filled-tonal-icon-button>
 
-            <md-filled-text-field
-              label="输入您的沟通回复"
+            <ChatInputField
+              label="您的练习反思"
               value={inputText}
               disabled={!isActive || sendingTurn}
-              className="flex-1 min-w-0"
-              style={
-                {
-                  '--md-filled-text-field-container-shape': '24px',
-                  '--md-filled-text-field-container-color':
-                    'var(--md-sys-color-surface-container-high)',
-                  '--md-filled-text-field-active-indicator-height': '0px',
-                  '--md-filled-text-field-focus-active-indicator-height': '0px',
-                  '--md-filled-text-field-hover-active-indicator-height': '0px',
-                  '--md-filled-text-field-disabled-active-indicator-height': '0px',
-                  '--md-filled-text-field-disabled-container-color':
-                    'var(--md-sys-color-surface-container-high)',
-                  '--md-filled-text-field-disabled-container-opacity': '1',
-                  '--md-filled-text-field-with-label-top-space': '4px',
-                  '--md-filled-text-field-with-label-bottom-space': '4px',
-                } as React.CSSProperties
-              }
-              onInput={(e: Event) => {
-                const target = e.target as HTMLInputElement | null;
-                setInputText(target?.value ?? '');
-              }}
-              onChange={(e: Event) => {
-                const target = e.target as HTMLInputElement | null;
-                setInputText(target?.value ?? '');
-              }}
+              onChange={setInputText}
             />
 
             <md-filled-icon-button
