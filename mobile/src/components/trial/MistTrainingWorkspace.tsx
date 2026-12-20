@@ -16,16 +16,23 @@ import {
 import { useOptionalAuth } from '../../contexts/AuthContext';
 import { useSnackbar } from '../../contexts/SnackbarContext';
 import { QuestionnairePlayerPage } from '../../pages/QuestionnairePlayerPage';
-import { OutlinedButton, PrimaryButton, SecondaryButton } from '../common/Buttons';
+import { PrimaryButton } from '../common/Buttons';
 import { GroupedInfoList } from '../common/GroupedInfoList';
 import { TrialHelpSheet } from './TrialHelpSheet';
+import {
+  MistReportCard,
+  parseMistReport,
+  TrialNextStepScreen,
+  TrialReflectionScreen,
+  TrialSessionPhase,
+  TrialSuccessScreen,
+} from './TrialPostSessionFlow';
 import {
   ChatComposer,
   ChatDateDivider,
   ChatInputField,
   createIdempotencyKey,
   groupTurnsByDay,
-  PostSessionRatingSection,
   PracticeSessionHeader,
   TrialChatScrollArea,
   useSessionTimers,
@@ -37,98 +44,6 @@ export interface MistTrainingWorkspaceProps {
   studentNumber?: string;
   onBack: () => void;
   onSessionUpdated?: (session: TrialPracticeSessionDto) => void;
-}
-
-interface ParsedDimensionScore {
-  dimension: string;
-  score: number;
-  justification?: string;
-  suggestion?: string;
-}
-
-interface ParsedMistReport {
-  strengths: string[];
-  dimensions: ParsedDimensionScore[];
-  summary?: string;
-  overallScore?: number;
-}
-
-function parseMistReport(rawReport: unknown): ParsedMistReport | null {
-  if (!rawReport) return null;
-
-  const listCandidate = Array.isArray(rawReport)
-    ? rawReport
-    : typeof rawReport === 'object' && Array.isArray((rawReport as Record<string, unknown>).items)
-      ? ((rawReport as Record<string, unknown>).items as unknown[])
-      : null;
-
-  if (listCandidate) {
-    const strengths: string[] = [];
-    const dimensions: ParsedDimensionScore[] = [];
-
-    for (const item of listCandidate) {
-      if (!item || typeof item !== 'object') continue;
-      const obj = item as Record<string, unknown>;
-      for (const key of ['strengths_01', 'strengths_02', 'strengths_03']) {
-        if (typeof obj[key] === 'string' && obj[key].trim()) {
-          strengths.push(obj[key].trim());
-        }
-      }
-      if (typeof obj.dimension === 'string' && obj.dimension.trim()) {
-        dimensions.push({
-          dimension: obj.dimension.trim(),
-          score: typeof obj.score === 'number' ? obj.score : Number(obj.score ?? 0),
-          justification: typeof obj.justification === 'string' ? obj.justification : undefined,
-          suggestion: typeof obj.suggestion === 'string' ? obj.suggestion : undefined,
-        });
-      }
-    }
-
-    if (strengths.length > 0 || dimensions.length > 0) {
-      return { strengths, dimensions };
-    }
-  }
-
-  if (typeof rawReport === 'object') {
-    const obj = rawReport as Record<string, unknown>;
-    const strengths: string[] = [];
-    for (const key of ['strengths_01', 'strengths_02', 'strengths_03']) {
-      if (typeof obj[key] === 'string' && obj[key].trim()) {
-        strengths.push(obj[key].trim());
-      }
-    }
-    if (Array.isArray(obj.strengths)) {
-      for (const s of obj.strengths) {
-        if (typeof s === 'string' && s.trim()) strengths.push(s.trim());
-      }
-    }
-
-    const dimensions: ParsedDimensionScore[] = [];
-    if (Array.isArray(obj.dimensions)) {
-      for (const d of obj.dimensions) {
-        if (d && typeof d === 'object') {
-          const item = d as Record<string, unknown>;
-          if (typeof item.dimension === 'string') {
-            dimensions.push({
-              dimension: item.dimension,
-              score: typeof item.score === 'number' ? item.score : Number(item.score ?? 0),
-              justification: typeof item.justification === 'string' ? item.justification : undefined,
-              suggestion: typeof item.suggestion === 'string' ? item.suggestion : undefined,
-            });
-          }
-        }
-      }
-    }
-
-    return {
-      strengths,
-      dimensions,
-      summary: typeof obj.summary === 'string' ? obj.summary : undefined,
-      overallScore: typeof obj.overall_score === 'number' ? obj.overall_score : undefined,
-    };
-  }
-
-  return null;
 }
 
 const STAGE_STEPS = [
@@ -150,6 +65,9 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
   const resolvedStudentNumber = studentNumber || auth?.student?.studentNumber || '';
 
   const [session, setSession] = useState<TrialPracticeSessionDto>(initialSession);
+  const [phase, setPhase] = useState<TrialSessionPhase>(
+    initialSession.state === 'COMPLETED' ? 'success' : 'chat'
+  );
   const [inputText, setInputText] = useState('');
   const [promptAdopted, setPromptAdopted] = useState(false);
 
@@ -176,6 +94,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
   const [helpSheetOpen, setHelpSheetOpen] = useState(false);
 
   const reportIdempotencyKeyRef = useRef<string | null>(null);
+  const repracticeRecordedForSessionIdRef = useRef<number | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
   useVisualViewportSync(rootRef);
@@ -194,6 +113,23 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
   const applySessionUpdate = (updated: TrialPracticeSessionDto) => {
     setSession(updated);
     onSessionUpdated?.(updated);
+  };
+
+  const resetForNewSession = (nextSession: TrialPracticeSessionDto) => {
+    setInputText('');
+    setPromptAdopted(false);
+    setPendingUserText(null);
+    setFailedTurn(null);
+    reportIdempotencyKeyRef.current = null;
+    setPostMood(nextSession.postMood ?? 6);
+    setPostBurden(nextSession.postBurden ?? 2);
+    setPostCheckOpen(false);
+    setPostCheckCompleted(false);
+    setRepracticeNote('');
+    repracticeRecordedForSessionIdRef.current = null;
+    setHelpSheetOpen(false);
+    setPhase('chat');
+    applySessionUpdate(nextSession);
   };
 
   const latestCoaching: TrialSessionCoachingEntryDto | null = useMemo(() => {
@@ -306,8 +242,6 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
     try {
       const updated = await runTrackedRequest(() =>
         intakeApi.requestTrialReport(session.id, {
-          postMood,
-          postBurden,
           activeSeconds,
           technicalIssueSeconds,
           clientEventAt: new Date().toISOString(),
@@ -316,6 +250,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
       );
       reportIdempotencyKeyRef.current = null;
       applySessionUpdate(updated);
+      setPhase('success');
       showSnackbar({ message: '已生成复盘报告', icon: 'task_alt' });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : '生成复盘报告失败，请重试';
@@ -329,22 +264,30 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
     if (repracticing || isTerminal) return;
     setRepracticing(true);
     try {
-      const updated = await runTrackedRequest(() =>
-        intakeApi.recordTrialRepractice(session.id, 'COMPLETED', {
-          note: repracticeNote.trim() || undefined,
-          activeSeconds,
-          technicalIssueSeconds,
-          clientEventAt: new Date().toISOString(),
-        })
+      if (repracticeRecordedForSessionIdRef.current !== session.id) {
+        const updated = await runTrackedRequest(() =>
+          intakeApi.recordTrialRepractice(session.id, 'COMPLETED', {
+            note: repracticeNote.trim() || undefined,
+            activeSeconds,
+            technicalIssueSeconds,
+            clientEventAt: new Date().toISOString(),
+          })
+        );
+        repracticeRecordedForSessionIdRef.current = session.id;
+        applySessionUpdate(updated);
+      }
+      const nextSession = await intakeApi.startTrialSession(
+        session.trialDay,
+        session.practiceNumber,
+        { forceNew: true }
       );
-      applySessionUpdate(updated);
-      setRepracticeNote('');
+      resetForNewSession(nextSession);
       showSnackbar({
-        message: `已记录针对难点再练（累计 ${updated.repracticeCount} 次）`,
+        message: '已开启新一轮针对性练习',
         icon: 'replay',
       });
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : '记录再练失败';
+      const message = err instanceof Error ? err.message : '开启新练习失败，请重试';
       showSnackbar({ message, variant: 'error', icon: 'error' });
     } finally {
       setRepracticing(false);
@@ -388,6 +331,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
       );
       applySessionUpdate(updated);
       showSnackbar({ message: '已保存练习后心情与负担评分', icon: 'check_circle' });
+      setPhase('next_step');
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : '保存评分失败';
       showSnackbar({ message, variant: 'error', icon: 'error' });
@@ -439,409 +383,314 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
       data-testid="training-workspace"
       className="fixed inset-0 z-40 bg-[var(--md-sys-color-surface)] flex flex-col overflow-hidden"
     >
-      <PracticeSessionHeader
-        session={session}
-        armLabel="MIST AI 沟通训练"
-        activeSeconds={activeSeconds}
-        stateUpdating={stateUpdating}
-        onStateAction={(action) => void handleStateAction(action)}
-        onOpenHelp={() => setHelpSheetOpen(true)}
-        onBack={onBack}
-      >
-        {/* Stage Progress Indicator (1..4 -> 完成) */}
-        <div
-          aria-label="训练阶段进度"
-          className="flex items-center gap-1.5 pt-0.5"
-        >
-          <span className="text-[11px] font-semibold text-[var(--md-sys-color-on-surface-variant)] shrink-0 mr-1">
-            阶段进度
-          </span>
-          {STAGE_STEPS.map((step) => {
-            const isDone = currentStage > step.stage;
-            const isCurrent = currentStage === step.stage;
-            return (
-              <div
-                key={step.stage}
-                data-stage={step.stage}
-                aria-current={isCurrent ? 'step' : undefined}
-                className={`flex-1 h-7 rounded-full flex items-center justify-center text-[11px] font-semibold transition-colors ${
-                  isCurrent
-                    ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
-                    : isDone
-                      ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
-                      : 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]'
-                }`}
-              >
-                {step.label}
-              </div>
-            );
-          })}
-        </div>
-      </PracticeSessionHeader>
-
-      <TrialChatScrollArea scrollKey={chatScrollKey} endAnchorRef={chatEndRef}>
-        <div className="max-w-md mx-auto space-y-4 pb-8">
-          {/* Paused / Terminal Banner */}
-          {session.state === 'PAUSED' && (
-            <div className="rounded-2xl p-3.5 bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-xs font-medium flex items-center justify-between gap-2">
-              <span>当前练习已暂停，点击上方“继续”可恢复对话。</span>
-            </div>
-          )}
-          {isTerminal && (
-            <div className="rounded-2xl p-3.5 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] text-xs font-medium">
-              本次练习已{session.state === 'SKIPPED' ? '跳过' : '中止'}。您仍可返回训练中心查看其他日程或提交人工求助。
-            </div>
-          )}
-
-          {/* Dialogue Stream */}
-          <section aria-label="情景对话记录" className="space-y-3">
-            {session.transcript.length === 0 && !pendingUserText && (
-              <div className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
-                请像在真实生活场景中一样，在下方输入您的第一句话，开启与模拟角色的沟通练习。
-              </div>
-            )}
-
-            {groupTurnsByDay(session.transcript).map((group) => (
-              <React.Fragment key={group.key}>
-                {group.label && <ChatDateDivider label={group.label} />}
-                {group.turns.map((turn) => (
-                  <div key={`${turn.turnNumber}-${turn.timestamp}`} className="space-y-2.5">
-                    <div className="flex justify-end">
-                      <div className="max-w-[85%] rounded-2xl rounded-tr-sm px-4 py-2.5 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-sm leading-relaxed">
-                        {turn.userText}
-                      </div>
-                    </div>
-
-                    <div className="flex justify-start">
-                      <div className="max-w-[85%] rounded-2xl rounded-tl-sm px-4 py-2.5 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] text-sm leading-relaxed space-y-1">
-                        <div>{turn.npcText}</div>
-                        {turn.botEmotion && (
-                          <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                            角色状态：{turn.botEmotion}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </React.Fragment>
-            ))}
-
-            {pendingUserText && (
-              <div className="space-y-2.5">
-                <div className="flex justify-end">
-                  <div className="max-w-[85%] rounded-2xl rounded-tr-sm px-4 py-2.5 bg-[var(--md-sys-color-primary-container)]/80 text-[var(--md-sys-color-on-primary-container)] text-sm leading-relaxed">
-                    {pendingUserText}
-                  </div>
-                </div>
-                <div className="flex justify-start">
-                  <div
-                    role="status"
-                    className="max-w-[85%] rounded-2xl rounded-tl-sm px-4 py-3 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] text-xs flex items-center gap-3"
-                  >
-                    <md-circular-progress indeterminate style={{ '--md-circular-progress-size': '20px' } as React.CSSProperties} />
-                    <div className="space-y-0.5">
-                      <div className="font-semibold">AI 角色正在思考回复...</div>
-                      <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                        若等待超过 15 秒，本次等待将自动计入“故障/等待”
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {failedTurn && (
-              <div className="rounded-2xl p-3.5 bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] text-xs space-y-2">
-                <div className="font-semibold">发送失败：{failedTurn.error}</div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="truncate opacity-80">待重试：{failedTurn.text}</span>
-                  <PrimaryButton
-                    label="重试发送"
-                    icon="refresh"
-                    className="h-8 min-h-[32px] px-3 text-xs rounded-full"
-                    iconSize="16px"
-                    disabled={sendingTurn || !isActive}
-                    onClick={() => void handleRetryFailedTurn()}
-                  />
-                </div>
-              </div>
-            )}
-          </section>
-
-          <div ref={chatEndRef} aria-hidden="true" className="-mt-4 h-0" />
-
-          {/* Coaching Strategy Panel */}
-          {latestCoaching && (
-            <section
-              aria-label="策略辅导建议"
-              className="rounded-2xl p-4 bg-[var(--md-sys-color-secondary-container)]/50 space-y-2.5"
+      {phase === 'chat' ? (
+        <>
+          <PracticeSessionHeader
+            session={session}
+            armLabel="MIST AI 沟通训练"
+            activeSeconds={activeSeconds}
+            stateUpdating={stateUpdating}
+            onStateAction={(action) => void handleStateAction(action)}
+            onOpenHelp={() => setHelpSheetOpen(true)}
+            onBack={onBack}
+          >
+            {/* Stage Progress Indicator (1..4 -> 完成) */}
+            <div
+              aria-label="训练阶段进度"
+              className="flex items-center gap-1.5 pt-0.5"
             >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-sm font-bold text-[var(--md-sys-color-on-surface)]">
-                  <md-icon className="text-[var(--md-sys-color-primary)]">psychology_alt</md-icon>
-                  <span>策略辅导（第 {latestCoaching.turnNumber} 轮）</span>
-                </div>
-                {typeof latestCoaching.score === 'number' && (
-                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface-variant)]">
-                    阻力分 {latestCoaching.score}/10
-                  </span>
-                )}
-              </div>
-
-              {latestCoaching.goalContent && (
-                <div className="text-xs text-[var(--md-sys-color-on-surface)]">
-                  <span className="font-semibold">当前目标：</span>
-                  {latestCoaching.goalContent}
-                </div>
-              )}
-
-              {latestCoaching.strategyName && (
-                <div className="text-xs text-[var(--md-sys-color-on-surface)]">
-                  <span className="font-semibold">推荐策略：</span>
-                  {latestCoaching.strategyName}
-                </div>
-              )}
-
-              {latestCoaching.strategyDescription && (
-                <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
-                  {latestCoaching.strategyDescription}
-                </p>
-              )}
-
-              {latestCoaching.exampleSentence && (
-                <div className="pt-1 space-y-2">
-                  <div className="p-2.5 rounded-xl bg-[var(--md-sys-color-surface)] text-xs text-[var(--md-sys-color-on-surface)] leading-relaxed">
-                    <span className="font-semibold text-[var(--md-sys-color-primary)]">示例参考：</span>
-                    {latestCoaching.exampleSentence}
-                  </div>
-                  <md-assist-chip
-                    label="填入可编辑示例句"
-                    aria-label="填入可编辑示例句"
-                    disabled={!isActive || sendingTurn}
-                    onClick={handleAdoptExampleSentence}
+              <span className="text-[11px] font-semibold text-[var(--md-sys-color-on-surface-variant)] shrink-0 mr-1">
+                阶段进度
+              </span>
+              {STAGE_STEPS.map((step) => {
+                const isDone = currentStage > step.stage;
+                const isCurrent = currentStage === step.stage;
+                return (
+                  <div
+                    key={step.stage}
+                    data-stage={step.stage}
+                    aria-current={isCurrent ? 'step' : undefined}
+                    className={`flex-1 h-7 rounded-full flex items-center justify-center text-[11px] font-semibold transition-colors ${
+                      isCurrent
+                        ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
+                        : isDone
+                          ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
+                          : 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]'
+                    }`}
                   >
-                    <md-icon slot="icon">edit_note</md-icon>
-                  </md-assist-chip>
+                    {step.label}
+                  </div>
+                );
+              })}
+            </div>
+          </PracticeSessionHeader>
+
+          <TrialChatScrollArea scrollKey={chatScrollKey} endAnchorRef={chatEndRef}>
+            <div className="max-w-md mx-auto space-y-4 pb-8">
+              {/* Paused / Terminal Banner */}
+              {session.state === 'PAUSED' && (
+                <div className="rounded-2xl p-3.5 bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-xs font-medium flex items-center justify-between gap-2">
+                  <span>当前练习已暂停，点击上方“继续”可恢复对话。</span>
                 </div>
               )}
-            </section>
-          )}
-
-          {/* Pre-Report Finish & Post-Session Mood/Burden */}
-          {!parsedReport && hasDialogue && !isTerminal && (
-            <section className="space-y-3">
-              <PostSessionRatingSection
-                trialDay={session.trialDay}
-                postMood={postMood}
-                postBurden={postBurden}
-                onPostMoodChange={setPostMood}
-                onPostBurdenChange={setPostBurden}
-                postCheckCompleted={postCheckCompleted}
-                onOpenPostCheck={() => setPostCheckOpen(true)}
-              />
-
-              <PrimaryButton
-                label={loadingReport ? '正在生成复盘报告...' : '生成复盘报告'}
-                icon="summarize"
-                className="w-full h-12 min-h-[48px] rounded-full text-sm font-semibold"
-                disabled={loadingReport || sendingTurn}
-                onClick={() => void handleRequestReport()}
-              />
-            </section>
-          )}
-
-          {/* Review Report & Re-practice View */}
-          {parsedReport && (
-            <section aria-label="练习复盘报告" className="space-y-4">
-              <div className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-base font-bold text-[var(--md-sys-color-on-surface)]">
-                    练习复盘报告
-                  </h3>
-                  {typeof parsedReport.overallScore === 'number' && (
-                    <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
-                      综合 {parsedReport.overallScore} 分
-                    </span>
-                  )}
+              {isTerminal && (
+                <div className="rounded-2xl p-3.5 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] text-xs font-medium">
+                  本次练习已{session.state === 'SKIPPED' ? '跳过' : '中止'}。您仍可返回训练中心查看其他日程或提交人工求助。
                 </div>
+              )}
 
-                {parsedReport.summary && (
-                  <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
-                    {parsedReport.summary}
-                  </p>
-                )}
-
-                {parsedReport.strengths.length > 0 && (
-                  <div className="space-y-1.5">
-                    <div className="text-xs font-semibold text-[var(--md-sys-color-primary)]">
-                      本次表现亮点
-                    </div>
-                    <ul className="space-y-1.5">
-                      {parsedReport.strengths.map((item, idx) => (
-                        <li
-                          key={idx}
-                          className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface)] bg-[var(--md-sys-color-primary-container)]/40 px-3 py-2 rounded-xl"
-                        >
-                          {item}
-                        </li>
-                      ))}
-                    </ul>
+              {/* Dialogue Stream */}
+              <section aria-label="情景对话记录" className="space-y-3">
+                {session.transcript.length === 0 && !pendingUserText && (
+                  <div className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+                    请像在真实生活场景中一样，在下方输入您的第一句话，开启与模拟角色的沟通练习。
                   </div>
                 )}
 
-                {parsedReport.dimensions.length > 0 && (
-                  <div className="space-y-2 pt-1">
-                    <div className="text-xs font-semibold text-[var(--md-sys-color-on-surface)]">
-                      四维能力评估（0–10 分）
-                    </div>
-                    {parsedReport.dimensions.map((dim) => (
-                      <div
-                        key={dim.dimension}
-                        className="rounded-xl p-3 bg-[var(--md-sys-color-surface)] space-y-1.5"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold text-[var(--md-sys-color-on-surface)]">
-                            {dim.dimension}
-                          </span>
-                          <span className="text-xs font-mono font-bold text-[var(--md-sys-color-primary)]">
-                            {dim.score} / 10
-                          </span>
+                {groupTurnsByDay(session.transcript).map((group) => (
+                  <React.Fragment key={group.key}>
+                    {group.label && <ChatDateDivider label={group.label} />}
+                    {group.turns.map((turn) => (
+                      <div key={`${turn.turnNumber}-${turn.timestamp}`} className="space-y-2.5">
+                        <div className="flex justify-end">
+                          <div className="max-w-[85%] rounded-2xl rounded-tr-sm px-4 py-2.5 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-sm leading-relaxed">
+                            {turn.userText}
+                          </div>
                         </div>
-                        <md-linear-progress value={dim.score} max={10} />
-                        {dim.justification && (
-                          <p className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                            评价：{dim.justification}
-                          </p>
-                        )}
-                        {dim.suggestion && (
-                          <p className="text-[11px] text-[var(--md-sys-color-primary)]">
-                            建议：{dim.suggestion}
-                          </p>
-                        )}
+
+                        <div className="flex justify-start">
+                          <div className="max-w-[85%] rounded-2xl rounded-tl-sm px-4 py-2.5 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] text-sm leading-relaxed space-y-1">
+                            <div>{turn.npcText}</div>
+                            {turn.botEmotion && (
+                              <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                                角色状态：{turn.botEmotion}
+                              </div>
+                            )}
+                          </div>
+                        </div>
                       </div>
                     ))}
+                  </React.Fragment>
+                ))}
+
+                {pendingUserText && (
+                  <div className="space-y-2.5">
+                    <div className="flex justify-end">
+                      <div className="max-w-[85%] rounded-2xl rounded-tr-sm px-4 py-2.5 bg-[var(--md-sys-color-primary-container)]/80 text-[var(--md-sys-color-on-primary-container)] text-sm leading-relaxed">
+                        {pendingUserText}
+                      </div>
+                    </div>
+                    <div className="flex justify-start">
+                      <div
+                        role="status"
+                        className="max-w-[85%] rounded-2xl rounded-tl-sm px-4 py-3 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] text-xs flex items-center gap-3"
+                      >
+                        <md-circular-progress indeterminate style={{ '--md-circular-progress-size': '20px' } as React.CSSProperties} />
+                        <div className="space-y-0.5">
+                          <div className="font-semibold">AI 角色正在思考回复...</div>
+                          <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                            若等待超过 15 秒，本次等待将自动计入“故障/等待”
+                          </div>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 )}
-              </div>
 
-              <PostSessionRatingSection
-                trialDay={session.trialDay}
-                postMood={postMood}
-                postBurden={postBurden}
-                onPostMoodChange={setPostMood}
-                onPostBurdenChange={setPostBurden}
-                postCheckCompleted={postCheckCompleted}
-                onOpenPostCheck={() => setPostCheckOpen(true)}
-                showSaveRatingsButton
-                savingRatings={savingRatings}
-                onSaveRatings={() => void handleSaveRatings()}
-              />
+                {failedTurn && (
+                  <div className="rounded-2xl p-3.5 bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] text-xs space-y-2">
+                    <div className="font-semibold">发送失败：{failedTurn.error}</div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate opacity-80">待重试：{failedTurn.text}</span>
+                      <PrimaryButton
+                        label="重试发送"
+                        icon="refresh"
+                        className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+                        iconSize="16px"
+                        disabled={sendingTurn || !isActive}
+                        onClick={() => void handleRetryFailedTurn()}
+                      />
+                    </div>
+                  </div>
+                )}
+              </section>
 
-              {/* Re-practice Card */}
-              <div className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-3">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
-                    难点巩固再练
-                  </h4>
-                  <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
-                    已再练 {session.repracticeCount} 次
-                  </span>
-                </div>
+              <div ref={chatEndRef} aria-hidden="true" className="-mt-4 h-0" />
 
-                <md-outlined-text-field
-                  type="textarea"
-                  rows={2}
-                  label="再练一句试试（可选记录）"
-                  placeholder="试着根据复盘建议重新组织一句话..."
-                  value={repracticeNote}
-                  disabled={repracticing}
-                  className="w-full"
-                  onInput={(e: Event) => {
-                    const target = e.target as HTMLInputElement | null;
-                    setRepracticeNote(target?.value ?? '');
-                  }}
+              {/* Coaching Strategy Panel */}
+              {latestCoaching && (
+                <section
+                  aria-label="策略辅导建议"
+                  className="rounded-2xl p-4 bg-[var(--md-sys-color-secondary-container)]/50 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+                      <md-icon className="text-[var(--md-sys-color-primary)]">psychology_alt</md-icon>
+                      <span>策略辅导（第 {latestCoaching.turnNumber} 轮）</span>
+                    </div>
+                    {typeof latestCoaching.score === 'number' && (
+                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface-variant)]">
+                        阻力分 {latestCoaching.score}/10
+                      </span>
+                    )}
+                  </div>
+
+                  {latestCoaching.goalContent && (
+                    <div className="text-xs text-[var(--md-sys-color-on-surface)]">
+                      <span className="font-semibold">当前目标：</span>
+                      {latestCoaching.goalContent}
+                    </div>
+                  )}
+
+                  {latestCoaching.strategyName && (
+                    <div className="text-xs text-[var(--md-sys-color-on-surface)]">
+                      <span className="font-semibold">推荐策略：</span>
+                      {latestCoaching.strategyName}
+                    </div>
+                  )}
+
+                  {latestCoaching.strategyDescription && (
+                    <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+                      {latestCoaching.strategyDescription}
+                    </p>
+                  )}
+
+                  {latestCoaching.exampleSentence && (
+                    <div className="pt-1 space-y-2">
+                      <div className="p-2.5 rounded-xl bg-[var(--md-sys-color-surface)] text-xs text-[var(--md-sys-color-on-surface)] leading-relaxed">
+                        <span className="font-semibold text-[var(--md-sys-color-primary)]">示例参考：</span>
+                        {latestCoaching.exampleSentence}
+                      </div>
+                      <md-assist-chip
+                        label="填入可编辑示例句"
+                        aria-label="填入可编辑示例句"
+                        disabled={!isActive || sendingTurn}
+                        onClick={handleAdoptExampleSentence}
+                      >
+                        <md-icon slot="icon">edit_note</md-icon>
+                      </md-assist-chip>
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {/* Generate Review Report Trigger */}
+              {hasDialogue && !isTerminal && (
+                <section>
+                  <PrimaryButton
+                    label={loadingReport ? '正在生成复盘报告...' : '生成复盘报告'}
+                    icon="summarize"
+                    className="w-full h-12 min-h-[48px] rounded-full text-sm font-semibold"
+                    disabled={loadingReport || sendingTurn}
+                    onClick={() => void handleRequestReport()}
+                  />
+                </section>
+              )}
+            </div>
+          </TrialChatScrollArea>
+
+          {/* Message Composer pinned to the bottom, riding above the virtual keyboard */}
+          {!isTerminal && session.state !== 'COMPLETED' && (
+            <ChatComposer>
+              <div className="flex items-end gap-2">
+                <md-filled-tonal-icon-button
+                  aria-label={loadingCoaching ? '生成建议中' : '获取策略建议'}
+                  className="shrink-0"
+                  style={
+                    {
+                      '--md-filled-tonal-icon-button-container-height': '48px',
+                      '--md-filled-tonal-icon-button-container-width': '48px',
+                      '--md-filled-tonal-icon-button-icon-size': '22px',
+                    } as React.CSSProperties
+                  }
+                  disabled={!isActive || !hasDialogue || loadingCoaching || sendingTurn}
+                  onClick={() => void handleRequestCoaching()}
+                >
+                  <md-icon>{loadingCoaching ? 'hourglass_top' : 'lightbulb'}</md-icon>
+                </md-filled-tonal-icon-button>
+
+                <ChatInputField
+                  label="您的练习反思"
+                  value={inputText}
+                  disabled={!isActive || sendingTurn}
+                  onChange={setInputText}
                 />
 
-                <div className="flex items-center justify-between gap-2">
-                  <SecondaryButton
-                    label={repracticing ? '记录中...' : '针对难点再练一次'}
-                    icon="replay"
-                    className="h-10 min-h-[40px] px-4 text-xs rounded-full"
-                    iconSize="18px"
-                    disabled={repracticing}
-                    onClick={() => void handleRepractice()}
-                  />
-                  <OutlinedButton
-                    label="返回训练中心"
-                    className="h-10 min-h-[40px] px-4 text-xs rounded-full"
-                    onClick={onBack}
-                  />
-                </div>
+                <md-filled-icon-button
+                  aria-label={sendingTurn ? '发送中' : '发送'}
+                  className="shrink-0"
+                  style={
+                    {
+                      '--md-filled-icon-button-container-height': '48px',
+                      '--md-filled-icon-button-container-width': '48px',
+                      '--md-filled-icon-button-icon-size': '22px',
+                    } as React.CSSProperties
+                  }
+                  disabled={!isActive || sendingTurn || !inputText.trim()}
+                  onClick={() => void handleSendTurn()}
+                >
+                  <md-icon>{sendingTurn ? 'hourglass_top' : 'send'}</md-icon>
+                </md-filled-icon-button>
               </div>
-            </section>
+
+              {!hasDialogue && (
+                <p className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                  完成第一轮对话后，即可点击“获取策略建议”查看分步沟通技巧。
+                </p>
+              )}
+            </ChatComposer>
           )}
-        </div>
-      </TrialChatScrollArea>
 
-      {/* Message Composer pinned to the bottom, riding above the virtual keyboard */}
-      {!parsedReport && !isTerminal && (
-        <ChatComposer>
-          <div className="flex items-end gap-2">
-            <md-filled-tonal-icon-button
-              aria-label={loadingCoaching ? '生成建议中' : '获取策略建议'}
-              className="shrink-0"
-              style={
-                {
-                  '--md-filled-tonal-icon-button-container-height': '48px',
-                  '--md-filled-tonal-icon-button-container-width': '48px',
-                  '--md-filled-tonal-icon-button-icon-size': '22px',
-                } as React.CSSProperties
-              }
-              disabled={!isActive || !hasDialogue || loadingCoaching || sendingTurn}
-              onClick={() => void handleRequestCoaching()}
-            >
-              <md-icon>{loadingCoaching ? 'hourglass_top' : 'lightbulb'}</md-icon>
-            </md-filled-tonal-icon-button>
-
-            <ChatInputField
-              label="您的练习反思"
-              value={inputText}
-              disabled={!isActive || sendingTurn}
-              onChange={setInputText}
-            />
-
-            <md-filled-icon-button
-              aria-label={sendingTurn ? '发送中' : '发送'}
-              className="shrink-0"
-              style={
-                {
-                  '--md-filled-icon-button-container-height': '48px',
-                  '--md-filled-icon-button-container-width': '48px',
-                  '--md-filled-icon-button-icon-size': '22px',
-                } as React.CSSProperties
-              }
-              disabled={!isActive || sendingTurn || !inputText.trim()}
-              onClick={() => void handleSendTurn()}
-            >
-              <md-icon>{sendingTurn ? 'hourglass_top' : 'send'}</md-icon>
-            </md-filled-icon-button>
-          </div>
-
-          {!hasDialogue && (
-            <p className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-              完成第一轮对话后，即可点击“获取策略建议”查看分步沟通技巧。
+          <TrialHelpSheet
+            open={helpSheetOpen}
+            onClose={() => setHelpSheetOpen(false)}
+            topic={helpTopic}
+            checklist={helpChecklist}
+          />
+        </>
+      ) : phase === 'success' ? (
+        <TrialSuccessScreen
+          title="已完成本次沟通练习！"
+          subtitle={`第 ${session.trialDay} 天 · 第 ${session.practiceNumber} 次 · ${session.scenarioTitle}`}
+          onContinue={() => setPhase('reflection')}
+        >
+          {parsedReport ? (
+            <MistReportCard report={parsedReport} />
+          ) : (
+            <p className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)] text-center">
+              本次练习复盘报告已生成，请点击下方按钮继续记录练习后感受。
             </p>
           )}
-        </ChatComposer>
+        </TrialSuccessScreen>
+      ) : phase === 'reflection' ? (
+        <TrialReflectionScreen
+          trialDay={session.trialDay}
+          postMood={postMood}
+          postBurden={postBurden}
+          onPostMoodChange={setPostMood}
+          onPostBurdenChange={setPostBurden}
+          postCheckCompleted={postCheckCompleted}
+          onOpenPostCheck={() => setPostCheckOpen(true)}
+          savingRatings={savingRatings}
+          onSaveAndContinue={() => void handleSaveRatings()}
+          onBack={onBack}
+        />
+      ) : (
+        <TrialNextStepScreen
+          title="难点巩固再练"
+          description="回想刚才的对话难点，尝试结合复盘建议重新组织一句更从容、具体的回应，再开启一轮巩固练习。"
+          ariaLabel="难点巩固再练"
+          repracticeCount={session.repracticeCount}
+          repracticeNote={repracticeNote}
+          noteLabel="再练一句试试（可选记录）"
+          notePlaceholder="试着根据复盘建议重新组织一句话..."
+          repracticing={repracticing}
+          noteDisabled={repracticeRecordedForSessionIdRef.current === session.id}
+          onRepracticeNoteChange={setRepracticeNote}
+          onRepractice={() => void handleRepractice()}
+          onFinish={onBack}
+        />
       )}
-
-      <TrialHelpSheet
-        open={helpSheetOpen}
-        onClose={() => setHelpSheetOpen(false)}
-        topic={helpTopic}
-        checklist={helpChecklist}
-      />
 
       {postCheckOpen && (
         <QuestionnairePlayerPage

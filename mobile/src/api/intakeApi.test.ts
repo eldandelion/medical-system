@@ -242,3 +242,58 @@ describe('intakeApi request timeout', () => {
     }
   });
 });
+
+describe('intakeApi.startTrialSession', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    tokenStorage.set('test-jwt-token');
+  });
+
+  it('omits forceNew from POST body when options are omitted or forceNew is false', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      text: async () => JSON.stringify({ id: 101 }),
+      json: async () => ({ id: 101 }),
+    } as Response);
+
+    await intakeApi.startTrialSession(2, 1);
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      '/api/trial/sessions/start',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ trialDay: 2, practiceNumber: 1 }),
+      })
+    );
+
+    await intakeApi.startTrialSession(2, 1, { forceNew: false });
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      '/api/trial/sessions/start',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ trialDay: 2, practiceNumber: 1 }),
+      })
+    );
+  });
+
+  it('includes forceNew: true in POST body when options.forceNew is true', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      text: async () => JSON.stringify({ id: 102 }),
+      json: async () => ({ id: 102 }),
+    } as Response);
+
+    await intakeApi.startTrialSession(2, 1, { forceNew: true });
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/trial/sessions/start',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ trialDay: 2, practiceNumber: 1, forceNew: true }),
+      })
+    );
+  });
+});

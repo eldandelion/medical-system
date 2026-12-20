@@ -105,13 +105,16 @@ describe('ControlTrainingWorkspace', () => {
     vi.restoreAllMocks();
   });
 
-  const renderWorkspace = (session: TrialPracticeSessionDto = controlSession) =>
+  const renderWorkspace = (
+    session: TrialPracticeSessionDto = controlSession,
+    onBack: () => void = vi.fn()
+  ) =>
     render(
       <SnackbarProvider>
         <ControlTrainingWorkspace
           session={session}
           studentNumber="8209220533"
-          onBack={vi.fn()}
+          onBack={onBack}
         />
       </SnackbarProvider>
     );
@@ -172,9 +175,11 @@ describe('ControlTrainingWorkspace', () => {
     });
   });
 
-  it('toggles fixed checklist md-checkbox items and syncs checklist + summary + post-session check', async () => {
+  it('walks through sequential post-session flow and resets state on re-practice new session', async () => {
+    const onBack = vi.fn();
     const sessionWithTurn: TrialPracticeSessionDto = {
       ...controlSession,
+      activeSeconds: 45,
       transcript: [
         {
           turnNumber: 1,
@@ -195,17 +200,56 @@ describe('ControlTrainingWorkspace', () => {
         },
       ],
     });
-    const reportSpy = vi.spyOn(intakeApi, 'requestTrialReport').mockResolvedValue({
+    const completedReportSession: TrialPracticeSessionDto = {
       ...sessionWithTurn,
       state: 'COMPLETED',
       report: { mode: 'CONTROL_SCRIPT_SUMMARY', completedTurns: 1 },
-    });
+    };
+    const reportSpy = vi
+      .spyOn(intakeApi, 'requestTrialReport')
+      .mockResolvedValue(completedReportSession);
+    const stateSpy = vi
+      .spyOn(intakeApi, 'updateTrialSessionState')
+      .mockResolvedValue({
+        ...completedReportSession,
+        postMood: 8,
+        postBurden: 3,
+      });
+    const repracticeSpy = vi
+      .spyOn(intakeApi, 'recordTrialRepractice')
+      .mockResolvedValue({
+        ...completedReportSession,
+        postMood: 8,
+        postBurden: 3,
+        repracticeCount: 1,
+      });
+    const newSession: TrialPracticeSessionDto = {
+      ...controlSession,
+      id: 303,
+      state: 'ACTIVE',
+      transcript: [],
+      coachingHistory: [],
+      report: null,
+      repracticeCount: 0,
+      activeSeconds: 0,
+      technicalIssueSeconds: 0,
+      postMood: null,
+      postBurden: null,
+    };
+    const startSpy = vi
+      .spyOn(intakeApi, 'startTrialSession')
+      .mockResolvedValue(newSession);
 
-    renderWorkspace(sessionWithTurn);
+    renderWorkspace(sessionWithTurn, onBack);
 
+    // Chat phase: neither re-practice steps nor post-session rating section renders
     expect(screen.queryByText('0 / 2')).toBeNull();
+    expect(screen.queryByText('巩固再练步骤')).toBeNull();
+    expect(screen.queryByLabelText('难点再练步骤')).toBeNull();
+    expect(screen.queryByText(/练习后即时心情与负担记录/)).toBeNull();
     expect(document.querySelectorAll('main [class*="border"], main [class*="divide-"]')).toHaveLength(0);
 
+    // Dirty checkedItems via help dialog and sync checklist
     fireEvent.click(screen.getByLabelText('帮助'));
     const helpDialog = screen.getByRole('dialog', { name: '帮助' });
     expect(within(helpDialog).getByText('0 / 2')).toBeDefined();
@@ -223,17 +267,283 @@ describe('ControlTrainingWorkspace', () => {
       expect(screen.queryByRole('dialog', { name: '帮助' })).toBeNull();
     });
 
+    // Dirty selectedPresetId & reflectionText before finishing
+    const presetChip = document.querySelector('md-filter-chip[label="客观陈述影响并提出时段"]')!;
+    fireEvent.click(presetChip);
+    expect((screen.getByLabelText('您的练习反思') as HTMLInputElement).value).not.toBe('');
+
+    // Phase 1 -> 2: Generate summary without postMood / postBurden
     fireEvent.click(screen.getByText('生成练习小结'));
     await waitFor(() => {
       expect(reportSpy).toHaveBeenCalledTimes(1);
       expect(screen.getByText('本次标准化脚本练习已完成')).toBeDefined();
     });
-    expect(document.querySelectorAll('main [class*="border"], main [class*="divide-"]')).toHaveLength(0);
+    const reportPayload = reportSpy.mock.calls[0][1];
+    expect(reportPayload?.postMood).toBeUndefined();
+    expect(reportPayload?.postBurden).toBeUndefined();
+
+    // Success screen: chat header & composer hidden; reflection & re-practice NOT rendered
+    expect(document.querySelector('header')).toBeNull();
+    expect(document.querySelector('footer[aria-label="消息输入"]')).toBeNull();
+    expect(screen.getByText('您已完成 1 轮书面练习回应，累计再练 0 次。')).toBeDefined();
+    expect(screen.getByText('继续')).toBeDefined();
+    expect(screen.queryByText(/练习后即时心情与负担记录/)).toBeNull();
+    expect(screen.queryByText('巩固再练步骤')).toBeNull();
+
+    // Phase 2 -> 3: Reflection screen
+    fireEvent.click(screen.getByText('继续'));
+    expect(screen.getByText('记录练习后感受')).toBeDefined();
+    expect(screen.getByText('练习后即时心情与负担记录（第 4 天）')).toBeDefined();
+    expect(screen.queryByText('巩固再练步骤')).toBeNull();
+
+    // Adjust mood & burden and complete post-session check
+    const moodSlider = document.querySelector('md-slider[aria-label="练习后心情评分"]') as unknown as { value: number } & Element;
+    const burdenSlider = document.querySelector('md-slider[aria-label="主观心理负担"]') as unknown as { value: number } & Element;
+    moodSlider.value = 8;
+    fireEvent(moodSlider, new Event('input', { bubbles: true, composed: true }));
+    burdenSlider.value = 3;
+    fireEvent(burdenSlider, new Event('input', { bubbles: true, composed: true }));
 
     fireEvent.click(screen.getByText('填写干预后即时体验评估'));
     const player = screen.getByTestId('mock-questionnaire-player');
     expect(player.textContent).toContain('trial_post_session_check');
     expect(player.textContent).toContain('DAY_4');
+    fireEvent.click(within(player).getByText('完成评估'));
+    expect(screen.queryByTestId('mock-questionnaire-player')).toBeNull();
+    expect(screen.getByText('已完成即时体验问卷')).toBeDefined();
+
+    // Phase 3 -> 4: Save ratings and advance to next_step
+    fireEvent.click(screen.getByText('保存并继续'));
+    await waitFor(() => {
+      expect(stateSpy).toHaveBeenCalledWith(
+        202,
+        expect.objectContaining({
+          action: 'COMPLETE',
+          postMood: 8,
+          postBurden: 3,
+          activeSeconds: expect.any(Number),
+          technicalIssueSeconds: expect.any(Number),
+          clientEventAt: expect.any(String),
+        })
+      );
+      expect(screen.getByText('巩固再练步骤')).toBeDefined();
+    });
+
+    expect(screen.getByText(/把指责句式改写为“事实 \+ 感受 \+ 具体请求”三段表达。/)).toBeDefined();
+    const noteField = document.querySelector(
+      'md-outlined-text-field[label="再练巩固记录（可选）"]'
+    ) as HTMLInputElement;
+    expect(noteField).not.toBeNull();
+    expect(screen.getByText('针对难点再练一次')).toBeDefined();
+    expect(screen.getByText('返回训练中心')).toBeDefined();
+
+    // Returning to center invokes onBack
+    fireEvent.click(screen.getByText('返回训练中心'));
+    expect(onBack).toHaveBeenCalledTimes(1);
+
+    // Re-practice: record repractice, start new session with forceNew: true, and reset workspace
+    (noteField as unknown as { value: string }).value = '试着先陈述客观事实';
+    fireEvent(noteField, new Event('input', { bubbles: true, composed: true }));
+    fireEvent.click(screen.getByText('针对难点再练一次'));
+
+    await waitFor(() => {
+      expect(repracticeSpy).toHaveBeenCalledWith(
+        202,
+        'COMPLETED',
+        expect.objectContaining({
+          note: '试着先陈述客观事实',
+          activeSeconds: expect.any(Number),
+          technicalIssueSeconds: expect.any(Number),
+          clientEventAt: expect.any(String),
+        })
+      );
+      expect(startSpy).toHaveBeenCalledWith(4, 2, { forceNew: true });
+      expect(screen.getByLabelText('您的练习反思')).toBeDefined();
+    });
+
+    // Verify clean new session state in chat phase
+    expect(screen.queryByText('希望晚上十一点半以后能保持安静。')).toBeNull();
+    expect((screen.getByLabelText('您的练习反思') as HTMLInputElement).value).toBe('');
+    const resetChip = document.querySelector('md-filter-chip[label="客观陈述影响并提出时段"]');
+    expect(resetChip?.hasAttribute('selected')).toBe(false);
+    expect(screen.getByTestId('active-timer').textContent).toContain('00:00');
+
+    // Verify checkedItems cleared
+    fireEvent.click(screen.getByLabelText('帮助'));
+    const resetHelpDialog = screen.getByRole('dialog', { name: '帮助' });
+    expect(within(resetHelpDialog).getByText('0 / 2')).toBeDefined();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: '帮助' })).toBeNull();
+    });
+
+    // Walk new session to reflection & next_step to confirm postCheckCompleted & repracticeNote cleared
+    vi.spyOn(intakeApi, 'submitTrialTurn').mockResolvedValue({
+      ...newSession,
+      transcript: [
+        {
+          turnNumber: 1,
+          userText: '新一轮表达',
+          npcText: '收到，谢谢你明确沟通。',
+          timestamp: '2026-12-15T10:10:00Z',
+        },
+      ],
+    });
+    const newCompletedSession: TrialPracticeSessionDto = {
+      ...newSession,
+      state: 'COMPLETED',
+      transcript: [
+        {
+          turnNumber: 1,
+          userText: '新一轮表达',
+          npcText: '收到，谢谢你明确沟通。',
+          timestamp: '2026-12-15T10:10:00Z',
+        },
+      ],
+      report: { mode: 'CONTROL_SCRIPT_SUMMARY', completedTurns: 1 },
+    };
+    reportSpy.mockResolvedValueOnce(newCompletedSession);
+    stateSpy.mockResolvedValueOnce({ ...newCompletedSession, postMood: 6, postBurden: 2 });
+
+    fireEvent.change(screen.getByLabelText('您的练习反思'), { target: { value: '新一轮表达' } });
+    fireEvent.click(screen.getByLabelText('提交本轮回应'));
+    await waitFor(() => {
+      expect(screen.getByText('生成练习小结')).toBeDefined();
+    });
+    fireEvent.click(screen.getByText('生成练习小结'));
+    await waitFor(() => {
+      expect(screen.getByText('继续')).toBeDefined();
+    });
+    fireEvent.click(screen.getByText('继续'));
+    expect(screen.getByText('填写干预后即时体验评估')).toBeDefined();
+    expect(screen.queryByText('已完成即时体验问卷')).toBeNull();
+
+    fireEvent.click(screen.getByText('保存并继续'));
+    await waitFor(() => {
+      expect(screen.getByText('巩固再练步骤')).toBeDefined();
+    });
+    const resetNoteField = document.querySelector(
+      'md-outlined-text-field[label="再练巩固记录（可选）"]'
+    );
+    expect(resetNoteField?.getAttribute('value')).toBe('');
+  });
+
+  it('stays on reflection screen and shows error snackbar with 返回训练中心 escape hatch when updateTrialSessionState fails', async () => {
+    const completedSession: TrialPracticeSessionDto = {
+      ...controlSession,
+      state: 'COMPLETED',
+      transcript: [
+        {
+          turnNumber: 1,
+          userText: '希望晚上十一点半以后能保持安静。',
+          npcText: '好的。',
+          timestamp: '2026-12-15T10:02:00Z',
+        },
+      ],
+      report: { mode: 'CONTROL_SCRIPT_SUMMARY', completedTurns: 1 },
+    };
+    const onBack = vi.fn();
+    vi.spyOn(intakeApi, 'updateTrialSessionState').mockRejectedValue(
+      new Error('保存失败，请稍后重试')
+    );
+
+    renderWorkspace(completedSession, onBack);
+
+    fireEvent.click(screen.getByText('继续'));
+    expect(screen.getByText('记录练习后感受')).toBeDefined();
+
+    fireEvent.click(screen.getByText('保存并继续'));
+
+    await waitFor(() => {
+      expect(screen.getByText('保存失败，请稍后重试')).toBeDefined();
+    });
+    expect(screen.getByText('记录练习后感受')).toBeDefined();
+    expect(screen.queryByText('巩固再练步骤')).toBeNull();
+
+    fireEvent.click(screen.getByText('返回训练中心'));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not double-record repractice if recordTrialRepractice succeeds but startTrialSession fails', async () => {
+    const completedSession: TrialPracticeSessionDto = {
+      ...controlSession,
+      state: 'COMPLETED',
+      transcript: [
+        {
+          turnNumber: 1,
+          userText: '希望晚上十一点半以后能保持安静。',
+          npcText: '好的。',
+          timestamp: '2026-12-15T10:02:00Z',
+        },
+      ],
+      report: { mode: 'CONTROL_SCRIPT_SUMMARY', completedTurns: 1 },
+    };
+    vi.spyOn(intakeApi, 'updateTrialSessionState').mockResolvedValue(completedSession);
+    const repracticeSpy = vi
+      .spyOn(intakeApi, 'recordTrialRepractice')
+      .mockResolvedValue({ ...completedSession, repracticeCount: 1 });
+    const startSpy = vi
+      .spyOn(intakeApi, 'startTrialSession')
+      .mockRejectedValueOnce(new Error('开启新练习失败'))
+      .mockResolvedValueOnce({
+        ...controlSession,
+        id: 304,
+        state: 'ACTIVE',
+        transcript: [],
+        activeSeconds: 0,
+      });
+
+    renderWorkspace(completedSession);
+
+    fireEvent.click(screen.getByText('继续'));
+    fireEvent.click(screen.getByText('保存并继续'));
+    await waitFor(() => {
+      expect(screen.getByText('巩固再练步骤')).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByText('针对难点再练一次'));
+    await waitFor(() => {
+      expect(screen.getByText('开启新练习失败')).toBeDefined();
+    });
+    expect(repracticeSpy).toHaveBeenCalledTimes(1);
+    expect(startSpy).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('巩固再练步骤')).toBeDefined();
+    expect(
+      document.querySelector('md-outlined-text-field')?.hasAttribute('disabled')
+    ).toBe(true);
+
+    // Retry should only call startTrialSession
+    fireEvent.click(screen.getByText('针对难点再练一次'));
+    await waitFor(() => {
+      expect(startSpy).toHaveBeenCalledTimes(2);
+      expect(screen.getByLabelText('您的练习反思')).toBeDefined();
+    });
+    expect(repracticeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('initializes phase to success when mounted with COMPLETED session state', () => {
+    const completedSession: TrialPracticeSessionDto = {
+      ...controlSession,
+      state: 'COMPLETED',
+      repracticeCount: 2,
+      transcript: [
+        {
+          turnNumber: 1,
+          userText: '希望晚上十一点半以后能保持安静。',
+          npcText: '好的。',
+          timestamp: '2026-12-15T10:02:00Z',
+        },
+      ],
+      report: { mode: 'CONTROL_SCRIPT_SUMMARY', completedTurns: 1 },
+    };
+
+    renderWorkspace(completedSession);
+
+    expect(screen.getByText('本次标准化脚本练习已完成')).toBeDefined();
+    expect(screen.getByText('您已完成 1 轮书面练习回应，累计再练 2 次。')).toBeDefined();
+    expect(screen.getByText('继续')).toBeDefined();
+    expect(document.querySelector('header')).toBeNull();
+    expect(document.querySelector('footer[aria-label="消息输入"]')).toBeNull();
   });
 
   it('renders no manual technical-wait toggle and auto-pauses the timer during an in-flight turn', async () => {

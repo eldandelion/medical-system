@@ -1,0 +1,463 @@
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import {
+  MistReportCard,
+  parseMistReport,
+  TrialNextStepScreen,
+  TrialReflectionScreen,
+  TrialSessionPhase,
+  TrialSuccessScreen,
+} from './TrialPostSessionFlow';
+
+describe('parseMistReport', () => {
+  it('returns null for null, undefined, or primitive values', () => {
+    expect(parseMistReport(null)).toBeNull();
+    expect(parseMistReport(undefined)).toBeNull();
+    expect(parseMistReport('invalid')).toBeNull();
+    expect(parseMistReport(42)).toBeNull();
+  });
+
+  it('parses array-shaped report items with strengths_01..03 and dimensions', () => {
+    const parsed = parseMistReport([
+      {
+        strengths_01: '开场礼貌自然',
+        strengths_02: '  能表达具体需求  ',
+        strengths_03: '',
+      },
+      {
+        dimension: '非暴力沟通与情绪控制',
+        score: 8,
+        justification: '语气平和',
+        suggestion: '继续保持',
+      },
+      {
+        dimension: '解决方案的可执行性',
+        score: '7',
+      },
+    ]);
+
+    expect(parsed).toEqual({
+      strengths: ['开场礼貌自然', '能表达具体需求'],
+      dimensions: [
+        {
+          dimension: '非暴力沟通与情绪控制',
+          score: 8,
+          justification: '语气平和',
+          suggestion: '继续保持',
+        },
+        {
+          dimension: '解决方案的可执行性',
+          score: 7,
+          justification: undefined,
+          suggestion: undefined,
+        },
+      ],
+    });
+  });
+
+  it('parses { items: [...] } report shape', () => {
+    const parsed = parseMistReport({
+      items: [
+        { strengths_01: '主动确认时间', dimension: '清晰表达', score: 9 },
+      ],
+    });
+
+    expect(parsed).toEqual({
+      strengths: ['主动确认时间'],
+      dimensions: [
+        {
+          dimension: '清晰表达',
+          score: 9,
+          justification: undefined,
+          suggestion: undefined,
+        },
+      ],
+    });
+  });
+
+  it('parses object-shaped report with summary, overall_score, strengths, and dimensions', () => {
+    const parsed = parseMistReport({
+      summary: '整体沟通清晰且有礼貌',
+      overall_score: 86,
+      strengths_01: '先肯定对方感受',
+      strengths: ['提出可执行方案'],
+      dimensions: [
+        {
+          dimension: '倾听与共情',
+          score: 9,
+          justification: '复述准确',
+          suggestion: '可补充时间约定',
+        },
+      ],
+    });
+
+    expect(parsed).toEqual({
+      strengths: ['先肯定对方感受', '提出可执行方案'],
+      dimensions: [
+        {
+          dimension: '倾听与共情',
+          score: 9,
+          justification: '复述准确',
+          suggestion: '可补充时间约定',
+        },
+      ],
+      summary: '整体沟通清晰且有礼貌',
+      overallScore: 86,
+    });
+  });
+
+  it('guards NaN/non-finite scores and clamps out-of-range scores to 0..10', () => {
+    const parsed = parseMistReport({
+      dimensions: [
+        { dimension: '非有限数', score: 'not-a-number' },
+        { dimension: '无穷大', score: Infinity },
+        { dimension: '负分', score: -4 },
+        { dimension: '超上限', score: 25 },
+      ],
+    });
+
+    expect(parsed?.dimensions).toEqual([
+      { dimension: '非有限数', score: 0, justification: undefined, suggestion: undefined },
+      { dimension: '无穷大', score: 0, justification: undefined, suggestion: undefined },
+      { dimension: '负分', score: 0, justification: undefined, suggestion: undefined },
+      { dimension: '超上限', score: 10, justification: undefined, suggestion: undefined },
+    ]);
+  });
+});
+
+describe('MistReportCard', () => {
+  it('renders report header, overall score, summary, strengths, and dimension scores with MD3 progress', () => {
+    const { container } = render(
+      <MistReportCard
+        report={{
+          overallScore: 88,
+          summary: '整体表现稳定，共情表达自然。',
+          strengths: ['开场语气友好', '重点诉求明确'],
+          dimensions: [
+            {
+              dimension: '共情回应',
+              score: 8,
+              justification: '能及时承接对方情绪',
+              suggestion: '可以再具体确认期望时间',
+            },
+          ],
+        }}
+      />
+    );
+
+    expect(screen.getByText('练习复盘报告')).toBeDefined();
+    expect(screen.getByText('综合 88 分')).toBeDefined();
+    expect(screen.getByText('整体表现稳定，共情表达自然。')).toBeDefined();
+    expect(screen.getByText('本次表现亮点')).toBeDefined();
+    expect(screen.getByText('开场语气友好')).toBeDefined();
+    expect(screen.getByText('重点诉求明确')).toBeDefined();
+    expect(screen.getByText('四维能力评估（0–10 分）')).toBeDefined();
+    expect(screen.getByText('共情回应')).toBeDefined();
+    expect(screen.getByText('8 / 10')).toBeDefined();
+    expect(screen.getByText('评价：能及时承接对方情绪')).toBeDefined();
+    expect(screen.getByText('建议：可以再具体确认期望时间')).toBeDefined();
+
+    const progress = container.querySelector('md-linear-progress');
+    expect(progress).not.toBeNull();
+    expect(progress?.getAttribute('value')).toBe('8');
+    expect(progress?.getAttribute('max')).toBe('10');
+    expect(container.querySelectorAll('[class*="border"], [class*="divide-"]')).toHaveLength(0);
+  });
+
+  it('omits optional sections when strengths, dimensions, summary, and overallScore are absent', () => {
+    const { container } = render(
+      <MistReportCard report={{ strengths: [], dimensions: [] }} />
+    );
+
+    expect(screen.getByText('练习复盘报告')).toBeDefined();
+    expect(screen.queryByText(/综合 .* 分/)).toBeNull();
+    expect(screen.queryByText('本次表现亮点')).toBeNull();
+    expect(screen.queryByText('四维能力评估（0–10 分）')).toBeNull();
+    expect(container.querySelector('md-linear-progress')).toBeNull();
+  });
+
+  it('renders dimensions with duplicate names without React duplicate key warnings', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      render(
+        <MistReportCard
+          report={{
+            strengths: [],
+            dimensions: [
+              { dimension: '共情回应', score: 7 },
+              { dimension: '共情回应', score: 9 },
+            ],
+          }}
+        />
+      );
+      expect(screen.getAllByText('共情回应')).toHaveLength(2);
+      const duplicateKeyWarnings = errorSpy.mock.calls.filter((call) =>
+        call.some((arg) => typeof arg === 'string' && arg.includes('same key'))
+      );
+      expect(duplicateKeyWarnings).toHaveLength(0);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+});
+
+describe('TrialSuccessScreen', () => {
+  it('centers the hero vertically when no children are provided and triggers onContinue', () => {
+    const onContinue = vi.fn();
+    const phases: TrialSessionPhase[] = ['chat', 'success', 'reflection', 'next_step'];
+    expect(phases).toHaveLength(4);
+
+    const { container } = render(
+      <TrialSuccessScreen
+        title="练习已完成！"
+        subtitle="第 2 天 MIST 对话练习"
+        description="您已完成本轮沟通训练。"
+        continueLabel="查看复盘与继续"
+        onContinue={onContinue}
+      />
+    );
+
+    const icon = container.querySelector('md-icon');
+    expect(icon?.textContent?.trim()).toBe('task_alt');
+    expect(icon?.parentElement?.className).toContain('animate-bounce');
+    expect(screen.getByRole('heading', { level: 2, name: '练习已完成！' })).toBeDefined();
+    expect(screen.getByText('第 2 天 MIST 对话练习')).toBeDefined();
+    expect(screen.getByText('您已完成本轮沟通训练。')).toBeDefined();
+
+    const scrollArea = screen.getByRole('heading', { level: 2 }).parentElement!;
+    expect(scrollArea.className).toContain('justify-center');
+    expect(scrollArea.className).toContain('overflow-y-auto');
+
+    const continueBtn = screen.getByText('查看复盘与继续');
+    fireEvent.click(continueBtn);
+    expect(onContinue).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders children underneath without vertical centering and uses default continue label', () => {
+    const onContinue = vi.fn();
+    render(
+      <TrialSuccessScreen title="练习已完成！" onContinue={onContinue}>
+        <MistReportCard
+          report={{
+            overallScore: 90,
+            strengths: ['条理清晰'],
+            dimensions: [],
+          }}
+        />
+      </TrialSuccessScreen>
+    );
+
+    const scrollArea = screen.getByRole('heading', { level: 2 }).parentElement!;
+    expect(scrollArea.className).not.toContain('justify-center');
+    expect(screen.getByText('练习复盘报告')).toBeDefined();
+    expect(screen.getByText('条理清晰')).toBeDefined();
+
+    fireEvent.click(screen.getByText('继续'));
+    expect(onContinue).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('TrialReflectionScreen', () => {
+  it('renders rating section without duplicate save button and calls onSaveAndContinue', () => {
+    const onPostMoodChange = vi.fn();
+    const onPostBurdenChange = vi.fn();
+    const onOpenPostCheck = vi.fn();
+    const onSaveAndContinue = vi.fn();
+
+    render(
+      <TrialReflectionScreen
+        trialDay={4}
+        postMood={7}
+        postBurden={2}
+        onPostMoodChange={onPostMoodChange}
+        onPostBurdenChange={onPostBurdenChange}
+        postCheckCompleted={false}
+        onOpenPostCheck={onOpenPostCheck}
+        onSaveAndContinue={onSaveAndContinue}
+      />
+    );
+
+    expect(screen.getByRole('heading', { level: 2, name: '记录练习后感受' })).toBeDefined();
+    expect(screen.getByText('练习后即时心情与负担记录（第 4 天）')).toBeDefined();
+    expect(screen.queryByText('保存心情与负担评分')).toBeNull();
+
+    fireEvent.click(screen.getByText('填写干预后即时体验评估'));
+    expect(onOpenPostCheck).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByText('保存并继续'));
+    expect(onSaveAndContinue).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables the save-and-continue button and shows saving text while savingRatings is true', () => {
+    render(
+      <TrialReflectionScreen
+        trialDay={2}
+        postMood={5}
+        postBurden={3}
+        onPostMoodChange={vi.fn()}
+        onPostBurdenChange={vi.fn()}
+        postCheckCompleted={true}
+        onOpenPostCheck={vi.fn()}
+        savingRatings={true}
+        onSaveAndContinue={vi.fn()}
+      />
+    );
+
+    const saveBtn = screen.getByText('保存中...').closest('md-filled-button');
+    expect(saveBtn).not.toBeNull();
+    expect(saveBtn?.hasAttribute('disabled')).toBe(true);
+    expect(screen.getByText('已完成即时体验问卷')).toBeDefined();
+  });
+
+  it('renders 返回训练中心 below 保存并继续 when onBack is provided without adding a header', () => {
+    const onBack = vi.fn();
+    const { container, rerender } = render(
+      <TrialReflectionScreen
+        trialDay={2}
+        postMood={5}
+        postBurden={3}
+        onPostMoodChange={vi.fn()}
+        onPostBurdenChange={vi.fn()}
+        postCheckCompleted={false}
+        onOpenPostCheck={vi.fn()}
+        onSaveAndContinue={vi.fn()}
+        onBack={onBack}
+      />
+    );
+
+    expect(container.querySelector('header')).toBeNull();
+    const backBtn = screen.getByText('返回训练中心').closest('md-outlined-button');
+    expect(backBtn).not.toBeNull();
+    expect(backBtn?.hasAttribute('disabled')).toBe(false);
+    fireEvent.click(backBtn!);
+    expect(onBack).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <TrialReflectionScreen
+        trialDay={2}
+        postMood={5}
+        postBurden={3}
+        onPostMoodChange={vi.fn()}
+        onPostBurdenChange={vi.fn()}
+        postCheckCompleted={false}
+        onOpenPostCheck={vi.fn()}
+        savingRatings={true}
+        onSaveAndContinue={vi.fn()}
+        onBack={onBack}
+      />
+    );
+    expect(
+      screen.getByText('返回训练中心').closest('md-outlined-button')?.hasAttribute('disabled')
+    ).toBe(true);
+  });
+});
+
+describe('TrialNextStepScreen', () => {
+  it('renders steps, MD3 textarea without native form elements, and triggers actions', () => {
+    const onRepracticeNoteChange = vi.fn();
+    const onRepractice = vi.fn();
+    const onFinish = vi.fn();
+
+    const { container } = render(
+      <TrialNextStepScreen
+        title="难点巩固再练"
+        description="可以针对薄弱环节再练一次，或返回训练中心。"
+        ariaLabel="下一步行动"
+        repracticeCount={2}
+        repracticeSteps={[
+          { step: 1, instruction: '深呼吸并回顾刚才的目标句型' },
+          { step: 2, instruction: '用平和的语气再次表达具体诉求' },
+        ]}
+        repracticeNote="先肯定对方再说明需求"
+        noteLabel="再练一句试试（可选记录）"
+        notePlaceholder="试着根据复盘建议重新组织一句话..."
+        onRepracticeNoteChange={onRepracticeNoteChange}
+        onRepractice={onRepractice}
+        onFinish={onFinish}
+      />
+    );
+
+    expect(screen.getByLabelText('下一步行动')).toBeDefined();
+    expect(screen.getByRole('heading', { level: 2, name: '难点巩固再练' })).toBeDefined();
+    expect(screen.getByText('已再练 2 次')).toBeDefined();
+    expect(screen.getByText('可以针对薄弱环节再练一次，或返回训练中心。')).toBeDefined();
+    expect(screen.getByText('第 1 步：深呼吸并回顾刚才的目标句型')).toBeDefined();
+    expect(screen.getByText('第 2 步：用平和的语气再次表达具体诉求')).toBeDefined();
+
+    // Strict MD3 rule: zero native input/textarea/select elements
+    expect(container.querySelectorAll('input, textarea, select')).toHaveLength(0);
+
+    const mdTextField = container.querySelector('md-outlined-text-field');
+    expect(mdTextField).not.toBeNull();
+    expect(mdTextField?.getAttribute('type')).toBe('textarea');
+    expect(mdTextField?.getAttribute('rows')).toBe('2');
+    expect(mdTextField?.getAttribute('label')).toBe('再练一句试试（可选记录）');
+    expect(mdTextField?.getAttribute('placeholder')).toBe('试着根据复盘建议重新组织一句话...');
+
+    (mdTextField as unknown as { value: string }).value = '换一种更温和的说法';
+    fireEvent(mdTextField!, new Event('input', { bubbles: true, composed: true }));
+    expect(onRepracticeNoteChange).toHaveBeenCalledWith('换一种更温和的说法');
+
+    fireEvent.click(screen.getByText('针对难点再练一次'));
+    expect(onRepractice).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByText('返回训练中心'));
+    expect(onFinish).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables text field and both action buttons while repracticing is true', () => {
+    const { container } = render(
+      <TrialNextStepScreen
+        title="难点巩固再练"
+        repracticeCount={0}
+        repracticeNote=""
+        noteLabel="再练笔记"
+        notePlaceholder="记录你的想法"
+        repracticing={true}
+        onRepracticeNoteChange={vi.fn()}
+        onRepractice={vi.fn()}
+        onFinish={vi.fn()}
+      />
+    );
+
+    const mdTextField = container.querySelector('md-outlined-text-field');
+    expect(mdTextField?.hasAttribute('disabled')).toBe(true);
+
+    const repracticeBtn = screen.getByText('准备新练习...').closest('md-filled-tonal-button');
+    expect(repracticeBtn?.hasAttribute('disabled')).toBe(true);
+
+    const finishBtn = screen.getByText('返回训练中心').closest('md-outlined-button');
+    expect(finishBtn?.hasAttribute('disabled')).toBe(true);
+  });
+
+  it('sets maxLength=1000 on note field and honors noteDisabled independently of action buttons', () => {
+    const { container } = render(
+      <TrialNextStepScreen
+        title="难点巩固再练"
+        repracticeCount={1}
+        repracticeNote="已提交的笔记"
+        noteLabel="再练笔记"
+        notePlaceholder="记录你的想法"
+        noteDisabled={true}
+        onRepracticeNoteChange={vi.fn()}
+        onRepractice={vi.fn()}
+        onFinish={vi.fn()}
+      />
+    );
+
+    const mdTextField = container.querySelector('md-outlined-text-field') as
+      | (HTMLElement & { maxLength?: number })
+      | null;
+    expect(mdTextField).not.toBeNull();
+    expect(mdTextField?.maxLength === 1000 || mdTextField?.getAttribute('maxlength') === '1000').toBe(
+      true
+    );
+    expect(mdTextField?.hasAttribute('disabled')).toBe(true);
+
+    const repracticeBtn = screen.getByText('针对难点再练一次').closest('md-filled-tonal-button');
+    expect(repracticeBtn?.hasAttribute('disabled')).toBe(false);
+
+    const finishBtn = screen.getByText('返回训练中心').closest('md-outlined-button');
+    expect(finishBtn?.hasAttribute('disabled')).toBe(false);
+  });
+});

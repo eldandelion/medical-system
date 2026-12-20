@@ -980,12 +980,17 @@ export const intakeApi = {
   // Trial Sessions & Timeline
   getTrialTimeline: () => request<TrialTimelineDto>('/api/trial/sessions/timeline'),
 
-  startTrialSession: (dayNumber: number, practiceNumber?: number) =>
+  startTrialSession: (
+    dayNumber: number,
+    practiceNumber?: number,
+    options?: { forceNew?: boolean }
+  ) =>
     request<TrialPracticeSessionDto>('/api/trial/sessions/start', {
       method: 'POST',
       body: JSON.stringify({
         trialDay: dayNumber,
         ...(practiceNumber !== undefined ? { practiceNumber } : {}),
+        ...(options?.forceNew ? { forceNew: true } : {}),
       }),
     }),
 

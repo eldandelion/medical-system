@@ -28,14 +28,20 @@ interface TimerHookProps {
   active: number;
   tech: number;
   state: TrialSessionState;
+  sessionId?: number;
 }
 
-const initialProps: TimerHookProps = { active: 10, tech: 0, state: 'ACTIVE' };
+const initialProps: TimerHookProps = {
+  active: 10,
+  tech: 0,
+  state: 'ACTIVE',
+  sessionId: 101,
+};
 
 function renderTimers(overrides: Partial<TimerHookProps> = {}) {
   return renderHook(
-    ({ active, tech, state }: TimerHookProps) =>
-      useSessionTimers(active, tech, state, 101),
+    ({ active, tech, state, sessionId }: TimerHookProps) =>
+      useSessionTimers(active, tech, state, sessionId ?? 101),
     { initialProps: { ...initialProps, ...overrides } }
   );
 }
@@ -371,6 +377,220 @@ describe('useSessionTimers', () => {
 
     rerender({ active: 20, tech: 0, state: 'ACTIVE' });
     expect(result.current.activeSeconds).toBe(50);
+  });
+
+  it('resets timers and pending telemetry cleanly when switching sessionId', async () => {
+    const { result, rerender } = renderTimers({
+      active: 45,
+      tech: 5,
+      state: 'ACTIVE',
+      sessionId: 101,
+    });
+
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(result.current.activeSeconds).toBe(48);
+    expect(result.current.technicalIssueSeconds).toBe(5);
+
+    const deferred = createDeferred<string>();
+    let pendingFrom101!: Promise<string>;
+    act(() => {
+      pendingFrom101 = result.current.runTrackedRequest(() => deferred.promise);
+    });
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+
+    rerender({ active: 0, tech: 0, state: 'ACTIVE', sessionId: 102 });
+
+    expect(result.current.activeSeconds).toBe(0);
+    expect(result.current.technicalIssueSeconds).toBe(0);
+
+    const journal102 = JSON.parse(localStorage.getItem(timerJournalKey(102)) ?? 'null');
+    expect(journal102).toMatchObject({
+      activeMs: 0,
+      techMs: 0,
+      pendingStartAt: null,
+      pendingHadFailure: false,
+    });
+
+    const journal101 = JSON.parse(localStorage.getItem(timerJournalKey(101)) ?? 'null');
+    expect(journal101).toMatchObject({
+      activeMs: 48000,
+      techMs: 5000,
+    });
+
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(result.current.activeSeconds).toBe(2);
+    expect(result.current.technicalIssueSeconds).toBe(0);
+
+    await act(async () => {
+      deferred.reject(new Error('stale session 101 failure'));
+      await expect(pendingFrom101).rejects.toThrow('stale session 101 failure');
+    });
+    expect(result.current.technicalIssueSeconds).toBe(0);
+  });
+
+  it('hydrates only the target session localStorage journal when switching sessionId', () => {
+    localStorage.setItem(
+      timerJournalKey(101),
+      JSON.stringify({
+        activeMs: 90000,
+        techMs: 12000,
+        pendingStartAt: null,
+        pendingHadFailure: false,
+        updatedAt: Date.now(),
+      })
+    );
+    localStorage.setItem(
+      timerJournalKey(102),
+      JSON.stringify({
+        activeMs: 15000,
+        techMs: 2000,
+        pendingStartAt: null,
+        pendingHadFailure: false,
+        updatedAt: Date.now(),
+      })
+    );
+
+    const { result, rerender } = renderTimers({
+      active: 45,
+      tech: 5,
+      state: 'ACTIVE',
+      sessionId: 101,
+    });
+    expect(result.current.activeSeconds).toBe(90);
+    expect(result.current.technicalIssueSeconds).toBe(12);
+
+    rerender({ active: 0, tech: 0, state: 'ACTIVE', sessionId: 102 });
+    expect(result.current.activeSeconds).toBe(15);
+    expect(result.current.technicalIssueSeconds).toBe(2);
+
+    rerender({ active: 3, tech: 1, state: 'ACTIVE', sessionId: 103 });
+    expect(result.current.activeSeconds).toBe(3);
+    expect(result.current.technicalIssueSeconds).toBe(1);
+
+    const journal103 = JSON.parse(localStorage.getItem(timerJournalKey(103)) ?? 'null');
+    expect(journal103).toMatchObject({
+      activeMs: 3000,
+      techMs: 1000,
+      pendingStartAt: null,
+      pendingHadFailure: false,
+    });
+  });
+
+  it('ignores stale A -> B -> A tracked request settlement from the earlier A visit', async () => {
+    const { result, rerender } = renderTimers({
+      active: 0,
+      tech: 0,
+      state: 'ACTIVE',
+      sessionId: 101,
+    });
+
+    const staleFromFirstA = createDeferred<string>();
+    let stalePromise!: Promise<string>;
+    act(() => {
+      stalePromise = result.current.runTrackedRequest(() => staleFromFirstA.promise);
+    });
+    act(() => {
+      vi.advanceTimersByTime(4000);
+    });
+
+    // Switch A (101) -> B (102) -> A (101)
+    rerender({ active: 0, tech: 0, state: 'ACTIVE', sessionId: 102 });
+    localStorage.removeItem(timerJournalKey(101));
+    rerender({ active: 0, tech: 0, state: 'ACTIVE', sessionId: 101 });
+
+    expect(result.current.activeSeconds).toBe(0);
+    expect(result.current.technicalIssueSeconds).toBe(0);
+
+    // Start a fresh request in the second A visit while staleFromFirstA is still pending
+    const freshInSecondA = createDeferred<string>();
+    let freshPromise!: Promise<string>;
+    act(() => {
+      freshPromise = result.current.runTrackedRequest(() => freshInSecondA.promise);
+    });
+    act(() => {
+      vi.advanceTimersByTime(4000);
+    });
+
+    // Stale request from first A rejects while freshInSecondA is still in flight
+    await act(async () => {
+      staleFromFirstA.reject(new Error('stale A failure'));
+      await expect(stalePromise).rejects.toThrow('stale A failure');
+    });
+
+    expect(result.current.technicalIssueSeconds).toBe(0);
+
+    // Fresh request in second A settles quickly and successfully -> 0 tech seconds
+    await act(async () => {
+      freshInSecondA.resolve('ok');
+      await freshPromise;
+    });
+    expect(result.current.technicalIssueSeconds).toBe(0);
+  });
+
+  it('returns server seconds on the very first render frame after sessionId changes (no stale flash)', () => {
+    const renderFrames: Array<{
+      sessionId: number;
+      activeSeconds: number;
+      technicalIssueSeconds: number;
+    }> = [];
+
+    function Harness(props: TimerHookProps) {
+      const { activeSeconds, technicalIssueSeconds } = useSessionTimers(
+        props.active,
+        props.tech,
+        props.state,
+        props.sessionId ?? 202
+      );
+      renderFrames.push({
+        sessionId: props.sessionId ?? 202,
+        activeSeconds,
+        technicalIssueSeconds,
+      });
+      return (
+        <span data-testid="timer">
+          {activeSeconds}:{technicalIssueSeconds}
+        </span>
+      );
+    }
+
+    const { rerender } = render(
+      <Harness active={45} tech={5} state="ACTIVE" sessionId={202} />
+    );
+
+    rerender(<Harness active={0} tech={0} state="ACTIVE" sessionId={303} />);
+
+    const framesFor303 = renderFrames.filter((f) => f.sessionId === 303);
+    expect(framesFor303.length).toBeGreaterThan(0);
+    for (const frame of framesFor303) {
+      expect(frame).toEqual({
+        sessionId: 303,
+        activeSeconds: 0,
+        technicalIssueSeconds: 0,
+      });
+    }
+  });
+
+  it('clamps negative activeMs and techMs values hydrated from localStorage to >= 0', () => {
+    localStorage.setItem(
+      timerJournalKey(101),
+      JSON.stringify({
+        activeMs: -5000,
+        techMs: -2000,
+        pendingStartAt: null,
+        pendingHadFailure: false,
+        updatedAt: Date.now(),
+      })
+    );
+
+    const { result } = renderTimers({ active: 0, tech: 0, sessionId: 101 });
+    expect(result.current.activeSeconds).toBe(0);
+    expect(result.current.technicalIssueSeconds).toBe(0);
   });
 });
 
