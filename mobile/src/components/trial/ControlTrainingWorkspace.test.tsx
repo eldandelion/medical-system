@@ -157,15 +157,18 @@ describe('ControlTrainingWorkspace', () => {
 
     const chipSet = document.querySelector('md-chip-set[aria-label="预设回应选项"]') as HTMLElement;
     expect(chipSet).not.toBeNull();
-    expect(chipSet.className).toContain('flex-wrap');
-    expect(chipSet.className).not.toContain('flex-nowrap');
+    expect(chipSet.className).toContain('flex-nowrap');
+    expect(chipSet.className).toContain('w-max');
+    expect(chipSet.className).not.toContain('flex-wrap');
     const chipScrollArea = chipSet.parentElement!;
-    expect(chipScrollArea.className).toContain('overflow-y-auto');
-    expect(chipScrollArea.className).toContain('max-h-20');
-    expect(chipScrollArea.className).not.toContain('overflow-x-auto');
+    expect(chipScrollArea.className).toContain('overflow-x-auto');
+    expect(chipScrollArea.className).toContain('overflow-y-hidden');
+    expect(chipScrollArea.className).not.toContain('overflow-y-auto');
+    expect(chipScrollArea.className).not.toContain('max-h-20');
 
     const presetChip = document.querySelector('md-filter-chip[label="客观陈述影响并提出时段"]')!;
     expect(presetChip).not.toBeNull();
+    expect(presetChip.getAttribute('class')).toContain('shrink-0');
     fireEvent.click(presetChip);
 
     const textField = screen.getByLabelText('您的练习反思') as HTMLInputElement;
@@ -209,29 +212,26 @@ describe('ControlTrainingWorkspace', () => {
         },
       ],
     });
-    const completedReportSession: TrialPracticeSessionDto = {
+    const endedSession: TrialPracticeSessionDto = {
       ...sessionWithTurn,
-      state: 'COMPLETED',
-      report: { mode: 'CONTROL_SCRIPT_SUMMARY', completedTurns: 1 },
+      state: 'ABANDONED',
     };
-    const reportSpy = vi
-      .spyOn(intakeApi, 'requestTrialReport')
-      .mockResolvedValue(completedReportSession);
     const stateSpy = vi
       .spyOn(intakeApi, 'updateTrialSessionState')
+      .mockResolvedValueOnce(endedSession)
       .mockResolvedValueOnce({
-        ...completedReportSession,
+        ...endedSession,
         postMood: 8,
       })
       .mockResolvedValueOnce({
-        ...completedReportSession,
+        ...endedSession,
         postMood: 8,
         postBurden: 3,
       });
     const repracticeSpy = vi
       .spyOn(intakeApi, 'recordTrialRepractice')
       .mockResolvedValue({
-        ...completedReportSession,
+        ...endedSession,
         postMood: 8,
         postBurden: 3,
         repracticeCount: 1,
@@ -286,21 +286,24 @@ describe('ControlTrainingWorkspace', () => {
     fireEvent.click(presetChip);
     expect((screen.getByLabelText('您的练习反思') as HTMLInputElement).value).not.toBe('');
 
-    // Phase 1 -> 2: Generate summary without postMood / postBurden
-    fireEvent.click(screen.getByText('生成练习小结'));
+    // Phase 1 -> 2: Summary button is removed; user advances only via 结束 button + confirm dialog
+    expect(screen.queryByText('生成练习小结')).toBeNull();
+    fireEvent.click(screen.getByText('结束'));
+    const endDialog = screen.getByRole('alertdialog', { name: '结束本次练习' });
+    fireEvent.click(within(endDialog).getByText('确认结束'));
     await waitFor(() => {
-      expect(reportSpy).toHaveBeenCalledTimes(1);
-      expect(screen.getByText('本次标准化脚本练习已完成')).toBeDefined();
+      expect(stateSpy).toHaveBeenCalledWith(
+        202,
+        expect.objectContaining({ action: 'ABANDON' })
+      );
+      expect(screen.getByText('本次练习已结束')).toBeDefined();
     });
-    const reportPayload = reportSpy.mock.calls[0][1];
-    expect(reportPayload?.postMood).toBeUndefined();
-    expect(reportPayload?.postBurden).toBeUndefined();
 
     // Success screen: chat header, composer & 返回训练中心 hidden
     expect(document.querySelector('header')).toBeNull();
     expect(document.querySelector('footer[aria-label="消息输入"]')).toBeNull();
     expect(screen.queryByText('返回训练中心')).toBeNull();
-    expect(screen.getByText('您已完成 1 轮书面练习回应，累计再练 0 次。')).toBeDefined();
+    expect(screen.getByText('本次练习已提前结束，共记录 1 轮书面练习回应，累计再练 0 次。')).toBeDefined();
     expect(screen.getByText('继续')).toBeDefined();
     expect(screen.queryByLabelText('练习后心情评分')).toBeNull();
     expect(screen.queryByText('巩固再练步骤')).toBeNull();
@@ -322,17 +325,17 @@ describe('ControlTrainingWorkspace', () => {
     fireEvent.click(screen.getByText('保存并继续'));
     await waitFor(() => {
       expect(stateSpy).toHaveBeenNthCalledWith(
-        1,
+        2,
         202,
         expect.objectContaining({
-          action: 'COMPLETE',
+          action: 'ABANDON',
           postMood: 8,
           activeSeconds: expect.any(Number),
           technicalIssueSeconds: expect.any(Number),
           clientEventAt: expect.any(String),
         })
       );
-      expect(stateSpy.mock.calls[0][1].postBurden).toBeUndefined();
+      expect(stateSpy.mock.calls[1][1].postBurden).toBeUndefined();
       expect(screen.getByLabelText('主观心理负担')).toBeDefined();
     });
 
@@ -349,17 +352,17 @@ describe('ControlTrainingWorkspace', () => {
 
     await waitFor(() => {
       expect(stateSpy).toHaveBeenNthCalledWith(
-        2,
+        3,
         202,
         expect.objectContaining({
-          action: 'COMPLETE',
+          action: 'ABANDON',
           postBurden: 3,
           activeSeconds: expect.any(Number),
           technicalIssueSeconds: expect.any(Number),
           clientEventAt: expect.any(String),
         })
       );
-      expect(stateSpy.mock.calls[1][1].postMood).toBeUndefined();
+      expect(stateSpy.mock.calls[2][1].postMood).toBeUndefined();
       expect(screen.getByTestId('mock-questionnaire-player')).toBeDefined();
     });
 
@@ -440,9 +443,9 @@ describe('ControlTrainingWorkspace', () => {
         },
       ],
     });
-    const newCompletedSession: TrialPracticeSessionDto = {
+    const newEndedSession: TrialPracticeSessionDto = {
       ...newSession,
-      state: 'COMPLETED',
+      state: 'ABANDONED',
       transcript: [
         {
           turnNumber: 1,
@@ -451,19 +454,21 @@ describe('ControlTrainingWorkspace', () => {
           timestamp: '2026-12-15T10:10:00Z',
         },
       ],
-      report: { mode: 'CONTROL_SCRIPT_SUMMARY', completedTurns: 1 },
     };
-    reportSpy.mockResolvedValueOnce(newCompletedSession);
     stateSpy
-      .mockResolvedValueOnce({ ...newCompletedSession, postMood: 6 })
-      .mockResolvedValueOnce({ ...newCompletedSession, postMood: 6, postBurden: 2 });
+      .mockResolvedValueOnce(newEndedSession)
+      .mockResolvedValueOnce({ ...newEndedSession, postMood: 6 })
+      .mockResolvedValueOnce({ ...newEndedSession, postMood: 6, postBurden: 2 });
 
     fireEvent.change(screen.getByLabelText('您的练习反思'), { target: { value: '新一轮表达' } });
     fireEvent.click(screen.getByLabelText('提交本轮回应'));
     await waitFor(() => {
-      expect(screen.getByText('生成练习小结')).toBeDefined();
+      expect(screen.getByText('新一轮表达')).toBeDefined();
     });
-    fireEvent.click(screen.getByText('生成练习小结'));
+    expect(screen.queryByText('生成练习小结')).toBeNull();
+    fireEvent.click(screen.getByText('结束'));
+    const nextEndDialog = screen.getByRole('alertdialog', { name: '结束本次练习' });
+    fireEvent.click(within(nextEndDialog).getByText('确认结束'));
     await waitFor(() => {
       expect(screen.getByText('继续')).toBeDefined();
     });
@@ -799,16 +804,14 @@ describe('ControlTrainingWorkspace', () => {
     const textField = screen.getByLabelText('您的练习反思') as HTMLInputElement;
     expect(textField).not.toBeNull();
     expect(textField.tagName.toLowerCase()).toBe('input');
-    expect(textField.hasAttribute('placeholder')).toBe(false);
+    expect(textField.getAttribute('placeholder')).toBe('您的练习反思');
     expect(textField.getAttribute('type')).toBe('text');
     expect(document.querySelector('md-filled-text-field')).toBeNull();
     const inputShell = textField.parentElement!;
     expect(inputShell.className).toContain('h-12');
     expect(inputShell.className).toContain('rounded-[24px]');
     expect(inputShell.className).toContain('bg-[var(--md-sys-color-surface-container-high)]');
-    const floatingLabel = inputShell.querySelector('label')!;
-    expect(floatingLabel.textContent).toBe('您的练习反思');
-    expect(floatingLabel.className).toContain('top-1/2');
+    expect(inputShell.querySelector('label')).toBeNull();
     expect(textField.className).toContain('bg-transparent');
     expect(textField.className).toContain('outline-none');
     expect(textField.className).toContain('focus-visible:outline-2');

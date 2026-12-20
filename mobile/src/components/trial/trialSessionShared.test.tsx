@@ -647,43 +647,35 @@ function installMockResizeObserver() {
 }
 
 describe('ChatInputField', () => {
-  it('renders a styled plain input, floats its label, propagates changes, and honors disabled', () => {
+  it('renders a vertically centered plain input with placeholder, propagates changes, and honors disabled', () => {
     const onChange = vi.fn();
     const { rerender } = render(
       <ChatInputField label="您的练习反思" value="" onChange={onChange} />
     );
     const input = screen.getByLabelText('您的练习反思') as HTMLInputElement;
     const shell = input.parentElement!;
-    const label = shell.querySelector('label')!;
 
     expect(input.tagName.toLowerCase()).toBe('input');
     expect(input.getAttribute('type')).toBe('text');
-    expect(input.hasAttribute('placeholder')).toBe(false);
+    expect(input.getAttribute('placeholder')).toBe('您的练习反思');
+    expect(shell.querySelector('label')).toBeNull();
     expect(shell.className).toContain('h-12');
     expect(shell.className).toContain('rounded-[24px]');
     expect(shell.className).toContain('bg-[var(--md-sys-color-surface-container-high)]');
+    expect(input.className).not.toContain('pt-5');
+    expect(input.className).not.toContain('pb-1');
     expect(input.className).toContain('focus-visible:outline-2');
     expect(input.className).toContain('focus-visible:outline-[var(--md-sys-color-primary)]');
-    expect(label.textContent).toBe('您的练习反思');
-    expect(label.className).toContain('top-1/2');
-
-    fireEvent.focus(input);
-    expect(label.className).toContain('top-1 text-[11px]');
-    expect(label.className).not.toContain('top-1/2');
-
-    fireEvent.blur(input);
-    expect(label.className).toContain('top-1/2');
 
     fireEvent.change(input, { target: { value: '练习内容' } });
     expect(onChange).toHaveBeenCalledWith('练习内容');
 
     rerender(<ChatInputField label="您的练习反思" value="练习内容" onChange={onChange} />);
-    expect(label.className).toContain('top-1 text-[11px]');
-    expect(label.className).not.toContain('top-1/2');
+    expect(input.value).toBe('练习内容');
 
     rerender(<ChatInputField label="您的练习反思" value="" disabled onChange={onChange} />);
     expect(input.disabled).toBe(true);
-    expect(label.className).toContain('opacity-60');
+    expect(input.className).toContain('disabled:opacity-60');
   });
 });
 

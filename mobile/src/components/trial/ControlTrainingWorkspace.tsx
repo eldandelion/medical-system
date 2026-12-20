@@ -15,7 +15,7 @@ import {
 import { useOptionalAuth } from '../../contexts/AuthContext';
 import { useSnackbar } from '../../contexts/SnackbarContext';
 import { QuestionnairePlayerPage } from '../../pages/QuestionnairePlayerPage';
-import { PrimaryButton, SecondaryButton } from '../common/Buttons';
+import { SecondaryButton } from '../common/Buttons';
 import { GroupedInfoList } from '../common/GroupedInfoList';
 import { TrialHelpSheet } from './TrialHelpSheet';
 import {
@@ -63,7 +63,6 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
 
   const [sendingTurn, setSendingTurn] = useState(false);
   const [syncingChecklist, setSyncingChecklist] = useState(false);
-  const [loadingReport, setLoadingReport] = useState(false);
   const [stateUpdating, setStateUpdating] = useState(false);
   const [repracticing, setRepracticing] = useState(false);
   const [repracticeNote, setRepracticeNote] = useState('');
@@ -77,7 +76,6 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
     initialSession.state === 'COMPLETED' ? 'success' : 'chat'
   );
 
-  const reportIdempotencyKeyRef = useRef<string | null>(null);
   const repracticeRecordedForSessionIdRef = useRef<number | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
@@ -103,7 +101,6 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
     setSelectedPresetId(null);
     setReflectionText('');
     setCheckedItems({});
-    reportIdempotencyKeyRef.current = null;
     setPostMood(nextSession.postMood ?? 6);
     setPostBurden(nextSession.postBurden ?? 2);
     setRepracticeNote('');
@@ -205,32 +202,6 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
       showSnackbar({ message, variant: 'error', icon: 'error' });
     } finally {
       setSyncingChecklist(false);
-    }
-  };
-
-  const handleRequestSummary = async () => {
-    if (!hasDialogue || isTerminal || loadingReport) return;
-    const reportKey = reportIdempotencyKeyRef.current ?? createIdempotencyKey();
-    reportIdempotencyKeyRef.current = reportKey;
-    setLoadingReport(true);
-    try {
-      const updated = await runTrackedRequest(() =>
-        intakeApi.requestTrialReport(session.id, {
-          activeSeconds,
-          technicalIssueSeconds,
-          clientEventAt: new Date().toISOString(),
-          idempotencyKey: reportKey,
-        })
-      );
-      reportIdempotencyKeyRef.current = null;
-      applySessionUpdate(updated);
-      setPhase('success');
-      showSnackbar({ message: '已完成本次标准化脚本练习小结', icon: 'task_alt' });
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : '生成练习小结失败';
-      showSnackbar({ message, variant: 'error', icon: 'error' });
-    } finally {
-      setLoadingReport(false);
     }
   };
 
@@ -493,18 +464,6 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
               )}
 
               <div ref={chatEndRef} aria-hidden="true" className="-mt-4 h-0" />
-
-              {!hasReport && hasDialogue && !isTerminal && (
-                <section className="space-y-3">
-                  <PrimaryButton
-                    label={loadingReport ? '正在生成小结...' : '生成练习小结'}
-                    icon="summarize"
-                    className="w-full h-12 min-h-[48px] rounded-full text-sm font-semibold"
-                    disabled={loadingReport || sendingTurn}
-                    onClick={() => void handleRequestSummary()}
-                  />
-                </section>
-              )}
             </div>
           </TrialChatScrollArea>
 
@@ -512,11 +471,12 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
           {!hasReport && !isTerminal && (
             <ChatComposer>
               {presetOptionsForTurn.length > 0 && (
-                <div className="overflow-y-auto overscroll-contain max-h-20 -mx-1 px-1">
-                  <md-chip-set aria-label="预设回应选项" className="flex-wrap">
+                <div className="overflow-x-auto overflow-y-hidden overscroll-x-contain -mx-1 px-1 py-2 -my-1">
+                  <md-chip-set aria-label="预设回应选项" className="flex-nowrap w-max">
                     {presetOptionsForTurn.map((opt) => (
                       <md-filter-chip
                         key={opt.id}
+                        className="shrink-0"
                         label={opt.label}
                         aria-label={opt.label}
                         selected={selectedPresetId === opt.id}

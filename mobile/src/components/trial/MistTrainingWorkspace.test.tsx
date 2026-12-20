@@ -947,16 +947,14 @@ describe('MistTrainingWorkspace', () => {
     const textField = screen.getByLabelText('您的练习反思') as HTMLInputElement;
     expect(textField).not.toBeNull();
     expect(textField.tagName.toLowerCase()).toBe('input');
-    expect(textField.hasAttribute('placeholder')).toBe(false);
+    expect(textField.getAttribute('placeholder')).toBe('您的练习反思');
     expect(textField.getAttribute('type')).toBe('text');
     expect(document.querySelector('md-filled-text-field')).toBeNull();
     const inputShell = textField.parentElement!;
     expect(inputShell.className).toContain('h-12');
     expect(inputShell.className).toContain('rounded-[24px]');
     expect(inputShell.className).toContain('bg-[var(--md-sys-color-surface-container-high)]');
-    const floatingLabel = inputShell.querySelector('label')!;
-    expect(floatingLabel.textContent).toBe('您的练习反思');
-    expect(floatingLabel.className).toContain('top-1/2');
+    expect(inputShell.querySelector('label')).toBeNull();
     expect(textField.className).toContain('bg-transparent');
     expect(textField.className).toContain('outline-none');
     expect(textField.className).toContain('focus-visible:outline-2');

@@ -550,34 +550,19 @@ export const ChatInputField: React.FC<ChatInputFieldProps> = ({
   value,
   disabled = false,
   onChange,
-}) => {
-  const inputId = React.useId();
-  const [focused, setFocused] = useState(false);
-  const floated = focused || value.length > 0;
-
-  return (
-    <div className="relative flex-1 min-w-0 h-12 rounded-[24px] bg-[var(--md-sys-color-surface-container-high)]">
-      <input
-        id={inputId}
-        type="text"
-        value={value}
-        disabled={disabled}
-        className="h-full w-full rounded-[24px] bg-transparent px-4 pt-5 pb-1 text-sm leading-6 text-[var(--md-sys-color-on-surface)] outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[var(--md-sys-color-primary)] focus-visible:outline-offset-[-2px] disabled:cursor-not-allowed disabled:opacity-60"
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        onChange={(e) => onChange(e.target.value)}
-      />
-      <label
-        htmlFor={inputId}
-        className={`pointer-events-none absolute left-4 text-[var(--md-sys-color-on-surface-variant)] transition-all duration-150 ${
-          floated ? 'top-1 text-[11px] leading-4' : 'top-1/2 -translate-y-1/2 text-sm leading-6'
-        } ${disabled ? 'opacity-60' : ''}`}
-      >
-        {label}
-      </label>
-    </div>
-  );
-};
+}) => (
+  <div className="relative flex-1 min-w-0 h-12 rounded-[24px] bg-[var(--md-sys-color-surface-container-high)]">
+    <input
+      type="text"
+      aria-label={label}
+      placeholder={label}
+      value={value}
+      disabled={disabled}
+      className="h-full w-full rounded-[24px] bg-transparent px-4 py-0 text-sm leading-6 text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)] placeholder:opacity-100 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[var(--md-sys-color-primary)] focus-visible:outline-offset-[-2px] disabled:cursor-not-allowed disabled:opacity-60"
+      onChange={(e) => onChange(e.target.value)}
+    />
+  </div>
+);
 
 export const SESSION_STATE_LABELS: Record<TrialSessionState, string> = {
   ACTIVE: '进行中',
