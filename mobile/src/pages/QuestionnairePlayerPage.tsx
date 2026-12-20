@@ -16,6 +16,25 @@ import type { MdMenu } from '@material/web/menu/menu';
 
 const ERROR_SCALE_ALREADY_COMPLETED = 'SCALE_ALREADY_COMPLETED';
 
+const inFlightPrepareRequests = new Map<string, Promise<unknown>>();
+
+const prepareTrialAssessmentOnce = (
+  studentNumber: string,
+  trialTimepoint: string,
+  scaleCode: string
+): Promise<unknown> => {
+  const key = `${studentNumber || 'anon'}::${trialTimepoint}::${scaleCode}`;
+  const existing = inFlightPrepareRequests.get(key);
+  if (existing) {
+    return existing;
+  }
+  const request = intakeApi.prepareTrialAssessment(trialTimepoint, scaleCode).finally(() => {
+    inFlightPrepareRequests.delete(key);
+  });
+  inFlightPrepareRequests.set(key, request);
+  return request;
+};
+
 export interface QuestionnairePlayerPageProps {
   scaleCode: string;
   studentNumber: string;
@@ -251,7 +270,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
 
     const loadScale = async () => {
       if (trialTimepoint) {
-        await intakeApi.prepareTrialAssessment(trialTimepoint, scaleCode);
+        await prepareTrialAssessmentOnce(studentNumber, trialTimepoint, scaleCode);
       }
       return intakeApi.getScaleDetail(scaleCode);
     };

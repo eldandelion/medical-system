@@ -389,7 +389,7 @@ describe('TrialHubPage', () => {
     expect(dailySection.querySelector('md-filled-button')).toBeNull();
   });
 
-  it('disables practice row and enables post-session recovery rows when session is COMPLETED with missing ratings and assessment', async () => {
+  it('enables repractice and post-session recovery rows when session is COMPLETED with missing ratings and assessment', async () => {
     (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
       ...randomizedTimeline,
       practiceSlots: [
@@ -439,11 +439,11 @@ describe('TrialHubPage', () => {
 
     const practiceRow = within(card).getByText('情景对话练习').closest('.grouped-info-row');
     expect(practiceRow?.textContent).toContain('已完成');
-    expectRowButtonDisabled(practiceRow, '开始任务', 'md-filled-tonal-button', true);
-    expectTaskIconInheritsOnColor(practiceRow, '开始任务', 'md-filled-tonal-button');
+    expectRowButtonDisabled(practiceRow, '重新练习', 'md-filled-tonal-button', false);
+    expectTaskIconInheritsOnColor(practiceRow, '重新练习', 'md-filled-tonal-button');
 
     const ratingsRow = within(card).getByText('练习后感受记录').closest('.grouped-info-row');
-    expect(ratingsRow?.textContent).toContain('待补充');
+    expect(ratingsRow?.textContent).toContain('待填写');
     expectRowButtonDisabled(ratingsRow, '开始填写', 'md-outlined-button', false);
 
     const postCheckRow = within(card).getByText('干预后即时体验评估').closest('.grouped-info-row');
@@ -701,6 +701,15 @@ describe('TrialHubPage', () => {
     const card = (await screen.findByText('课堂讨论主动加入陌生小组')).closest(
       'div[class*="rounded-"]'
     ) as HTMLElement;
+    const practiceRow = within(card).getByText('情景对话练习').closest('.grouped-info-row');
+    expect(practiceRow?.textContent).toContain('已暂停');
+    const ratingsRow = within(card).getByText('练习后感受记录').closest('.grouped-info-row');
+    expect(ratingsRow?.textContent).toContain('完成练习后开放');
+    expectRowButtonDisabled(ratingsRow, '开始填写', 'md-outlined-button', true);
+    const postCheckRow = within(card).getByText('干预后即时体验评估').closest('.grouped-info-row');
+    expect(postCheckRow?.textContent).toContain('完成练习后开放');
+    expectRowButtonDisabled(postCheckRow, '开始填写', 'md-outlined-button', true);
+
     const resumeCardBtn = within(card).getByText('继续练习').closest('md-filled-tonal-button') as HTMLElement;
     fireEvent.click(resumeCardBtn);
 
@@ -778,7 +787,16 @@ describe('TrialHubPage', () => {
     const card = (await screen.findByText('课堂讨论主动加入陌生小组')).closest(
       'div[class*="rounded-"]'
     ) as HTMLElement;
-    const enterBtn = within(card).getByText('进入练习').closest('md-filled-tonal-button') as HTMLElement;
+    const practiceRow = within(card).getByText('情景对话练习').closest('.grouped-info-row');
+    expect(practiceRow?.textContent).toContain('进行中');
+    const ratingsRow = within(card).getByText('练习后感受记录').closest('.grouped-info-row');
+    expect(ratingsRow?.textContent).toContain('完成练习后开放');
+    expectRowButtonDisabled(ratingsRow, '开始填写', 'md-outlined-button', true);
+    const postCheckRow = within(card).getByText('干预后即时体验评估').closest('.grouped-info-row');
+    expect(postCheckRow?.textContent).toContain('完成练习后开放');
+    expectRowButtonDisabled(postCheckRow, '开始填写', 'md-outlined-button', true);
+
+    const enterBtn = within(card).getByText('继续练习').closest('md-filled-tonal-button') as HTMLElement;
     fireEvent.click(enterBtn);
 
     expect(screen.queryByLabelText('本次练习主题')).toBeNull();
@@ -806,7 +824,7 @@ describe('TrialHubPage', () => {
     expect(within(card).queryByText('情景对话练习')).toBeNull();
   });
 
-  it('disables all 3 buttons when practice, ratings, and post-session assessment are all completed', async () => {
+  it('keeps 重新练习 enabled and disables follow-up buttons when practice, ratings, and post-session assessment are all completed', async () => {
     (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
       ...randomizedTimeline,
       practiceSlots: [
@@ -855,7 +873,7 @@ describe('TrialHubPage', () => {
 
     const practiceRow = within(card).getByText('情景对话练习').closest('.grouped-info-row');
     expect(practiceRow?.textContent).toContain('已完成');
-    expectRowButtonDisabled(practiceRow, '开始任务', 'md-filled-tonal-button', true);
+    expectRowButtonDisabled(practiceRow, '重新练习', 'md-filled-tonal-button', false);
 
     const ratingsRow = within(card).getByText('练习后感受记录').closest('.grouped-info-row');
     expect(ratingsRow?.textContent).toContain('已完成');
@@ -868,6 +886,254 @@ describe('TrialHubPage', () => {
     const postCheckBtn = postCheckRow?.querySelector('md-outlined-button');
     expect(postCheckBtn?.textContent).toContain('已完成');
     expect(postCheckBtn?.hasAttribute('disabled')).toBe(true);
+  });
+
+  it('shows 已结束 / 重新练习 and unlocks unfilled follow-up rows for an ABANDONED session', async () => {
+    (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...randomizedTimeline,
+      practiceSlots: [
+        {
+          dayNumber: 2,
+          practiceNumber: 1,
+          theme: '主动沟通',
+          scenarioTitle: '课堂讨论主动加入陌生小组',
+          unlocked: true,
+          postSessionAssessment: {
+            timepoint: 'DAY_2',
+            scaleCode: 'trial_post_session_check',
+            status: 'NOT_STARTED',
+          },
+          session: {
+            id: 51,
+            studyCode: 'STUDY-001',
+            trialArm: 'MIST',
+            trialDay: 2,
+            practiceNumber: 1,
+            sessionDate: '2026-12-16',
+            scenarioTitle: '课堂讨论主动加入陌生小组',
+            state: 'ABANDONED',
+            transcript: [],
+            coachingHistory: [],
+            repracticeCount: 0,
+            activeSeconds: 45,
+            technicalIssueSeconds: 0,
+            hadTechnicalIssue: false,
+            postMood: null,
+            postBurden: null,
+            createdAt: '2026-12-16T09:00:00',
+            updatedAt: '2026-12-16T09:03:00',
+          },
+        },
+        randomizedTimeline.practiceSlots[1],
+      ],
+    });
+    (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
+
+    render(<TrialHubPage />);
+
+    const card = (await screen.findByText('课堂讨论主动加入陌生小组')).closest(
+      'div[class*="rounded-"]'
+    ) as HTMLElement;
+
+    const practiceRow = within(card).getByText('情景对话练习').closest('.grouped-info-row');
+    expect(practiceRow?.textContent).toContain('已结束');
+    expectRowButtonDisabled(practiceRow, '重新练习', 'md-filled-tonal-button', false);
+
+    const ratingsRow = within(card).getByText('练习后感受记录').closest('.grouped-info-row');
+    expect(ratingsRow?.textContent).toContain('待填写');
+    expectRowButtonDisabled(ratingsRow, '开始填写', 'md-outlined-button', false);
+
+    const postCheckRow = within(card).getByText('干预后即时体验评估').closest('.grouped-info-row');
+    expect(postCheckRow?.textContent).toContain('待填写');
+    expectRowButtonDisabled(postCheckRow, '开始填写', 'md-outlined-button', false);
+  });
+
+  it('shows 已完成 and disables follow-up rows when an ABANDONED session already has filled post-session items', async () => {
+    (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...randomizedTimeline,
+      practiceSlots: [
+        {
+          dayNumber: 2,
+          practiceNumber: 1,
+          theme: '主动沟通',
+          scenarioTitle: '课堂讨论主动加入陌生小组',
+          unlocked: true,
+          postSessionAssessment: {
+            timepoint: 'DAY_2',
+            scaleCode: 'trial_post_session_check',
+            status: 'COMPLETED',
+          },
+          session: {
+            id: 52,
+            studyCode: 'STUDY-001',
+            trialArm: 'MIST',
+            trialDay: 2,
+            practiceNumber: 1,
+            sessionDate: '2026-12-16',
+            scenarioTitle: '课堂讨论主动加入陌生小组',
+            state: 'ABANDONED',
+            transcript: [],
+            coachingHistory: [],
+            repracticeCount: 0,
+            activeSeconds: 45,
+            technicalIssueSeconds: 0,
+            hadTechnicalIssue: false,
+            postMood: 5,
+            postBurden: 3,
+            createdAt: '2026-12-16T09:00:00',
+            updatedAt: '2026-12-16T09:03:00',
+          },
+        },
+        randomizedTimeline.practiceSlots[1],
+      ],
+    });
+    (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
+
+    render(<TrialHubPage />);
+
+    const card = (await screen.findByText('课堂讨论主动加入陌生小组')).closest(
+      'div[class*="rounded-"]'
+    ) as HTMLElement;
+
+    const practiceRow = within(card).getByText('情景对话练习').closest('.grouped-info-row');
+    expect(practiceRow?.textContent).toContain('已结束');
+    expectRowButtonDisabled(practiceRow, '重新练习', 'md-filled-tonal-button', false);
+
+    const ratingsRow = within(card).getByText('练习后感受记录').closest('.grouped-info-row');
+    expect(ratingsRow?.textContent).toContain('已完成');
+    const ratingsBtn = ratingsRow?.querySelector('md-outlined-button');
+    expect(ratingsBtn?.textContent).toContain('已完成');
+    expect(ratingsBtn?.hasAttribute('disabled')).toBe(true);
+
+    const postCheckRow = within(card).getByText('干预后即时体验评估').closest('.grouped-info-row');
+    expect(postCheckRow?.textContent).toContain('已完成');
+    const postCheckBtn = postCheckRow?.querySelector('md-outlined-button');
+    expect(postCheckBtn?.textContent).toContain('已完成');
+    expect(postCheckBtn?.hasAttribute('disabled')).toBe(true);
+  });
+
+  it('opens intro and calls startTrialSession with forceNew: true when clicking 重新练习 on a COMPLETED or ABANDONED slot', async () => {
+    for (const endedState of ['COMPLETED', 'ABANDONED'] as const) {
+      vi.clearAllMocks();
+      const endedSession = {
+        id: 61,
+        studyCode: 'STUDY-001',
+        trialArm: 'MIST' as const,
+        trialDay: 2,
+        practiceNumber: 1,
+        sessionDate: '2026-12-16',
+        scenarioTitle: '课堂讨论主动加入陌生小组',
+        state: endedState,
+        transcript: [],
+        coachingHistory: [],
+        repracticeCount: 0,
+        activeSeconds: 90,
+        technicalIssueSeconds: 0,
+        hadTechnicalIssue: false,
+        postMood: 6,
+        postBurden: 2,
+        createdAt: '2026-12-16T09:00:00',
+        updatedAt: '2026-12-16T09:05:00',
+      };
+      const newSession = { ...endedSession, id: 62, state: 'ACTIVE' as const };
+      (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
+        ...randomizedTimeline,
+        practiceSlots: [
+          {
+            ...randomizedTimeline.practiceSlots[0],
+            scenarioContext: '重新练习本次情景。',
+            session: endedSession,
+          },
+          randomizedTimeline.practiceSlots[1],
+        ],
+      });
+      (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
+      (intakeApi.startTrialSession as ReturnType<typeof vi.fn>).mockResolvedValue(newSession);
+
+      const { unmount } = render(<TrialHubPage />);
+
+      const card = (await screen.findByText('课堂讨论主动加入陌生小组')).closest(
+        'div[class*="rounded-"]'
+      ) as HTMLElement;
+      const repracticeBtn = within(card).getByText('重新练习').closest('md-filled-tonal-button') as HTMLElement;
+      fireEvent.click(repracticeBtn);
+
+      const topicSection = await screen.findByLabelText('本次练习主题');
+      expect(within(topicSection).getByText('重新练习本次情景。')).toBeDefined();
+      expect(intakeApi.startTrialSession).not.toHaveBeenCalled();
+
+      const confirmBtn = screen.getByText('进入练习').closest('md-filled-button') as HTMLElement;
+      fireEvent.click(confirmBtn);
+
+      await vi.waitFor(() => {
+        expect(intakeApi.startTrialSession).toHaveBeenCalledWith(2, 1, { forceNew: true });
+      });
+      await vi.waitFor(() => {
+        expect(screen.queryByLabelText('本次练习主题')).toBeNull();
+      });
+
+      unmount();
+    }
+  });
+
+  it('keeps 重新练习 and unfilled follow-up buttons disabled when an ended slot is locked', async () => {
+    (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...randomizedTimeline,
+      practiceSlots: [
+        {
+          dayNumber: 2,
+          practiceNumber: 1,
+          theme: '主动沟通',
+          scenarioTitle: '课堂讨论主动加入陌生小组',
+          unlocked: false,
+          postSessionAssessment: {
+            timepoint: 'DAY_2',
+            scaleCode: 'trial_post_session_check',
+            status: 'NOT_STARTED',
+          },
+          session: {
+            id: 71,
+            studyCode: 'STUDY-001',
+            trialArm: 'MIST',
+            trialDay: 2,
+            practiceNumber: 1,
+            sessionDate: '2026-12-16',
+            scenarioTitle: '课堂讨论主动加入陌生小组',
+            state: 'COMPLETED',
+            transcript: [],
+            coachingHistory: [],
+            repracticeCount: 0,
+            activeSeconds: 90,
+            technicalIssueSeconds: 0,
+            hadTechnicalIssue: false,
+            postMood: null,
+            postBurden: null,
+            createdAt: '2026-12-16T09:00:00',
+            updatedAt: '2026-12-16T09:05:00',
+          },
+        },
+        randomizedTimeline.practiceSlots[1],
+      ],
+    });
+    (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
+
+    render(<TrialHubPage />);
+
+    const card = (await screen.findByText('课堂讨论主动加入陌生小组')).closest(
+      'div[class*="rounded-"]'
+    ) as HTMLElement;
+
+    const practiceRow = within(card).getByText('情景对话练习').closest('.grouped-info-row');
+    expect(practiceRow?.textContent).toContain('已完成');
+    expectRowButtonDisabled(practiceRow, '重新练习', 'md-filled-tonal-button', true);
+
+    const ratingsRow = within(card).getByText('练习后感受记录').closest('.grouped-info-row');
+    expect(ratingsRow?.textContent).toContain('待填写');
+    expectRowButtonDisabled(ratingsRow, '开始填写', 'md-outlined-button', true);
+
+    const postCheckRow = within(card).getByText('干预后即时体验评估').closest('.grouped-info-row');
+    expect(postCheckRow?.textContent).toContain('待填写');
+    expectRowButtonDisabled(postCheckRow, '开始填写', 'md-outlined-button', true);
   });
 
   it('opens recovery modal at post_mood when postMood is null, saves mood then burden, and refreshes timeline', async () => {

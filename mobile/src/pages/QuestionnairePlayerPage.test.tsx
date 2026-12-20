@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QuestionnairePlayerPage } from './QuestionnairePlayerPage';
@@ -1217,6 +1218,57 @@ describe('QuestionnairePlayerPage', () => {
     expect(continueBtn).toBeDefined();
     fireEvent.click(continueBtn);
     expect(handleClose).toHaveBeenCalledWith(true);
+  });
+
+  it('deduplicates concurrent in-flight prepareTrialAssessment calls across StrictMode double-mount and allows a fresh call after settlement', async () => {
+    let resolveFirst!: () => void;
+    const firstPromise = new Promise<void>((resolve) => {
+      resolveFirst = resolve;
+    });
+    const prepareSpy = vi
+      .spyOn(intakeApi, 'prepareTrialAssessment')
+      .mockReturnValueOnce(firstPromise as Promise<any>)
+      .mockResolvedValueOnce({} as any);
+
+    const handleClose = vi.fn();
+    const { unmount } = render(
+      <StrictMode>
+        <QuestionnairePlayerPage
+          scaleCode="phq_9"
+          studentNumber="8209220532"
+          trialTimepoint="PRE_SESSION"
+          onClose={handleClose}
+        />
+      </StrictMode>
+    );
+
+    // While the first request is in flight, StrictMode double-mount must only invoke prepare once
+    await waitFor(() => {
+      expect(prepareSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(prepareSpy).toHaveBeenCalledWith('PRE_SESSION', 'phq_9');
+
+    // Settle the in-flight request so the map entry is cleaned up via .finally(...)
+    resolveFirst();
+    await waitFor(() => {
+      expect(screen.getByText('问卷前指导')).toBeDefined();
+    });
+    expect(prepareSpy).toHaveBeenCalledTimes(1);
+
+    // Unmount and remount after settlement: must trigger a fresh prepare request
+    unmount();
+    render(
+      <QuestionnairePlayerPage
+        scaleCode="phq_9"
+        studentNumber="8209220532"
+        trialTimepoint="PRE_SESSION"
+        onClose={handleClose}
+      />
+    );
+
+    await waitFor(() => {
+      expect(prepareSpy).toHaveBeenCalledTimes(2);
+    });
   });
 });
 

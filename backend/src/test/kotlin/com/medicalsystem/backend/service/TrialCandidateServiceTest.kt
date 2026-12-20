@@ -450,9 +450,9 @@ class TrialCandidateServiceTest {
         )
 
         whenever(catalogLoader.getScaleDetail("trial_baseline_covariates")).thenReturn(covScale)
-        whenever(assignmentJpaRepository.findByStudentIdAndBatteryCodeAndTrialTimepoint(
+        whenever(assignmentJpaRepository.findAllByStudentIdAndBatteryCodeAndTrialTimepointOrderByIdAsc(
             studentId, "trial_baseline_covariates", "BASELINE"
-        )).thenReturn(null)
+        )).thenReturn(emptyList())
         whenever(studentRepository.findById(studentId)).thenReturn(Optional.of(student))
         whenever(userRepository.findById(studentId)).thenReturn(Optional.of(user))
         whenever(assignmentJpaRepository.saveAndFlush(any<AssessmentAssignmentEntity>())).thenAnswer { inv ->
@@ -518,14 +518,125 @@ class TrialCandidateServiceTest {
             status = AssessmentStatus.COMPLETED,
             trialTimepoint = "BASELINE"
         )
-        whenever(assignmentJpaRepository.findByStudentIdAndBatteryCodeAndTrialTimepoint(
+        whenever(assignmentJpaRepository.findAllByStudentIdAndBatteryCodeAndTrialTimepointOrderByIdAsc(
             studentId, "trial_baseline_covariates", "BASELINE"
-        )).thenReturn(completedAssignment)
+        )).thenReturn(listOf(completedAssignment))
 
         val conflict = assertThrows(ConflictException::class.java) {
             service.prepareTrialAssessment(studentId, "BASELINE", "trial_baseline_covariates")
         }
         assertEquals(TrialCandidateService.ERROR_SCALE_ALREADY_COMPLETED, conflict.message)
+    }
+
+    @Test
+    fun `prepareTrialAssessment returns earliest PENDING row when duplicate PENDING assignments exist`() {
+        val studentId = 301L
+        val student = makeStudent(studentId)
+        val user = makeUser(studentId)
+        val covScale = AssessmentScale(
+            batteryCode = "trial_baseline_covariates",
+            title = "Baseline Covariates",
+            subtitle = null,
+            description = "",
+            duration = "3 分钟",
+            estimatedMinutes = 3,
+            instructions = "",
+            introItems = emptyList(),
+            orderNum = 1,
+            sections = listOf(
+                AssessmentSection(
+                    code = "trial_baseline_covariates",
+                    title = "Baseline Covariates",
+                    subtitle = null,
+                    description = null,
+                    orderNum = 1,
+                    questionCount = 0,
+                    questions = emptyList()
+                )
+            )
+        )
+        val earliestPending = AssessmentAssignmentEntity(
+            id = 801L,
+            student = student,
+            assignedByUser = user,
+            batteryCode = "trial_baseline_covariates",
+            status = AssessmentStatus.PENDING,
+            trialTimepoint = "BASELINE"
+        )
+        val duplicatePending = AssessmentAssignmentEntity(
+            id = 802L,
+            student = student,
+            assignedByUser = user,
+            batteryCode = "trial_baseline_covariates",
+            status = AssessmentStatus.PENDING,
+            trialTimepoint = "BASELINE"
+        )
+
+        whenever(catalogLoader.getScaleDetail("trial_baseline_covariates")).thenReturn(covScale)
+        whenever(assignmentJpaRepository.findAllByStudentIdAndBatteryCodeAndTrialTimepointOrderByIdAsc(
+            studentId, "trial_baseline_covariates", "BASELINE"
+        )).thenReturn(listOf(earliestPending, duplicatePending))
+
+        val prepared = service.prepareTrialAssessment(studentId, "BASELINE", "trial_baseline_covariates")
+        assertEquals(801L, prepared.assignmentId)
+        assertEquals(AssessmentStatus.PENDING, prepared.status)
+        verify(assignmentJpaRepository, never()).saveAndFlush(any<AssessmentAssignmentEntity>())
+    }
+
+    @Test
+    fun `prepareTrialAssessment throws ConflictException when duplicate rows include PENDING and COMPLETED`() {
+        val studentId = 302L
+        val student = makeStudent(studentId)
+        val user = makeUser(studentId)
+        val covScale = AssessmentScale(
+            batteryCode = "trial_baseline_covariates",
+            title = "Baseline Covariates",
+            subtitle = null,
+            description = "",
+            duration = "3 分钟",
+            estimatedMinutes = 3,
+            instructions = "",
+            introItems = emptyList(),
+            orderNum = 1,
+            sections = listOf(
+                AssessmentSection(
+                    code = "trial_baseline_covariates",
+                    title = "Baseline Covariates",
+                    subtitle = null,
+                    description = null,
+                    orderNum = 1,
+                    questionCount = 0,
+                    questions = emptyList()
+                )
+            )
+        )
+        val pendingRow = AssessmentAssignmentEntity(
+            id = 811L,
+            student = student,
+            assignedByUser = user,
+            batteryCode = "trial_baseline_covariates",
+            status = AssessmentStatus.PENDING,
+            trialTimepoint = "BASELINE"
+        )
+        val completedRow = AssessmentAssignmentEntity(
+            id = 812L,
+            student = student,
+            assignedByUser = user,
+            batteryCode = "trial_baseline_covariates",
+            status = AssessmentStatus.COMPLETED,
+            trialTimepoint = "BASELINE"
+        )
+
+        whenever(catalogLoader.getScaleDetail("trial_baseline_covariates")).thenReturn(covScale)
+        whenever(assignmentJpaRepository.findAllByStudentIdAndBatteryCodeAndTrialTimepointOrderByIdAsc(
+            studentId, "trial_baseline_covariates", "BASELINE"
+        )).thenReturn(listOf(pendingRow, completedRow))
+
+        val conflict = assertThrows(ConflictException::class.java) {
+            service.prepareTrialAssessment(studentId, "BASELINE", "trial_baseline_covariates")
+        }
+        assertEquals(TrialCandidateService.ERROR_SCALE_ALREADY_COMPLETED, conflict.message)
+        verify(assignmentJpaRepository, never()).saveAndFlush(any<AssessmentAssignmentEntity>())
     }
 
     @Test

@@ -49,6 +49,65 @@ const ARM_LABELS: Record<string, string> = {
   CONTROL: '标准化书面练习对照组',
 };
 
+type SessionState = TrialPracticeSessionDto['state'];
+
+interface PracticeRowState {
+  statusLabel: string;
+  actionLabel: string;
+}
+
+const DEFAULT_PRACTICE_ROW_STATE: PracticeRowState = {
+  statusLabel: '待开始',
+  actionLabel: '开始任务',
+};
+
+const PRACTICE_ROW_STATE_BY_SESSION: Partial<Record<SessionState, PracticeRowState>> = {
+  PAUSED: { statusLabel: '已暂停', actionLabel: '继续练习' },
+  ACTIVE: { statusLabel: '进行中', actionLabel: '继续练习' },
+  COMPLETED: { statusLabel: '已完成', actionLabel: '重新练习' },
+  ABANDONED: { statusLabel: '已结束', actionLabel: '重新练习' },
+};
+
+const isPracticeSessionEnded = (state: SessionState | null | undefined): boolean =>
+  state === 'COMPLETED' || state === 'ABANDONED';
+
+const getPracticeRowState = (
+  state: SessionState | null | undefined,
+  isStarting: boolean
+): PracticeRowState => {
+  const base = state
+    ? PRACTICE_ROW_STATE_BY_SESSION[state] ?? DEFAULT_PRACTICE_ROW_STATE
+    : DEFAULT_PRACTICE_ROW_STATE;
+  if (isStarting) {
+    return { ...base, actionLabel: '进入中...' };
+  }
+  return base;
+};
+
+interface FollowUpRowState {
+  statusLabel: string;
+  actionLabel: string;
+  disabled: boolean;
+}
+
+const getFollowUpRowState = ({
+  unlocked,
+  isPracticeEnded,
+  isDone,
+}: {
+  unlocked: boolean;
+  isPracticeEnded: boolean;
+  isDone: boolean;
+}): FollowUpRowState => {
+  if (isDone) {
+    return { statusLabel: '已完成', actionLabel: '已完成', disabled: true };
+  }
+  if (!isPracticeEnded) {
+    return { statusLabel: '完成练习后开放', actionLabel: '开始填写', disabled: true };
+  }
+  return { statusLabel: '待填写', actionLabel: '开始填写', disabled: !unlocked };
+};
+
 export const TrialHubPage: React.FC<TrialHubPageProps> = ({
   openDailyMeasureOnMount = false,
   onDailyMeasureHandled,
@@ -112,7 +171,6 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
 
   const handleLaunchSlot = (slot: TrialTimelinePracticeSlotDto) => {
     if (!slot.unlocked || startingSlotDay !== null) return;
-    if (slot.session?.state === 'COMPLETED') return;
     if (slot.session?.state === 'ACTIVE' || slot.session?.state === 'SKIPPED') {
       setActiveSession(slot.session);
       return;
@@ -139,10 +197,9 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
         return;
       }
 
-      const started = await intakeApi.startTrialSession(
-        slot.dayNumber,
-        slot.practiceNumber
-      );
+      const started = isPracticeSessionEnded(slot.session?.state)
+        ? await intakeApi.startTrialSession(slot.dayNumber, slot.practiceNumber, { forceNew: true })
+        : await intakeApi.startTrialSession(slot.dayNumber, slot.practiceNumber);
       setIntroSlot(null);
       setActiveSession(started);
       void refreshData();
@@ -433,34 +490,20 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
             const slotArm = session?.trialArm ?? effectiveArm;
             const isStarting = startingSlotDay === slot.dayNumber;
             const isCurrentDay = timeline.currentTrialDay === slot.dayNumber;
-            const isPracticeDone = sessionState === 'COMPLETED';
+            const isPracticeEnded = isPracticeSessionEnded(sessionState);
             const isRatingsDone = session?.postMood != null && session?.postBurden != null;
             const isPostCheckDone = slot.postSessionAssessment?.status === 'COMPLETED';
-            const actionLabel = isStarting
-              ? '进入中...'
-              : sessionState === 'PAUSED'
-              ? '继续练习'
-              : sessionState === 'ACTIVE'
-              ? '进入练习'
-              : '开始任务';
-            const practiceStatusLabel =
-              sessionState === 'COMPLETED'
-                ? '已完成'
-                : sessionState === 'PAUSED'
-                ? '已暂停'
-                : sessionState === 'ACTIVE'
-                ? '进行中'
-                : '待开始';
-            const ratingsStatusLabel = isRatingsDone
-              ? '已完成'
-              : isPracticeDone
-              ? '待补充'
-              : '完成练习后开放';
-            const postCheckStatusLabel = isPostCheckDone
-              ? '已完成'
-              : isPracticeDone
-              ? '待填写'
-              : '完成练习后开放';
+            const practiceRow = getPracticeRowState(sessionState, isStarting);
+            const ratingsRow = getFollowUpRowState({
+              unlocked: slot.unlocked,
+              isPracticeEnded,
+              isDone: isRatingsDone,
+            });
+            const postCheckRow = getFollowUpRowState({
+              unlocked: slot.unlocked,
+              isPracticeEnded,
+              isDone: isPostCheckDone,
+            });
             const postCheckTimepoint = `DAY_${slot.dayNumber}` as 'DAY_2' | 'DAY_4' | 'DAY_6';
 
             const slotItems: GroupedInfoItemProps[] = [
@@ -468,14 +511,14 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
                 id: `practice-${slot.practiceNumber}`,
                 icon: slotArm === 'MIST' ? 'forum' : 'edit_note',
                 label: slotArm === 'MIST' ? '情景对话练习' : '标准化书面练习',
-                value: practiceStatusLabel,
+                value: practiceRow.statusLabel,
                 trailing: (
                   <SecondaryButton
-                    label={actionLabel}
+                    label={practiceRow.actionLabel}
                     icon="play_arrow"
                     className="h-8 min-h-[32px] px-3 text-xs rounded-full"
                     iconSize="16px"
-                    disabled={isStarting || !slot.unlocked || isPracticeDone}
+                    disabled={isStarting || !slot.unlocked}
                     onClick={() => handleLaunchSlot(slot)}
                   />
                 ),
@@ -484,12 +527,12 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
                 id: `post-ratings-${slot.practiceNumber}`,
                 icon: 'mood',
                 label: '练习后感受记录',
-                value: ratingsStatusLabel,
+                value: ratingsRow.statusLabel,
                 trailing: (
                   <OutlinedButton
-                    label={isRatingsDone ? '已完成' : '开始填写'}
+                    label={ratingsRow.actionLabel}
                     className="h-8 min-h-[32px] px-3 text-xs rounded-full"
-                    disabled={!(slot.unlocked && isPracticeDone && !isRatingsDone)}
+                    disabled={ratingsRow.disabled}
                     onClick={() => {
                       if (session) setRecoverySession(session);
                     }}
@@ -500,12 +543,12 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
                 id: `post-check-${slot.practiceNumber}`,
                 icon: 'fact_check',
                 label: '干预后即时体验评估',
-                value: postCheckStatusLabel,
+                value: postCheckRow.statusLabel,
                 trailing: (
                   <OutlinedButton
-                    label={isPostCheckDone ? '已完成' : '开始填写'}
+                    label={postCheckRow.actionLabel}
                     className="h-8 min-h-[32px] px-3 text-xs rounded-full"
-                    disabled={!(slot.unlocked && isPracticeDone && !isPostCheckDone)}
+                    disabled={postCheckRow.disabled}
                     onClick={() =>
                       setActiveTrialScale({
                         scaleCode: 'trial_post_session_check',

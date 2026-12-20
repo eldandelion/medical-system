@@ -157,7 +157,6 @@ class TrialSessionService(
             }
 
             val sessionsByPractice = sessionRepository.findByStudentIdOrderByPracticeNumberAscCreatedAtAscIdAsc(studentId)
-                .filter { it.state != TrialSessionState.ABANDONED }
                 .associateBy { it.practiceNumber }
 
             val allAssignments = assignmentJpaRepository.findByStudentId(studentId)
@@ -784,12 +783,12 @@ class TrialSessionService(
         val timestamp = now()
 
         for (code in ENDPOINT_SCALE_CODES) {
-            val existing = assignmentJpaRepository.findByStudentIdAndBatteryCodeAndTrialTimepoint(
+            val existing = assignmentJpaRepository.findAllByStudentIdAndBatteryCodeAndTrialTimepointOrderByIdAsc(
                 studentId,
                 code,
                 TrialCandidateService.TIMEPOINT_ENDPOINT
             )
-            if (existing == null) {
+            if (existing.isEmpty()) {
                 assignmentJpaRepository.save(
                     AssessmentAssignmentEntity(
                         student = student,

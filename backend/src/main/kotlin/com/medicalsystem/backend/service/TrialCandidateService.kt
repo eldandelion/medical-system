@@ -533,19 +533,15 @@ class TrialCandidateService(
         batteryCode: String,
         normalizedTimepoint: String
     ): AssessmentAssignmentEntity {
-        val existing = assignmentJpaRepository.findByStudentIdAndBatteryCodeAndTrialTimepoint(
+        val existing = assignmentJpaRepository.findAllByStudentIdAndBatteryCodeAndTrialTimepointOrderByIdAsc(
             studentId,
             batteryCode,
             normalizedTimepoint
         )
-        if (existing != null) {
-            if (existing.status == AssessmentStatus.COMPLETED) {
-                throw ConflictException(ERROR_SCALE_ALREADY_COMPLETED)
-            }
-            if (existing.status == AssessmentStatus.PENDING) {
-                return existing
-            }
+        if (existing.any { it.status == AssessmentStatus.COMPLETED }) {
+            throw ConflictException(ERROR_SCALE_ALREADY_COMPLETED)
         }
+        existing.firstOrNull { it.status == AssessmentStatus.PENDING }?.let { return it }
 
         val student = studentRepository.findById(studentId)
             .orElseThrow { NotFoundException(ERROR_STUDENT_NOT_FOUND) }

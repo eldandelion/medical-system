@@ -33,6 +33,12 @@ interface AssessmentAssignmentJpaRepository : JpaRepository<AssessmentAssignment
         trialTimepoint: String
     ): AssessmentAssignmentEntity?
 
+    fun findAllByStudentIdAndBatteryCodeAndTrialTimepointOrderByIdAsc(
+        studentId: Long,
+        batteryCode: String,
+        trialTimepoint: String
+    ): List<AssessmentAssignmentEntity>
+
     fun findByStudentIdInAndBatteryCodeAndStatus(
         studentIds: List<Long>,
         batteryCode: String,

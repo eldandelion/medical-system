@@ -464,4 +464,189 @@ class TrialSessionServiceTest {
         assertEquals(9006L, day6Post.assignmentId)
         assertEquals(AssessmentStatus.COMPLETED, day6Post.status)
     }
+
+    @Test
+    fun `getTimeline skips creating endpoint assignments when duplicate rows already exist`() {
+        val studentId = 808L
+        val enrollment = TrialEnrollmentEntity(
+            id = 8L,
+            studentId = studentId,
+            studyCode = "MIST-808",
+            trialArm = TrialArm.MIST,
+            startDate = today.minusDays(7),
+            active = true
+        )
+        val student = mock<StudentEntity>()
+        val user = mock<UserEntity>()
+
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        whenever(studentRepository.findById(studentId)).thenReturn(Optional.of(student))
+        whenever(userRepository.findById(studentId)).thenReturn(Optional.of(user))
+        whenever(candidateRepository.findByStudentId(studentId)).thenReturn(null)
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrue(studentId)).thenReturn(enrollment)
+        whenever(sessionRepository.findByStudentIdOrderByPracticeNumberAscCreatedAtAscIdAsc(studentId))
+            .thenReturn(emptyList())
+        whenever(scriptCatalog.getAllControlScripts()).thenReturn(sampleScripts)
+        whenever(behavioralTaskRepository.findByStudentIdOrderBySubmittedAtAsc(studentId)).thenReturn(emptyList())
+        whenever(dailyShortMeasureRepository.findByStudentIdOrderByLogDateDesc(studentId)).thenReturn(emptyList())
+        whenever(assignmentJpaRepository.findByStudentId(studentId)).thenReturn(emptyList())
+
+        for (code in TrialSessionService.ENDPOINT_SCALE_CODES) {
+            whenever(
+                assignmentJpaRepository.findAllByStudentIdAndBatteryCodeAndTrialTimepointOrderByIdAsc(
+                    studentId,
+                    code,
+                    TrialCandidateService.TIMEPOINT_ENDPOINT
+                )
+            ).thenReturn(
+                listOf(
+                    AssessmentAssignmentEntity(
+                        id = 1001L,
+                        student = student,
+                        assignedByUser = user,
+                        batteryCode = code,
+                        status = AssessmentStatus.PENDING,
+                        trialTimepoint = TrialCandidateService.TIMEPOINT_ENDPOINT
+                    ),
+                    AssessmentAssignmentEntity(
+                        id = 1002L,
+                        student = student,
+                        assignedByUser = user,
+                        batteryCode = code,
+                        status = AssessmentStatus.PENDING,
+                        trialTimepoint = TrialCandidateService.TIMEPOINT_ENDPOINT
+                    )
+                )
+            )
+        }
+
+        val timeline = service.getTimeline(studentId)
+
+        assertEquals(true, timeline.endpointUnlocked)
+        verify(assignmentJpaRepository, never()).save(any<AssessmentAssignmentEntity>())
+    }
+
+    @Test
+    fun `getTimeline returns ABANDONED session on practice slot when no newer session exists`() {
+        val studentId = 909L
+        val studyCode = "MIST-909"
+        val enrollment = TrialEnrollmentEntity(
+            id = 9L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            startDate = today.minusDays(2),
+            active = true
+        )
+        val abandonedSession = TrialPracticeSessionEntity(
+            id = 91L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            state = TrialSessionState.ABANDONED
+        )
+
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        whenever(candidateRepository.findByStudentId(studentId)).thenReturn(null)
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrue(studentId)).thenReturn(enrollment)
+        whenever(sessionRepository.findByStudentIdOrderByPracticeNumberAscCreatedAtAscIdAsc(studentId))
+            .thenReturn(listOf(abandonedSession))
+        whenever(scriptCatalog.getAllControlScripts()).thenReturn(sampleScripts)
+        whenever(behavioralTaskRepository.findByStudentIdOrderBySubmittedAtAsc(studentId)).thenReturn(emptyList())
+        whenever(dailyShortMeasureRepository.findByStudentIdOrderByLogDateDesc(studentId)).thenReturn(emptyList())
+        whenever(assignmentJpaRepository.findByStudentId(studentId)).thenReturn(emptyList())
+
+        val timeline = service.getTimeline(studentId)
+
+        val slotSession = timeline.practiceSlots[0].session
+        assertNotNull(slotSession)
+        assertEquals(91L, slotSession!!.id)
+        assertEquals(TrialSessionState.ABANDONED, slotSession.state)
+        assertNull(timeline.practiceSlots[1].session)
+        assertNull(timeline.practiceSlots[2].session)
+    }
+
+    @Test
+    fun `getTimeline returns newer ACTIVE or COMPLETED session when preceded by ABANDONED session`() {
+        val studentId = 910L
+        val studyCode = "MIST-910"
+        val enrollment = TrialEnrollmentEntity(
+            id = 10L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            startDate = today.minusDays(4),
+            active = true
+        )
+        val olderAbandonedP1 = TrialPracticeSessionEntity(
+            id = 101L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today.minusDays(2),
+            scenarioTitle = sampleScripts[0].title,
+            state = TrialSessionState.ABANDONED
+        )
+        val newerActiveP1 = TrialPracticeSessionEntity(
+            id = 102L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today.minusDays(2),
+            scenarioTitle = sampleScripts[0].title,
+            state = TrialSessionState.ACTIVE
+        )
+        val olderAbandonedP2 = TrialPracticeSessionEntity(
+            id = 103L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            trialDay = 4,
+            practiceNumber = 2,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[1].title,
+            state = TrialSessionState.ABANDONED
+        )
+        val newerCompletedP2 = TrialPracticeSessionEntity(
+            id = 104L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            trialDay = 4,
+            practiceNumber = 2,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[1].title,
+            state = TrialSessionState.COMPLETED
+        )
+
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        whenever(candidateRepository.findByStudentId(studentId)).thenReturn(null)
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrue(studentId)).thenReturn(enrollment)
+        whenever(sessionRepository.findByStudentIdOrderByPracticeNumberAscCreatedAtAscIdAsc(studentId))
+            .thenReturn(listOf(olderAbandonedP1, newerActiveP1, olderAbandonedP2, newerCompletedP2))
+        whenever(scriptCatalog.getAllControlScripts()).thenReturn(sampleScripts)
+        whenever(behavioralTaskRepository.findByStudentIdOrderBySubmittedAtAsc(studentId)).thenReturn(emptyList())
+        whenever(dailyShortMeasureRepository.findByStudentIdOrderByLogDateDesc(studentId)).thenReturn(emptyList())
+        whenever(assignmentJpaRepository.findByStudentId(studentId)).thenReturn(emptyList())
+
+        val timeline = service.getTimeline(studentId)
+
+        val slot1Session = timeline.practiceSlots[0].session
+        assertNotNull(slot1Session)
+        assertEquals(102L, slot1Session!!.id)
+        assertEquals(TrialSessionState.ACTIVE, slot1Session.state)
+
+        val slot2Session = timeline.practiceSlots[1].session
+        assertNotNull(slot2Session)
+        assertEquals(104L, slot2Session!!.id)
+        assertEquals(TrialSessionState.COMPLETED, slot2Session.state)
+    }
 }
