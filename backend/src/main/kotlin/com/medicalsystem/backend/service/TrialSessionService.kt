@@ -110,6 +110,12 @@ class TrialSessionService(
 
         val PRACTICE_DAY_TO_NUMBER = mapOf(2 to 1, 4 to 2, 6 to 3)
         val PRACTICE_NUMBER_TO_DAY = mapOf(1 to 2, 2 to 4, 3 to 6)
+        val PRACTICE_DAY_TO_TIMEPOINT = mapOf(
+            2 to TrialCandidateService.TIMEPOINT_DAY_2,
+            4 to TrialCandidateService.TIMEPOINT_DAY_4,
+            6 to TrialCandidateService.TIMEPOINT_DAY_6
+        )
+        const val SCALE_POST_SESSION_CHECK = "trial_post_session_check"
 
         val BASELINE_SCALE_CODES = listOf("lsas_sr", "comm_self_efficacy", "trial_baseline_covariates")
         val ENDPOINT_SCALE_CODES = listOf("lsas_sr", "comm_self_efficacy", "trial_endpoint_feedback")
@@ -154,6 +160,8 @@ class TrialSessionService(
                 .filter { it.state != TrialSessionState.ABANDONED }
                 .associateBy { it.practiceNumber }
 
+            val allAssignments = assignmentJpaRepository.findByStudentId(studentId)
+
             val scriptsByPractice = scriptCatalog.getAllControlScripts().associateBy { it.practiceNumber }
 
             val practiceSlots = listOf(1, 2, 3).map { practiceNumber ->
@@ -161,6 +169,20 @@ class TrialSessionService(
                 val script = scriptsByPractice[practiceNumber]
                 val unlocked = enrolled && (!strictDayLock || currentTrialDay >= dayNumber)
                 val session = sessionsByPractice[practiceNumber]
+                val timepoint = PRACTICE_DAY_TO_TIMEPOINT[dayNumber]
+                val postSessionAssessment = timepoint?.let { tp ->
+                    allAssignments.firstOrNull {
+                        it.batteryCode.equals(SCALE_POST_SESSION_CHECK, ignoreCase = true) &&
+                            it.trialTimepoint == tp
+                    }?.let { match ->
+                        TrialTimelineAssessmentStatusDto(
+                            timepoint = tp,
+                            scaleCode = SCALE_POST_SESSION_CHECK,
+                            assignmentId = match.id,
+                            status = match.status
+                        )
+                    }
+                }
                 TrialTimelinePracticeSlotDto(
                     dayNumber = dayNumber,
                     practiceNumber = practiceNumber,
@@ -169,7 +191,8 @@ class TrialSessionService(
                     scenarioContext = script?.scenarioContext,
                     fixedChecklist = script?.fixedChecklist ?: emptyList(),
                     unlocked = unlocked,
-                    session = session?.toDto(includeControlScript = true)
+                    session = session?.toDto(includeControlScript = true),
+                    postSessionAssessment = postSessionAssessment
                 )
             }
 
@@ -203,7 +226,6 @@ class TrialSessionService(
             val allMeasures = dailyShortMeasureRepository.findByStudentIdOrderByLogDateDesc(studentId)
             val todayMeasure = allMeasures.firstOrNull { it.logDate == currentDate }?.toDailyDto()
 
-            val allAssignments = assignmentJpaRepository.findByStudentId(studentId)
             val baselineAssessments = BASELINE_SCALE_CODES.map { code ->
                 val match = allAssignments.firstOrNull {
                     it.batteryCode.equals(code, ignoreCase = true) &&

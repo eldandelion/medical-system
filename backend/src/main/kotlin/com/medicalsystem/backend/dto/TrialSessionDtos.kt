@@ -148,7 +148,8 @@ data class TrialTimelinePracticeSlotDto(
     val scenarioContext: String? = null,
     val fixedChecklist: List<String> = emptyList(),
     val unlocked: Boolean,
-    val session: TrialPracticeSessionDto? = null
+    val session: TrialPracticeSessionDto? = null,
+    val postSessionAssessment: TrialTimelineAssessmentStatusDto? = null
 )
 
 data class TrialTimelineBehavioralTaskSlotDto(

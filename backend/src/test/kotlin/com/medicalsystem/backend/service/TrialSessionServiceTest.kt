@@ -7,10 +7,14 @@ import com.medicalsystem.backend.config.ControlRepracticeStep
 import com.medicalsystem.backend.config.ControlScriptScenario
 import com.medicalsystem.backend.config.TrialScriptCatalog
 import com.medicalsystem.backend.dto.TrialSessionRepracticeRequestDto
+import com.medicalsystem.backend.entity.AssessmentAssignmentEntity
+import com.medicalsystem.backend.entity.StudentEntity
 import com.medicalsystem.backend.entity.TrialEnrollmentEntity
 import com.medicalsystem.backend.entity.TrialPracticeSessionEntity
 import com.medicalsystem.backend.entity.TrialSessionState
+import com.medicalsystem.backend.entity.UserEntity
 import com.medicalsystem.backend.exception.ConflictException
+import com.medicalsystem.backend.model.AssessmentStatus
 import com.medicalsystem.backend.model.TrialArm
 import com.medicalsystem.backend.repository.AssessmentAssignmentJpaRepository
 import com.medicalsystem.backend.repository.BehavioralTaskJpaRepository
@@ -31,6 +35,7 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
+import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
@@ -310,5 +315,153 @@ class TrialSessionServiceTest {
 
         assertEquals(TrialSessionService.ERROR_SESSION_NOT_ACTIVE, ex.message)
         verify(sessionRepository, never()).saveAndFlush(any())
+    }
+
+    @Test
+    fun `getTimeline populates postSessionAssessment for Day 2, Day 4, Day 6 with COMPLETED, PENDING, and null when unassigned`() {
+        val studentId = 505L
+        val studyCode = "MIST-505"
+        val enrollment = TrialEnrollmentEntity(
+            id = 5L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            startDate = today.minusDays(6),
+            active = true
+        )
+        val student = mock<StudentEntity>()
+        val user = mock<UserEntity>()
+
+        val day2Completed = AssessmentAssignmentEntity(
+            id = 9001L,
+            student = student,
+            assignedByUser = user,
+            batteryCode = "trial_post_session_check",
+            status = AssessmentStatus.COMPLETED,
+            trialTimepoint = "DAY_2"
+        )
+        val day4Pending = AssessmentAssignmentEntity(
+            id = 9002L,
+            student = student,
+            assignedByUser = user,
+            batteryCode = "trial_post_session_check",
+            status = AssessmentStatus.PENDING,
+            trialTimepoint = "DAY_4"
+        )
+        // Deliberately include an unrelated scale on DAY_6 to verify we filter by scaleCode
+        val day6Unrelated = AssessmentAssignmentEntity(
+            id = 9003L,
+            student = student,
+            assignedByUser = user,
+            batteryCode = "lsas_sr",
+            status = AssessmentStatus.COMPLETED,
+            trialTimepoint = "DAY_6"
+        )
+
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        whenever(candidateRepository.findByStudentId(studentId)).thenReturn(null)
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrue(studentId)).thenReturn(enrollment)
+        whenever(sessionRepository.findByStudentIdOrderByPracticeNumberAscCreatedAtAscIdAsc(studentId))
+            .thenReturn(emptyList())
+        whenever(scriptCatalog.getAllControlScripts()).thenReturn(sampleScripts)
+        whenever(behavioralTaskRepository.findByStudentIdOrderBySubmittedAtAsc(studentId)).thenReturn(emptyList())
+        whenever(dailyShortMeasureRepository.findByStudentIdOrderByLogDateDesc(studentId)).thenReturn(emptyList())
+        whenever(assignmentJpaRepository.findByStudentId(studentId))
+            .thenReturn(listOf(day2Completed, day4Pending, day6Unrelated))
+
+        val timeline = service.getTimeline(studentId)
+
+        assertEquals(3, timeline.practiceSlots.size)
+
+        val day2Post = timeline.practiceSlots[0].postSessionAssessment
+        assertNotNull(day2Post)
+        assertEquals("DAY_2", day2Post!!.timepoint)
+        assertEquals("trial_post_session_check", day2Post.scaleCode)
+        assertEquals(9001L, day2Post.assignmentId)
+        assertEquals(AssessmentStatus.COMPLETED, day2Post.status)
+
+        val day4Post = timeline.practiceSlots[1].postSessionAssessment
+        assertNotNull(day4Post)
+        assertEquals("DAY_4", day4Post!!.timepoint)
+        assertEquals("trial_post_session_check", day4Post.scaleCode)
+        assertEquals(9002L, day4Post.assignmentId)
+        assertEquals(AssessmentStatus.PENDING, day4Post.status)
+
+        // Day 6 has no trial_post_session_check assignment
+        assertNull(timeline.practiceSlots[2].postSessionAssessment)
+    }
+
+    @Test
+    fun `getTimeline leaves postSessionAssessment null for all practice slots when unassigned`() {
+        val studentId = 606L
+        val enrollment = TrialEnrollmentEntity(
+            id = 6L,
+            studentId = studentId,
+            studyCode = "CTRL-606",
+            trialArm = TrialArm.CONTROL,
+            startDate = today.minusDays(2),
+            active = true
+        )
+
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        whenever(candidateRepository.findByStudentId(studentId)).thenReturn(null)
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrue(studentId)).thenReturn(enrollment)
+        whenever(sessionRepository.findByStudentIdOrderByPracticeNumberAscCreatedAtAscIdAsc(studentId))
+            .thenReturn(emptyList())
+        whenever(scriptCatalog.getAllControlScripts()).thenReturn(sampleScripts)
+        whenever(behavioralTaskRepository.findByStudentIdOrderBySubmittedAtAsc(studentId)).thenReturn(emptyList())
+        whenever(dailyShortMeasureRepository.findByStudentIdOrderByLogDateDesc(studentId)).thenReturn(emptyList())
+        whenever(assignmentJpaRepository.findByStudentId(studentId)).thenReturn(emptyList())
+
+        val timeline = service.getTimeline(studentId)
+
+        timeline.practiceSlots.forEach { slot ->
+            assertNull(slot.postSessionAssessment)
+        }
+    }
+
+    @Test
+    fun `getTimeline matches postSessionAssessment scaleCode case-insensitively and populates Day 6`() {
+        val studentId = 707L
+        val enrollment = TrialEnrollmentEntity(
+            id = 7L,
+            studentId = studentId,
+            studyCode = "MIST-707",
+            trialArm = TrialArm.MIST,
+            startDate = today.minusDays(6),
+            active = true
+        )
+        val student = mock<StudentEntity>()
+        val user = mock<UserEntity>()
+
+        val day6Completed = AssessmentAssignmentEntity(
+            id = 9006L,
+            student = student,
+            assignedByUser = user,
+            batteryCode = "TRIAL_POST_SESSION_CHECK",
+            status = AssessmentStatus.COMPLETED,
+            trialTimepoint = "DAY_6"
+        )
+
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        whenever(candidateRepository.findByStudentId(studentId)).thenReturn(null)
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrue(studentId)).thenReturn(enrollment)
+        whenever(sessionRepository.findByStudentIdOrderByPracticeNumberAscCreatedAtAscIdAsc(studentId))
+            .thenReturn(emptyList())
+        whenever(scriptCatalog.getAllControlScripts()).thenReturn(sampleScripts)
+        whenever(behavioralTaskRepository.findByStudentIdOrderBySubmittedAtAsc(studentId)).thenReturn(emptyList())
+        whenever(dailyShortMeasureRepository.findByStudentIdOrderByLogDateDesc(studentId)).thenReturn(emptyList())
+        whenever(assignmentJpaRepository.findByStudentId(studentId)).thenReturn(listOf(day6Completed))
+
+        val timeline = service.getTimeline(studentId)
+
+        assertNull(timeline.practiceSlots[0].postSessionAssessment)
+        assertNull(timeline.practiceSlots[1].postSessionAssessment)
+        val day6Post = timeline.practiceSlots[2].postSessionAssessment
+        assertNotNull(day6Post)
+        assertEquals("DAY_6", day6Post!!.timepoint)
+        assertEquals("trial_post_session_check", day6Post.scaleCode)
+        assertEquals(9006L, day6Post.assignmentId)
+        assertEquals(AssessmentStatus.COMPLETED, day6Post.status)
     }
 }
