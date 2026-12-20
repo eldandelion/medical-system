@@ -166,6 +166,8 @@ class TrialSessionService(
                     practiceNumber = practiceNumber,
                     theme = script?.theme ?: "Practice $practiceNumber",
                     scenarioTitle = script?.title ?: session?.scenarioTitle ?: "Practice $practiceNumber",
+                    scenarioContext = script?.scenarioContext,
+                    fixedChecklist = script?.fixedChecklist ?: emptyList(),
                     unlocked = unlocked,
                     session = session?.toDto(includeControlScript = true)
                 )
@@ -647,7 +649,7 @@ class TrialSessionService(
     ): TrialPracticeSessionDto {
         val savedDto = txTemplate.execute {
             val session = loadOwnedSession(studentId, sessionId)
-            if (session.state == TrialSessionState.ABANDONED || session.state == TrialSessionState.SKIPPED) {
+            if (session.state == TrialSessionState.SKIPPED) {
                 throw ConflictException(ERROR_SESSION_NOT_ACTIVE)
             }
             session.repracticeCount += 1

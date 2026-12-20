@@ -145,6 +145,8 @@ data class TrialTimelinePracticeSlotDto(
     val practiceNumber: Int,
     val theme: String,
     val scenarioTitle: String,
+    val scenarioContext: String? = null,
+    val fixedChecklist: List<String> = emptyList(),
     val unlocked: Boolean,
     val session: TrialPracticeSessionDto? = null
 )
