@@ -13,6 +13,7 @@ vi.mock('../api/intakeApi', () => ({
     getTodayDailyMeasure: vi.fn(),
     getOnboardingStatus: vi.fn(),
     startTrialSession: vi.fn(),
+    updateTrialSessionState: vi.fn(),
   },
 }));
 
@@ -499,5 +500,206 @@ describe('TrialHubPage', () => {
     const studyRow = (await screen.findByText('尚未分组')).closest('.grouped-info-row');
     expect(studyRow?.textContent).toContain('尚未分组');
     expect(screen.getByText('研究编号：STUDY-001')).toBeDefined();
+  });
+
+  it('opens TrialIntroScreen on fresh 开始任务 without calling startTrialSession until confirmed, and supports backing out', async () => {
+    const freshSlot = {
+      dayNumber: 2,
+      practiceNumber: 1,
+      theme: '主动沟通',
+      scenarioTitle: '课堂讨论主动加入陌生小组',
+      scenarioContext: '下课前的分组讨论刚刚开始，你希望自然加入小组。',
+      fixedChecklist: ['点头微笑示意', '简短开场表达参与意愿'],
+      unlocked: true,
+      session: null,
+    };
+    const startedSession = {
+      id: 99,
+      studyCode: 'STUDY-001',
+      trialArm: 'MIST' as const,
+      trialDay: 2,
+      practiceNumber: 1,
+      sessionDate: '2026-12-16',
+      scenarioTitle: '课堂讨论主动加入陌生小组',
+      state: 'ACTIVE' as const,
+      transcript: [],
+      coachingHistory: [],
+      repracticeCount: 0,
+      activeSeconds: 0,
+      technicalIssueSeconds: 0,
+      hadTechnicalIssue: false,
+      createdAt: '2026-12-16T09:00:00',
+      updatedAt: '2026-12-16T09:00:00',
+    };
+
+    (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...randomizedTimeline,
+      practiceSlots: [freshSlot, randomizedTimeline.practiceSlots[1]],
+    });
+    (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
+    (intakeApi.startTrialSession as ReturnType<typeof vi.fn>).mockResolvedValue(startedSession);
+
+    const { container } = render(<TrialHubPage />);
+
+    const card = (await screen.findByText('课堂讨论主动加入陌生小组')).closest(
+      'div[class*="rounded-"]'
+    ) as HTMLElement;
+    const launchBtn = within(card).getByText('开始任务').closest('md-filled-button') as HTMLElement;
+    fireEvent.click(launchBtn);
+
+    // Intro screen opens, no startTrialSession call yet
+    const topicSection = await screen.findByLabelText('本次练习主题');
+    expect(within(topicSection).getByText('下课前的分组讨论刚刚开始，你希望自然加入小组。')).toBeDefined();
+    const checklistSection = screen.getByLabelText('固定自我核对清单');
+    expect(within(checklistSection).getByText('点头微笑示意')).toBeDefined();
+    expect(within(checklistSection).getByText('简短开场表达参与意愿')).toBeDefined();
+    expect(container.querySelectorAll('md-checkbox').length).toBe(0);
+    expect(intakeApi.startTrialSession).not.toHaveBeenCalled();
+
+    // Backing out closes intro without calling startTrialSession
+    fireEvent.click(screen.getByLabelText('返回训练中心'));
+    expect(screen.queryByLabelText('本次练习主题')).toBeNull();
+    expect(intakeApi.startTrialSession).not.toHaveBeenCalled();
+
+    // Re-open intro and confirm 进入练习
+    fireEvent.click(launchBtn);
+    await screen.findByLabelText('本次练习主题');
+    const confirmBtn = screen.getByText('进入练习').closest('md-filled-button') as HTMLElement;
+    fireEvent.click(confirmBtn);
+
+    await vi.waitFor(() => {
+      expect(intakeApi.startTrialSession).toHaveBeenCalledWith(2, 1);
+    });
+    // Intro screen closes after starting workspace
+    await vi.waitFor(() => {
+      expect(screen.queryByLabelText('本次练习主题')).toBeNull();
+    });
+  });
+
+  it('opens TrialIntroScreen for PAUSED slot and delays RESUME until confirmed', async () => {
+    const pausedSession = {
+      id: 42,
+      studyCode: 'STUDY-001',
+      trialArm: 'MIST' as const,
+      trialDay: 2,
+      practiceNumber: 1,
+      sessionDate: '2026-12-16',
+      scenarioTitle: '课堂讨论主动加入陌生小组',
+      state: 'PAUSED' as const,
+      transcript: [],
+      coachingHistory: [],
+      repracticeCount: 0,
+      activeSeconds: 75,
+      technicalIssueSeconds: 5,
+      hadTechnicalIssue: false,
+      createdAt: '2026-12-16T09:00:00',
+      updatedAt: '2026-12-16T09:05:00',
+    };
+    const resumedSession = { ...pausedSession, state: 'ACTIVE' as const };
+
+    (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...randomizedTimeline,
+      practiceSlots: [
+        {
+          ...randomizedTimeline.practiceSlots[0],
+          scenarioContext: '暂停后继续本次对话练习。',
+          fixedChecklist: ['深呼吸放松节奏'],
+          session: pausedSession,
+        },
+        randomizedTimeline.practiceSlots[1],
+      ],
+    });
+    (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
+    (intakeApi.updateTrialSessionState as ReturnType<typeof vi.fn>).mockResolvedValue(resumedSession);
+
+    render(<TrialHubPage />);
+
+    const card = (await screen.findByText('课堂讨论主动加入陌生小组')).closest(
+      'div[class*="rounded-"]'
+    ) as HTMLElement;
+    const resumeCardBtn = within(card).getByText('继续练习').closest('md-filled-button') as HTMLElement;
+    fireEvent.click(resumeCardBtn);
+
+    // Intro opens with 继续练习 CTA, no RESUME API call yet
+    const topicSection = await screen.findByLabelText('本次练习主题');
+    expect(within(topicSection).getByText('暂停后继续本次对话练习。')).toBeDefined();
+    expect(intakeApi.updateTrialSessionState).not.toHaveBeenCalled();
+
+    // Backing out leaves it PAUSED
+    fireEvent.click(screen.getByLabelText('返回训练中心'));
+    expect(screen.queryByLabelText('本次练习主题')).toBeNull();
+    expect(intakeApi.updateTrialSessionState).not.toHaveBeenCalled();
+    expect(within(card).getByText('继续练习')).toBeDefined();
+
+    // Re-open intro and confirm 继续练习
+    fireEvent.click(resumeCardBtn);
+    const introSection = await screen.findByText('练习前说明');
+    expect(introSection).toBeDefined();
+    const introFooterBtn = screen
+      .getAllByText('继续练习')
+      .map((el) => el.closest('md-filled-button'))
+      .find((btn) => btn && !card.contains(btn)) as HTMLElement;
+    fireEvent.click(introFooterBtn);
+
+    await vi.waitFor(() => {
+      expect(intakeApi.updateTrialSessionState).toHaveBeenCalledWith(
+        42,
+        expect.objectContaining({
+          action: 'RESUME',
+          activeSeconds: 75,
+          technicalIssueSeconds: 5,
+        })
+      );
+    });
+    await vi.waitFor(() => {
+      expect(screen.queryByLabelText('本次练习主题')).toBeNull();
+    });
+  });
+
+  it('bypasses TrialIntroScreen when launching an ACTIVE slot', async () => {
+    const activeSession = {
+      id: 77,
+      studyCode: 'STUDY-001',
+      trialArm: 'MIST' as const,
+      trialDay: 2,
+      practiceNumber: 1,
+      sessionDate: '2026-12-16',
+      scenarioTitle: '课堂讨论主动加入陌生小组',
+      state: 'ACTIVE' as const,
+      transcript: [],
+      coachingHistory: [],
+      repracticeCount: 0,
+      activeSeconds: 30,
+      technicalIssueSeconds: 0,
+      hadTechnicalIssue: false,
+      createdAt: '2026-12-16T09:00:00',
+      updatedAt: '2026-12-16T09:02:00',
+    };
+
+    (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...randomizedTimeline,
+      practiceSlots: [
+        {
+          ...randomizedTimeline.practiceSlots[0],
+          scenarioContext: '这段说明不应出现在直接进入的场景中。',
+          session: activeSession,
+        },
+        randomizedTimeline.practiceSlots[1],
+      ],
+    });
+    (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
+
+    render(<TrialHubPage />);
+
+    const card = (await screen.findByText('课堂讨论主动加入陌生小组')).closest(
+      'div[class*="rounded-"]'
+    ) as HTMLElement;
+    const enterBtn = within(card).getByText('进入练习').closest('md-filled-button') as HTMLElement;
+    fireEvent.click(enterBtn);
+
+    expect(screen.queryByLabelText('本次练习主题')).toBeNull();
+    expect(screen.queryByText('练习前说明')).toBeNull();
+    expect(intakeApi.startTrialSession).not.toHaveBeenCalled();
+    expect(intakeApi.updateTrialSessionState).not.toHaveBeenCalled();
   });
 });

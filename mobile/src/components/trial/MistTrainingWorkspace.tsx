@@ -261,7 +261,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
   };
 
   const handleRepractice = async () => {
-    if (repracticing || isTerminal) return;
+    if (repracticing || session.state === 'SKIPPED') return;
     setRepracticing(true);
     try {
       if (repracticeRecordedForSessionIdRef.current !== session.id) {
@@ -307,8 +307,33 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
         })
       );
       applySessionUpdate(updated);
+      if (action === 'ABANDON') {
+        setPhase('success');
+      }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : '更新练习状态失败';
+      showSnackbar({ message, variant: 'error', icon: 'error' });
+    } finally {
+      setStateUpdating(false);
+    }
+  };
+
+  const handlePauseAndBack = async () => {
+    if (stateUpdating) return;
+    setStateUpdating(true);
+    try {
+      const updated = await runTrackedRequest(() =>
+        intakeApi.updateTrialSessionState(session.id, {
+          action: 'PAUSE',
+          activeSeconds,
+          technicalIssueSeconds,
+          clientEventAt: new Date().toISOString(),
+        })
+      );
+      applySessionUpdate(updated);
+      onBack();
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : '暂停练习失败，请重试';
       showSnackbar({ message, variant: 'error', icon: 'error' });
     } finally {
       setStateUpdating(false);
@@ -321,7 +346,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
     try {
       const updated = await runTrackedRequest(() =>
         intakeApi.updateTrialSessionState(session.id, {
-          action: 'COMPLETE',
+          action: session.state === 'ABANDONED' ? 'ABANDON' : 'COMPLETE',
           postMood,
           postBurden,
           activeSeconds,
@@ -393,6 +418,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
             onStateAction={(action) => void handleStateAction(action)}
             onOpenHelp={() => setHelpSheetOpen(true)}
             onBack={onBack}
+            onPauseAndBack={() => void handlePauseAndBack()}
           >
             {/* Stage Progress Indicator (1..4 -> 完成) */}
             <div
@@ -435,7 +461,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
               )}
               {isTerminal && (
                 <div className="rounded-2xl p-3.5 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] text-xs font-medium">
-                  本次练习已{session.state === 'SKIPPED' ? '跳过' : '中止'}。您仍可返回训练中心查看其他日程或提交人工求助。
+                  本次练习已{session.state === 'SKIPPED' ? '跳过' : '结束'}。您仍可返回训练中心查看其他日程或提交人工求助。
                 </div>
               )}
 
@@ -650,12 +676,16 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
         </>
       ) : phase === 'success' ? (
         <TrialSuccessScreen
-          title="已完成本次沟通练习！"
+          title={session.state === 'ABANDONED' ? '本次练习已结束' : '已完成本次沟通练习！'}
           subtitle={`第 ${session.trialDay} 天 · 第 ${session.practiceNumber} 次 · ${session.scenarioTitle}`}
           onContinue={() => setPhase('reflection')}
         >
           {parsedReport ? (
             <MistReportCard report={parsedReport} />
+          ) : session.state === 'ABANDONED' ? (
+            <p className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)] text-center">
+              本次练习共记录 {session.transcript.length} 轮对话。请点击下方按钮继续记录练习后感受。
+            </p>
           ) : (
             <p className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)] text-center">
               本次练习复盘报告已生成，请点击下方按钮继续记录练习后感受。

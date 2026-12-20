@@ -23,6 +23,7 @@ import { ControlTrainingWorkspace } from '../components/trial/ControlTrainingWor
 import { DailyShortMeasureSheet } from '../components/trial/DailyShortMeasureSheet';
 import { MistTrainingWorkspace } from '../components/trial/MistTrainingWorkspace';
 import { TrialHelpModal } from '../components/trial/TrialHelpModal';
+import { TrialIntroScreen } from '../components/trial/TrialIntroScreen';
 import { useOptionalAuth } from '../contexts/AuthContext';
 import { useSnackbar } from '../contexts/SnackbarContext';
 import { QuestionnairePlayerPage } from './QuestionnairePlayerPage';
@@ -66,6 +67,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [dailyMeasureOpen, setDailyMeasureOpen] = useState(false);
+  const [introSlot, setIntroSlot] = useState<TrialTimelinePracticeSlotDto | null>(null);
   const [activeSession, setActiveSession] = useState<TrialPracticeSessionDto | null>(null);
   const [startingSlotDay, setStartingSlotDay] = useState<number | null>(null);
   const [activeBehavioralTimepoint, setActiveBehavioralTimepoint] =
@@ -106,20 +108,40 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
     }
   }, [openDailyMeasureOnMount, onDailyMeasureHandled]);
 
-  const handleLaunchSlot = async (slot: TrialTimelinePracticeSlotDto) => {
+  const handleLaunchSlot = (slot: TrialTimelinePracticeSlotDto) => {
     if (!slot.unlocked || startingSlotDay !== null) return;
     if (slot.session?.state === 'COMPLETED') return;
-    if (slot.session && slot.session.state !== 'ABANDONED') {
+    if (slot.session?.state === 'ACTIVE' || slot.session?.state === 'SKIPPED') {
       setActiveSession(slot.session);
       return;
     }
 
+    setIntroSlot(slot);
+  };
+
+  const handleConfirmStartFromIntro = async (slot: TrialTimelinePracticeSlotDto) => {
+    if (startingSlotDay !== null) return;
+
     setStartingSlotDay(slot.dayNumber);
     try {
+      if (slot.session?.state === 'PAUSED') {
+        const resumed = await intakeApi.updateTrialSessionState(slot.session.id, {
+          action: 'RESUME',
+          activeSeconds: slot.session.activeSeconds,
+          technicalIssueSeconds: slot.session.technicalIssueSeconds,
+          clientEventAt: new Date().toISOString(),
+        });
+        setIntroSlot(null);
+        setActiveSession(resumed);
+        void refreshData();
+        return;
+      }
+
       const started = await intakeApi.startTrialSession(
         slot.dayNumber,
         slot.practiceNumber
       );
+      setIntroSlot(null);
       setActiveSession(started);
       void refreshData();
     } catch (err: unknown) {
@@ -450,7 +472,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
                     className="h-9 min-h-[36px] px-4 text-xs rounded-full"
                     iconSize="16px"
                     disabled={isStarting || !slot.unlocked || isPracticeDone}
-                    onClick={() => void handleLaunchSlot(slot)}
+                    onClick={() => handleLaunchSlot(slot)}
                   />
                 </div>
               </div>
@@ -499,6 +521,17 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
         trialDay={timeline?.currentTrialDay ?? 1}
         onClose={() => onHelpModalClose?.()}
       />
+
+      {/* Pre-Practice Intro Screen */}
+      {introSlot && !activeSession && (
+        <TrialIntroScreen
+          slot={introSlot}
+          isResuming={introSlot.session?.state === 'PAUSED'}
+          starting={startingSlotDay === introSlot.dayNumber}
+          onStart={() => void handleConfirmStartFromIntro(introSlot)}
+          onBack={() => setIntroSlot(null)}
+        />
+      )}
 
       {/* Active MIST or Control Workspace */}
       {activeSession && effectiveArm === 'MIST' && (

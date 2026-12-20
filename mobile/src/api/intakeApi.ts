@@ -601,6 +601,8 @@ export interface TrialTimelinePracticeSlotDto {
   practiceNumber: number;
   theme: string;
   scenarioTitle: string;
+  scenarioContext?: string | null;
+  fixedChecklist?: string[];
   unlocked: boolean;
   session?: TrialPracticeSessionDto | null;
 }

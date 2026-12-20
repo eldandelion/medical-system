@@ -583,40 +583,49 @@ export const SESSION_STATE_LABELS: Record<TrialSessionState, string> = {
   ACTIVE: '进行中',
   PAUSED: '已暂停',
   SKIPPED: '已跳过',
-  ABANDONED: '已中止',
+  ABANDONED: '已结束',
   COMPLETED: '已完成',
 };
 
-export interface PracticeSessionHeaderProps {
-  session: TrialPracticeSessionDto;
-  armLabel: string;
-  activeSeconds: number;
-  stateUpdating: boolean;
-  onStateAction: (action: TrialSessionAction) => void;
-  onOpenHelp: () => void;
-  onBack: () => void;
-  children?: React.ReactNode;
+interface ConfirmAlertDialogProps {
+  open: boolean;
+  ariaLabel: string;
+  title: string;
+  icon: string;
+  iconClassName?: string;
+  description: string;
+  confirmLabel: string;
+  confirmIcon?: string;
+  confirmVariant?: 'destructive' | 'secondary';
+  disabled?: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
 }
 
-export const PracticeSessionHeader: React.FC<PracticeSessionHeaderProps> = ({
-  session,
-  armLabel,
-  activeSeconds,
-  stateUpdating,
-  onStateAction,
-  onOpenHelp,
-  onBack,
-  children,
+const ConfirmAlertDialog: React.FC<ConfirmAlertDialogProps> = ({
+  open,
+  ariaLabel,
+  title,
+  icon,
+  iconClassName = 'text-[var(--md-sys-color-primary)]',
+  description,
+  confirmLabel,
+  confirmIcon,
+  confirmVariant = 'secondary',
+  disabled = false,
+  onCancel,
+  onConfirm,
 }) => {
-  const isTerminal = session.state === 'SKIPPED' || session.state === 'ABANDONED';
-  const isCompleted = session.state === 'COMPLETED';
-  const [confirmAbandonOpen, setConfirmAbandonOpen] = useState(false);
-  const abandonDialogRef = useRef<HTMLDivElement>(null);
-  const abandonDescriptionId = React.useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const descriptionId = React.useId();
+  const onCancelRef = useRef(onCancel);
+  onCancelRef.current = onCancel;
+  const disabledRef = useRef(disabled);
+  disabledRef.current = disabled;
 
   useEffect(() => {
-    if (!confirmAbandonOpen) return;
-    const dialog = abandonDialogRef.current;
+    if (!open) return;
+    const dialog = dialogRef.current;
     const previouslyFocused = document.activeElement as HTMLElement | null;
     // Material Web hosts only become focusable after custom-element upgrade.
     const focusRaf = requestAnimationFrame(() => {
@@ -626,13 +635,15 @@ export const PracticeSessionHeader: React.FC<PracticeSessionHeaderProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        setConfirmAbandonOpen(false);
+        if (!disabledRef.current) {
+          onCancelRef.current();
+        }
         return;
       }
       if (e.key !== 'Tab' || !dialog) return;
       const focusables = Array.from(
         dialog.querySelectorAll<HTMLElement>(
-          'button, md-outlined-button, md-filled-button, [tabindex]:not([tabindex="-1"])'
+          'button, md-outlined-button, md-filled-button, md-filled-tonal-button, [tabindex]:not([tabindex="-1"])'
         )
       );
       if (focusables.length === 0) return;
@@ -654,13 +665,109 @@ export const PracticeSessionHeader: React.FC<PracticeSessionHeaderProps> = ({
       window.removeEventListener('keydown', handleKeyDown, true);
       previouslyFocused?.focus?.();
     };
-  }, [confirmAbandonOpen]);
+  }, [open]);
+
+  if (!open) return null;
+
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
+      <div
+        className="absolute inset-0 bg-[var(--md-sys-color-scrim,#000)]/40"
+        aria-hidden="true"
+        onClick={() => {
+          if (!disabled) onCancel();
+        }}
+      />
+      <div
+        ref={dialogRef}
+        role="alertdialog"
+        aria-modal="true"
+        aria-label={ariaLabel}
+        aria-describedby={descriptionId}
+        className="relative w-full max-w-sm rounded-[28px] bg-[var(--md-sys-color-surface-container-high)] p-6 space-y-4 shadow-2xl"
+      >
+        <div className="flex items-center gap-2 text-base font-bold text-[var(--md-sys-color-on-surface)]">
+          <md-icon className={iconClassName}>{icon}</md-icon>
+          {title}
+        </div>
+        <p
+          id={descriptionId}
+          className="text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)]"
+        >
+          {description}
+        </p>
+        <div className="flex items-center justify-end gap-2 pt-1">
+          <OutlinedButton
+            label="取消"
+            className="h-10 min-h-[40px] px-5 text-sm rounded-full"
+            disabled={disabled}
+            onClick={onCancel}
+          />
+          {confirmVariant === 'destructive' ? (
+            <DestructiveButton
+              label={confirmLabel}
+              icon={confirmIcon}
+              className="h-10 min-h-[40px] px-5 text-sm rounded-full"
+              disabled={disabled}
+              onClick={onConfirm}
+            />
+          ) : (
+            <SecondaryButton
+              label={confirmLabel}
+              icon={confirmIcon}
+              className="h-10 min-h-[40px] px-5 text-sm rounded-full"
+              disabled={disabled}
+              onClick={onConfirm}
+            />
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+};
+
+export interface PracticeSessionHeaderProps {
+  session: TrialPracticeSessionDto;
+  armLabel: string;
+  activeSeconds: number;
+  stateUpdating: boolean;
+  onStateAction: (action: TrialSessionAction) => void;
+  onOpenHelp: () => void;
+  onBack: () => void;
+  onPauseAndBack?: () => void;
+  children?: React.ReactNode;
+}
+
+export const PracticeSessionHeader: React.FC<PracticeSessionHeaderProps> = ({
+  session,
+  armLabel,
+  activeSeconds,
+  stateUpdating,
+  onStateAction,
+  onOpenHelp,
+  onBack,
+  onPauseAndBack,
+  children,
+}) => {
+  const isTerminal = session.state === 'SKIPPED' || session.state === 'ABANDONED';
+  const isCompleted = session.state === 'COMPLETED';
+  const [confirmEndOpen, setConfirmEndOpen] = useState(false);
+  const [confirmPauseBackOpen, setConfirmPauseBackOpen] = useState(false);
+
+  const handleBackClick = useCallback(() => {
+    if (session.state === 'ACTIVE') {
+      setConfirmPauseBackOpen(true);
+    } else {
+      onBack();
+    }
+  }, [session.state, onBack]);
 
   return (
     <header className="shrink-0 bg-[var(--md-sys-color-surface)] px-4 py-3 space-y-2.5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
-          <md-icon-button onClick={onBack} aria-label="返回训练中心">
+          <md-icon-button onClick={handleBackClick} aria-label="返回训练中心">
             <md-icon>arrow_back</md-icon>
           </md-icon-button>
           <div className="min-w-0">
@@ -710,20 +817,12 @@ export const PracticeSessionHeader: React.FC<PracticeSessionHeaderProps> = ({
             ) : null}
 
             <OutlinedButton
-              label="跳过"
-              icon="skip_next"
-              className="h-8 min-h-[32px] px-3 text-xs rounded-full"
-              iconSize="16px"
-              disabled={stateUpdating}
-              onClick={() => onStateAction('SKIP')}
-            />
-            <OutlinedButton
-              label="中止"
+              label="结束"
               icon="stop_circle"
               className="h-8 min-h-[32px] px-3 text-xs rounded-full"
               iconSize="16px"
               disabled={stateUpdating}
-              onClick={() => setConfirmAbandonOpen(true)}
+              onClick={() => setConfirmEndOpen(true)}
             />
           </>
         )}
@@ -737,52 +836,45 @@ export const PracticeSessionHeader: React.FC<PracticeSessionHeaderProps> = ({
         </span>
       </div>
 
-      {confirmAbandonOpen &&
-        createPortal(
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
-            <div
-              className="absolute inset-0 bg-[var(--md-sys-color-scrim,#000)]/40"
-              aria-hidden="true"
-              onClick={() => setConfirmAbandonOpen(false)}
-            />
-            <div
-              ref={abandonDialogRef}
-              role="alertdialog"
-              aria-modal="true"
-              aria-label="中止本次练习"
-              aria-describedby={abandonDescriptionId}
-              className="relative w-full max-w-sm rounded-[28px] bg-[var(--md-sys-color-surface-container-high)] p-6 space-y-4 shadow-2xl"
-            >
-              <div className="flex items-center gap-2 text-base font-bold text-[var(--md-sys-color-on-surface)]">
-                <md-icon className="text-[var(--md-sys-color-error)]">stop_circle</md-icon>
-                中止本次练习？
-              </div>
-              <p
-                id={abandonDescriptionId}
-                className="text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)]"
-              >
-                中止后本次练习将结束，无法再继续；已记录的对话和计时会保留。确定要中止吗？
-              </p>
-              <div className="flex items-center justify-end gap-2 pt-1">
-                <OutlinedButton
-                  label="取消"
-                  className="h-10 min-h-[40px] px-5 text-sm rounded-full"
-                  onClick={() => setConfirmAbandonOpen(false)}
-                />
-                <DestructiveButton
-                  label="确认中止"
-                  icon="stop_circle"
-                  className="h-10 min-h-[40px] px-5 text-sm rounded-full"
-                  onClick={() => {
-                    setConfirmAbandonOpen(false);
-                    onStateAction('ABANDON');
-                  }}
-                />
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+      <ConfirmAlertDialog
+        open={confirmEndOpen}
+        ariaLabel="结束本次练习"
+        title="结束本次练习？"
+        icon="stop_circle"
+        iconClassName="text-[var(--md-sys-color-error)]"
+        description="结束后本次练习将进入复盘与感受记录；已记录的对话和计时会保留。确定要结束吗？"
+        confirmLabel="确认结束"
+        confirmIcon="stop_circle"
+        confirmVariant="destructive"
+        disabled={stateUpdating}
+        onCancel={() => setConfirmEndOpen(false)}
+        onConfirm={() => {
+          setConfirmEndOpen(false);
+          onStateAction('ABANDON');
+        }}
+      />
+
+      <ConfirmAlertDialog
+        open={confirmPauseBackOpen}
+        ariaLabel="暂离本次练习"
+        title="暂离本次练习？"
+        icon="pause_circle"
+        iconClassName="text-[var(--md-sys-color-primary)]"
+        description="返回后本次练习将自动暂停，已记录的对话和计时会保留。之后可点击“继续练习”恢复。"
+        confirmLabel="暂停并返回"
+        confirmIcon="pause"
+        confirmVariant="secondary"
+        disabled={stateUpdating}
+        onCancel={() => setConfirmPauseBackOpen(false)}
+        onConfirm={() => {
+          setConfirmPauseBackOpen(false);
+          if (onPauseAndBack) {
+            onPauseAndBack();
+          } else {
+            onBack();
+          }
+        }}
+      />
     </header>
   );
 };

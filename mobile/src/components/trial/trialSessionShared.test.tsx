@@ -5,6 +5,7 @@ import {
   ChatInputField,
   PENDING_TECH_ISSUE_THRESHOLD_MS,
   PracticeSessionHeader,
+  SESSION_STATE_LABELS,
   TrialChatScrollArea,
   formatChatDayLabel,
   groupTurnsByDay,
@@ -936,99 +937,15 @@ describe('PracticeSessionHeader', () => {
     expect(onOpenHelp).toHaveBeenCalledTimes(1);
   });
 
-  it('asks for confirmation before abandoning: clicking 中止 opens a dialog without dispatching ABANDON', () => {
-    const onStateAction = vi.fn();
-    render(
-      <PracticeSessionHeader
-        session={session}
-        armLabel="MIST AI 沟通训练"
-        activeSeconds={0}
-        stateUpdating={false}
-        onStateAction={onStateAction}
-        onOpenHelp={vi.fn()}
-        onBack={vi.fn()}
-      />
-    );
-
-    fireEvent.click(screen.getByText('中止'));
-
-    const dialog = screen.getByRole('alertdialog', { name: '中止本次练习' });
-    expect(dialog).toBeDefined();
-    expect(onStateAction).not.toHaveBeenCalled();
+  it('maps ABANDONED label to 已结束 while preserving legacy SKIPPED label', () => {
+    expect(SESSION_STATE_LABELS.ABANDONED).toBe('已结束');
+    expect(SESSION_STATE_LABELS.SKIPPED).toBe('已跳过');
   });
 
-  it('cancelling the abandon confirmation closes the dialog without dispatching any action', () => {
-    const onStateAction = vi.fn();
-    render(
+  it('does not render a 跳过 button for ACTIVE or PAUSED sessions', () => {
+    const { rerender } = render(
       <PracticeSessionHeader
-        session={session}
-        armLabel="MIST AI 沟通训练"
-        activeSeconds={0}
-        stateUpdating={false}
-        onStateAction={onStateAction}
-        onOpenHelp={vi.fn()}
-        onBack={vi.fn()}
-      />
-    );
-
-    fireEvent.click(screen.getByText('中止'));
-    const dialog = screen.getByRole('alertdialog', { name: '中止本次练习' });
-    fireEvent.click(within(dialog).getByText('取消'));
-
-    expect(screen.queryByRole('alertdialog', { name: '中止本次练习' })).toBeNull();
-    expect(onStateAction).not.toHaveBeenCalled();
-  });
-
-  it('pressing Escape dismisses the abandon confirmation without dispatching any action', () => {
-    const onStateAction = vi.fn();
-    render(
-      <PracticeSessionHeader
-        session={session}
-        armLabel="MIST AI 沟通训练"
-        activeSeconds={0}
-        stateUpdating={false}
-        onStateAction={onStateAction}
-        onOpenHelp={vi.fn()}
-        onBack={vi.fn()}
-      />
-    );
-
-    fireEvent.click(screen.getByText('中止'));
-    expect(screen.getByRole('alertdialog', { name: '中止本次练习' })).toBeDefined();
-
-    fireEvent.keyDown(window, { key: 'Escape' });
-
-    expect(screen.queryByRole('alertdialog', { name: '中止本次练习' })).toBeNull();
-    expect(onStateAction).not.toHaveBeenCalled();
-  });
-
-  it('confirming the abandon dialog dispatches ABANDON exactly once and closes the dialog', () => {
-    const onStateAction = vi.fn();
-    render(
-      <PracticeSessionHeader
-        session={session}
-        armLabel="MIST AI 沟通训练"
-        activeSeconds={0}
-        stateUpdating={false}
-        onStateAction={onStateAction}
-        onOpenHelp={vi.fn()}
-        onBack={vi.fn()}
-      />
-    );
-
-    fireEvent.click(screen.getByText('中止'));
-    const dialog = screen.getByRole('alertdialog', { name: '中止本次练习' });
-    fireEvent.click(within(dialog).getByText('确认中止'));
-
-    expect(onStateAction).toHaveBeenCalledTimes(1);
-    expect(onStateAction).toHaveBeenCalledWith('ABANDON');
-    expect(screen.queryByRole('alertdialog', { name: '中止本次练习' })).toBeNull();
-  });
-
-  it('does not offer 中止 or its confirmation for terminal sessions', () => {
-    render(
-      <PracticeSessionHeader
-        session={{ ...session, state: 'ABANDONED' }}
+        session={{ ...session, state: 'ACTIVE' }}
         armLabel="MIST AI 沟通训练"
         activeSeconds={0}
         stateUpdating={false}
@@ -1037,8 +954,260 @@ describe('PracticeSessionHeader', () => {
         onBack={vi.fn()}
       />
     );
+    expect(screen.queryByText('跳过')).toBeNull();
+
+    rerender(
+      <PracticeSessionHeader
+        session={{ ...session, state: 'PAUSED' }}
+        armLabel="MIST AI 沟通训练"
+        activeSeconds={0}
+        stateUpdating={false}
+        onStateAction={vi.fn()}
+        onOpenHelp={vi.fn()}
+        onBack={vi.fn()}
+      />
+    );
+    expect(screen.queryByText('跳过')).toBeNull();
+  });
+
+  it('asks for confirmation before ending: clicking 结束 opens a dialog without dispatching ABANDON', () => {
+    const onStateAction = vi.fn();
+    render(
+      <PracticeSessionHeader
+        session={session}
+        armLabel="MIST AI 沟通训练"
+        activeSeconds={0}
+        stateUpdating={false}
+        onStateAction={onStateAction}
+        onOpenHelp={vi.fn()}
+        onBack={vi.fn()}
+      />
+    );
 
     expect(screen.queryByText('中止')).toBeNull();
-    expect(screen.queryByRole('alertdialog', { name: '中止本次练习' })).toBeNull();
+    fireEvent.click(screen.getByText('结束'));
+
+    const dialog = screen.getByRole('alertdialog', { name: '结束本次练习' });
+    expect(dialog).toBeDefined();
+    expect(dialog.textContent).toContain('结束本次练习？');
+    expect(dialog.textContent).toContain('复盘');
+    expect(onStateAction).not.toHaveBeenCalled();
+  });
+
+  it('cancelling the end confirmation closes the dialog without dispatching any action', () => {
+    const onStateAction = vi.fn();
+    render(
+      <PracticeSessionHeader
+        session={session}
+        armLabel="MIST AI 沟通训练"
+        activeSeconds={0}
+        stateUpdating={false}
+        onStateAction={onStateAction}
+        onOpenHelp={vi.fn()}
+        onBack={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByText('结束'));
+    const dialog = screen.getByRole('alertdialog', { name: '结束本次练习' });
+    fireEvent.click(within(dialog).getByText('取消'));
+
+    expect(screen.queryByRole('alertdialog', { name: '结束本次练习' })).toBeNull();
+    expect(onStateAction).not.toHaveBeenCalled();
+  });
+
+  it('pressing Escape dismisses the end confirmation without dispatching any action', () => {
+    const onStateAction = vi.fn();
+    render(
+      <PracticeSessionHeader
+        session={session}
+        armLabel="MIST AI 沟通训练"
+        activeSeconds={0}
+        stateUpdating={false}
+        onStateAction={onStateAction}
+        onOpenHelp={vi.fn()}
+        onBack={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByText('结束'));
+    expect(screen.getByRole('alertdialog', { name: '结束本次练习' })).toBeDefined();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+
+    expect(screen.queryByRole('alertdialog', { name: '结束本次练习' })).toBeNull();
+    expect(onStateAction).not.toHaveBeenCalled();
+  });
+
+  it('confirming the end dialog dispatches ABANDON exactly once and closes the dialog', () => {
+    const onStateAction = vi.fn();
+    render(
+      <PracticeSessionHeader
+        session={session}
+        armLabel="MIST AI 沟通训练"
+        activeSeconds={0}
+        stateUpdating={false}
+        onStateAction={onStateAction}
+        onOpenHelp={vi.fn()}
+        onBack={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByText('结束'));
+    const dialog = screen.getByRole('alertdialog', { name: '结束本次练习' });
+    fireEvent.click(within(dialog).getByText('确认结束'));
+
+    expect(onStateAction).toHaveBeenCalledTimes(1);
+    expect(onStateAction).toHaveBeenCalledWith('ABANDON');
+    expect(screen.queryByRole('alertdialog', { name: '结束本次练习' })).toBeNull();
+  });
+
+  it('does not offer 结束 or its confirmation for terminal or completed sessions', () => {
+    for (const terminalState of ['ABANDONED', 'SKIPPED', 'COMPLETED'] as const) {
+      const { unmount } = render(
+        <PracticeSessionHeader
+          session={{ ...session, state: terminalState }}
+          armLabel="MIST AI 沟通训练"
+          activeSeconds={0}
+          stateUpdating={false}
+          onStateAction={vi.fn()}
+          onOpenHelp={vi.fn()}
+          onBack={vi.fn()}
+        />
+      );
+
+      expect(screen.queryByText('结束')).toBeNull();
+      expect(screen.queryByRole('alertdialog', { name: '结束本次练习' })).toBeNull();
+      unmount();
+    }
+  });
+
+  it('opens a pause confirmation dialog when clicking back during an ACTIVE session', () => {
+    const onBack = vi.fn();
+    const onPauseAndBack = vi.fn();
+    render(
+      <PracticeSessionHeader
+        session={{ ...session, state: 'ACTIVE' }}
+        armLabel="MIST AI 沟通训练"
+        activeSeconds={0}
+        stateUpdating={false}
+        onStateAction={vi.fn()}
+        onOpenHelp={vi.fn()}
+        onBack={onBack}
+        onPauseAndBack={onPauseAndBack}
+      />
+    );
+
+    fireEvent.click(screen.getByLabelText('返回训练中心'));
+
+    const dialog = screen.getByRole('alertdialog', { name: '暂离本次练习' });
+    expect(dialog).toBeDefined();
+    expect(dialog.textContent).toContain('暂离本次练习？');
+    expect(dialog.textContent).toContain('返回后本次练习将自动暂停');
+    expect(onBack).not.toHaveBeenCalled();
+    expect(onPauseAndBack).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByText('取消'));
+    expect(screen.queryByRole('alertdialog', { name: '暂离本次练习' })).toBeNull();
+    expect(onBack).not.toHaveBeenCalled();
+    expect(onPauseAndBack).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByLabelText('返回训练中心'));
+    expect(screen.getByRole('alertdialog', { name: '暂离本次练习' })).toBeDefined();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('alertdialog', { name: '暂离本次练习' })).toBeNull();
+    expect(onPauseAndBack).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByLabelText('返回训练中心'));
+    const reopened = screen.getByRole('alertdialog', { name: '暂离本次练习' });
+    fireEvent.click(within(reopened).getByText('暂停并返回'));
+    expect(screen.queryByRole('alertdialog', { name: '暂离本次练习' })).toBeNull();
+    expect(onPauseAndBack).toHaveBeenCalledTimes(1);
+    expect(onBack).not.toHaveBeenCalled();
+  });
+
+  it('calls onBack directly with no dialog when state is not ACTIVE', () => {
+    for (const nonActiveState of ['PAUSED', 'COMPLETED', 'ABANDONED', 'SKIPPED'] as const) {
+      const onBack = vi.fn();
+      const onPauseAndBack = vi.fn();
+      const { unmount } = render(
+        <PracticeSessionHeader
+          session={{ ...session, state: nonActiveState }}
+          armLabel="MIST AI 沟通训练"
+          activeSeconds={0}
+          stateUpdating={false}
+          onStateAction={vi.fn()}
+          onOpenHelp={vi.fn()}
+          onBack={onBack}
+          onPauseAndBack={onPauseAndBack}
+        />
+      );
+
+      fireEvent.click(screen.getByLabelText('返回训练中心'));
+
+      expect(screen.queryByRole('alertdialog', { name: '暂离本次练习' })).toBeNull();
+      expect(onBack).toHaveBeenCalledTimes(1);
+      expect(onPauseAndBack).not.toHaveBeenCalled();
+      unmount();
+    }
+  });
+
+  it('keeps keyboard focus inside ConfirmAlertDialog across timer re-renders and ignores Escape/backdrop while disabled', async () => {
+    const { rerender } = render(
+      <PracticeSessionHeader
+        session={{ ...session, state: 'ACTIVE' }}
+        armLabel="MIST AI 沟通训练"
+        activeSeconds={1}
+        stateUpdating={false}
+        onStateAction={vi.fn()}
+        onOpenHelp={vi.fn()}
+        onBack={vi.fn()}
+        onPauseAndBack={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByText('结束'));
+    const dialog = screen.getByRole('alertdialog', { name: '结束本次练习' });
+    const confirmBtn = within(dialog).getByText('确认结束').closest('md-outlined-button, md-filled-tonal-button, md-filled-button, button') as HTMLElement | null;
+    expect(confirmBtn).not.toBeNull();
+    confirmBtn!.focus();
+    const focusedBeforeTick = document.activeElement;
+
+    // Simulate a 1-second activeSeconds tick re-render
+    rerender(
+      <PracticeSessionHeader
+        session={{ ...session, state: 'ACTIVE' }}
+        armLabel="MIST AI 沟通训练"
+        activeSeconds={2}
+        stateUpdating={false}
+        onStateAction={vi.fn()}
+        onOpenHelp={vi.fn()}
+        onBack={vi.fn()}
+        onPauseAndBack={vi.fn()}
+      />
+    );
+    await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    expect(document.activeElement).toBe(focusedBeforeTick);
+
+    // While stateUpdating is true, Escape and scrim click must not dismiss the dialog
+    rerender(
+      <PracticeSessionHeader
+        session={{ ...session, state: 'ACTIVE' }}
+        armLabel="MIST AI 沟通训练"
+        activeSeconds={3}
+        stateUpdating={true}
+        onStateAction={vi.fn()}
+        onOpenHelp={vi.fn()}
+        onBack={vi.fn()}
+        onPauseAndBack={vi.fn()}
+      />
+    );
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByRole('alertdialog', { name: '结束本次练习' })).toBeDefined();
+
+    const scrim = dialog.previousElementSibling as HTMLElement | null;
+    expect(scrim).not.toBeNull();
+    fireEvent.click(scrim!);
+    expect(screen.getByRole('alertdialog', { name: '结束本次练习' })).toBeDefined();
   });
 });

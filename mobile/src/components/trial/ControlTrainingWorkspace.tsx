@@ -235,7 +235,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
   };
 
   const handleRepractice = async () => {
-    if (isTerminal || repracticing) return;
+    if (session.state === 'SKIPPED' || repracticing) return;
     setRepracticing(true);
     try {
       if (repracticeRecordedForSessionIdRef.current !== session.id) {
@@ -282,8 +282,33 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
         })
       );
       applySessionUpdate(updated);
+      if (action === 'ABANDON') {
+        setPhase('success');
+      }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : '更新练习状态失败';
+      showSnackbar({ message, variant: 'error', icon: 'error' });
+    } finally {
+      setStateUpdating(false);
+    }
+  };
+
+  const handlePauseAndBack = async () => {
+    if (stateUpdating) return;
+    setStateUpdating(true);
+    try {
+      const updated = await runTrackedRequest(() =>
+        intakeApi.updateTrialSessionState(session.id, {
+          action: 'PAUSE',
+          activeSeconds,
+          technicalIssueSeconds,
+          clientEventAt: new Date().toISOString(),
+        })
+      );
+      applySessionUpdate(updated);
+      onBack();
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : '暂停练习失败，请重试';
       showSnackbar({ message, variant: 'error', icon: 'error' });
     } finally {
       setStateUpdating(false);
@@ -296,7 +321,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
     try {
       const updated = await runTrackedRequest(() =>
         intakeApi.updateTrialSessionState(session.id, {
-          action: 'COMPLETE',
+          action: session.state === 'ABANDONED' ? 'ABANDON' : 'COMPLETE',
           postMood,
           postBurden,
           activeSeconds,
@@ -414,6 +439,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
             onStateAction={(action) => void handleStateAction(action)}
             onOpenHelp={() => setHelpSheetOpen(true)}
             onBack={onBack}
+            onPauseAndBack={() => void handlePauseAndBack()}
           />
 
           <TrialChatScrollArea scrollKey={session.transcript.length} endAnchorRef={chatEndRef}>
@@ -517,13 +543,15 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
 
       {phase === 'success' && (
         <TrialSuccessScreen
-          title="本次标准化脚本练习已完成"
+          title={session.state === 'ABANDONED' ? '本次练习已结束' : '本次标准化脚本练习已完成'}
           subtitle={`第 ${session.trialDay} 天 · 标准化书面练习`}
           onContinue={() => setPhase('reflection')}
         >
           <div className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-2">
             <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed text-center">
-              您已完成 {session.transcript.length} 轮书面练习回应，累计再练 {session.repracticeCount} 次。
+              {session.state === 'ABANDONED'
+                ? `本次练习已提前结束，共记录 ${session.transcript.length} 轮书面练习回应，累计再练 ${session.repracticeCount} 次。`
+                : `您已完成 ${session.transcript.length} 轮书面练习回应，累计再练 ${session.repracticeCount} 次。`}
             </p>
           </div>
         </TrialSuccessScreen>
