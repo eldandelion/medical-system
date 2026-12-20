@@ -150,7 +150,7 @@ class TrialSessionService(
                 ensureEndpointAssignments(studentId)
             }
 
-            val sessionsByPractice = sessionRepository.findByStudentIdOrderByPracticeNumberAscCreatedAtAsc(studentId)
+            val sessionsByPractice = sessionRepository.findByStudentIdOrderByPracticeNumberAscCreatedAtAscIdAsc(studentId)
                 .filter { it.state != TrialSessionState.ABANDONED }
                 .associateBy { it.practiceNumber }
 
@@ -260,7 +260,7 @@ class TrialSessionService(
             if (!studentRepository.existsById(studentId)) {
                 throw NotFoundException(ERROR_STUDENT_NOT_FOUND)
             }
-            val enrollment = trialEnrollmentRepository.findByStudentIdAndActiveTrue(studentId)
+            val enrollment = trialEnrollmentRepository.findByStudentIdAndActiveTrueForUpdate(studentId)
                 ?: throw ConflictException(ERROR_NOT_ENROLLED)
 
             val practiceNumber = resolvePracticeNumber(request.practiceNumber, request.trialDay)
@@ -272,12 +272,14 @@ class TrialSessionService(
                 throw ForbiddenException(ERROR_DAY_LOCKED)
             }
 
-            val existing = sessionRepository.findByStudentIdAndPracticeNumberAndStateNot(
+            val existing = sessionRepository.findFirstByStudentIdAndPracticeNumberAndStateNotOrderByCreatedAtDescIdDesc(
                 studentId,
                 practiceNumber,
                 TrialSessionState.ABANDONED
             )
-            if (existing != null) {
+            if (existing != null &&
+                (!request.forceNew || existing.state == TrialSessionState.ACTIVE || existing.state == TrialSessionState.PAUSED)
+            ) {
                 return@execute existing.toDto(includeControlScript = true)
             }
 
@@ -295,6 +297,7 @@ class TrialSessionService(
                     sessionDate = currentDate,
                     scenarioTitle = script.title,
                     state = TrialSessionState.ACTIVE,
+                    repracticeCount = 0,
                     createdAt = timestamp,
                     updatedAt = timestamp
                 )
@@ -667,20 +670,13 @@ class TrialSessionService(
             persisted.toDto(includeControlScript = true)
         }
 
-        if (savedDto.trialArm == TrialArm.CONTROL) {
-            val signals = linkedMapOf<String, MistRiskSignal>()
-            listOfNotNull(request.note, request.repracticeOutcome).forEach { freeText ->
-                screenChineseRiskKeywords(freeText).forEach { sig ->
-                    signals.putIfAbsent(sig.signalType, sig)
-                }
-            }
-            dispatchRiskSignalsPostCommit(
-                sessionId = savedDto.id,
-                studyCode = savedDto.studyCode,
-                turnNumber = savedDto.transcript.size,
-                signals = signals.values.toList()
-            )
-        }
+        screenAndDispatchFreeTextRiskSignals(
+            sessionId = savedDto.id,
+            studyCode = savedDto.studyCode,
+            turnNumber = savedDto.transcript.size,
+            request.note,
+            request.repracticeOutcome
+        )
 
         return savedDto
     }
@@ -722,20 +718,13 @@ class TrialSessionService(
             persisted.toDto(includeControlScript = true)
         }
 
-        if (savedDto.trialArm == TrialArm.CONTROL) {
-            val signals = linkedMapOf<String, MistRiskSignal>()
-            listOfNotNull(request.firstResponse, request.repracticeOutcome).forEach { freeText ->
-                screenChineseRiskKeywords(freeText).forEach { sig ->
-                    signals.putIfAbsent(sig.signalType, sig)
-                }
-            }
-            dispatchRiskSignalsPostCommit(
-                sessionId = savedDto.id,
-                studyCode = savedDto.studyCode,
-                turnNumber = savedDto.transcript.size,
-                signals = signals.values.toList()
-            )
-        }
+        screenAndDispatchFreeTextRiskSignals(
+            sessionId = savedDto.id,
+            studyCode = savedDto.studyCode,
+            turnNumber = savedDto.transcript.size,
+            request.firstResponse,
+            request.repracticeOutcome
+        )
 
         return savedDto
     }
@@ -873,20 +862,36 @@ class TrialSessionService(
     private fun syncPracticeSessionLog(session: TrialPracticeSessionEntity, effectiveTurns: Int) {
         if (session.practiceNumber !in 1..3) return
 
-        val normalizedIssueSeconds = session.technicalIssueSeconds.coerceAtLeast(0)
-        val normalizedHadTechnicalIssue = normalizedIssueSeconds > 0
-        val normalizedActiveSeconds = session.activeSeconds.coerceAtLeast(0)
-        val normalizedEffectiveTurns = effectiveTurns.coerceAtLeast(0)
-        val normalizedRepracticeCount = session.repracticeCount.coerceAtLeast(0)
+        val sameDaySessions = sessionRepository
+            .findByStudentIdAndSessionDateAndPracticeNumberAndStateNotOrderByCreatedAtAscIdAsc(
+                studentId = session.studentId,
+                sessionDate = session.sessionDate,
+                practiceNumber = session.practiceNumber,
+                state = TrialSessionState.ABANDONED
+            )
+            .ifEmpty { listOf(session) }
+
+        val totalActiveSeconds = sameDaySessions.sumOf { it.activeSeconds.coerceAtLeast(0) }
+        val totalIssueSeconds = sameDaySessions.sumOf { it.technicalIssueSeconds.coerceAtLeast(0) }
+        val hadTechnicalIssue = totalIssueSeconds > 0
+        val totalEffectiveTurns = sameDaySessions.sumOf {
+            if (it.id == session.id) effectiveTurns.coerceAtLeast(0) else parseTranscript(it.transcriptJson).size
+        }
+        val totalRepracticeCount = sameDaySessions.sumOf { it.repracticeCount.coerceAtLeast(0) }
+        val firstResponse = sameDaySessions.firstOrNull { !it.firstResponse.isNullOrBlank() }?.firstResponse
+        val promptAdopted = sameDaySessions.firstOrNull { it.promptAdopted != null }?.promptAdopted
+        val repracticeOutcome = sameDaySessions.lastOrNull { !it.repracticeOutcome.isNullOrBlank() }?.repracticeOutcome
+        val postMood = sameDaySessions.lastOrNull { it.postMood != null }?.postMood
+        val postBurden = sameDaySessions.lastOrNull { it.postBurden != null }?.postBurden
 
         PracticeSessionLogEntity.validateInvariants(
             studyCode = session.studyCode,
             practiceNumber = session.practiceNumber,
-            activeSeconds = normalizedActiveSeconds,
-            effectiveTurns = normalizedEffectiveTurns,
-            repracticeCount = normalizedRepracticeCount,
-            hadTechnicalIssue = normalizedHadTechnicalIssue,
-            issueSeconds = normalizedIssueSeconds
+            activeSeconds = totalActiveSeconds,
+            effectiveTurns = totalEffectiveTurns,
+            repracticeCount = totalRepracticeCount,
+            hadTechnicalIssue = hadTechnicalIssue,
+            issueSeconds = totalIssueSeconds
         )
 
         val existing = practiceLogRepository.findByStudyCodeAndSessionDateAndPracticeNumber(
@@ -897,17 +902,17 @@ class TrialSessionService(
 
         if (existing != null) {
             existing.updateFrom(
-                activeSeconds = normalizedActiveSeconds,
-                effectiveTurns = normalizedEffectiveTurns,
-                repracticeCount = normalizedRepracticeCount,
-                hadTechnicalIssue = normalizedHadTechnicalIssue,
-                issueSeconds = normalizedIssueSeconds,
+                activeSeconds = totalActiveSeconds,
+                effectiveTurns = totalEffectiveTurns,
+                repracticeCount = totalRepracticeCount,
+                hadTechnicalIssue = hadTechnicalIssue,
+                issueSeconds = totalIssueSeconds,
                 source = PracticeLogSource.MIST,
-                firstResponse = session.firstResponse,
-                promptAdopted = session.promptAdopted,
-                repracticeOutcome = session.repracticeOutcome,
-                postMood = session.postMood,
-                postBurden = session.postBurden
+                firstResponse = firstResponse,
+                promptAdopted = promptAdopted,
+                repracticeOutcome = repracticeOutcome,
+                postMood = postMood,
+                postBurden = postBurden
             )
             practiceLogRepository.saveAndFlush(existing)
         } else {
@@ -916,20 +921,40 @@ class TrialSessionService(
                     studyCode = session.studyCode,
                     sessionDate = session.sessionDate,
                     practiceNumber = session.practiceNumber,
-                    activeSeconds = normalizedActiveSeconds,
-                    effectiveTurns = normalizedEffectiveTurns,
-                    repracticeCount = normalizedRepracticeCount,
-                    hadTechnicalIssue = normalizedHadTechnicalIssue,
-                    issueSeconds = normalizedIssueSeconds,
+                    activeSeconds = totalActiveSeconds,
+                    effectiveTurns = totalEffectiveTurns,
+                    repracticeCount = totalRepracticeCount,
+                    hadTechnicalIssue = hadTechnicalIssue,
+                    issueSeconds = totalIssueSeconds,
                     source = PracticeLogSource.MIST,
-                    firstResponse = session.firstResponse,
-                    promptAdopted = session.promptAdopted,
-                    repracticeOutcome = session.repracticeOutcome,
-                    postMood = session.postMood,
-                    postBurden = session.postBurden
+                    firstResponse = firstResponse,
+                    promptAdopted = promptAdopted,
+                    repracticeOutcome = repracticeOutcome,
+                    postMood = postMood,
+                    postBurden = postBurden
                 )
             )
         }
+    }
+
+    private fun screenAndDispatchFreeTextRiskSignals(
+        sessionId: Long,
+        studyCode: String,
+        turnNumber: Int,
+        vararg texts: String?
+    ) {
+        val signals = linkedMapOf<String, MistRiskSignal>()
+        texts.filterNotNull().forEach { freeText ->
+            screenChineseRiskKeywords(freeText).forEach { sig ->
+                signals.putIfAbsent(sig.signalType, sig)
+            }
+        }
+        dispatchRiskSignalsPostCommit(
+            sessionId = sessionId,
+            studyCode = studyCode,
+            turnNumber = turnNumber,
+            signals = signals.values.toList()
+        )
     }
 
     private fun screenChineseRiskKeywords(text: String): List<MistRiskSignal> {

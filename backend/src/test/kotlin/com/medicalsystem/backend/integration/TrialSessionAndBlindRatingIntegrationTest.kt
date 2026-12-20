@@ -24,6 +24,8 @@ import com.medicalsystem.backend.dto.TrialSessionAction
 import com.medicalsystem.backend.entity.CollegeEntity
 import com.medicalsystem.backend.entity.DailyShortMeasureEntity
 import com.medicalsystem.backend.entity.MajorEntity
+import com.medicalsystem.backend.entity.PracticeLogSource
+import com.medicalsystem.backend.entity.PracticeSessionLogEntity
 import com.medicalsystem.backend.entity.ResearchIdentityMapEntity
 import com.medicalsystem.backend.entity.ResearchSubjectEntity
 import com.medicalsystem.backend.entity.StudentEntity
@@ -31,6 +33,7 @@ import com.medicalsystem.backend.entity.SupportCategory
 import com.medicalsystem.backend.entity.TrialCandidateEntity
 import com.medicalsystem.backend.entity.TrialCandidateStatus
 import com.medicalsystem.backend.entity.TrialEnrollmentEntity
+import com.medicalsystem.backend.entity.TrialPracticeSessionEntity
 import com.medicalsystem.backend.entity.TrialSessionState
 import com.medicalsystem.backend.entity.UserEntity
 import com.medicalsystem.backend.model.AccountStatus
@@ -65,6 +68,7 @@ import com.medicalsystem.backend.service.ExternalRiskEventService
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -973,5 +977,414 @@ class TrialSessionAndBlindRatingIntegrationTest {
 
         mockMvc.perform(get("/api/research/trial/export").header("Authorization", auth(doctor)))
             .andExpect(status().isForbidden)
+    }
+
+    @Test
+    fun `forceNew re-practice creates new ACTIVE session with repracticeCount 0 and aggregates same-day practice_session_logs`() {
+        // 1. Start and complete initial session with repracticeCount = 1
+        val start1Res = mockMvc.perform(
+            post("/api/trial/sessions/start")
+                .header("Authorization", auth(mistStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(TrialSessionStartRequestDto(practiceNumber = 1)))
+        )
+            .andExpect(status().isOk)
+            .andReturn()
+        val session1Id = objectMapper.readTree(start1Res.response.contentAsString).get("id").asLong()
+
+        mockMvc.perform(
+            post("/api/trial/sessions/$session1Id/turn")
+                .header("Authorization", auth(mistStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    objectMapper.writeValueAsString(
+                        TrialSessionTurnRequestDto(
+                            userText = "第一轮表达边界",
+                            activeSecondsDelta = 60,
+                            technicalIssueSecondsDelta = 10
+                        )
+                    )
+                )
+        ).andExpect(status().isOk)
+
+        mockMvc.perform(
+            post("/api/trial/sessions/$session1Id/coaching")
+                .header("Authorization", auth(mistStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}")
+        ).andExpect(status().isOk)
+
+        mockMvc.perform(
+            post("/api/trial/sessions/$session1Id/repractice")
+                .header("Authorization", auth(mistStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(TrialSessionRepracticeRequestDto(repracticeOutcome = "IMPROVED")))
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.repracticeCount").value(1))
+
+        mockMvc.perform(
+            post("/api/trial/sessions/$session1Id/report")
+                .header("Authorization", auth(mistStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(TrialSessionReportRequestDto(postMood = 8, postBurden = 2)))
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.state").value("COMPLETED"))
+
+        // 2. Default forceNew = false still returns existing COMPLETED session
+        val defaultStartRes = mockMvc.perform(
+            post("/api/trial/sessions/start")
+                .header("Authorization", auth(mistStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(TrialSessionStartRequestDto(practiceNumber = 1)))
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.id").value(session1Id))
+            .andExpect(jsonPath("$.state").value("COMPLETED"))
+            .andReturn()
+        assertEquals(session1Id, objectMapper.readTree(defaultStartRes.response.contentAsString).get("id").asLong())
+
+        // 3. forceNew = true on COMPLETED creates a brand-new ACTIVE session with repracticeCount = 0
+        val forceNewRes = mockMvc.perform(
+            post("/api/trial/sessions/start")
+                .header("Authorization", auth(mistStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(TrialSessionStartRequestDto(practiceNumber = 1, forceNew = true)))
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.state").value("ACTIVE"))
+            .andExpect(jsonPath("$.transcript.length()").value(0))
+            .andExpect(jsonPath("$.coachingHistory.length()").value(0))
+            .andExpect(jsonPath("$.activeSeconds").value(0))
+            .andExpect(jsonPath("$.technicalIssueSeconds").value(0))
+            .andExpect(jsonPath("$.hadTechnicalIssue").value(false))
+            .andExpect(jsonPath("$.repracticeCount").value(0))
+            .andReturn()
+        val session2Node = objectMapper.readTree(forceNewRes.response.contentAsString)
+        val session2Id = session2Node.get("id").asLong()
+        assertNotEquals(session1Id, session2Id)
+        assertTrue(session2Node.get("report").isNull)
+        assertTrue(session2Node.get("postMood").isNull)
+        assertTrue(session2Node.get("postBurden").isNull)
+
+        // Prior COMPLETED row remains intact in DB
+        val priorSession = sessionRepository.findById(session1Id).orElseThrow()
+        assertEquals(TrialSessionState.COMPLETED, priorSession.state)
+        assertNotNull(priorSession.reportJson)
+        assertEquals(60, priorSession.activeSeconds)
+        assertEquals(10, priorSession.technicalIssueSeconds)
+
+        // 4. forceNew = true when latest is ACTIVE is idempotent (no duplicate active rows)
+        mockMvc.perform(
+            post("/api/trial/sessions/start")
+                .header("Authorization", auth(mistStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(TrialSessionStartRequestDto(practiceNumber = 1, forceNew = true)))
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.id").value(session2Id))
+            .andExpect(jsonPath("$.state").value("ACTIVE"))
+
+        // 5. forceNew = true when latest is PAUSED is also idempotent
+        mockMvc.perform(
+            post("/api/trial/sessions/$session2Id/state")
+                .header("Authorization", auth(mistStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(TrialSessionStateRequestDto(action = TrialSessionAction.PAUSE)))
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.state").value("PAUSED"))
+
+        mockMvc.perform(
+            post("/api/trial/sessions/start")
+                .header("Authorization", auth(mistStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(TrialSessionStartRequestDto(practiceNumber = 1, forceNew = true)))
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.id").value(session2Id))
+            .andExpect(jsonPath("$.state").value("PAUSED"))
+
+        mockMvc.perform(
+            post("/api/trial/sessions/$session2Id/state")
+                .header("Authorization", auth(mistStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(TrialSessionStateRequestDto(action = TrialSessionAction.RESUME)))
+        )
+            .andExpect(status().isOk)
+
+        // 6. Multiple non-abandoned rows do not throw IncorrectResultSizeDataAccessException on startSession or getTimeline
+        mockMvc.perform(
+            post("/api/trial/sessions/start")
+                .header("Authorization", auth(mistStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(TrialSessionStartRequestDto(practiceNumber = 1)))
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.id").value(session2Id))
+
+        mockMvc.perform(
+            get("/api/trial/sessions/timeline")
+                .header("Authorization", auth(mistStudentUser))
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.practiceSlots[0].practiceNumber").value(1))
+            .andExpect(jsonPath("$.practiceSlots[0].session.id").value(session2Id))
+            .andExpect(jsonPath("$.practiceSlots[0].session.state").value("ACTIVE"))
+
+        // 7. Submitting turn 1 on new session preserves and aggregates Session 1 telemetry in practice_session_logs
+        mockMvc.perform(
+            post("/api/trial/sessions/$session2Id/turn")
+                .header("Authorization", auth(mistStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    objectMapper.writeValueAsString(
+                        TrialSessionTurnRequestDto(
+                            userText = "重练第一轮对话",
+                            activeSecondsDelta = 45
+                        )
+                    )
+                )
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.repracticeCount").value(0))
+
+        val logAfterRepracticeTurn1 = practiceLogRepository.findAllByStudyCode("SUB-MIST-001").single()
+        assertEquals(105, logAfterRepracticeTurn1.activeSeconds)
+        assertEquals(10, logAfterRepracticeTurn1.issueSeconds)
+        assertTrue(logAfterRepracticeTurn1.hadTechnicalIssue)
+        assertEquals(2, logAfterRepracticeTurn1.effectiveTurns)
+        assertEquals(1, logAfterRepracticeTurn1.repracticeCount)
+        assertEquals(8, logAfterRepracticeTurn1.postMood)
+        assertEquals(2, logAfterRepracticeTurn1.postBurden)
+        assertEquals("IMPROVED", logAfterRepracticeTurn1.repracticeOutcome)
+    }
+
+    @Test
+    fun `forceNew creates new ACTIVE session from SKIPPED and tie-breaks newest session by id`() {
+        val startRes = mockMvc.perform(
+            post("/api/trial/sessions/start")
+                .header("Authorization", auth(controlStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(TrialSessionStartRequestDto(practiceNumber = 2)))
+        )
+            .andExpect(status().isOk)
+            .andReturn()
+        val skippedSessionId = objectMapper.readTree(startRes.response.contentAsString).get("id").asLong()
+
+        mockMvc.perform(
+            post("/api/trial/sessions/$skippedSessionId/state")
+                .header("Authorization", auth(controlStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(TrialSessionStateRequestDto(action = TrialSessionAction.SKIP)))
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.state").value("SKIPPED"))
+
+        val forceNewRes = mockMvc.perform(
+            post("/api/trial/sessions/start")
+                .header("Authorization", auth(controlStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(TrialSessionStartRequestDto(practiceNumber = 2, forceNew = true)))
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.state").value("ACTIVE"))
+            .andExpect(jsonPath("$.repracticeCount").value(0))
+            .andReturn()
+        val activeSessionId = objectMapper.readTree(forceNewRes.response.contentAsString).get("id").asLong()
+        assertNotEquals(skippedSessionId, activeSessionId)
+        assertEquals(TrialSessionState.SKIPPED, sessionRepository.findById(skippedSessionId).orElseThrow().state)
+
+        // Same createdAt timestamp tie-breaker: higher id wins in both startSession and getTimeline
+        val sharedTs = java.time.LocalDateTime.of(2026, 12, 20, 12, 0, 0)
+        val olderSameTs = sessionRepository.saveAndFlush(
+            TrialPracticeSessionEntity(
+                studentId = controlStudent.id,
+                studyCode = "SUB-CTRL-002",
+                trialArm = TrialArm.CONTROL,
+                trialDay = 6,
+                practiceNumber = 3,
+                sessionDate = LocalDate.now(),
+                scenarioTitle = "Tie-break Scenario",
+                state = TrialSessionState.COMPLETED,
+                createdAt = sharedTs,
+                updatedAt = sharedTs
+            )
+        )
+        val newerSameTs = sessionRepository.saveAndFlush(
+            TrialPracticeSessionEntity(
+                studentId = controlStudent.id,
+                studyCode = "SUB-CTRL-002",
+                trialArm = TrialArm.CONTROL,
+                trialDay = 6,
+                practiceNumber = 3,
+                sessionDate = LocalDate.now(),
+                scenarioTitle = "Tie-break Scenario",
+                state = TrialSessionState.ACTIVE,
+                createdAt = sharedTs,
+                updatedAt = sharedTs
+            )
+        )
+        assertTrue(newerSameTs.id!! > olderSameTs.id!!)
+
+        mockMvc.perform(
+            post("/api/trial/sessions/start")
+                .header("Authorization", auth(controlStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(TrialSessionStartRequestDto(practiceNumber = 3)))
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.id").value(newerSameTs.id!!))
+            .andExpect(jsonPath("$.state").value("ACTIVE"))
+
+        mockMvc.perform(
+            get("/api/trial/sessions/timeline")
+                .header("Authorization", auth(controlStudentUser))
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.practiceSlots[2].practiceNumber").value(3))
+            .andExpect(jsonPath("$.practiceSlots[2].session.id").value(newerSameTs.id!!))
+            .andExpect(jsonPath("$.practiceSlots[2].session.state").value("ACTIVE"))
+    }
+
+    @Test
+    fun `cross-day forceNew starts with repracticeCount 0 and does not double-count aggregateByStudyCode`() {
+        val yesterday = LocalDate.now().minusDays(1)
+        val yesterdayTs = yesterday.atTime(15, 0)
+        sessionRepository.saveAndFlush(
+            TrialPracticeSessionEntity(
+                studentId = mistStudent.id,
+                studyCode = "SUB-MIST-001",
+                trialArm = TrialArm.MIST,
+                trialDay = 2,
+                practiceNumber = 1,
+                sessionDate = yesterday,
+                scenarioTitle = "Yesterday Scenario",
+                state = TrialSessionState.COMPLETED,
+                repracticeCount = 1,
+                activeSeconds = 90,
+                createdAt = yesterdayTs,
+                updatedAt = yesterdayTs
+            )
+        )
+        practiceLogRepository.saveAndFlush(
+            PracticeSessionLogEntity(
+                studyCode = "SUB-MIST-001",
+                sessionDate = yesterday,
+                practiceNumber = 1,
+                activeSeconds = 90,
+                effectiveTurns = 1,
+                repracticeCount = 1,
+                hadTechnicalIssue = false,
+                issueSeconds = 0,
+                source = PracticeLogSource.MIST
+            )
+        )
+
+        val start2Res = mockMvc.perform(
+            post("/api/trial/sessions/start")
+                .header("Authorization", auth(mistStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(TrialSessionStartRequestDto(practiceNumber = 1, forceNew = true)))
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.state").value("ACTIVE"))
+            .andExpect(jsonPath("$.repracticeCount").value(0))
+            .andReturn()
+        val session2Id = objectMapper.readTree(start2Res.response.contentAsString).get("id").asLong()
+
+        mockMvc.perform(
+            post("/api/trial/sessions/$session2Id/turn")
+                .header("Authorization", auth(mistStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    objectMapper.writeValueAsString(
+                        TrialSessionTurnRequestDto(
+                            userText = "第二天重新练习一轮",
+                            activeSecondsDelta = 45
+                        )
+                    )
+                )
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.repracticeCount").value(0))
+
+        val todayLog = practiceLogRepository.findByStudyCodeAndSessionDateAndPracticeNumber(
+            "SUB-MIST-001",
+            LocalDate.now(),
+            1
+        )
+        assertNotNull(todayLog)
+        assertEquals(0, todayLog!!.repracticeCount)
+
+        val aggregate = practiceLogRepository.aggregateByStudyCode().single { it.studyCode == "SUB-MIST-001" }
+        assertEquals(1L, aggregate.totalRepracticeCount)
+    }
+
+    @Test
+    fun `MIST recordRepractice and updateState screen Chinese risk keywords and dispatch risk signals`() {
+        val startRes = mockMvc.perform(
+            post("/api/trial/sessions/start")
+                .header("Authorization", auth(mistStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(TrialSessionStartRequestDto(practiceNumber = 1)))
+        )
+            .andExpect(status().isOk)
+            .andReturn()
+        val sessionId = objectMapper.readTree(startRes.response.contentAsString).get("id").asLong()
+
+        // Turn 1 with safe content
+        mockMvc.perform(
+            post("/api/trial/sessions/$sessionId/turn")
+                .header("Authorization", auth(mistStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(TrialSessionTurnRequestDto(userText = "我想练习礼貌拒绝加班")))
+        ).andExpect(status().isOk)
+        assertEquals(0, externalRiskEventRepository.count())
+
+        // MIST recordRepractice with self-harm keyword in note triggers MIST_SELF_HARM_MENTION
+        mockMvc.perform(
+            post("/api/trial/sessions/$sessionId/repractice")
+                .header("Authorization", auth(mistStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    objectMapper.writeValueAsString(
+                        TrialSessionRepracticeRequestDto(
+                            note = "我觉得活不下去了想重练",
+                            repracticeOutcome = "RETRY"
+                        )
+                    )
+                )
+        ).andExpect(status().isOk)
+
+        val eventsAfterRepractice = externalRiskEventRepository.findAll()
+        assertEquals(1, eventsAfterRepractice.size)
+        val selfHarmEvent = eventsAfterRepractice.single()
+        assertEquals("MIST_SELF_HARM_MENTION", selfHarmEvent.signalType)
+        assertEquals(mistStudent.id, selfHarmEvent.studentId)
+        assertEquals("HIGH", selfHarmEvent.resolvedRiskStatus)
+
+        val profile = healthProfileRepository.findByStudentId(mistStudent.id).orElse(null)
+        assertNotNull(profile)
+        assertEquals(RiskStatus.HIGH, profile!!.riskStatus)
+
+        // MIST updateState with distress keyword in firstResponse triggers MIST_DISTRESS
+        mockMvc.perform(
+            post("/api/trial/sessions/$sessionId/state")
+                .header("Authorization", auth(mistStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    objectMapper.writeValueAsString(
+                        TrialSessionStateRequestDto(
+                            action = TrialSessionAction.PAUSE,
+                            firstResponse = "感觉撑不住了"
+                        )
+                    )
+                )
+        ).andExpect(status().isOk)
+
+        val allEvents = externalRiskEventRepository.findAll()
+        assertTrue(allEvents.any { it.signalType == "MIST_DISTRESS" && it.studentId == mistStudent.id })
     }
 }

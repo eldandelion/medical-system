@@ -9,19 +9,27 @@ import com.medicalsystem.backend.entity.TrialHelpRequestStatus
 import com.medicalsystem.backend.entity.TrialPracticeSessionEntity
 import com.medicalsystem.backend.entity.TrialSessionState
 import org.springframework.data.jpa.repository.JpaRepository
+import java.time.LocalDate
 
 interface TrialPracticeSessionJpaRepository : JpaRepository<TrialPracticeSessionEntity, Long> {
-    fun findByStudentIdOrderByPracticeNumberAscCreatedAtAsc(studentId: Long): List<TrialPracticeSessionEntity>
+    fun findByStudentIdOrderByPracticeNumberAscCreatedAtAscIdAsc(studentId: Long): List<TrialPracticeSessionEntity>
     fun findByStudentIdAndPracticeNumberOrderByCreatedAtDesc(
         studentId: Long,
         practiceNumber: Int
     ): List<TrialPracticeSessionEntity>
 
-    fun findByStudentIdAndPracticeNumberAndStateNot(
+    fun findFirstByStudentIdAndPracticeNumberAndStateNotOrderByCreatedAtDescIdDesc(
         studentId: Long,
         practiceNumber: Int,
-        excludedState: TrialSessionState
+        state: TrialSessionState
     ): TrialPracticeSessionEntity?
+
+    fun findByStudentIdAndSessionDateAndPracticeNumberAndStateNotOrderByCreatedAtAscIdAsc(
+        studentId: Long,
+        sessionDate: LocalDate,
+        practiceNumber: Int,
+        state: TrialSessionState
+    ): List<TrialPracticeSessionEntity>
 
     fun findByStudyCodeOrderByTrialDayAscCreatedAtAsc(studyCode: String): List<TrialPracticeSessionEntity>
     fun findAllByOrderByUpdatedAtDesc(): List<TrialPracticeSessionEntity>
