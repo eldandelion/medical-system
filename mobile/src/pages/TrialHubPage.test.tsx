@@ -1406,4 +1406,188 @@ describe('TrialHubPage', () => {
     });
     expect(timelineMock.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
+
+  describe('observation day cards (Day 3 & Day 5)', () => {
+    const timelineWithDay6: TrialTimelineDto = {
+      ...randomizedTimeline,
+      practiceSlots: [
+        randomizedTimeline.practiceSlots[0],
+        randomizedTimeline.practiceSlots[1],
+        {
+          dayNumber: 6,
+          practiceNumber: 3,
+          theme: '巩固迁移',
+          scenarioTitle: '主动向老师确认课程问题',
+          unlocked: false,
+          session: null,
+        },
+      ],
+    };
+
+    it('renders Day 3 and Day 5 observation cards in chronological order (1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7) with 届时开放 when upcoming', async () => {
+      (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
+        ...timelineWithDay6,
+        currentTrialDay: 2,
+      });
+      (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(
+        pendingOnboarding
+      );
+
+      render(<TrialHubPage />);
+
+      const roadmap = await screen.findByLabelText('7天训练日程路线图');
+      const day1 = within(roadmap).getByText('第 1 天');
+      const day2 = within(roadmap).getByText('第 2 天');
+      const day3 = within(roadmap).getByText('第 3 天');
+      const day4 = within(roadmap).getByText('第 4 天');
+      const day5 = within(roadmap).getByText('第 5 天');
+      const day6 = within(roadmap).getByText('第 6 天');
+      const day7 = within(roadmap).getByText('第 7 天');
+
+      const ordered = [day1, day2, day3, day4, day5, day6, day7];
+      for (let i = 0; i < ordered.length - 1; i++) {
+        expect(
+          ordered[i].compareDocumentPosition(ordered[i + 1]) &
+            Node.DOCUMENT_POSITION_FOLLOWING
+        ).toBeTruthy();
+      }
+
+      const day3Card = within(roadmap)
+        .getByText('日常生活观察')
+        .closest('div[class*="rounded-"]') as HTMLElement;
+      expectAssessmentCardStyle(day3Card);
+      expect(day3Card.className).toContain('bg-[var(--md-sys-color-surface-container-low)]');
+      expect(day3Card.className).not.toContain('bg-[var(--md-sys-color-secondary-container)]/35');
+      expect(within(day3Card).getByText('日常观察')).toBeDefined();
+      expect(
+        within(day3Card).getByText(
+          '无需训练，按固定时间完成今日简短记录（有无交往机会、是否尝试或回避）。'
+        )
+      ).toBeDefined();
+      expect(within(day3Card).getByText('届时开放')).toBeDefined();
+      expect(day3Card.querySelector('.grouped-info-row')).toBeNull();
+
+      const day5Card = within(roadmap)
+        .getByText('日常生活观察与支持')
+        .closest('div[class*="rounded-"]') as HTMLElement;
+      expectAssessmentCardStyle(day5Card);
+      expect(day5Card.className).toContain('bg-[var(--md-sys-color-surface-container-low)]');
+      expect(day5Card.className).not.toContain('bg-[var(--md-sys-color-secondary-container)]/35');
+      expect(within(day5Card).getByText('日常观察')).toBeDefined();
+      expect(
+        within(day5Card).getByText('无需训练，可报告训练困难、申请暂停或联系工作人员。')
+      ).toBeDefined();
+      expect(within(day5Card).getByText('届时开放')).toBeDefined();
+      expect(day5Card.querySelector('.grouped-info-row')).toBeNull();
+      expect(within(day5Card).queryByText('联系支持')).toBeNull();
+    });
+
+    it('highlights Day 3 when currentTrialDay is 3 and opens DailyShortMeasureSheet from the pending record row', async () => {
+      (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
+        ...timelineWithDay6,
+        currentTrialDay: 3,
+      });
+      (intakeApi.getTodayDailyMeasure as ReturnType<typeof vi.fn>).mockResolvedValue(null);
+      (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(
+        pendingOnboarding
+      );
+
+      render(<TrialHubPage />);
+
+      const roadmap = await screen.findByLabelText('7天训练日程路线图');
+      const day3Card = within(roadmap)
+        .getByText('日常生活观察')
+        .closest('div[class*="rounded-"]') as HTMLElement;
+      expect(day3Card.className).toContain('bg-[var(--md-sys-color-secondary-container)]/35');
+
+      const recordRow = within(day3Card)
+        .getByText('今日心情与沟通记录')
+        .closest('.grouped-info-row') as HTMLElement;
+      expect(recordRow).not.toBeNull();
+      expect(recordRow.className).toContain('bg-[var(--md-sys-color-surface-container)]');
+      expect(within(recordRow).getByText('待填写')).toBeDefined();
+      expectRowButtonDisabled(recordRow, '开始填写', 'md-outlined-button', false);
+
+      fireEvent.click(
+        within(recordRow).getByText('开始填写').closest('md-outlined-button') as HTMLElement
+      );
+      expect(await screen.findByRole('dialog')).toBeDefined();
+
+      const day5Card = within(roadmap)
+        .getByText('日常生活观察与支持')
+        .closest('div[class*="rounded-"]') as HTMLElement;
+      expect(within(day5Card).getByText('届时开放')).toBeDefined();
+    });
+
+    it('highlights Day 5 with completed disabled row when currentTrialDay is 5 and todayDailyMeasure is COMPLETED, and marks Day 3 as 已过观察日', async () => {
+      (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
+        ...timelineWithDay6,
+        currentTrialDay: 5,
+      });
+      (intakeApi.getTodayDailyMeasure as ReturnType<typeof vi.fn>).mockResolvedValue({
+        id: 5,
+        studentId: 1,
+        trialDay: 5,
+        logDate: '2026-12-19',
+        trialArm: 'MIST',
+        status: 'COMPLETED',
+        measureVersion: 'v1',
+      });
+      (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(
+        pendingOnboarding
+      );
+
+      render(<TrialHubPage />);
+
+      const roadmap = await screen.findByLabelText('7天训练日程路线图');
+      const day3Card = within(roadmap)
+        .getByText('日常生活观察')
+        .closest('div[class*="rounded-"]') as HTMLElement;
+      expect(day3Card.className).toContain('bg-[var(--md-sys-color-surface-container-low)]');
+      expect(within(day3Card).getByText('已过观察日')).toBeDefined();
+      expect(within(day3Card).queryByText('已完成')).toBeNull();
+      expect(day3Card.querySelector('.grouped-info-row')).toBeNull();
+
+      const day5Card = within(roadmap)
+        .getByText('日常生活观察与支持')
+        .closest('div[class*="rounded-"]') as HTMLElement;
+      expect(day5Card.className).toContain('bg-[var(--md-sys-color-secondary-container)]/35');
+      expect(within(day5Card).queryByText('联系支持')).toBeNull();
+
+      const recordRow = within(day5Card)
+        .getByText('今日心情与沟通记录')
+        .closest('.grouped-info-row') as HTMLElement;
+      expect(recordRow).not.toBeNull();
+      expect(recordRow.className).toContain('bg-[var(--md-sys-color-surface-container)]');
+      expect(within(recordRow).getAllByText('已完成').length).toBeGreaterThanOrEqual(1);
+      const actionBtn = recordRow.querySelector('md-outlined-button');
+      expect(actionBtn).not.toBeNull();
+      expect(actionBtn?.hasAttribute('disabled')).toBe(true);
+    });
+
+    it('shows 已过观察日 on both Day 3 and Day 5 when currentTrialDay is past Day 5', async () => {
+      (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
+        ...timelineWithDay6,
+        currentTrialDay: 7,
+      });
+      (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(
+        pendingOnboarding
+      );
+
+      render(<TrialHubPage />);
+
+      const roadmap = await screen.findByLabelText('7天训练日程路线图');
+      const day3Card = within(roadmap)
+        .getByText('日常生活观察')
+        .closest('div[class*="rounded-"]') as HTMLElement;
+      const day5Card = within(roadmap)
+        .getByText('日常生活观察与支持')
+        .closest('div[class*="rounded-"]') as HTMLElement;
+
+      expect(within(day3Card).getByText('已过观察日')).toBeDefined();
+      expect(within(day3Card).queryByText('已完成')).toBeNull();
+      expect(within(day5Card).getByText('已过观察日')).toBeDefined();
+      expect(within(day5Card).queryByText('已完成')).toBeNull();
+    });
+  });
 });

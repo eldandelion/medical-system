@@ -108,6 +108,118 @@ const getFollowUpRowState = ({
   return { statusLabel: '待填写', actionLabel: '开始填写', disabled: !unlocked };
 };
 
+interface ObservationDayConfig {
+  dayNumber: 3 | 5;
+  badgeLabel: string;
+  title: string;
+  description: string;
+}
+
+const OBSERVATION_DAYS_BY_AFTER_PRACTICE_DAY: Partial<Record<number, ObservationDayConfig>> = {
+  2: {
+    dayNumber: 3,
+    badgeLabel: '日常观察',
+    title: '日常生活观察',
+    description: '无需训练，按固定时间完成今日简短记录（有无交往机会、是否尝试或回避）。',
+  },
+  4: {
+    dayNumber: 5,
+    badgeLabel: '日常观察',
+    title: '日常生活观察与支持',
+    description: '无需训练，可报告训练困难、申请暂停或联系工作人员。',
+  },
+};
+
+type ObservationDayStatus = 'upcoming' | 'current' | 'past';
+
+const getObservationDayStatus = (
+  currentTrialDay: number,
+  observationDay: number
+): ObservationDayStatus => {
+  if (currentTrialDay < observationDay) return 'upcoming';
+  if (currentTrialDay === observationDay) return 'current';
+  return 'past';
+};
+
+const OBSERVATION_DAY_STATUS_LABELS: Record<Exclude<ObservationDayStatus, 'current'>, string> = {
+  upcoming: '届时开放',
+  past: '已过观察日',
+};
+
+interface ObservationDayCardProps {
+  config: ObservationDayConfig;
+  currentTrialDay: number;
+  isTodayCompleted: boolean;
+  onOpenDailyMeasure: () => void;
+}
+
+const ObservationDayCard: React.FC<ObservationDayCardProps> = ({
+  config,
+  currentTrialDay,
+  isTodayCompleted,
+  onOpenDailyMeasure,
+}) => {
+  const status = getObservationDayStatus(currentTrialDay, config.dayNumber);
+  const isCurrentDay = status === 'current';
+
+  const containerClassName = isCurrentDay
+    ? 'rounded-2xl p-4 bg-[var(--md-sys-color-secondary-container)]/35 space-y-2.5'
+    : 'rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-2.5';
+
+  return (
+    <div className={containerClassName}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="space-y-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+              第 {config.dayNumber} 天
+            </span>
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-primary)]">
+              {config.badgeLabel}
+            </span>
+          </div>
+          <h4 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+            {config.title}
+          </h4>
+        </div>
+        {status !== 'current' && (
+          <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] shrink-0">
+            {OBSERVATION_DAY_STATUS_LABELS[status]}
+          </span>
+        )}
+      </div>
+
+      <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+        {config.description}
+      </p>
+
+      {isCurrentDay && (
+        <div className="pt-1">
+          <GroupedInfoList
+            rowClassName="bg-[var(--md-sys-color-surface-container)]"
+            items={[
+              {
+                id: `observation-daily-measure-${config.dayNumber}`,
+                icon: 'calendar_month',
+                label: '今日心情与沟通记录',
+                value: isTodayCompleted ? '已完成' : '待填写',
+                trailing: (
+                  <OutlinedButton
+                    label={isTodayCompleted ? '已完成' : '开始填写'}
+                    className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+                    disabled={isTodayCompleted}
+                    onClick={onOpenDailyMeasure}
+                  />
+                ),
+              },
+            ]}
+          />
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const TrialHubPage: React.FC<TrialHubPageProps> = ({
   openDailyMeasureOnMount = false,
   onDailyMeasureHandled,
@@ -560,47 +672,58 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
               },
             ];
 
+            const observationDay = OBSERVATION_DAYS_BY_AFTER_PRACTICE_DAY[slot.dayNumber];
+
             return (
-              <div
-                key={slot.practiceNumber}
-                className={`rounded-2xl p-4 space-y-2.5 ${
-                  isCurrentDay && slot.unlocked
-                    ? 'bg-[var(--md-sys-color-secondary-container)]/35'
-                    : 'bg-[var(--md-sys-color-surface-container-low)]'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
-                        第 {slot.dayNumber} 天
-                      </span>
-                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-primary)]">
-                        {slot.theme}
-                      </span>
+              <React.Fragment key={slot.practiceNumber}>
+                <div
+                  className={`rounded-2xl p-4 space-y-2.5 ${
+                    isCurrentDay && slot.unlocked
+                      ? 'bg-[var(--md-sys-color-secondary-container)]/35'
+                      : 'bg-[var(--md-sys-color-surface-container-low)]'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+                          第 {slot.dayNumber} 天
+                        </span>
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-primary)]">
+                          {slot.theme}
+                        </span>
+                      </div>
+                      <h4 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+                        {slot.scenarioTitle}
+                      </h4>
                     </div>
-                    <h4 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
-                      {slot.scenarioTitle}
-                    </h4>
+                  </div>
+
+                  {session && (
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                      <span>对话 {session.transcript.length} 轮</span>
+                      {session.repracticeCount > 0 && (
+                        <span>· 再练 {session.repracticeCount} 次</span>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="pt-1">
+                    <GroupedInfoList
+                      rowClassName="bg-[var(--md-sys-color-surface-container)]"
+                      items={slotItems}
+                    />
                   </div>
                 </div>
-
-                {session && (
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                    <span>对话 {session.transcript.length} 轮</span>
-                    {session.repracticeCount > 0 && (
-                      <span>· 再练 {session.repracticeCount} 次</span>
-                    )}
-                  </div>
-                )}
-
-                <div className="pt-1">
-                  <GroupedInfoList
-                    rowClassName="bg-[var(--md-sys-color-surface-container)]"
-                    items={slotItems}
+                {observationDay && (
+                  <ObservationDayCard
+                    config={observationDay}
+                    currentTrialDay={timeline.currentTrialDay}
+                    isTodayCompleted={isTodayCompleted}
+                    onOpenDailyMeasure={() => setDailyMeasureOpen(true)}
                   />
-                </div>
-              </div>
+                )}
+              </React.Fragment>
             );
           })}
 
