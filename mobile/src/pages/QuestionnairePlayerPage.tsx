@@ -14,10 +14,14 @@ import { validateQuestionAnswer } from '../domain/validators';
 import type { MdDialog } from '@material/web/dialog/dialog';
 import type { MdMenu } from '@material/web/menu/menu';
 
+const ERROR_SCALE_ALREADY_COMPLETED = 'SCALE_ALREADY_COMPLETED';
+
 export interface QuestionnairePlayerPageProps {
   scaleCode: string;
   studentNumber: string;
   trialTimepoint?: string;
+  disableExit?: boolean;
+  alwaysShowIntro?: boolean;
   onClose: (completed: boolean) => void;
 }
 
@@ -104,10 +108,13 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
   scaleCode,
   studentNumber,
   trialTimepoint,
+  disableExit = false,
+  alwaysShowIntro = false,
   onClose,
 }) => {
   const [scale, setScale] = useState<ScaleDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState<number>(0);
   const [isReady, setIsReady] = useState<boolean>(false);
   const [currentIndex, setCurrentIndex] = useState<number>(0);
   const [submitting, setSubmitting] = useState<boolean>(false);
@@ -266,7 +273,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
         clearTimeout(autoAdvanceTimerRef.current);
       }
     };
-  }, [scaleCode, trialTimepoint]);
+  }, [scaleCode, trialTimepoint, reloadKey]);
 
   // Atomically transition from loading to ready once BOTH scale and draft are initialized
   useEffect(() => {
@@ -281,12 +288,13 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
         if (firstUnanswered > 0) {
           setCurrentIndex(firstUnanswered);
         }
-      } else {
+      }
+      if (alwaysShowIntro || !hasAnswers) {
         setShowIntro(true);
       }
       setIsReady(true);
     }
-  }, [scale, isInitialized, isReady, answers]);
+  }, [scale, isInitialized, isReady, answers, alwaysShowIntro]);
 
   const loading = !isReady;
 
@@ -494,6 +502,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
   };
 
   const handleAttemptClose = () => {
+    if (disableExit && !isCompleted) return;
     flushDraft();
     if (isCompleted || answeredCount === 0) {
       onClose(isCompleted);
@@ -501,6 +510,15 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
       dialogRef.current?.show();
     }
   };
+
+  const handleRetryLoad = () => {
+    setError(null);
+    setScale(null);
+    setIsReady(false);
+    setReloadKey((prev) => prev + 1);
+  };
+
+  const isAlreadyCompletedError = Boolean(error && error.includes(ERROR_SCALE_ALREADY_COMPLETED));
 
   const pageContent = (
     <motion.div
@@ -524,9 +542,11 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
             <header className="shrink-0 w-full bg-[var(--md-sys-color-surface)]">
               <div className="w-full px-4 sm:px-8 py-2.5 flex items-center">
                 <div className="flex items-center gap-2 min-w-0">
-                  <md-icon-button onClick={() => onClose(false)} aria-label="返回测评列表">
-                    <md-icon>arrow_back</md-icon>
-                  </md-icon-button>
+                  {!disableExit && (
+                    <md-icon-button onClick={() => onClose(false)} aria-label="返回测评列表">
+                      <md-icon>arrow_back</md-icon>
+                    </md-icon-button>
+                  )}
                   <span className="text-sm font-semibold text-[var(--md-sys-color-on-surface-variant)] truncate">
                     正在加载测评...
                   </span>
@@ -553,9 +573,11 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
             <header className="shrink-0 w-full bg-[var(--md-sys-color-surface)]">
               <div className="w-full px-4 sm:px-8 py-2.5 flex items-center">
                 <div className="flex items-center gap-2 min-w-0">
-                  <md-icon-button onClick={() => onClose(false)} aria-label="返回测评列表">
-                    <md-icon>arrow_back</md-icon>
-                  </md-icon-button>
+                  {!disableExit && (
+                    <md-icon-button onClick={() => onClose(false)} aria-label="返回测评列表">
+                      <md-icon>arrow_back</md-icon>
+                    </md-icon-button>
+                  )}
                   <span className="text-sm font-semibold text-[var(--md-sys-color-on-surface-variant)] truncate">
                     问卷加载失败
                   </span>
@@ -582,7 +604,15 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
                 {error || '无法获取测评数据'}
               </p>
               <div className="mt-6">
-                <PrimaryButton label="返回测评列表" icon="arrow_back" onClick={() => onClose(false)} />
+                {disableExit ? (
+                  isAlreadyCompletedError ? (
+                    <PrimaryButton label="继续" icon="arrow_forward" trailingIcon onClick={() => onClose(true)} />
+                  ) : (
+                    <PrimaryButton label="重新加载" icon="refresh" onClick={handleRetryLoad} />
+                  )
+                ) : (
+                  <PrimaryButton label="返回测评列表" icon="arrow_back" onClick={() => onClose(false)} />
+                )}
               </div>
             </main>
           </motion.div>
@@ -645,8 +675,10 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
               totalQuestions={totalQuestions}
               hasExistingDraft={answeredCount > 0}
               answeredCount={answeredCount}
+              hideBackButton={disableExit}
               onStart={() => setShowIntro(false)}
               onClose={() => {
+                if (disableExit) return;
                 if (answeredCount > 0) {
                   setShowIntro(false);
                 } else {
@@ -679,12 +711,14 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
 
         <div className="w-full px-4 sm:px-8 py-2.5 flex items-center justify-between">
           <div className="flex items-center gap-1 sm:gap-2 min-w-0">
-            <md-icon-button
-              onClick={handleAttemptClose}
-              aria-label="退出"
-            >
-              <md-icon>arrow_back</md-icon>
-            </md-icon-button>
+            {!disableExit && (
+              <md-icon-button
+                onClick={handleAttemptClose}
+                aria-label="退出"
+              >
+                <md-icon>arrow_back</md-icon>
+              </md-icon-button>
+            )}
             <div className="flex flex-col min-w-0 max-w-[180px] sm:max-w-xl">
               <h2 className="text-sm sm:text-base font-bold text-[var(--md-sys-color-on-surface)] truncate leading-tight">
                 {scale.title}

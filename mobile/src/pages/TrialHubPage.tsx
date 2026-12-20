@@ -24,6 +24,7 @@ import { DailyShortMeasureSheet } from '../components/trial/DailyShortMeasureShe
 import { MistTrainingWorkspace } from '../components/trial/MistTrainingWorkspace';
 import { TrialHelpModal } from '../components/trial/TrialHelpModal';
 import { TrialIntroScreen } from '../components/trial/TrialIntroScreen';
+import { TrialPostSessionRecoveryModal } from '../components/trial/TrialPostSessionRecoveryModal';
 import { useOptionalAuth } from '../contexts/AuthContext';
 import { useSnackbar } from '../contexts/SnackbarContext';
 import { QuestionnairePlayerPage } from './QuestionnairePlayerPage';
@@ -72,9 +73,10 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
   const [startingSlotDay, setStartingSlotDay] = useState<number | null>(null);
   const [activeBehavioralTimepoint, setActiveBehavioralTimepoint] =
     useState<BehavioralTaskTimepoint | null>(null);
+  const [recoverySession, setRecoverySession] = useState<TrialPracticeSessionDto | null>(null);
   const [activeTrialScale, setActiveTrialScale] = useState<{
     scaleCode: string;
-    timepoint: 'BASELINE' | 'ENDPOINT';
+    timepoint: 'BASELINE' | 'ENDPOINT' | 'DAY_2' | 'DAY_4' | 'DAY_6';
   } | null>(null);
 
   const refreshData = useCallback(async () => {
@@ -153,6 +155,13 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
   };
 
   const effectiveArm = activeSession?.trialArm ?? timeline?.trialArm ?? onboarding?.trialArm ?? null;
+  const activeSlot = activeSession
+    ? timeline?.practiceSlots.find(
+        (s) =>
+          s.dayNumber === activeSession.trialDay &&
+          s.practiceNumber === activeSession.practiceNumber
+      ) ?? null
+    : null;
   const isRandomized = Boolean(timeline?.enrolled || onboarding?.trialArm);
   const isTodayCompleted = todayMeasure?.status === 'COMPLETED';
   const baselineBehavioral = timeline?.behavioralTasks?.find(
@@ -419,10 +428,14 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
 
           {/* Day 2 / Day 4 / Day 6 Practice Cards */}
           {timeline.practiceSlots.map((slot) => {
-            const sessionState = slot.session?.state ?? null;
+            const session = slot.session ?? null;
+            const sessionState = session?.state ?? null;
+            const slotArm = session?.trialArm ?? effectiveArm;
             const isStarting = startingSlotDay === slot.dayNumber;
             const isCurrentDay = timeline.currentTrialDay === slot.dayNumber;
             const isPracticeDone = sessionState === 'COMPLETED';
+            const isRatingsDone = session?.postMood != null && session?.postBurden != null;
+            const isPostCheckDone = slot.postSessionAssessment?.status === 'COMPLETED';
             const actionLabel = isStarting
               ? '进入中...'
               : sessionState === 'PAUSED'
@@ -430,6 +443,79 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
               : sessionState === 'ACTIVE'
               ? '进入练习'
               : '开始任务';
+            const practiceStatusLabel =
+              sessionState === 'COMPLETED'
+                ? '已完成'
+                : sessionState === 'PAUSED'
+                ? '已暂停'
+                : sessionState === 'ACTIVE'
+                ? '进行中'
+                : '待开始';
+            const ratingsStatusLabel = isRatingsDone
+              ? '已完成'
+              : isPracticeDone
+              ? '待补充'
+              : '完成练习后开放';
+            const postCheckStatusLabel = isPostCheckDone
+              ? '已完成'
+              : isPracticeDone
+              ? '待填写'
+              : '完成练习后开放';
+            const postCheckTimepoint = `DAY_${slot.dayNumber}` as 'DAY_2' | 'DAY_4' | 'DAY_6';
+
+            const slotItems: GroupedInfoItemProps[] = [
+              {
+                id: `practice-${slot.practiceNumber}`,
+                icon: slotArm === 'MIST' ? 'forum' : 'edit_note',
+                label: slotArm === 'MIST' ? '情景对话练习' : '标准化书面练习',
+                value: practiceStatusLabel,
+                trailing: (
+                  <SecondaryButton
+                    label={actionLabel}
+                    icon="play_arrow"
+                    className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+                    iconSize="16px"
+                    disabled={isStarting || !slot.unlocked || isPracticeDone}
+                    onClick={() => handleLaunchSlot(slot)}
+                  />
+                ),
+              },
+              {
+                id: `post-ratings-${slot.practiceNumber}`,
+                icon: 'mood',
+                label: '练习后感受记录',
+                value: ratingsStatusLabel,
+                trailing: (
+                  <OutlinedButton
+                    label={isRatingsDone ? '已完成' : '开始填写'}
+                    className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+                    disabled={!(slot.unlocked && isPracticeDone && !isRatingsDone)}
+                    onClick={() => {
+                      if (session) setRecoverySession(session);
+                    }}
+                  />
+                ),
+              },
+              {
+                id: `post-check-${slot.practiceNumber}`,
+                icon: 'fact_check',
+                label: '干预后即时体验评估',
+                value: postCheckStatusLabel,
+                trailing: (
+                  <OutlinedButton
+                    label={isPostCheckDone ? '已完成' : '开始填写'}
+                    className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+                    disabled={!(slot.unlocked && isPracticeDone && !isPostCheckDone)}
+                    onClick={() =>
+                      setActiveTrialScale({
+                        scaleCode: 'trial_post_session_check',
+                        timepoint: postCheckTimepoint,
+                      })
+                    }
+                  />
+                ),
+              },
+            ];
 
             return (
               <div
@@ -456,23 +542,19 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
                   </div>
                 </div>
 
-                {slot.session && (
+                {session && (
                   <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                    <span>对话 {slot.session.transcript.length} 轮</span>
-                    {slot.session.repracticeCount > 0 && (
-                      <span>· 再练 {slot.session.repracticeCount} 次</span>
+                    <span>对话 {session.transcript.length} 轮</span>
+                    {session.repracticeCount > 0 && (
+                      <span>· 再练 {session.repracticeCount} 次</span>
                     )}
                   </div>
                 )}
 
-                <div className="flex justify-end pt-0.5">
-                  <PrimaryButton
-                    label={actionLabel}
-                    icon="play_arrow"
-                    className="h-9 min-h-[36px] px-4 text-xs rounded-full"
-                    iconSize="16px"
-                    disabled={isStarting || !slot.unlocked || isPracticeDone}
-                    onClick={() => handleLaunchSlot(slot)}
+                <div className="pt-1">
+                  <GroupedInfoList
+                    rowClassName="bg-[var(--md-sys-color-surface-container)]"
+                    items={slotItems}
                   />
                 </div>
               </div>
@@ -538,6 +620,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
         <MistTrainingWorkspace
           session={activeSession}
           studentNumber={student?.studentNumber}
+          initialPostCheckCompleted={activeSlot?.postSessionAssessment?.status === 'COMPLETED'}
           onBack={() => {
             setActiveSession(null);
             void refreshData();
@@ -550,11 +633,27 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
         <ControlTrainingWorkspace
           session={activeSession}
           studentNumber={student?.studentNumber}
+          initialPostCheckCompleted={activeSlot?.postSessionAssessment?.status === 'COMPLETED'}
           onBack={() => {
             setActiveSession(null);
             void refreshData();
           }}
           onSessionUpdated={(updated) => setActiveSession(updated)}
+        />
+      )}
+
+      {/* Post-Session Feelings Recovery Modal */}
+      {recoverySession && (
+        <TrialPostSessionRecoveryModal
+          session={recoverySession}
+          onClose={() => {
+            setRecoverySession(null);
+            void refreshData();
+          }}
+          onCompleted={() => {
+            setRecoverySession(null);
+            void refreshData();
+          }}
         />
       )}
 

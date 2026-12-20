@@ -1056,6 +1056,168 @@ describe('QuestionnairePlayerPage', () => {
     });
     expect(submitBtn.closest('md-filled-button')?.hasAttribute('disabled')).toBe(false);
   });
+
+  it('hides back/exit buttons on loading, intro, and question screens when disableExit is true and still completes via 完成并继续', async () => {
+    let resolveScale: (value: typeof mockScaleDetail) => void;
+    const scalePromise = new Promise<typeof mockScaleDetail>((resolve) => {
+      resolveScale = resolve;
+    });
+    vi.spyOn(intakeApi, 'getScaleDetail').mockReturnValue(scalePromise);
+    vi.spyOn(intakeApi, 'prepareTrialAssessment').mockResolvedValue({
+      assignmentId: 1,
+      batteryCode: 'phq_9',
+      trialTimepoint: 'POST_SESSION',
+      status: 'PENDING',
+    } as any);
+    vi.spyOn(intakeApi, 'submitTrialAssessment').mockResolvedValue({
+      scaleCode: 'phq_9',
+      status: 'COMPLETED',
+      completedAt: new Date().toISOString(),
+    } as any);
+
+    const handleClose = vi.fn();
+    render(
+      <QuestionnairePlayerPage
+        scaleCode="phq_9"
+        studentNumber="8209220532"
+        trialTimepoint="POST_SESSION"
+        disableExit={true}
+        onClose={handleClose}
+      />
+    );
+
+    // Loading screen: no back button
+    expect(screen.getByText('正在加载测评...')).toBeDefined();
+    expect(screen.queryByLabelText('返回测评列表')).toBeNull();
+    expect(screen.queryByLabelText('退出')).toBeNull();
+
+    // Resolve scale -> intro screen
+    resolveScale!(mockScaleDetail);
+    await waitFor(() => {
+      expect(screen.getByText('问卷前指导')).toBeDefined();
+    });
+    expect(screen.queryByLabelText('返回测评列表')).toBeNull();
+    expect(screen.queryByLabelText('退出')).toBeNull();
+
+    // Start questionnaire -> question screen
+    fireEvent.click(screen.getByText('开始作答'));
+    await waitFor(() => {
+      expect(screen.getByText('1. 做事提不起劲或没有兴趣')).toBeDefined();
+    });
+    expect(screen.queryByLabelText('退出')).toBeNull();
+    expect(screen.queryByLabelText('返回测评列表')).toBeNull();
+
+    // Answer both questions and submit
+    fireEvent.click(screen.getByText('好几天'));
+    await waitFor(() => {
+      expect(screen.getByText('2. 感到心情低落、沮丧或绝望')).toBeDefined();
+    }, { timeout: 1000 });
+    fireEvent.click(screen.getByText('完全不会'));
+
+    const submitBtn = await screen.findByText('完成并提交');
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText('作答已提交！')).toBeDefined();
+    });
+    const finishBtn = screen.getByText('完成并继续');
+    fireEvent.click(finishBtn);
+    expect(handleClose).toHaveBeenCalledWith(true);
+  });
+
+  it('always shows intro scaffold with 继续作答 when alwaysShowIntro is true even with existing draft', async () => {
+    localStorage.setItem('intake_draft_8209220532_phq_9', JSON.stringify({ phq9_1: 1 }));
+
+    const handleClose = vi.fn();
+    render(
+      <QuestionnairePlayerPage
+        scaleCode="phq_9"
+        studentNumber="8209220532"
+        alwaysShowIntro={true}
+        onClose={handleClose}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('问卷前指导')).toBeDefined();
+    });
+
+    const continueBtn = screen.getByText('继续作答 (已完成 1/2 题)');
+    expect(continueBtn).toBeDefined();
+    fireEvent.click(continueBtn);
+
+    // Resumes at first unanswered question 2
+    await waitFor(() => {
+      expect(screen.getByText('2. 感到心情低落、沮丧或绝望')).toBeDefined();
+    });
+  });
+
+  it('shows 重新加载 retry button and hides exit button when disableExit is true and loading fails', async () => {
+    const getScaleSpy = vi
+      .spyOn(intakeApi, 'getScaleDetail')
+      .mockRejectedValueOnce(new Error('Network error'))
+      .mockResolvedValueOnce(mockScaleDetail);
+
+    const handleClose = vi.fn();
+    render(
+      <QuestionnairePlayerPage
+        scaleCode="phq_9"
+        studentNumber="8209220532"
+        disableExit={true}
+        onClose={handleClose}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Network error')).toBeDefined();
+    });
+
+    // No exit/back buttons
+    expect(screen.queryByLabelText('返回测评列表')).toBeNull();
+    expect(screen.queryByText('返回测评列表')).toBeNull();
+
+    // Retry button is shown and reloads the scale
+    const retryBtn = screen.getByText('重新加载');
+    expect(retryBtn).toBeDefined();
+    fireEvent.click(retryBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText('问卷前指导')).toBeDefined();
+    });
+    expect(getScaleSpy).toHaveBeenCalledTimes(2);
+    expect(handleClose).not.toHaveBeenCalled();
+  });
+
+  it('shows 继续 button invoking onClose(true) when disableExit is true and error is SCALE_ALREADY_COMPLETED', async () => {
+    vi.spyOn(intakeApi, 'prepareTrialAssessment').mockRejectedValue(
+      new Error('SCALE_ALREADY_COMPLETED')
+    );
+
+    const handleClose = vi.fn();
+    render(
+      <QuestionnairePlayerPage
+        scaleCode="phq_9"
+        studentNumber="8209220532"
+        trialTimepoint="POST_SESSION"
+        disableExit={true}
+        onClose={handleClose}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('SCALE_ALREADY_COMPLETED')).toBeDefined();
+    });
+
+    // No exit/back buttons
+    expect(screen.queryByLabelText('返回测评列表')).toBeNull();
+    expect(screen.queryByText('返回测评列表')).toBeNull();
+
+    // Continue button invokes onClose(true)
+    const continueBtn = screen.getByText('继续');
+    expect(continueBtn).toBeDefined();
+    fireEvent.click(continueBtn);
+    expect(handleClose).toHaveBeenCalledWith(true);
+  });
 });
 
 

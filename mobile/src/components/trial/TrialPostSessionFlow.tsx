@@ -1,16 +1,22 @@
 /**
  * Shared post-session screens and MIST review report card for mobile training workspaces.
  * 1) TrialSuccessScreen (hero completion + optional report/summary children)
- * 2) TrialReflectionScreen (mood/burden sliders + post-session check trigger)
- * 3) TrialNextStepScreen (re-practice steps, MD3 note field, re-practice / finish actions)
+ * 2) TrialPostMoodScreen (single-metric post-session mood slider 0–10)
+ * 3) TrialPostBurdenScreen (single-metric post-session burden slider 1–5)
+ * 4) TrialNextStepScreen (re-practice steps, MD3 note field, re-practice / finish actions)
  */
 
 import React from 'react';
 import { motion } from 'motion/react';
 import { OutlinedButton, PrimaryButton, SecondaryButton } from '../common/Buttons';
-import { PostSessionRatingSection } from './trialSessionShared';
 
-export type TrialSessionPhase = 'chat' | 'success' | 'reflection' | 'next_step';
+export type TrialSessionPhase =
+  | 'chat'
+  | 'success'
+  | 'post_mood'
+  | 'post_burden'
+  | 'post_check'
+  | 'next_step';
 
 export interface ParsedDimensionScore {
   dimension: string;
@@ -241,70 +247,173 @@ export const TrialSuccessScreen: React.FC<TrialSuccessScreenProps> = ({
   </motion.div>
 );
 
-export interface TrialReflectionScreenProps {
+interface TrialPostMetricScreenProps {
   trialDay: number;
-  postMood: number;
-  postBurden: number;
-  onPostMoodChange: (value: number) => void;
-  onPostBurdenChange: (value: number) => void;
-  postCheckCompleted: boolean;
-  onOpenPostCheck: () => void;
-  savingRatings?: boolean;
+  metricLabel: string;
+  ariaLabel: string;
+  value: number;
+  min: number;
+  max: number;
+  minLabel: string;
+  maxLabel: string;
+  valueColorClass: string;
+  onValueChange: (value: number) => void;
+  saving?: boolean;
   onSaveAndContinue: () => void;
-  onBack?: () => void;
+  onCancel?: () => void;
 }
 
-export const TrialReflectionScreen: React.FC<TrialReflectionScreenProps> = ({
+const TrialPostMetricScreen: React.FC<TrialPostMetricScreenProps> = ({
   trialDay,
-  postMood,
-  postBurden,
-  onPostMoodChange,
-  onPostBurdenChange,
-  postCheckCompleted,
-  onOpenPostCheck,
-  savingRatings = false,
+  metricLabel,
+  ariaLabel,
+  value,
+  min,
+  max,
+  minLabel,
+  maxLabel,
+  valueColorClass,
+  onValueChange,
+  saving = false,
   onSaveAndContinue,
-  onBack,
-}) => (
-  <motion.div {...SCREEN_ENTER_MOTION} className={SCREEN_SHELL_CLASS}>
-    <div className="flex-1 min-h-0 overflow-y-auto px-5 py-6 space-y-4">
-      <div className="space-y-1">
-        <h2 className="text-xl font-bold text-[var(--md-sys-color-on-surface)]">记录练习后感受</h2>
-        <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
-          请记录本次练习后的即时心情与主观心理负担，并可完成即时体验评估。
-        </p>
+  onCancel,
+}) => {
+  const handleSliderEvent = (e: Event) => {
+    const val = Number((e.target as HTMLInputElement | null)?.value);
+    if (!Number.isNaN(val)) onValueChange(val);
+  };
+
+  return (
+    <motion.div {...SCREEN_ENTER_MOTION} className={SCREEN_SHELL_CLASS}>
+      {onCancel && (
+        <header className="shrink-0 px-2 pt-3 flex items-center">
+          <md-icon-button
+            aria-label="返回训练中心"
+            disabled={saving}
+            onClick={onCancel}
+          >
+            <md-icon>arrow_back</md-icon>
+          </md-icon-button>
+        </header>
+      )}
+
+      <div className="flex-1 min-h-0 overflow-y-auto px-5 py-6 space-y-6">
+        <div className="space-y-1">
+          <h2 className="text-xl font-bold text-[var(--md-sys-color-on-surface)]">
+            记录练习后感受
+          </h2>
+          <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+            第 {trialDay} 天
+          </p>
+        </div>
+
+        <div className="rounded-2xl bg-[var(--md-sys-color-surface-container-low)] p-4 space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-medium text-[var(--md-sys-color-on-surface)]">
+              {metricLabel}
+            </span>
+            <span className={`font-mono font-bold ${valueColorClass}`}>
+              {value} / {max}
+            </span>
+          </div>
+          <md-slider
+            aria-label={ariaLabel}
+            min={min}
+            max={max}
+            step={1}
+            value={value}
+            labeled
+            ticks
+            className="w-full"
+            onInput={handleSliderEvent}
+            onChange={handleSliderEvent}
+          />
+          <div className="flex justify-between text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+            <span>{minLabel}</span>
+            <span>{maxLabel}</span>
+          </div>
+        </div>
       </div>
 
-      <PostSessionRatingSection
-        trialDay={trialDay}
-        postMood={postMood}
-        postBurden={postBurden}
-        onPostMoodChange={onPostMoodChange}
-        onPostBurdenChange={onPostBurdenChange}
-        postCheckCompleted={postCheckCompleted}
-        onOpenPostCheck={onOpenPostCheck}
-        showSaveRatingsButton={false}
-      />
-    </div>
-
-    <div className="shrink-0 px-5 pb-6 pt-3 space-y-2.5">
-      <PrimaryButton
-        label={savingRatings ? '保存中...' : '保存并继续'}
-        icon="arrow_forward"
-        className="w-full h-12 min-h-[48px] rounded-full text-sm font-semibold"
-        disabled={savingRatings}
-        onClick={onSaveAndContinue}
-      />
-      {onBack && (
-        <OutlinedButton
-          label="返回训练中心"
-          className="w-full h-11 min-h-[44px] rounded-full text-sm"
-          disabled={savingRatings}
-          onClick={onBack}
+      <div className="shrink-0 px-5 pb-6 pt-3">
+        <PrimaryButton
+          label={saving ? '保存中...' : '保存并继续'}
+          icon="arrow_forward"
+          className="w-full h-12 min-h-[48px] rounded-full text-sm font-semibold"
+          disabled={saving}
+          onClick={onSaveAndContinue}
         />
-      )}
-    </div>
-  </motion.div>
+      </div>
+    </motion.div>
+  );
+};
+
+export interface TrialPostMoodScreenProps {
+  trialDay: number;
+  postMood: number;
+  onPostMoodChange: (value: number) => void;
+  saving?: boolean;
+  onSaveAndContinue: () => void;
+  onCancel?: () => void;
+}
+
+export const TrialPostMoodScreen: React.FC<TrialPostMoodScreenProps> = ({
+  trialDay,
+  postMood,
+  onPostMoodChange,
+  saving = false,
+  onSaveAndContinue,
+  onCancel,
+}) => (
+  <TrialPostMetricScreen
+    trialDay={trialDay}
+    metricLabel="练习后心情评分（0–10）"
+    ariaLabel="练习后心情评分"
+    value={postMood}
+    min={0}
+    max={10}
+    minLabel="0 = 很差"
+    maxLabel="10 = 很好"
+    valueColorClass="text-[var(--md-sys-color-primary)]"
+    onValueChange={onPostMoodChange}
+    saving={saving}
+    onSaveAndContinue={onSaveAndContinue}
+    onCancel={onCancel}
+  />
+);
+
+export interface TrialPostBurdenScreenProps {
+  trialDay: number;
+  postBurden: number;
+  onPostBurdenChange: (value: number) => void;
+  saving?: boolean;
+  onSaveAndContinue: () => void;
+  onCancel?: () => void;
+}
+
+export const TrialPostBurdenScreen: React.FC<TrialPostBurdenScreenProps> = ({
+  trialDay,
+  postBurden,
+  onPostBurdenChange,
+  saving = false,
+  onSaveAndContinue,
+  onCancel,
+}) => (
+  <TrialPostMetricScreen
+    trialDay={trialDay}
+    metricLabel="主观心理负担（1–5）"
+    ariaLabel="主观心理负担"
+    value={postBurden}
+    min={1}
+    max={5}
+    minLabel="1 = 几乎无负担"
+    maxLabel="5 = 负担很重"
+    valueColorClass="text-[var(--md-sys-color-tertiary)]"
+    onValueChange={onPostBurdenChange}
+    saving={saving}
+    onSaveAndContinue={onSaveAndContinue}
+    onCancel={onCancel}
+  />
 );
 
 export interface TrialNextStepScreenProps {

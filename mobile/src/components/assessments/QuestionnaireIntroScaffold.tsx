@@ -7,6 +7,7 @@ export interface QuestionnaireIntroScaffoldProps {
   totalQuestions: number;
   hasExistingDraft?: boolean;
   answeredCount?: number;
+  hideBackButton?: boolean;
   onStart: () => void;
   onClose: () => void;
 }
@@ -16,6 +17,7 @@ export const QuestionnaireIntroScaffold: React.FC<QuestionnaireIntroScaffoldProp
   totalQuestions,
   hasExistingDraft = false,
   answeredCount = 0,
+  hideBackButton = false,
   onStart,
   onClose,
 }) => {
@@ -54,9 +56,11 @@ export const QuestionnaireIntroScaffold: React.FC<QuestionnaireIntroScaffoldProp
       <header className="shrink-0 w-full bg-[var(--md-sys-color-surface-container-low)]">
         <div className="w-full px-4 sm:px-8 py-2.5 flex items-center">
           <div className="flex items-center gap-2 min-w-0">
-            <md-icon-button onClick={onClose} aria-label="返回测评列表">
-              <md-icon>arrow_back</md-icon>
-            </md-icon-button>
+            {!hideBackButton && (
+              <md-icon-button onClick={onClose} aria-label="返回测评列表">
+                <md-icon>arrow_back</md-icon>
+              </md-icon-button>
+            )}
             <span className="text-sm font-semibold text-[var(--md-sys-color-on-surface-variant)] truncate">
               问卷前指导
             </span>

@@ -4,7 +4,8 @@ import {
   MistReportCard,
   parseMistReport,
   TrialNextStepScreen,
-  TrialReflectionScreen,
+  TrialPostBurdenScreen,
+  TrialPostMoodScreen,
   TrialSessionPhase,
   TrialSuccessScreen,
 } from './TrialPostSessionFlow';
@@ -204,8 +205,15 @@ describe('MistReportCard', () => {
 describe('TrialSuccessScreen', () => {
   it('centers the hero vertically when no children are provided and triggers onContinue', () => {
     const onContinue = vi.fn();
-    const phases: TrialSessionPhase[] = ['chat', 'success', 'reflection', 'next_step'];
-    expect(phases).toHaveLength(4);
+    const phases: TrialSessionPhase[] = [
+      'chat',
+      'success',
+      'post_mood',
+      'post_burden',
+      'post_check',
+      'next_step',
+    ];
+    expect(phases).toHaveLength(6);
 
     const { container } = render(
       <TrialSuccessScreen
@@ -257,48 +265,63 @@ describe('TrialSuccessScreen', () => {
   });
 });
 
-describe('TrialReflectionScreen', () => {
-  it('renders rating section without duplicate save button and calls onSaveAndContinue', () => {
+describe('TrialPostMoodScreen', () => {
+  it('renders only the mood metric without header or exit button when onCancel is omitted', () => {
     const onPostMoodChange = vi.fn();
-    const onPostBurdenChange = vi.fn();
-    const onOpenPostCheck = vi.fn();
     const onSaveAndContinue = vi.fn();
 
-    render(
-      <TrialReflectionScreen
+    const { container } = render(
+      <TrialPostMoodScreen
         trialDay={4}
         postMood={7}
-        postBurden={2}
         onPostMoodChange={onPostMoodChange}
-        onPostBurdenChange={onPostBurdenChange}
-        postCheckCompleted={false}
-        onOpenPostCheck={onOpenPostCheck}
         onSaveAndContinue={onSaveAndContinue}
       />
     );
 
     expect(screen.getByRole('heading', { level: 2, name: '记录练习后感受' })).toBeDefined();
-    expect(screen.getByText('练习后即时心情与负担记录（第 4 天）')).toBeDefined();
-    expect(screen.queryByText('保存心情与负担评分')).toBeNull();
+    expect(screen.getByText(/第 4 天/)).toBeDefined();
+    expect(screen.getByText('练习后心情评分（0–10）')).toBeDefined();
+    expect(screen.getByText('7 / 10')).toBeDefined();
+    expect(screen.getByText('0 = 很差')).toBeDefined();
+    expect(screen.getByText('10 = 很好')).toBeDefined();
 
-    fireEvent.click(screen.getByText('填写干预后即时体验评估'));
-    expect(onOpenPostCheck).toHaveBeenCalledTimes(1);
+    // Must NOT render burden metric, post-check trigger, header, or back button
+    expect(screen.queryByText(/主观心理负担/)).toBeNull();
+    expect(screen.queryByText(/填写干预后即时体验评估/)).toBeNull();
+    expect(screen.queryByText('返回训练中心')).toBeNull();
+    expect(container.querySelector('header')).toBeNull();
+    expect(container.querySelectorAll('input, textarea, select')).toHaveLength(0);
+
+    const slider = container.querySelector('md-slider') as (HTMLElement & { value?: number }) | null;
+    expect(slider).not.toBeNull();
+    expect(slider?.getAttribute('aria-label')).toBe('练习后心情评分');
+    expect(slider?.getAttribute('min')).toBe('0');
+    expect(slider?.getAttribute('max')).toBe('10');
+    expect(slider?.getAttribute('step')).toBe('1');
+    expect(slider?.getAttribute('value')).toBe('7');
+    expect(slider?.hasAttribute('labeled')).toBe(true);
+    expect(slider?.hasAttribute('ticks')).toBe(true);
+
+    slider!.value = 9;
+    fireEvent(slider!, new Event('input', { bubbles: true, composed: true }));
+    expect(onPostMoodChange).toHaveBeenLastCalledWith(9);
+
+    slider!.value = 3;
+    fireEvent(slider!, new Event('change', { bubbles: true, composed: true }));
+    expect(onPostMoodChange).toHaveBeenLastCalledWith(3);
 
     fireEvent.click(screen.getByText('保存并继续'));
     expect(onSaveAndContinue).toHaveBeenCalledTimes(1);
   });
 
-  it('disables the save-and-continue button and shows saving text while savingRatings is true', () => {
+  it('disables the save button and shows saving text when saving is true', () => {
     render(
-      <TrialReflectionScreen
+      <TrialPostMoodScreen
         trialDay={2}
         postMood={5}
-        postBurden={3}
         onPostMoodChange={vi.fn()}
-        onPostBurdenChange={vi.fn()}
-        postCheckCompleted={true}
-        onOpenPostCheck={vi.fn()}
-        savingRatings={true}
+        saving={true}
         onSaveAndContinue={vi.fn()}
       />
     );
@@ -306,48 +329,142 @@ describe('TrialReflectionScreen', () => {
     const saveBtn = screen.getByText('保存中...').closest('md-filled-button');
     expect(saveBtn).not.toBeNull();
     expect(saveBtn?.hasAttribute('disabled')).toBe(true);
-    expect(screen.getByText('已完成即时体验问卷')).toBeDefined();
   });
 
-  it('renders 返回训练中心 below 保存并继续 when onBack is provided without adding a header', () => {
-    const onBack = vi.fn();
+  it('renders an arrow_back header button when onCancel is provided and disables it while saving', () => {
+    const onCancel = vi.fn();
     const { container, rerender } = render(
-      <TrialReflectionScreen
+      <TrialPostMoodScreen
         trialDay={2}
         postMood={5}
-        postBurden={3}
         onPostMoodChange={vi.fn()}
-        onPostBurdenChange={vi.fn()}
-        postCheckCompleted={false}
-        onOpenPostCheck={vi.fn()}
         onSaveAndContinue={vi.fn()}
-        onBack={onBack}
+        onCancel={onCancel}
       />
     );
 
-    expect(container.querySelector('header')).toBeNull();
-    const backBtn = screen.getByText('返回训练中心').closest('md-outlined-button');
+    expect(container.querySelector('header')).not.toBeNull();
+    const backBtn = screen.getByLabelText('返回训练中心').closest('md-icon-button');
     expect(backBtn).not.toBeNull();
+    expect(backBtn?.textContent?.trim()).toBe('arrow_back');
     expect(backBtn?.hasAttribute('disabled')).toBe(false);
     fireEvent.click(backBtn!);
-    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(onCancel).toHaveBeenCalledTimes(1);
 
     rerender(
-      <TrialReflectionScreen
+      <TrialPostMoodScreen
         trialDay={2}
         postMood={5}
-        postBurden={3}
         onPostMoodChange={vi.fn()}
-        onPostBurdenChange={vi.fn()}
-        postCheckCompleted={false}
-        onOpenPostCheck={vi.fn()}
-        savingRatings={true}
+        saving={true}
         onSaveAndContinue={vi.fn()}
-        onBack={onBack}
+        onCancel={onCancel}
       />
     );
     expect(
-      screen.getByText('返回训练中心').closest('md-outlined-button')?.hasAttribute('disabled')
+      screen.getByLabelText('返回训练中心').closest('md-icon-button')?.hasAttribute('disabled')
+    ).toBe(true);
+  });
+});
+
+describe('TrialPostBurdenScreen', () => {
+  it('renders only the burden metric without header or exit button when onCancel is omitted', () => {
+    const onPostBurdenChange = vi.fn();
+    const onSaveAndContinue = vi.fn();
+
+    const { container } = render(
+      <TrialPostBurdenScreen
+        trialDay={4}
+        postBurden={2}
+        onPostBurdenChange={onPostBurdenChange}
+        onSaveAndContinue={onSaveAndContinue}
+      />
+    );
+
+    expect(screen.getByRole('heading', { level: 2, name: '记录练习后感受' })).toBeDefined();
+    expect(screen.getByText(/第 4 天/)).toBeDefined();
+    expect(screen.getByText('主观心理负担（1–5）')).toBeDefined();
+    expect(screen.getByText('2 / 5')).toBeDefined();
+    expect(screen.getByText('1 = 几乎无负担')).toBeDefined();
+    expect(screen.getByText('5 = 负担很重')).toBeDefined();
+
+    // Must NOT render mood metric, post-check trigger, header, or back button
+    expect(screen.queryByText(/练习后心情评分/)).toBeNull();
+    expect(screen.queryByText(/填写干预后即时体验评估/)).toBeNull();
+    expect(screen.queryByText('返回训练中心')).toBeNull();
+    expect(container.querySelector('header')).toBeNull();
+    expect(container.querySelectorAll('input, textarea, select')).toHaveLength(0);
+
+    const slider = container.querySelector('md-slider') as (HTMLElement & { value?: number }) | null;
+    expect(slider).not.toBeNull();
+    expect(slider?.getAttribute('aria-label')).toBe('主观心理负担');
+    expect(slider?.getAttribute('min')).toBe('1');
+    expect(slider?.getAttribute('max')).toBe('5');
+    expect(slider?.getAttribute('step')).toBe('1');
+    expect(slider?.getAttribute('value')).toBe('2');
+    expect(slider?.hasAttribute('labeled')).toBe(true);
+    expect(slider?.hasAttribute('ticks')).toBe(true);
+
+    slider!.value = 4;
+    fireEvent(slider!, new Event('input', { bubbles: true, composed: true }));
+    expect(onPostBurdenChange).toHaveBeenLastCalledWith(4);
+
+    slider!.value = 1;
+    fireEvent(slider!, new Event('change', { bubbles: true, composed: true }));
+    expect(onPostBurdenChange).toHaveBeenLastCalledWith(1);
+
+    fireEvent.click(screen.getByText('保存并继续'));
+    expect(onSaveAndContinue).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables the save button and shows saving text when saving is true', () => {
+    render(
+      <TrialPostBurdenScreen
+        trialDay={2}
+        postBurden={3}
+        onPostBurdenChange={vi.fn()}
+        saving={true}
+        onSaveAndContinue={vi.fn()}
+      />
+    );
+
+    const saveBtn = screen.getByText('保存中...').closest('md-filled-button');
+    expect(saveBtn).not.toBeNull();
+    expect(saveBtn?.hasAttribute('disabled')).toBe(true);
+  });
+
+  it('renders an arrow_back header button when onCancel is provided and disables it while saving', () => {
+    const onCancel = vi.fn();
+    const { container, rerender } = render(
+      <TrialPostBurdenScreen
+        trialDay={2}
+        postBurden={3}
+        onPostBurdenChange={vi.fn()}
+        onSaveAndContinue={vi.fn()}
+        onCancel={onCancel}
+      />
+    );
+
+    expect(container.querySelector('header')).not.toBeNull();
+    const backBtn = screen.getByLabelText('返回训练中心').closest('md-icon-button');
+    expect(backBtn).not.toBeNull();
+    expect(backBtn?.textContent?.trim()).toBe('arrow_back');
+    expect(backBtn?.hasAttribute('disabled')).toBe(false);
+    fireEvent.click(backBtn!);
+    expect(onCancel).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <TrialPostBurdenScreen
+        trialDay={2}
+        postBurden={3}
+        onPostBurdenChange={vi.fn()}
+        saving={true}
+        onSaveAndContinue={vi.fn()}
+        onCancel={onCancel}
+      />
+    );
+    expect(
+      screen.getByLabelText('返回训练中心').closest('md-icon-button')?.hasAttribute('disabled')
     ).toBe(true);
   });
 });

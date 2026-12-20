@@ -605,6 +605,7 @@ export interface TrialTimelinePracticeSlotDto {
   fixedChecklist?: string[];
   unlocked: boolean;
   session?: TrialPracticeSessionDto | null;
+  postSessionAssessment?: TrialTimelineAssessmentStatusDto | null;
 }
 
 export interface TrialTimelineBehavioralTaskSlotDto {
