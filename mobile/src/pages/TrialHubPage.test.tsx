@@ -573,7 +573,8 @@ describe('TrialHubPage', () => {
     expectTaskIconInheritsOnColor(endpointTaskRow, '开始任务', 'md-filled-tonal-button');
   });
 
-  it('renders onboarding gate container borderless with assessment-matched rounded-2xl corners and hides study info row without assignment', async () => {
+  it('renders flattened onboarding gate with GroupedInfoList rows, hides daily check and study info when not randomized', async () => {
+    const onNavigateToAssessments = vi.fn();
     (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
       ...randomizedTimeline,
       studyCode: null,
@@ -587,16 +588,75 @@ describe('TrialHubPage', () => {
       baselineAssessments: [],
       endpointAssessments: [],
     });
-    (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
+    (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...pendingOnboarding,
+      consentAccepted: true,
+      baselineCovariatesCompleted: false,
+      day1BehavioralTaskCompleted: false,
+    });
 
-    render(<TrialHubPage />);
+    render(<TrialHubPage onNavigateToAssessments={onNavigateToAssessments} />);
 
     const onboardingSection = await screen.findByLabelText('尚未完成入组引导');
-    expectAssessmentCardStyle(onboardingSection);
+    expect(onboardingSection.className).toContain('space-y-3');
+    expect(onboardingSection.className).not.toContain('bg-[var(--md-sys-color-surface-container-low)]');
+    expect(onboardingSection.className).not.toContain('rounded-2xl');
+
+    const heading = within(onboardingSection).getByRole('heading', {
+      name: '尚未完成入组与随机分组',
+    });
+    expect(heading.className).toContain('text-3xl');
+    expect(heading.className).toContain('font-normal');
+    expect(heading.className).toContain('font-[family-name:var(--md-ref-typeface-brand)]');
+
+    expect(
+      within(onboardingSection).getByText(
+        '请先完成知情同意、LSAS-SR 筛查、基线问卷及第 1 天行为任务，即可随机进入 7 天自主沟通训练日程。'
+      )
+    ).toBeDefined();
+
+    // Daily check & study info are hidden before randomization
+    expect(screen.queryByLabelText('今日每日短测')).toBeNull();
     expect(screen.queryByText('尚未分组')).toBeNull();
+    expect(screen.queryByText(/研究编号/)).toBeNull();
+
+    // Row 1: consent (completed -> disabled OutlinedButton)
+    const consentRow = within(onboardingSection)
+      .getByText('知情同意与筛查')
+      .closest('.grouped-info-row') as HTMLElement;
+    expectPersonalDetailsRowStyle(consentRow, 'rounded-t-[20px] rounded-b-[4px]');
+    expect(consentRow.textContent).toContain('已完成');
+    const consentBtn = consentRow.querySelector('md-outlined-button');
+    expect(consentBtn?.textContent).toContain('已完成');
+    expect(consentBtn?.hasAttribute('disabled')).toBe(true);
+
+    // Row 2: baseline (pending -> enabled PrimaryButton calling onNavigateToAssessments)
+    const baselineRow = within(onboardingSection)
+      .getByText('基线问卷')
+      .closest('.grouped-info-row') as HTMLElement;
+    expectPersonalDetailsRowStyle(baselineRow, 'rounded-[4px]');
+    expect(baselineRow.textContent).toContain('待完成');
+    expectRowButtonDisabled(baselineRow, '去完成', 'md-filled-button', false);
+    fireEvent.click(
+      within(baselineRow).getByText('去完成').closest('md-filled-button') as HTMLElement
+    );
+    expect(onNavigateToAssessments).toHaveBeenCalledTimes(1);
+
+    // Row 3: day 1 behavioral task (pending -> enabled PrimaryButton opening behavioral task modal)
+    const day1Row = within(onboardingSection)
+      .getByText('第 1 天行为任务')
+      .closest('.grouped-info-row') as HTMLElement;
+    expectPersonalDetailsRowStyle(day1Row, 'rounded-t-[4px] rounded-b-[20px]');
+    expect(day1Row.textContent).toContain('待完成');
+    expectRowButtonDisabled(day1Row, '去完成', 'md-filled-button', false);
+    fireEvent.click(
+      within(day1Row).getByText('去完成').closest('md-filled-button') as HTMLElement
+    );
+    expect(await screen.findByText('第 1 天基线行为迁移任务')).toBeDefined();
   });
 
-  it('shows 尚未分组 fallback in the study info row before randomization when studyCode is assigned', async () => {
+  it('hides 尚未分组, 研究编号, and 今日每日短测 before randomization even when studyCode is assigned', async () => {
+    const onNavigateToAssessments = vi.fn();
     (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
       ...randomizedTimeline,
       enrolled: false,
@@ -610,11 +670,101 @@ describe('TrialHubPage', () => {
     });
     (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
 
+    render(<TrialHubPage onNavigateToAssessments={onNavigateToAssessments} />);
+
+    const onboardingSection = await screen.findByLabelText('尚未完成入组引导');
+    expect(screen.queryByText('尚未分组')).toBeNull();
+    expect(screen.queryByText(/研究编号/)).toBeNull();
+    expect(screen.queryByLabelText('今日每日短测')).toBeNull();
+
+    // Consent pending -> clicking calls onNavigateToAssessments
+    const consentRow = within(onboardingSection)
+      .getByText('知情同意与筛查')
+      .closest('.grouped-info-row') as HTMLElement;
+    expect(consentRow.textContent).toContain('待完成');
+    expectRowButtonDisabled(consentRow, '去完成', 'md-filled-button', false);
+    fireEvent.click(
+      within(consentRow).getByText('去完成').closest('md-filled-button') as HTMLElement
+    );
+    expect(onNavigateToAssessments).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses flattened display heading for SCREENED_INELIGIBLE onboarding state', async () => {
+    (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...randomizedTimeline,
+      enrolled: false,
+      candidateStatus: 'SCREENED_INELIGIBLE',
+      trialArm: null,
+      onboardingCompleted: false,
+      practiceSlots: [],
+      behavioralTasks: [],
+      baselineAssessments: [],
+      endpointAssessments: [],
+    });
+    (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...pendingOnboarding,
+      status: 'SCREENED_INELIGIBLE',
+    });
+
     render(<TrialHubPage />);
 
-    const studyRow = (await screen.findByText('尚未分组')).closest('.grouped-info-row');
-    expect(studyRow?.textContent).toContain('尚未分组');
-    expect(screen.getByText('研究编号：STUDY-001')).toBeDefined();
+    const onboardingSection = await screen.findByLabelText('尚未完成入组引导');
+    expect(onboardingSection.className).not.toContain('bg-[var(--md-sys-color-surface-container-low)]');
+    const heading = within(onboardingSection).getByRole('heading', {
+      name: '感谢您完成社交焦虑筛查',
+    });
+    expect(heading.className).toContain('text-3xl');
+    expect(heading.className).toContain('font-normal');
+    expect(heading.className).toContain('font-[family-name:var(--md-ref-typeface-brand)]');
+    expect(screen.queryByLabelText('今日每日短测')).toBeNull();
+  });
+
+  it('shows retry fallback instead of a blank screen when both timeline and onboarding fail to load', async () => {
+    (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockRejectedValue(
+      new Error('network down')
+    );
+    (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockRejectedValue(
+      new Error('network down')
+    );
+
+    render(<TrialHubPage />);
+
+    expect(await screen.findByText('暂未获取到入组状态，请检查网络后重试。')).toBeDefined();
+    expect(screen.getByText('重新加载')).toBeDefined();
+    expect(screen.queryByLabelText('今日每日短测')).toBeNull();
+  });
+
+  it('disables consent/baseline buttons and shows fallback hint when onNavigateToAssessments is not provided', async () => {
+    (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...randomizedTimeline,
+      studyCode: null,
+      enrolled: false,
+      candidateStatus: 'CONSENTED',
+      trialArm: null,
+      onboardingCompleted: false,
+      practiceSlots: [],
+      behavioralTasks: [],
+      baselineAssessments: [],
+      endpointAssessments: [],
+    });
+    (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
+
+    render(<TrialHubPage />);
+
+    const onboardingSection = await screen.findByLabelText('尚未完成入组引导');
+    const consentRow = within(onboardingSection)
+      .getByText('知情同意与筛查')
+      .closest('.grouped-info-row') as HTMLElement;
+    expectRowButtonDisabled(consentRow, '去完成', 'md-filled-button', true);
+
+    const baselineRow = within(onboardingSection)
+      .getByText('基线问卷')
+      .closest('.grouped-info-row') as HTMLElement;
+    expectRowButtonDisabled(baselineRow, '去完成', 'md-filled-button', true);
+
+    expect(
+      within(onboardingSection).getByText('请切换至底部“问卷测评”标签页继续完成入组流程。')
+    ).toBeDefined();
   });
 
   it('opens TrialIntroScreen on fresh 开始任务 without calling startTrialSession until confirmed, and supports backing out', async () => {

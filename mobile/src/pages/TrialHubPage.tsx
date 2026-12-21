@@ -349,9 +349,73 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
     (t) => t.timepoint === 'ENDPOINT'
   );
   const studyCode = timeline?.studyCode || onboarding?.studyCode || null;
-  const showStudyInfo = isRandomized || Boolean(studyCode);
+  const showStudyInfo = isRandomized;
   const studyTitle = effectiveArm ? ARM_LABELS[effectiveArm] || effectiveArm : '尚未分组';
   const studySubtitle = studyCode ? `研究编号：${studyCode}` : '暂无研究编号';
+
+  const onboardingItems: GroupedInfoItemProps[] = onboarding
+    ? [
+        {
+          id: 'consent',
+          icon: 'fact_check',
+          label: '知情同意与筛查',
+          value: onboarding.consentAccepted ? '已完成' : '待完成',
+          trailing: onboarding.consentAccepted ? (
+            <OutlinedButton
+              label="已完成"
+              className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+              disabled
+            />
+          ) : (
+            <PrimaryButton
+              label="去完成"
+              className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+              disabled={!onNavigateToAssessments}
+              onClick={onNavigateToAssessments}
+            />
+          ),
+        },
+        {
+          id: 'baseline',
+          icon: 'assignment',
+          label: '基线问卷',
+          value: onboarding.baselineCovariatesCompleted ? '已完成' : '待完成',
+          trailing: onboarding.baselineCovariatesCompleted ? (
+            <OutlinedButton
+              label="已完成"
+              className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+              disabled
+            />
+          ) : (
+            <PrimaryButton
+              label="去完成"
+              className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+              disabled={!onNavigateToAssessments}
+              onClick={onNavigateToAssessments}
+            />
+          ),
+        },
+        {
+          id: 'day1Behavioral',
+          icon: 'record_voice_over',
+          label: '第 1 天行为任务',
+          value: onboarding.day1BehavioralTaskCompleted ? '已完成' : '待完成',
+          trailing: onboarding.day1BehavioralTaskCompleted ? (
+            <OutlinedButton
+              label="已完成"
+              className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+              disabled
+            />
+          ) : (
+            <PrimaryButton
+              label="去完成"
+              className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+              onClick={() => setActiveBehavioralTimepoint('BASELINE')}
+            />
+          ),
+        },
+      ]
+    : [];
 
   const baselineItems: GroupedInfoItemProps[] = [];
   if (baselineBehavioral) {
@@ -434,49 +498,51 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
       <h2 className="sr-only">自主训练</h2>
 
       {/* Prominent Daily Short Measure Card */}
-      <section
-        aria-label="今日每日短测"
-        className="rounded-2xl p-4 bg-[var(--md-sys-color-secondary-container)]/50 space-y-3"
-      >
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-4 min-w-0">
-            <span
-              className="material-symbols-outlined text-[22px] text-[var(--md-sys-color-on-surface-variant)] shrink-0"
-              aria-hidden="true"
-            >
-              calendar_month
-            </span>
-            <div className="space-y-0.5 min-w-0">
-              <h4 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
-                今日心情与沟通记录
-              </h4>
-              <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                每日短测（共4道题，约30秒）
-              </p>
+      {!loading && isRandomized && (
+        <section
+          aria-label="今日每日短测"
+          className="rounded-2xl p-4 bg-[var(--md-sys-color-secondary-container)]/50 space-y-3"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-4 min-w-0">
+              <span
+                className="material-symbols-outlined text-[22px] text-[var(--md-sys-color-on-surface-variant)] shrink-0"
+                aria-hidden="true"
+              >
+                calendar_month
+              </span>
+              <div className="space-y-0.5 min-w-0">
+                <h4 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+                  今日心情与沟通记录
+                </h4>
+                <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                  每日短测（共4道题，约30秒）
+                </p>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          {isTodayCompleted ? (
-            <OutlinedButton
-              label="查看记录"
-              className="h-10 min-h-[40px] px-4 text-xs font-medium rounded-full opacity-80"
-              onClick={() => setDailyMeasureOpen(true)}
-            />
-          ) : (
-            <PrimaryButton
-              label="开始填写"
-              icon="edit_note"
-              className="h-10 min-h-[40px] px-4 text-xs font-medium rounded-full"
-              iconSize="18px"
-              onClick={() => setDailyMeasureOpen(true)}
-            />
-          )}
-        </div>
-      </section>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {isTodayCompleted ? (
+              <OutlinedButton
+                label="查看记录"
+                className="h-10 min-h-[40px] px-4 text-xs font-medium rounded-full opacity-80"
+                onClick={() => setDailyMeasureOpen(true)}
+              />
+            ) : (
+              <PrimaryButton
+                label="开始填写"
+                icon="edit_note"
+                className="h-10 min-h-[40px] px-4 text-xs font-medium rounded-full"
+                iconSize="18px"
+                onClick={() => setDailyMeasureOpen(true)}
+              />
+            )}
+          </div>
+        </section>
+      )}
 
-      {showStudyInfo && (
+      {!loading && showStudyInfo && (
         <GroupedInfoList
           items={[
             {
@@ -514,56 +580,47 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
         </div>
       )}
 
+      {!loading && !loadError && !isRandomized && !onboarding && (
+        <div className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface-variant)] space-y-2 text-xs">
+          <p>暂未获取到入组状态，请检查网络后重试。</p>
+          <OutlinedButton
+            label="重新加载"
+            icon="refresh"
+            className="h-9 min-h-[36px] px-4 text-xs rounded-full"
+            onClick={() => void refreshData()}
+          />
+        </div>
+      )}
+
       {/* Not Yet Randomized Onboarding CTA */}
       {!loading && onboarding && !isRandomized && (
-        <section
-          aria-label="尚未完成入组引导"
-          className="rounded-2xl p-5 bg-[var(--md-sys-color-surface-container-low)] space-y-3"
-        >
+        <section aria-label="尚未完成入组引导" className="space-y-3">
           {onboarding.status === 'SCREENED_INELIGIBLE' ? (
             <>
-              <h4 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+              <h3 className="text-3xl font-normal tracking-tight font-[family-name:var(--md-ref-typeface-brand)] text-[var(--md-sys-color-on-surface)]">
                 感谢您完成社交焦虑筛查
-              </h4>
+              </h3>
               <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
                 您当前的筛查得分未达到本次 7 天强化训练入组阈值，感谢您的热心参与！您仍可在“问卷测评”与“就医转诊”中使用学校心理支持服务。
               </p>
             </>
           ) : (
             <>
-              <h4 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+              <h3 className="text-3xl font-normal tracking-tight font-[family-name:var(--md-ref-typeface-brand)] text-[var(--md-sys-color-on-surface)]">
                 尚未完成入组与随机分组
-              </h4>
+              </h3>
               <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
                 请先完成知情同意、LSAS-SR 筛查、基线问卷及第 1 天行为任务，即可随机进入 7 天自主沟通训练日程。
               </p>
 
-              <div className="flex flex-wrap gap-1.5 text-[11px]">
-                <span className="px-2.5 py-1 rounded-full bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)]/50">
-                  知情同意：{onboarding.consentAccepted ? '已完成' : '待完成'}
-                </span>
-                <span className="px-2.5 py-1 rounded-full bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)]/50">
-                  基线问卷：{onboarding.baselineCovariatesCompleted ? '已完成' : '待完成'}
-                </span>
-                <span className="px-2.5 py-1 rounded-full bg-[var(--md-sys-color-surface)] border border-[var(--md-sys-color-outline-variant)]/50">
-                  第1天任务：{onboarding.day1BehavioralTaskCompleted ? '已完成' : '待完成'}
-                </span>
-              </div>
+              <GroupedInfoList items={onboardingItems} />
 
-              {onNavigateToAssessments ? (
-                <PrimaryButton
-                  label="前往完成入组流程"
-                  icon="arrow_forward"
-                  trailingIcon
-                  className="h-10 min-h-[40px] px-4 text-xs rounded-full"
-                  iconSize="18px"
-                  onClick={onNavigateToAssessments}
-                />
-              ) : (
-                <p className="text-xs font-medium text-[var(--md-sys-color-primary)]">
-                  请切换至底部“问卷测评”标签页继续完成入组流程。
-                </p>
-              )}
+              {!onNavigateToAssessments &&
+                (!onboarding.consentAccepted || !onboarding.baselineCovariatesCompleted) && (
+                  <p className="text-xs font-medium text-[var(--md-sys-color-primary)]">
+                    请切换至底部“问卷测评”标签页继续完成入组流程。
+                  </p>
+                )}
             </>
           )}
         </section>

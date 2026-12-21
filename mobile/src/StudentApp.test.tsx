@@ -201,37 +201,58 @@ describe('StudentApp', () => {
   });
 
   it('switches between 问卷测评, 自主训练, 就医转诊, and 消息通知 tabs', async () => {
-    renderWithProviders({});
+    const timelineSpy = vi.spyOn(intakeApi, 'getTrialTimeline').mockResolvedValue({
+      enrolled: true,
+      studyCode: 'STUDY-001',
+      candidateStatus: 'ACTIVE',
+      trialArm: 'MIST',
+      currentTrialDay: 2,
+      strictDayLock: false,
+      endpointUnlocked: false,
+      onboardingCompleted: true,
+      dailyMeasuresCompleted: 0,
+      dailyMeasuresAssigned: 0,
+      practiceSlots: [],
+      behavioralTasks: [],
+      baselineAssessments: [],
+      endpointAssessments: [],
+    });
 
-    const tabs = document.querySelectorAll('md-navigation-tab');
+    try {
+      renderWithProviders({});
 
-    // Click on 自主训练 tab
-    fireEvent.click(tabs[1]);
-    await screen.findByText('中南大学 · 自主训练');
-    const header = document.querySelector('header')!;
-    expect(within(header).getByRole('heading', { level: 1 }).textContent).toBe(
-      'MIST 7天社交沟通训练'
-    );
-    const main = document.querySelector('main')!;
-    expect(within(main).queryByText('MIST 7天社交沟通训练')).toBeNull();
-    const dailyMeasureSection = screen.getByLabelText('今日每日短测');
-    expect(dailyMeasureSection.className).toContain('rounded-2xl');
-    expect(dailyMeasureSection.className).not.toContain('border');
+      const tabs = document.querySelectorAll('md-navigation-tab');
 
-    // Click on 就医转诊 tab
-    fireEvent.click(tabs[2]);
-    await screen.findByText('中南大学 · 医疗转诊');
-    expect(screen.getByText('转诊待排诊')).toBeDefined();
+      // Click on 自主训练 tab
+      fireEvent.click(tabs[1]);
+      await screen.findByText('中南大学 · 自主训练');
+      const header = document.querySelector('header')!;
+      expect(within(header).getByRole('heading', { level: 1 }).textContent).toBe(
+        'MIST 7天社交沟通训练'
+      );
+      const main = document.querySelector('main')!;
+      expect(within(main).queryByText('MIST 7天社交沟通训练')).toBeNull();
+      const dailyMeasureSection = await screen.findByLabelText('今日每日短测');
+      expect(dailyMeasureSection.className).toContain('rounded-2xl');
+      expect(dailyMeasureSection.className).not.toContain('border');
 
-    // Click on 消息通知 tab
-    fireEvent.click(tabs[3]);
-    await screen.findByText('中南大学 · 消息通知');
-    expect(screen.getByText('暂无消息通知')).toBeDefined();
+      // Click on 就医转诊 tab
+      fireEvent.click(tabs[2]);
+      await screen.findByText('中南大学 · 医疗转诊');
+      expect(screen.getByText('转诊待排诊')).toBeDefined();
 
-    // Click back to 问卷测评 tab
-    fireEvent.click(tabs[0]);
-    await screen.findByText('中南大学 · 心理普查');
-    expect(screen.getByText('中南大学学生心身健康综合调查问卷')).toBeDefined();
+      // Click on 消息通知 tab
+      fireEvent.click(tabs[3]);
+      await screen.findByText('中南大学 · 消息通知');
+      expect(screen.getByText('暂无消息通知')).toBeDefined();
+
+      // Click back to 问卷测评 tab
+      fireEvent.click(tabs[0]);
+      await screen.findByText('中南大学 · 心理普查');
+      expect(screen.getByText('中南大学学生心身健康综合调查问卷')).toBeDefined();
+    } finally {
+      timelineSpy.mockRestore();
+    }
   });
 
   it('shows circular 人工求助 top-bar icon button next to theme toggle on 自主训练 tab and opens fullscreen help page', async () => {
@@ -391,17 +412,38 @@ describe('StudentApp', () => {
       }
     );
 
-    const tabs = document.querySelectorAll('md-navigation-tab');
-    fireEvent.click(tabs[3]);
-    await screen.findByText('中南大学 · 消息通知');
+    const timelineSpy = vi.spyOn(intakeApi, 'getTrialTimeline').mockResolvedValue({
+      enrolled: true,
+      studyCode: 'STUDY-001',
+      candidateStatus: 'ACTIVE',
+      trialArm: 'MIST',
+      currentTrialDay: 2,
+      strictDayLock: false,
+      endpointUnlocked: false,
+      onboardingCompleted: true,
+      dailyMeasuresCompleted: 0,
+      dailyMeasuresAssigned: 0,
+      practiceSlots: [],
+      behavioralTasks: [],
+      baselineAssessments: [],
+      endpointAssessments: [],
+    });
 
-    fireEvent.click(screen.getByText('去填写今日记录'));
-    await screen.findByText('中南大学 · 自主训练');
-    expect(screen.getByText('每日短测（共4道题，约30秒）')).toBeDefined();
-    const dailyMeasurePage = await screen.findByRole('dialog', { name: '每日短测记录' });
-    expect(dailyMeasurePage.className).toContain('fixed');
-    expect(dailyMeasurePage.className).toContain('inset-0');
-    expect(dailyMeasurePage.className).toContain('z-50');
+    try {
+      const tabs = document.querySelectorAll('md-navigation-tab');
+      fireEvent.click(tabs[3]);
+      await screen.findByText('中南大学 · 消息通知');
+
+      fireEvent.click(screen.getByText('去填写今日记录'));
+      await screen.findByText('中南大学 · 自主训练');
+      expect(await screen.findByText('每日短测（共4道题，约30秒）')).toBeDefined();
+      const dailyMeasurePage = await screen.findByRole('dialog', { name: '每日短测记录' });
+      expect(dailyMeasurePage.className).toContain('fixed');
+      expect(dailyMeasurePage.className).toContain('inset-0');
+      expect(dailyMeasurePage.className).toContain('z-50');
+    } finally {
+      timelineSpy.mockRestore();
+    }
   });
 
   it('synchronizes top bar headline dynamically based on active tab', async () => {
