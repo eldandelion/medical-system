@@ -1397,4 +1397,15 @@ describe('MistTrainingWorkspace', () => {
     fireEvent.click(chips[0]);
     expect((screen.getByLabelText('您的练习反思') as HTMLInputElement).value).toBe('第一轮示例句');
   });
+
+  it('renders the paused banner after the dialogue section in DOM order', () => {
+    renderWorkspace({ ...baseSession, state: 'PAUSED' });
+
+    const dialogueSection = screen.getByLabelText('情景对话记录');
+    const banner = screen.getByText('当前练习已暂停，点击上方“继续”可恢复对话。');
+
+    expect(
+      dialogueSection.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).not.toBe(0);
+  });
 });

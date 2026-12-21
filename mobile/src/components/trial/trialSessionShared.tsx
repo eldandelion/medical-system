@@ -811,6 +811,7 @@ export const PracticeSessionHeader: React.FC<PracticeSessionHeaderProps> = ({
                 onClick={() => onStateAction('RESUME')}
                 style={
                   {
+                    '--md-filled-icon-button-container-shape': '10px',
                     '--md-filled-icon-button-container-color': 'var(--md-sys-color-tertiary)',
                     '--md-filled-icon-button-icon-color': 'var(--md-sys-color-on-tertiary)',
                     '--md-filled-icon-button-container-width': '36px',
@@ -819,7 +820,7 @@ export const PracticeSessionHeader: React.FC<PracticeSessionHeaderProps> = ({
                   } as React.CSSProperties
                 }
               >
-                <md-icon>play_arrow</md-icon>
+                <md-icon className="filled">play_arrow</md-icon>
               </md-filled-icon-button>
             ) : null}
 

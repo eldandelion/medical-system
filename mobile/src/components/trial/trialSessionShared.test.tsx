@@ -1278,6 +1278,10 @@ describe('PracticeSessionHeader', () => {
     expect(resumeBtn).not.toBeNull();
     expect(resumeBtn.getAttribute('title')).toBe('继续');
     expect(resumeBtn.querySelector('md-icon')?.textContent).toBe('play_arrow');
+    expect(resumeBtn.querySelector('md-icon')?.classList.contains('filled')).toBe(true);
+    expect(resumeBtn.style.getPropertyValue('--md-filled-icon-button-container-shape')).toBe(
+      '10px'
+    );
     expect(resumeBtn.style.getPropertyValue('--md-filled-icon-button-container-color')).toBe(
       'var(--md-sys-color-tertiary)'
     );

@@ -563,12 +563,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
 
           <TrialChatScrollArea scrollKey={chatScrollKey} endAnchorRef={chatEndRef}>
             <div className="max-w-md mx-auto flex flex-col gap-3 pb-8">
-              {/* Paused / Terminal Banner */}
-              {session.state === 'PAUSED' && (
-                <div className="rounded-2xl p-3.5 bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-xs font-medium flex items-center justify-between gap-2">
-                  <span>当前练习已暂停，点击上方“继续”可恢复对话。</span>
-                </div>
-              )}
+              {/* Terminal Banner */}
               {isTerminal && (
                 <div className="rounded-2xl p-3.5 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] text-xs font-medium">
                   本次练习已{session.state === 'SKIPPED' ? '跳过' : '结束'}。您仍可返回训练中心查看其他日程或提交人工求助。
@@ -669,6 +664,12 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
                     </div>
                   )}
                 </section>
+
+                {session.state === 'PAUSED' && (
+                  <div className="mt-3 rounded-2xl p-3.5 bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-xs font-medium flex items-center justify-between gap-2">
+                    <span>当前练习已暂停，点击上方“继续”可恢复对话。</span>
+                  </div>
+                )}
 
                 <div ref={chatEndRef} aria-hidden="true" className="h-0" />
               </div>
