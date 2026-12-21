@@ -83,6 +83,9 @@ body {
   --md-sys-color-outline-variant: rgb(202 196 208);
   --md-sys-color-shadow: rgb(0 0 0);
   --md-sys-color-scrim: rgb(0 0 0);
+  --md-sys-color-inverse-surface: rgb(50 47 53);
+  --md-sys-color-inverse-on-surface: rgb(245 239 247);
+  --md-sys-color-inverse-primary: rgb(208 188 254);
   --md-sys-color-surface-dim: rgb(222 216 225);
   --md-sys-color-surface-bright: rgb(254 247 255);
   --md-sys-color-surface-container-lowest: rgb(255 255 255);

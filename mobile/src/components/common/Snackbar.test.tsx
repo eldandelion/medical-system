@@ -1,4 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { Snackbar } from './Snackbar';
 
@@ -56,5 +58,17 @@ describe('Snackbar', () => {
 
     fireEvent.click(screen.getByText('前往登录'));
     expect(actionSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('defines inverse surface tokens in light theme CSS so default snackbar is opaque', () => {
+    const cssPath = resolve(__dirname, '../../index.css');
+    const css = readFileSync(cssPath, 'utf-8');
+    const lightBlockMatch = css.match(/:root,\s*\.light\s*\{([\s\S]*?)\}/);
+    expect(lightBlockMatch).not.toBeNull();
+    const lightBlock = lightBlockMatch![1];
+
+    expect(lightBlock).toContain('--md-sys-color-inverse-surface:');
+    expect(lightBlock).toContain('--md-sys-color-inverse-on-surface:');
+    expect(lightBlock).toContain('--md-sys-color-inverse-primary:');
   });
 });
