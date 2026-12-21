@@ -38,7 +38,7 @@ describe('QuestionnaireIntroScaffold', () => {
     const handleStart = vi.fn();
     const handleClose = vi.fn();
 
-    render(
+    const { container } = render(
       <QuestionnaireIntroScaffold
         scale={mockScale}
         totalQuestions={2}
@@ -54,7 +54,23 @@ describe('QuestionnaireIntroScaffold', () => {
     expect(screen.queryByText('作答指导语')).toBeNull();
     expect(screen.queryByText('隐私加密')).toBeNull();
 
-    // Intro cards
+    // Transparent top header bar
+    const header = container.querySelector('header');
+    expect(header).not.toBeNull();
+    expect(header?.className).toContain('bg-transparent');
+    expect(header?.className).not.toContain('bg-[var(--md-sys-color-surface-container-low)]');
+
+    // GroupedInfoList style matching training consent screen
+    const rows = container.querySelectorAll('.grouped-info-row');
+    expect(rows.length).toBe(3);
+    expect(rows[0].className).toContain('rounded-t-[20px]');
+    expect(rows[0].className).toContain('rounded-b-[4px]');
+    expect(rows[0].className).toContain('items-start');
+    expect(rows[1].className).toContain('rounded-[4px]');
+    expect(rows[2].className).toContain('rounded-t-[4px]');
+    expect(rows[2].className).toContain('rounded-b-[20px]');
+
+    // Intro cards content
     expect(screen.getByText('评估内容')).toBeDefined();
     expect(screen.getByText('本量表共包含 9 道题目，用于了解您近期的情绪状态。')).toBeDefined();
     expect(screen.getByText('客观作答')).toBeDefined();

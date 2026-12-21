@@ -548,4 +548,32 @@ describe('TrialOnboardingWizard', () => {
     expect(continueBtn).not.toBeNull();
     expect(continueBtn?.hasAttribute('disabled')).toBe(false);
   });
+
+  it('keeps questionnaire player mounted during exit animation when clicking back arrow', async () => {
+    renderWizard({
+      initialStatus: {
+        status: 'BASELINE_PENDING',
+        consentAccepted: true,
+        lsasTotalScore: 54,
+        meetsLsasThreshold: true,
+        commSelfEfficacyCompleted: false,
+        baselineCovariatesCompleted: false,
+        day1BehavioralTaskCompleted: false,
+        eligibleForRandomization: false,
+      },
+    });
+
+    const startButtons = await screen.findAllByText('开始填写');
+    fireEvent.click(startButtons[0]);
+
+    const backButton = await screen.findByLabelText('返回测评列表');
+    fireEvent.click(backButton);
+
+    // With AnimatePresence wrapping QuestionnairePlayerPage, the player stays mounted briefly to play exit slide-down
+    expect(screen.queryByLabelText('返回测评列表')).not.toBeNull();
+
+    await waitFor(() => {
+      expect(screen.queryByLabelText('返回测评列表')).toBeNull();
+    });
+  });
 });

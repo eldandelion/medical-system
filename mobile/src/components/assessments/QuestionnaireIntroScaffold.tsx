@@ -1,6 +1,7 @@
 import React from 'react';
 import type { ScaleDetail, ScaleIntroItem } from '../../api/intakeApi';
 import { PrimaryButton } from '../common/Buttons';
+import { GroupedInfoList, type GroupedInfoItemProps } from '../common/GroupedInfoList';
 
 export interface QuestionnaireIntroScaffoldProps {
   scale: ScaleDetail;
@@ -45,6 +46,16 @@ export const QuestionnaireIntroScaffold: React.FC<QuestionnaireIntroScaffoldProp
           },
         ];
 
+  const groupedIntroItems: GroupedInfoItemProps[] = introItems.map((item, idx) => ({
+    id: `${item.icon || 'assignment'}-${idx}`,
+    icon: item.icon || 'assignment',
+    label: item.title,
+    value: item.description,
+    className: 'items-start',
+    labelClassName: 'whitespace-normal font-semibold',
+    valueClassName: 'whitespace-normal leading-relaxed overflow-visible text-clip',
+  }));
+
   const actionLabel =
     hasExistingDraft && answeredCount > 0
       ? `继续作答 (已完成 ${answeredCount}/${totalQuestions} 题)`
@@ -53,7 +64,7 @@ export const QuestionnaireIntroScaffold: React.FC<QuestionnaireIntroScaffoldProp
   return (
     <div className="w-full h-full flex flex-col justify-between overflow-hidden overscroll-contain bg-[var(--md-sys-color-surface)]">
       {/* Top Header Bar */}
-      <header className="shrink-0 w-full bg-[var(--md-sys-color-surface-container-low)]">
+      <header className="shrink-0 w-full bg-transparent">
         <div className="w-full px-4 sm:px-8 py-2.5 flex items-center min-h-[60px]">
           <div className="flex items-center gap-2 min-w-0">
             {!hideBackButton && (
@@ -96,29 +107,8 @@ export const QuestionnaireIntroScaffold: React.FC<QuestionnaireIntroScaffoldProp
             </div>
           </div>
 
-          {/* Structured Notice Cards (Outlines removed, circle backgrounds removed, smaller icons) */}
-          <div className="space-y-3">
-            {introItems.map((item, idx) => (
-              <div
-                key={idx}
-                className="bg-[var(--md-sys-color-surface-container-low)] p-4 sm:p-5 rounded-[22px] flex items-start gap-3.5"
-              >
-                <div className="text-[var(--md-sys-color-primary)] shrink-0 mt-0.5">
-                  <md-icon style={{ '--md-icon-size': '18px', fontSize: '18px', width: '18px', height: '18px' } as React.CSSProperties}>
-                    {item.icon || 'assignment'}
-                  </md-icon>
-                </div>
-                <div className="flex flex-col gap-0.5 flex-1 min-w-0">
-                  <h3 className="text-sm sm:text-base font-semibold text-[var(--md-sys-color-on-surface)] leading-snug">
-                    {item.title}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
-                    {item.description}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
+          {/* Notice list styled identically to training consent screen */}
+          <GroupedInfoList items={groupedIntroItems} />
         </div>
       </main>
 

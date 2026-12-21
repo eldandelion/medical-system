@@ -692,15 +692,17 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
       </main>
 
       {/* Nested Questionnaire Player for LSAS-SR / Baseline Scales */}
-      {activePlayerScale && (
-        <QuestionnairePlayerPage
-          key={`${activePlayerScale}_BASELINE`}
-          scaleCode={activePlayerScale}
-          studentNumber={studentNumber}
-          trialTimepoint="BASELINE"
-          onClose={handlePlayerClose}
-        />
-      )}
+      <AnimatePresence>
+        {activePlayerScale && (
+          <QuestionnairePlayerPage
+            key={`${activePlayerScale}_BASELINE`}
+            scaleCode={activePlayerScale}
+            studentNumber={studentNumber}
+            trialTimepoint="BASELINE"
+            onClose={handlePlayerClose}
+          />
+        )}
+      </AnimatePresence>
         </motion.div>
       )}
     </AnimatePresence>
