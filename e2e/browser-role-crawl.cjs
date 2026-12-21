@@ -320,16 +320,15 @@ async function openAndCloseMobileProfile(page, guard, role) {
     avatarBtn.click();
   });
   await guard.waitForApiIdle();
-  await page.waitForSelector('div[role="dialog"][aria-label="个人信息"] md-icon-button[aria-label="返回"]', {
+  await page.waitForSelector('div[role="dialog"][aria-label="个人信息"]', {
     timeout: 10000,
   });
-  await page.evaluate(() => {
-    const backBtn = document.querySelector(
-      'div[role="dialog"][aria-label="个人信息"] md-icon-button[aria-label="返回"]'
-    );
-    if (!backBtn) throw new Error('Mobile profile back arrow not found');
-    backBtn.click();
-  });
+  await clickIconButton(
+    page,
+    'div[role="dialog"][aria-label="个人信息"] header md-icon-button',
+    'arrow_back',
+    'Mobile profile back arrow not found'
+  );
   await guard.waitForApiIdle();
   await page.waitForFunction(
     () => !document.querySelector('div[role="dialog"][aria-label="个人信息"]'),
