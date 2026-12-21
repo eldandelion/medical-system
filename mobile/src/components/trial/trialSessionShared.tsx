@@ -784,33 +784,64 @@ export const PracticeSessionHeader: React.FC<PracticeSessionHeaderProps> = ({
         {!isTerminal && !isCompleted && (
           <>
             {session.state === 'ACTIVE' ? (
-              <OutlinedButton
-                label="暂停"
-                icon="pause"
-                className="h-8 min-h-[32px] px-3 text-xs rounded-full"
-                iconSize="16px"
+              <md-filled-tonal-icon-button
+                aria-label="暂停"
+                title="暂停"
                 disabled={stateUpdating}
                 onClick={() => onStateAction('PAUSE')}
-              />
+                style={
+                  {
+                    '--md-filled-tonal-icon-button-container-color':
+                      'var(--md-sys-color-surface-container-high)',
+                    '--md-filled-tonal-icon-button-icon-color':
+                      'var(--md-sys-color-on-surface-variant)',
+                    '--md-filled-tonal-icon-button-container-width': '36px',
+                    '--md-filled-tonal-icon-button-container-height': '36px',
+                    '--md-filled-tonal-icon-button-icon-size': '20px',
+                  } as React.CSSProperties
+                }
+              >
+                <md-icon>pause</md-icon>
+              </md-filled-tonal-icon-button>
             ) : session.state === 'PAUSED' ? (
-              <SecondaryButton
-                label="继续"
-                icon="play_arrow"
-                className="h-8 min-h-[32px] px-3 text-xs rounded-full"
-                iconSize="16px"
+              <md-filled-icon-button
+                aria-label="继续"
+                title="继续"
                 disabled={stateUpdating}
                 onClick={() => onStateAction('RESUME')}
-              />
+                style={
+                  {
+                    '--md-filled-icon-button-container-color': 'var(--md-sys-color-tertiary)',
+                    '--md-filled-icon-button-icon-color': 'var(--md-sys-color-on-tertiary)',
+                    '--md-filled-icon-button-container-width': '36px',
+                    '--md-filled-icon-button-container-height': '36px',
+                    '--md-filled-icon-button-icon-size': '20px',
+                  } as React.CSSProperties
+                }
+              >
+                <md-icon>play_arrow</md-icon>
+              </md-filled-icon-button>
             ) : null}
 
-            <OutlinedButton
-              label="结束"
-              icon="stop_circle"
-              className="h-8 min-h-[32px] px-3 text-xs rounded-full"
-              iconSize="16px"
+            <md-filled-tonal-icon-button
+              aria-label="结束"
+              title="结束"
               disabled={stateUpdating}
               onClick={() => setConfirmEndOpen(true)}
-            />
+              style={
+                {
+                  '--md-filled-tonal-icon-button-container-color':
+                    'var(--md-sys-color-surface-container-high)',
+                  '--md-filled-tonal-icon-button-icon-color':
+                    'var(--md-sys-color-on-surface-variant)',
+                  '--md-filled-tonal-icon-button-container-width': '36px',
+                  '--md-filled-tonal-icon-button-container-height': '36px',
+                  '--md-filled-tonal-icon-button-icon-size': '20px',
+                } as React.CSSProperties
+              }
+            >
+              <md-icon>stop</md-icon>
+            </md-filled-tonal-icon-button>
           </>
         )}
 
@@ -819,7 +850,7 @@ export const PracticeSessionHeader: React.FC<PracticeSessionHeaderProps> = ({
           className="ml-auto shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-mono font-semibold text-xs"
         >
           <md-icon style={{ '--md-icon-size': '14px' } as React.CSSProperties}>timer</md-icon>
-          练习 {formatDuration(activeSeconds)}
+          {formatDuration(activeSeconds)}
         </span>
       </div>
 

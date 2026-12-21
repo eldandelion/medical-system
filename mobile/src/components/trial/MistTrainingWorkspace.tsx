@@ -538,9 +538,6 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
               aria-label="训练阶段进度"
               className="flex items-center gap-1.5 pt-0.5"
             >
-              <span className="text-[11px] font-semibold text-[var(--md-sys-color-on-surface-variant)] shrink-0 mr-1">
-                阶段进度
-              </span>
               {STAGE_STEPS.map((step) => {
                 const isDone = currentStage > step.stage;
                 const isCurrent = currentStage === step.stage;

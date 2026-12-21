@@ -535,7 +535,7 @@ describe('MistTrainingWorkspace', () => {
     );
 
     // End session via header 结束 button -> triggers requestTrialReport without postMood/postBurden
-    fireEvent.click(screen.getByText('结束'));
+    fireEvent.click(screen.getByLabelText('结束'));
     fireEvent.click(
       within(screen.getByRole('alertdialog', { name: '结束本次练习' })).getByText('确认结束')
     );
@@ -704,7 +704,7 @@ describe('MistTrainingWorkspace', () => {
       .mockResolvedValueOnce({ ...secondReported, postMood: 6 })
       .mockResolvedValueOnce({ ...secondReported, postMood: 6, postBurden: 2 });
 
-    fireEvent.click(screen.getByText('结束'));
+    fireEvent.click(screen.getByLabelText('结束'));
     fireEvent.click(
       within(screen.getByRole('alertdialog', { name: '结束本次练习' })).getByText('确认结束')
     );
@@ -945,11 +945,12 @@ describe('MistTrainingWorkspace', () => {
     expect(screen.queryByTestId('tech-wait-timer')).toBeNull();
     const activeTimer = screen.getByTestId('active-timer');
     expect(activeTimer.className).toContain('ml-auto');
+    expect(activeTimer.textContent).not.toContain('练习');
     const timerRow = activeTimer.parentElement!;
-    expect(timerRow.contains(screen.getByText('暂停'))).toBe(true);
+    expect(timerRow.contains(screen.getByLabelText('暂停'))).toBe(true);
     expect(screen.queryByText('跳过')).toBeNull();
     expect(screen.queryByText('中止')).toBeNull();
-    expect(timerRow.contains(screen.getByText('结束'))).toBe(true);
+    expect(timerRow.contains(screen.getByLabelText('结束'))).toBe(true);
 
     const main = screen.getByRole('main');
     expect(main.className).toContain('overflow-y-auto');
@@ -989,6 +990,9 @@ describe('MistTrainingWorkspace', () => {
 
   it('styles current stage step with rounded-lg tertiary colors and keeps other steps rounded-full', () => {
     renderWorkspace();
+
+    expect(screen.getByLabelText('训练阶段进度')).toBeDefined();
+    expect(screen.queryByText('阶段进度')).toBeNull();
 
     const currentStep = document.querySelector('[data-stage][aria-current="step"]') as HTMLElement;
     expect(currentStep).not.toBeNull();
@@ -1190,7 +1194,7 @@ describe('MistTrainingWorkspace', () => {
 
     renderWorkspace(emptySession);
 
-    fireEvent.click(screen.getByText('结束'));
+    fireEvent.click(screen.getByLabelText('结束'));
     const dialog = screen.getByRole('alertdialog', { name: '结束本次练习' });
     fireEvent.click(within(dialog).getByText('确认结束'));
 
@@ -1286,7 +1290,7 @@ describe('MistTrainingWorkspace', () => {
 
     renderWorkspace(baseSession);
 
-    fireEvent.click(screen.getByText('结束'));
+    fireEvent.click(screen.getByLabelText('结束'));
     fireEvent.click(
       within(screen.getByRole('alertdialog', { name: '结束本次练习' })).getByText('确认结束')
     );

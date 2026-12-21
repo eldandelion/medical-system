@@ -986,7 +986,7 @@ describe('PracticeSessionHeader', () => {
     );
 
     expect(screen.queryByText('中止')).toBeNull();
-    fireEvent.click(screen.getByText('结束'));
+    fireEvent.click(screen.getByLabelText('结束'));
 
     const dialog = screen.getByRole('alertdialog', { name: '结束本次练习' });
     expect(dialog).toBeDefined();
@@ -1009,7 +1009,7 @@ describe('PracticeSessionHeader', () => {
       />
     );
 
-    fireEvent.click(screen.getByText('结束'));
+    fireEvent.click(screen.getByLabelText('结束'));
     const dialog = screen.getByRole('alertdialog', { name: '结束本次练习' });
     fireEvent.click(within(dialog).getByText('取消'));
 
@@ -1031,7 +1031,7 @@ describe('PracticeSessionHeader', () => {
       />
     );
 
-    fireEvent.click(screen.getByText('结束'));
+    fireEvent.click(screen.getByLabelText('结束'));
     expect(screen.getByRole('alertdialog', { name: '结束本次练习' })).toBeDefined();
 
     fireEvent.keyDown(window, { key: 'Escape' });
@@ -1054,7 +1054,7 @@ describe('PracticeSessionHeader', () => {
       />
     );
 
-    fireEvent.click(screen.getByText('结束'));
+    fireEvent.click(screen.getByLabelText('结束'));
     const dialog = screen.getByRole('alertdialog', { name: '结束本次练习' });
     fireEvent.click(within(dialog).getByText('确认结束'));
 
@@ -1077,7 +1077,7 @@ describe('PracticeSessionHeader', () => {
         />
       );
 
-      expect(screen.queryByText('结束')).toBeNull();
+      expect(screen.queryByLabelText('结束')).toBeNull();
       expect(screen.queryByRole('alertdialog', { name: '结束本次练习' })).toBeNull();
       unmount();
     }
@@ -1167,7 +1167,7 @@ describe('PracticeSessionHeader', () => {
       />
     );
 
-    fireEvent.click(screen.getByText('结束'));
+    fireEvent.click(screen.getByLabelText('结束'));
     const dialog = screen.getByRole('alertdialog', { name: '结束本次练习' });
     const confirmBtn = within(dialog).getByText('确认结束').closest('md-outlined-button, md-filled-tonal-button, md-filled-button, button') as HTMLElement | null;
     expect(confirmBtn).not.toBeNull();
@@ -1210,5 +1210,82 @@ describe('PracticeSessionHeader', () => {
     expect(scrim).not.toBeNull();
     fireEvent.click(scrim!);
     expect(screen.getByRole('alertdialog', { name: '结束本次练习' })).toBeDefined();
+  });
+
+  it('renders bland tonal icon buttons for 暂停/结束 in ACTIVE, tertiary filled icon button for 继续 in PAUSED, and omits 练习 from timer', () => {
+    const onStateAction = vi.fn();
+    const { rerender } = render(
+      <PracticeSessionHeader
+        session={{ ...session, state: 'ACTIVE' }}
+        armLabel="MIST AI 沟通训练"
+        activeSeconds={75}
+        stateUpdating={false}
+        onStateAction={onStateAction}
+        onOpenHelp={vi.fn()}
+        onBack={vi.fn()}
+      />
+    );
+
+    const pauseBtn = document.querySelector(
+      'md-filled-tonal-icon-button[aria-label="暂停"]'
+    ) as HTMLElement;
+    expect(pauseBtn).not.toBeNull();
+    expect(pauseBtn.getAttribute('title')).toBe('暂停');
+    expect(pauseBtn.querySelector('md-icon')?.textContent).toBe('pause');
+    expect(pauseBtn.style.getPropertyValue('--md-filled-tonal-icon-button-container-color')).toBe(
+      'var(--md-sys-color-surface-container-high)'
+    );
+    expect(pauseBtn.style.getPropertyValue('--md-filled-tonal-icon-button-icon-color')).toBe(
+      'var(--md-sys-color-on-surface-variant)'
+    );
+
+    const endBtn = document.querySelector(
+      'md-filled-tonal-icon-button[aria-label="结束"]'
+    ) as HTMLElement;
+    expect(endBtn).not.toBeNull();
+    expect(endBtn.getAttribute('title')).toBe('结束');
+    expect(endBtn.querySelector('md-icon')?.textContent).toBe('stop');
+    expect(endBtn.style.getPropertyValue('--md-filled-tonal-icon-button-container-color')).toBe(
+      'var(--md-sys-color-surface-container-high)'
+    );
+    expect(endBtn.style.getPropertyValue('--md-filled-tonal-icon-button-icon-color')).toBe(
+      'var(--md-sys-color-on-surface-variant)'
+    );
+
+    const timerChip = screen.getByTestId('active-timer');
+    expect(timerChip.textContent).toContain('01:15');
+    expect(timerChip.textContent).not.toContain('练习');
+
+    fireEvent.click(pauseBtn);
+    expect(onStateAction).toHaveBeenCalledWith('PAUSE');
+
+    rerender(
+      <PracticeSessionHeader
+        session={{ ...session, state: 'PAUSED' }}
+        armLabel="MIST AI 沟通训练"
+        activeSeconds={75}
+        stateUpdating={false}
+        onStateAction={onStateAction}
+        onOpenHelp={vi.fn()}
+        onBack={vi.fn()}
+      />
+    );
+
+    expect(document.querySelector('md-filled-tonal-icon-button[aria-label="暂停"]')).toBeNull();
+    const resumeBtn = document.querySelector(
+      'md-filled-icon-button[aria-label="继续"]'
+    ) as HTMLElement;
+    expect(resumeBtn).not.toBeNull();
+    expect(resumeBtn.getAttribute('title')).toBe('继续');
+    expect(resumeBtn.querySelector('md-icon')?.textContent).toBe('play_arrow');
+    expect(resumeBtn.style.getPropertyValue('--md-filled-icon-button-container-color')).toBe(
+      'var(--md-sys-color-tertiary)'
+    );
+    expect(resumeBtn.style.getPropertyValue('--md-filled-icon-button-icon-color')).toBe(
+      'var(--md-sys-color-on-tertiary)'
+    );
+
+    fireEvent.click(resumeBtn);
+    expect(onStateAction).toHaveBeenCalledWith('RESUME');
   });
 });

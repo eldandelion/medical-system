@@ -288,7 +288,7 @@ describe('ControlTrainingWorkspace', () => {
 
     // Phase 1 -> 2: Summary button is removed; user advances only via 结束 button + confirm dialog
     expect(screen.queryByText('生成练习小结')).toBeNull();
-    fireEvent.click(screen.getByText('结束'));
+    fireEvent.click(screen.getByLabelText('结束'));
     const endDialog = screen.getByRole('alertdialog', { name: '结束本次练习' });
     fireEvent.click(within(endDialog).getByText('确认结束'));
     await waitFor(() => {
@@ -466,7 +466,7 @@ describe('ControlTrainingWorkspace', () => {
       expect(screen.getByText('新一轮表达')).toBeDefined();
     });
     expect(screen.queryByText('生成练习小结')).toBeNull();
-    fireEvent.click(screen.getByText('结束'));
+    fireEvent.click(screen.getByLabelText('结束'));
     const nextEndDialog = screen.getByRole('alertdialog', { name: '结束本次练习' });
     fireEvent.click(within(nextEndDialog).getByText('确认结束'));
     await waitFor(() => {
@@ -788,11 +788,12 @@ describe('ControlTrainingWorkspace', () => {
     expect(screen.queryByTestId('tech-wait-timer')).toBeNull();
     const activeTimer = screen.getByTestId('active-timer');
     expect(activeTimer.className).toContain('ml-auto');
+    expect(activeTimer.textContent).not.toContain('练习');
     const timerRow = activeTimer.parentElement!;
-    expect(timerRow.contains(screen.getByText('暂停'))).toBe(true);
+    expect(timerRow.contains(screen.getByLabelText('暂停'))).toBe(true);
     expect(screen.queryByText('跳过')).toBeNull();
     expect(screen.queryByText('中止')).toBeNull();
-    expect(timerRow.contains(screen.getByText('结束'))).toBe(true);
+    expect(timerRow.contains(screen.getByLabelText('结束'))).toBe(true);
 
     const main = screen.getByRole('main');
     expect(main.className).toContain('overflow-y-auto');
@@ -980,7 +981,7 @@ describe('ControlTrainingWorkspace', () => {
 
     renderWorkspace(sessionWithTurn);
 
-    fireEvent.click(screen.getByText('结束'));
+    fireEvent.click(screen.getByLabelText('结束'));
     const dialog = screen.getByRole('alertdialog', { name: '结束本次练习' });
     fireEvent.click(within(dialog).getByText('确认结束'));
 
