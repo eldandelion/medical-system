@@ -414,6 +414,12 @@ export const ChatDateDivider: React.FC<{ label: string }> = ({ label }) => (
 export interface TrialChatScrollAreaProps {
   scrollKey: string | number;
   children: React.ReactNode;
+  /** Floating composer rendered over the bottom edge of the rounded chat sheet. */
+  composer?: React.ReactNode;
+  /** Bottom padding on `<main>` so the last message can scroll above the floating composer. */
+  scrollPaddingBottomClassName?: string;
+  /** Vertical offset class for the floating scroll-to-bottom button. */
+  scrollToBottomBottomClassName?: string;
   /** Marks the end of the message stream when trailing panels follow it. */
   endAnchorRef?: React.RefObject<HTMLElement | null>;
 }
@@ -428,6 +434,9 @@ const SCROLL_TO_BOTTOM_THRESHOLD_PX = 80;
 export const TrialChatScrollArea: React.FC<TrialChatScrollAreaProps> = ({
   scrollKey,
   children,
+  composer,
+  scrollPaddingBottomClassName = 'pb-[calc(env(safe-area-inset-bottom,0px)+6rem)]',
+  scrollToBottomBottomClassName = 'bottom-[calc(env(safe-area-inset-bottom,0px)+6rem)]',
   endAnchorRef,
 }) => {
   const scrollRef = useRef<HTMLElement>(null);
@@ -502,19 +511,25 @@ export const TrialChatScrollArea: React.FC<TrialChatScrollAreaProps> = ({
     setShowScrollToBottom(true);
   }, [endAnchorRef, scrollToLatest]);
 
+  const effectivePaddingBottom = composer ? scrollPaddingBottomClassName : 'pb-4';
+  const effectiveScrollToBottomOffset = composer ? scrollToBottomBottomClassName : 'bottom-3';
+
   return (
     <div className="relative flex-1 min-h-0 flex flex-col bg-[var(--md-sys-color-surface-container)]">
-      <div className="flex-1 min-h-0 flex flex-col bg-[var(--md-sys-color-surface)] rounded-t-[28px] overflow-hidden">
+      <div className="relative flex-1 min-h-0 flex flex-col bg-[var(--md-sys-color-surface)] rounded-t-[28px] overflow-hidden">
         <main
           ref={scrollRef}
           onScroll={handleScroll}
-          className="flex-1 overflow-y-auto overscroll-contain px-4 py-4"
+          className={`flex-1 overflow-y-auto overscroll-contain px-4 pt-4 ${effectivePaddingBottom}`}
         >
           <div ref={contentRef}>{children}</div>
         </main>
+        {composer}
       </div>
       {showScrollToBottom && (
-        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 rounded-full">
+        <div
+          className={`absolute ${effectiveScrollToBottomOffset} left-1/2 -translate-x-1/2 z-30 rounded-full`}
+        >
           <md-elevation
             style={{ '--md-elevation-level': '3' } as React.CSSProperties}
           />
@@ -534,7 +549,7 @@ export const TrialChatScrollArea: React.FC<TrialChatScrollAreaProps> = ({
 export const ChatComposer: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <footer
     aria-label="消息输入"
-    className="shrink-0 bg-[var(--md-sys-color-surface)] px-3 pt-2.5 pb-[calc(env(safe-area-inset-bottom,0px)+0.625rem)]"
+    className="absolute inset-x-0 bottom-0 z-20 pointer-events-none px-3 pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]"
   >
     <div className="max-w-md mx-auto space-y-2">{children}</div>
   </footer>
@@ -553,14 +568,14 @@ export const ChatInputField: React.FC<ChatInputFieldProps> = ({
   disabled = false,
   onChange,
 }) => (
-  <div className="relative flex-1 min-w-0 h-12 rounded-[24px] bg-[var(--md-sys-color-surface-container-high)]">
+  <div className="relative flex-1 min-w-0 h-11 rounded-full bg-[var(--md-sys-color-surface)]">
     <input
       type="text"
       aria-label={label}
       placeholder={label}
       value={value}
       disabled={disabled}
-      className="h-full w-full rounded-[24px] bg-transparent px-4 py-0 text-sm leading-6 text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)] placeholder:opacity-100 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[var(--md-sys-color-primary)] focus-visible:outline-offset-[-2px] disabled:cursor-not-allowed disabled:opacity-60"
+      className="h-full w-full rounded-full bg-transparent px-4 py-0 text-sm leading-6 text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)] placeholder:opacity-100 outline-none disabled:cursor-not-allowed disabled:opacity-60"
       onChange={(e) => onChange(e.target.value)}
     />
   </div>
@@ -723,6 +738,8 @@ export interface PracticeSessionHeaderProps {
   onOpenHelp: () => void;
   onBack: () => void;
   onPauseAndBack?: () => void;
+  /** Optional progress bar rendered flush at the top edge of the header. */
+  topProgress?: React.ReactNode;
   children?: React.ReactNode;
 }
 
@@ -735,6 +752,7 @@ export const PracticeSessionHeader: React.FC<PracticeSessionHeaderProps> = ({
   onOpenHelp,
   onBack,
   onPauseAndBack,
+  topProgress,
   children,
 }) => {
   const isTerminal = session.state === 'SKIPPED' || session.state === 'ABANDONED';
@@ -751,44 +769,47 @@ export const PracticeSessionHeader: React.FC<PracticeSessionHeaderProps> = ({
   }, [session.state, onBack]);
 
   return (
-    <header className="shrink-0 bg-[var(--md-sys-color-surface-container)] px-4 py-3 space-y-2.5">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <md-icon-button onClick={handleBackClick} aria-label="返回训练中心">
-            <md-icon>arrow_back</md-icon>
-          </md-icon-button>
-          <div className="min-w-0">
-            <div className="text-[11px] font-semibold text-[var(--md-sys-color-primary)] truncate">
-              第 {session.trialDay} 天 · {armLabel} · {SESSION_STATE_LABELS[session.state]}
+    <header className="shrink-0 bg-[var(--md-sys-color-surface-container)]">
+      {topProgress}
+
+      <div className="px-4 py-3 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <md-icon-button onClick={handleBackClick} aria-label="返回训练中心">
+              <md-icon>arrow_back</md-icon>
+            </md-icon-button>
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold text-[var(--md-sys-color-primary)] truncate">
+                第 {session.trialDay} 天 · {armLabel} · {SESSION_STATE_LABELS[session.state]}
+              </div>
+              <h2 className="text-sm sm:text-base font-bold text-[var(--md-sys-color-on-surface)] truncate">
+                {session.scenarioTitle}
+              </h2>
             </div>
-            <h2 className="text-sm sm:text-base font-bold text-[var(--md-sys-color-on-surface)] truncate">
-              {session.scenarioTitle}
-            </h2>
           </div>
+
+          <md-icon-button
+            onClick={onOpenHelp}
+            aria-label="帮助"
+            title="帮助"
+            className="cursor-pointer shrink-0"
+          >
+            <md-icon>help</md-icon>
+          </md-icon-button>
         </div>
 
-        <md-icon-button
-          onClick={onOpenHelp}
-          aria-label="帮助"
-          title="帮助"
-          className="cursor-pointer shrink-0"
-        >
-          <md-icon>help</md-icon>
-        </md-icon-button>
-      </div>
+        {children}
 
-      {children}
-
-      {/* Session Lifecycle Controls and Main Timer */}
-      <div className="flex flex-wrap items-center gap-2">
-        {!isTerminal && !isCompleted && (
-          <>
-            {session.state === 'ACTIVE' ? (
+        {/* Session Lifecycle Controls and Main Timer */}
+        <div className="flex items-center gap-2.5">
+          {!isTerminal && !isCompleted && (
+            <>
               <md-filled-tonal-icon-button
-                aria-label="暂停"
-                title="暂停"
+                aria-label="结束"
+                title="结束"
                 disabled={stateUpdating}
-                onClick={() => onStateAction('PAUSE')}
+                onClick={() => setConfirmEndOpen(true)}
+                className="shrink-0"
                 style={
                   {
                     '--md-filled-tonal-icon-button-container-color':
@@ -801,58 +822,66 @@ export const PracticeSessionHeader: React.FC<PracticeSessionHeaderProps> = ({
                   } as React.CSSProperties
                 }
               >
-                <md-icon>pause</md-icon>
+                <md-icon>stop</md-icon>
               </md-filled-tonal-icon-button>
-            ) : session.state === 'PAUSED' ? (
-              <md-filled-icon-button
-                aria-label="继续"
-                title="继续"
-                disabled={stateUpdating}
-                onClick={() => onStateAction('RESUME')}
-                style={
-                  {
-                    '--md-filled-icon-button-container-shape': '10px',
-                    '--md-filled-icon-button-container-color': 'var(--md-sys-color-tertiary)',
-                    '--md-filled-icon-button-icon-color': 'var(--md-sys-color-on-tertiary)',
-                    '--md-filled-icon-button-container-width': '36px',
-                    '--md-filled-icon-button-container-height': '36px',
-                    '--md-filled-icon-button-icon-size': '20px',
-                  } as React.CSSProperties
-                }
-              >
-                <md-icon className="filled">play_arrow</md-icon>
-              </md-filled-icon-button>
-            ) : null}
 
-            <md-filled-tonal-icon-button
-              aria-label="结束"
-              title="结束"
-              disabled={stateUpdating}
-              onClick={() => setConfirmEndOpen(true)}
-              style={
-                {
-                  '--md-filled-tonal-icon-button-container-color':
-                    'var(--md-sys-color-surface-container-high)',
-                  '--md-filled-tonal-icon-button-icon-color':
-                    'var(--md-sys-color-on-surface-variant)',
-                  '--md-filled-tonal-icon-button-container-width': '36px',
-                  '--md-filled-tonal-icon-button-container-height': '36px',
-                  '--md-filled-tonal-icon-button-icon-size': '20px',
-                } as React.CSSProperties
-              }
-            >
-              <md-icon>stop</md-icon>
-            </md-filled-tonal-icon-button>
-          </>
-        )}
+              <div className="flex-1 min-w-0">
+                {session.state === 'ACTIVE' ? (
+                  <md-filled-tonal-button
+                    aria-label="暂停"
+                    title="暂停"
+                    disabled={stateUpdating}
+                    onClick={() => onStateAction('PAUSE')}
+                    className="w-full"
+                    style={
+                      {
+                        '--md-filled-tonal-button-container-shape': '9999px',
+                        '--md-filled-tonal-button-container-height': '36px',
+                        '--md-filled-tonal-button-container-color':
+                          'var(--md-sys-color-surface-container-high)',
+                        '--md-filled-tonal-button-label-text-color':
+                          'var(--md-sys-color-on-surface-variant)',
+                        '--md-filled-tonal-button-icon-color':
+                          'var(--md-sys-color-on-surface-variant)',
+                      } as React.CSSProperties
+                    }
+                  >
+                    <md-icon slot="icon">pause</md-icon>
+                    暂停
+                  </md-filled-tonal-button>
+                ) : session.state === 'PAUSED' ? (
+                  <md-filled-button
+                    aria-label="继续"
+                    title="继续"
+                    disabled={stateUpdating}
+                    onClick={() => onStateAction('RESUME')}
+                    className="w-full"
+                    style={
+                      {
+                        '--md-filled-button-container-shape': '9999px',
+                        '--md-filled-button-container-height': '36px',
+                        '--md-filled-button-container-color': 'var(--md-sys-color-tertiary)',
+                        '--md-filled-button-label-text-color': 'var(--md-sys-color-on-tertiary)',
+                        '--md-filled-button-icon-color': 'var(--md-sys-color-on-tertiary)',
+                      } as React.CSSProperties
+                    }
+                  >
+                    <md-icon slot="icon" className="filled">play_arrow</md-icon>
+                    继续
+                  </md-filled-button>
+                ) : null}
+              </div>
+            </>
+          )}
 
-        <span
-          data-testid="active-timer"
-          className="ml-auto shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-mono font-semibold text-xs"
-        >
-          <md-icon style={{ '--md-icon-size': '14px' } as React.CSSProperties}>timer</md-icon>
-          {formatDuration(activeSeconds)}
-        </span>
+          <span
+            data-testid="active-timer"
+            className="ml-auto shrink-0 inline-flex items-center gap-1.5 font-mono font-semibold text-sm text-[var(--md-sys-color-on-surface-variant)]"
+          >
+            <md-icon style={{ '--md-icon-size': '18px' } as React.CSSProperties}>timer</md-icon>
+            {formatDuration(activeSeconds)}
+          </span>
+        </div>
       </div>
 
       <ConfirmAlertDialog

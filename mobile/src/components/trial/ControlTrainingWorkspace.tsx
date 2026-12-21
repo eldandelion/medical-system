@@ -497,7 +497,71 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
             onPauseAndBack={() => void handlePauseAndBack()}
           />
 
-          <TrialChatScrollArea scrollKey={session.transcript.length} endAnchorRef={chatEndRef}>
+          <TrialChatScrollArea
+            scrollKey={session.transcript.length}
+            endAnchorRef={chatEndRef}
+            scrollPaddingBottomClassName={
+              presetOptionsForTurn.length > 0
+                ? 'pb-[calc(env(safe-area-inset-bottom,0px)+9rem)]'
+                : 'pb-[calc(env(safe-area-inset-bottom,0px)+6rem)]'
+            }
+            scrollToBottomBottomClassName={
+              presetOptionsForTurn.length > 0
+                ? 'bottom-[calc(env(safe-area-inset-bottom,0px)+9rem)]'
+                : 'bottom-[calc(env(safe-area-inset-bottom,0px)+6rem)]'
+            }
+            composer={
+              !hasReport && !isTerminal ? (
+                <ChatComposer>
+                  {presetOptionsForTurn.length > 0 && (
+                    <div className="pointer-events-auto overflow-x-auto overflow-y-hidden overscroll-x-contain -mx-1 px-1 py-1">
+                      <md-chip-set aria-label="预设回应选项" className="flex-nowrap w-max">
+                        {presetOptionsForTurn.map((opt) => (
+                          <md-filter-chip
+                            key={opt.id}
+                            className="shrink-0"
+                            label={opt.label}
+                            aria-label={opt.label}
+                            selected={selectedPresetId === opt.id}
+                            disabled={!isActive || sendingTurn}
+                            onClick={() => handleSelectPreset(opt)}
+                          />
+                        ))}
+                      </md-chip-set>
+                    </div>
+                  )}
+
+                  <div className="pointer-events-auto bg-[var(--md-sys-color-primary-container)] rounded-full p-1.5 shadow-md flex items-center gap-1.5">
+                    <ChatInputField
+                      label="您的练习反思"
+                      value={reflectionText}
+                      disabled={!isActive || sendingTurn}
+                      onChange={setReflectionText}
+                    />
+
+                    <md-icon-button
+                      aria-label={sendingTurn ? '提交中' : '提交本轮回应'}
+                      className="shrink-0"
+                      style={
+                        {
+                          '--md-icon-button-state-layer-height': '44px',
+                          '--md-icon-button-state-layer-width': '44px',
+                          '--md-icon-button-icon-size': '22px',
+                          '--md-icon-button-icon-color': canSend
+                            ? 'var(--md-sys-color-tertiary)'
+                            : 'var(--md-sys-color-on-primary-container)',
+                        } as React.CSSProperties
+                      }
+                      disabled={!canSend}
+                      onClick={() => void handleSubmitTurn()}
+                    >
+                      <md-icon>{sendingTurn ? 'hourglass_top' : 'send'}</md-icon>
+                    </md-icon-button>
+                  </div>
+                </ChatComposer>
+              ) : null
+            }
+          >
             <div className="max-w-md mx-auto space-y-4 pb-8">
               {/* Dialogue History */}
               {session.transcript.length > 0 && (
@@ -527,62 +591,6 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
               <div ref={chatEndRef} aria-hidden="true" className="-mt-4 h-0" />
             </div>
           </TrialChatScrollArea>
-
-          {/* Message Composer pinned to the bottom, riding above the virtual keyboard */}
-          {!hasReport && !isTerminal && (
-            <ChatComposer>
-              {presetOptionsForTurn.length > 0 && (
-                <div className="overflow-x-auto overflow-y-hidden overscroll-x-contain -mx-1 px-1 py-2 -my-1">
-                  <md-chip-set aria-label="预设回应选项" className="flex-nowrap w-max">
-                    {presetOptionsForTurn.map((opt) => (
-                      <md-filter-chip
-                        key={opt.id}
-                        className="shrink-0"
-                        label={opt.label}
-                        aria-label={opt.label}
-                        selected={selectedPresetId === opt.id}
-                        disabled={!isActive || sendingTurn}
-                        onClick={() => handleSelectPreset(opt)}
-                      />
-                    ))}
-                  </md-chip-set>
-                </div>
-              )}
-
-              <div className="flex items-end gap-2">
-                <ChatInputField
-                  label="您的练习反思"
-                  value={reflectionText}
-                  disabled={!isActive || sendingTurn}
-                  onChange={setReflectionText}
-                />
-
-                <md-filled-icon-button
-                  aria-label={sendingTurn ? '提交中' : '提交本轮回应'}
-                  className="shrink-0"
-                  style={
-                    {
-                      '--md-filled-icon-button-container-height': '48px',
-                      '--md-filled-icon-button-container-width': '48px',
-                      '--md-filled-icon-button-icon-size': '22px',
-                      ...(canSend
-                        ? {
-                            '--md-filled-icon-button-container-color':
-                              'var(--md-sys-color-tertiary)',
-                            '--md-filled-icon-button-icon-color':
-                              'var(--md-sys-color-on-tertiary)',
-                          }
-                        : {}),
-                    } as React.CSSProperties
-                  }
-                  disabled={!canSend}
-                  onClick={() => void handleSubmitTurn()}
-                >
-                  <md-icon>{sendingTurn ? 'hourglass_top' : 'send'}</md-icon>
-                </md-filled-icon-button>
-              </div>
-            </ChatComposer>
-          )}
 
           <TrialHelpSheet
             open={helpSheetOpen}

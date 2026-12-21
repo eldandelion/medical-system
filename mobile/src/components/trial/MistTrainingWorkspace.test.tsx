@@ -969,18 +969,35 @@ describe('MistTrainingWorkspace', () => {
 
     const header = document.querySelector('header')!;
     expect(header.className).not.toContain('border');
+    expect(header.className).not.toContain('px-4');
+    expect(header.className).not.toContain('py-3');
+    const linearProgress = header.querySelector('md-linear-progress')!;
+    expect(linearProgress).not.toBeNull();
+    expect(header.firstElementChild).toBe(linearProgress);
+    expect(linearProgress.getAttribute('max')).toBe('5');
+    expect(linearProgress.getAttribute('value')).toBe('1');
+
     expect(screen.queryByTestId('tech-wait-timer')).toBeNull();
     const activeTimer = screen.getByTestId('active-timer');
-    expect(activeTimer.className).toContain('ml-auto');
+    expect(activeTimer.className).not.toContain('bg-[var(--md-sys-color-primary-container)]');
+    expect(activeTimer.className).not.toContain('rounded-full');
+    expect(activeTimer.className).toContain('text-sm');
+    expect(activeTimer.className).toContain('text-[var(--md-sys-color-on-surface-variant)]');
     expect(activeTimer.textContent).not.toContain('练习');
     const timerRow = activeTimer.parentElement!;
-    expect(timerRow.contains(screen.getByLabelText('暂停'))).toBe(true);
+    const stopBtn = screen.getByLabelText('结束');
+    const pauseBtn = screen.getByLabelText('暂停');
+    expect(timerRow.contains(stopBtn)).toBe(true);
+    expect(timerRow.contains(pauseBtn)).toBe(true);
+    expect(pauseBtn.tagName.toLowerCase()).toBe('md-filled-tonal-button');
+    expect(stopBtn.compareDocumentPosition(pauseBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(pauseBtn.compareDocumentPosition(activeTimer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByText('跳过')).toBeNull();
     expect(screen.queryByText('中止')).toBeNull();
-    expect(timerRow.contains(screen.getByLabelText('结束'))).toBe(true);
 
     const main = screen.getByRole('main');
     expect(main.className).toContain('overflow-y-auto');
+    expect(main.className).toContain('pb-[calc(env(safe-area-inset-bottom,0px)+6rem)]');
     expect(within(main).getByText('你好，请问这组还方便加人吗？')).toBeDefined();
     expect(within(main).getByText('太好了，那我们先从分工开始吧。')).toBeDefined();
     expect(within(main).getByText('12月15日 周二')).toBeDefined();
@@ -994,65 +1011,141 @@ describe('MistTrainingWorkspace', () => {
     expect(textField.getAttribute('type')).toBe('text');
     expect(document.querySelector('md-filled-text-field')).toBeNull();
     const inputShell = textField.parentElement!;
-    expect(inputShell.className).toContain('h-12');
-    expect(inputShell.className).toContain('rounded-[24px]');
-    expect(inputShell.className).toContain('bg-[var(--md-sys-color-surface-container-high)]');
+    expect(inputShell.className).toContain('rounded-full');
+    expect(inputShell.className).toContain('bg-[var(--md-sys-color-surface)]');
     expect(inputShell.querySelector('label')).toBeNull();
     expect(textField.className).toContain('bg-transparent');
     expect(textField.className).toContain('outline-none');
-    expect(textField.className).toContain('focus-visible:outline-2');
-    expect(textField.className).toContain('focus-visible:outline-[var(--md-sys-color-primary)]');
+    expect(textField.className).not.toContain('focus-visible:outline-2');
 
     expect(main.contains(textField)).toBe(false);
     const footer = textField.closest('footer');
     expect(footer).not.toBeNull();
     expect(footer?.getAttribute('aria-label')).toBe('消息输入');
-    expect(footer?.className).toContain('shrink-0');
+    expect(footer?.className).toContain('absolute');
+    expect(footer?.className).toContain('bottom-0');
+    expect(footer?.className).toContain('pointer-events-none');
     expect(footer?.className).not.toContain('border');
-    expect(footer?.className).toContain('bg-[var(--md-sys-color-surface)]');
-    expect(footer?.parentElement).toBe(main.parentElement?.parentElement?.parentElement);
-    expect(footer?.contains(screen.getByLabelText('发送'))).toBe(true);
-    expect(footer?.contains(screen.getByLabelText('获取策略建议'))).toBe(true);
+    expect(footer?.className).not.toContain('bg-[var(--md-sys-color-surface)]');
+    // Floating inside the rounded sheet alongside <main>
+    expect(footer?.parentElement).toBe(main.parentElement);
+
+    const outerPill = inputShell.parentElement!;
+    expect(outerPill.className).toContain('bg-[var(--md-sys-color-primary-container)]');
+    expect(outerPill.className).toContain('rounded-full');
+    expect(outerPill.className).toContain('shadow-md');
+    expect(outerPill.className).toContain('pointer-events-auto');
+
+    const coachingBtn = screen.getByLabelText('获取策略建议');
+    const sendBtn = screen.getByLabelText('发送');
+    expect(coachingBtn.tagName.toLowerCase()).toBe('md-icon-button');
+    expect(sendBtn.tagName.toLowerCase()).toBe('md-icon-button');
+    expect(outerPill.contains(coachingBtn)).toBe(true);
+    expect(outerPill.contains(sendBtn)).toBe(true);
+    expect(coachingBtn.compareDocumentPosition(inputShell) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(inputShell.compareDocumentPosition(sendBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('styles current stage step with rounded-lg tertiary colors and keeps other steps rounded-full', () => {
-    renderWorkspace();
+  it('renders flush top linear progress bar with value 0 before any user message and reflects coaching stage after', () => {
+    const emptySession: TrialPracticeSessionDto = {
+      ...baseSession,
+      transcript: [],
+      coachingHistory: [],
+    };
+    const { unmount } = renderWorkspace(emptySession);
 
-    expect(screen.getByLabelText('训练阶段进度')).toBeDefined();
     expect(screen.queryByText('阶段进度')).toBeNull();
+    expect(document.querySelector('[data-stage]')).toBeNull();
 
-    const currentStep = document.querySelector('[data-stage][aria-current="step"]') as HTMLElement;
-    expect(currentStep).not.toBeNull();
-    expect(currentStep.className).toContain('rounded-lg');
-    expect(currentStep.className).toContain('bg-[var(--md-sys-color-tertiary)]');
-    expect(currentStep.className).toContain('text-[var(--md-sys-color-on-tertiary)]');
+    const header = document.querySelector('header')!;
+    const progress = header.querySelector('md-linear-progress')!;
+    expect(progress).not.toBeNull();
+    expect(header.firstElementChild).toBe(progress);
+    expect(progress.getAttribute('aria-label')).toBe('训练阶段进度');
+    expect(progress.getAttribute('max')).toBe('5');
+    expect(progress.getAttribute('value')).toBe('0');
+    unmount();
 
-    const otherSteps = Array.from(
-      document.querySelectorAll('[data-stage]:not([aria-current="step"])')
-    ) as HTMLElement[];
-    expect(otherSteps.length).toBeGreaterThan(0);
-    for (const step of otherSteps) {
-      expect(step.className).toContain('rounded-full');
-    }
+    // With user message and coaching stage 3
+    const stage3Session: TrialPracticeSessionDto = {
+      ...baseSession,
+      coachingHistory: [
+        {
+          turnNumber: 1,
+          currentStage: 3,
+          checklist: [],
+          requestedAt: '2026-12-15T10:01:00Z',
+        },
+      ],
+    };
+    renderWorkspace(stage3Session);
+    expect(document.querySelector('header md-linear-progress')?.getAttribute('value')).toBe('3');
+  });
+
+  it('advances md-linear-progress from 0 to 1 after sending the first user message', async () => {
+    const emptySession: TrialPracticeSessionDto = {
+      ...baseSession,
+      transcript: [],
+      coachingHistory: [],
+    };
+    vi.spyOn(intakeApi, 'submitTrialTurn').mockResolvedValueOnce({
+      ...emptySession,
+      transcript: [
+        {
+          turnNumber: 1,
+          userText: '你好，请问这组还方便加人吗？',
+          npcText: '你好！欢迎加入。',
+          timestamp: '2026-12-15T10:00:00Z',
+        },
+      ],
+    });
+
+    renderWorkspace(emptySession);
+
+    const progress = screen.getByLabelText('训练阶段进度');
+    expect(progress.tagName.toLowerCase()).toBe('md-linear-progress');
+    expect(progress.getAttribute('value')).toBe('0');
+
+    changeInput(screen.getByLabelText('您的练习反思'), '你好，请问这组还方便加人吗？');
+    fireEvent.click(screen.getByLabelText('发送'));
+
+    await waitFor(() => {
+      expect(progress.getAttribute('value')).toBe('1');
+    });
+  });
+
+  it('renders paused header control as stretched tertiary pill md-filled-button', () => {
+    renderWorkspace({ ...baseSession, state: 'PAUSED' });
+
+    const resumeBtn = screen.getByLabelText('继续');
+    expect(resumeBtn.tagName.toLowerCase()).toBe('md-filled-button');
+    expect(resumeBtn.getAttribute('title')).toBe('继续');
+    const style = (resumeBtn as HTMLElement).style;
+    expect(style.getPropertyValue('--md-filled-button-container-color')).toBe(
+      'var(--md-sys-color-tertiary)'
+    );
+    expect(style.getPropertyValue('--md-filled-button-label-text-color')).toBe(
+      'var(--md-sys-color-on-tertiary)'
+    );
+    expect(style.getPropertyValue('--md-filled-button-container-shape')).toBe('9999px');
   });
 
   it('applies tertiary color variables to send button only when enabled', () => {
     renderWorkspace();
 
     const sendButton = screen.getByLabelText('发送') as HTMLElement;
+    expect(sendButton.tagName.toLowerCase()).toBe('md-icon-button');
     expect(sendButton.hasAttribute('disabled')).toBe(true);
-    expect(sendButton.style.getPropertyValue('--md-filled-icon-button-container-color')).toBe('');
-    expect(sendButton.style.getPropertyValue('--md-filled-icon-button-icon-color')).toBe('');
+    expect(sendButton.style.getPropertyValue('--md-icon-button-icon-color')).toBe(
+      'var(--md-sys-color-on-primary-container)'
+    );
 
     const textField = screen.getByLabelText('您的练习反思');
     changeInput(textField, '可以加我一个吗？');
 
     expect(sendButton.hasAttribute('disabled')).toBe(false);
-    expect(sendButton.style.getPropertyValue('--md-filled-icon-button-container-color')).toBe(
+    expect(sendButton.style.getPropertyValue('--md-icon-button-icon-color')).toBe(
       'var(--md-sys-color-tertiary)'
-    );
-    expect(sendButton.style.getPropertyValue('--md-filled-icon-button-icon-color')).toBe(
-      'var(--md-sys-color-on-tertiary)'
     );
   });
 
@@ -1083,7 +1176,11 @@ describe('MistTrainingWorkspace', () => {
 
     main.scrollTop = 100;
     fireEvent.scroll(main);
-    expect(screen.getByLabelText('滚动到最新消息')).toBeDefined();
+    const scrollToBottomBtn = screen.getByLabelText('滚动到最新消息');
+    expect(scrollToBottomBtn).toBeDefined();
+    expect(scrollToBottomBtn.parentElement?.className).toContain(
+      'bottom-[calc(env(safe-area-inset-bottom,0px)+6rem)]'
+    );
 
     const textField = screen.getByLabelText('您的练习反思');
     changeInput(textField, '可以加我一个吗？');

@@ -49,14 +49,6 @@ export interface MistTrainingWorkspaceProps {
   onSessionUpdated?: (session: TrialPracticeSessionDto) => void;
 }
 
-const STAGE_STEPS = [
-  { stage: 1, label: '1' },
-  { stage: 2, label: '2' },
-  { stage: 3, label: '3' },
-  { stage: 4, label: '4' },
-  { stage: 5, label: '完成' },
-] as const;
-
 interface CoachingCueCardProps {
   entry: TrialSessionCoachingEntryDto;
   disabled: boolean;
@@ -223,14 +215,16 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
     return { coachingByTurn: byTurn, orphanCoachingEntries: orphans };
   }, [session.coachingHistory, session.transcript]);
 
-  const currentStage = useMemo(() => {
+  const hasUserMessage = useMemo(
+    () => session.transcript.some((turn) => Boolean(turn.userText?.trim())),
+    [session.transcript]
+  );
+
+  const progressValue = useMemo(() => {
     if (session.state === 'COMPLETED' || session.report) return 5;
-    const stageFromCoaching = latestCoaching?.currentStage;
-    if (typeof stageFromCoaching === 'number' && stageFromCoaching >= 1) {
-      return Math.min(5, stageFromCoaching);
-    }
-    return 1;
-  }, [session.state, session.report, latestCoaching]);
+    if (!hasUserMessage) return 0;
+    return Math.min(5, Math.max(1, latestCoaching?.currentStage ?? 1));
+  }, [hasUserMessage, session.state, session.report, latestCoaching]);
 
   const parsedReport = useMemo(() => parseMistReport(session.report), [session.report]);
 
@@ -559,36 +553,85 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
             onOpenHelp={() => setHelpSheetOpen(true)}
             onBack={onBack}
             onPauseAndBack={() => void handlePauseAndBack()}
-          >
-            {/* Stage Progress Indicator (1..4 -> 完成) */}
-            <div
-              aria-label="训练阶段进度"
-              className="flex items-center gap-1.5 pt-0.5"
-            >
-              {STAGE_STEPS.map((step) => {
-                const isDone = currentStage > step.stage;
-                const isCurrent = currentStage === step.stage;
-                return (
-                  <div
-                    key={step.stage}
-                    data-stage={step.stage}
-                    aria-current={isCurrent ? 'step' : undefined}
-                    className={`flex-1 h-7 flex items-center justify-center text-[11px] font-semibold transition-colors ${
-                      isCurrent
-                        ? 'rounded-lg bg-[var(--md-sys-color-tertiary)] text-[var(--md-sys-color-on-tertiary)]'
-                        : isDone
-                          ? 'rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
-                          : 'rounded-full bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]'
-                    }`}
-                  >
-                    {step.label}
-                  </div>
-                );
-              })}
-            </div>
-          </PracticeSessionHeader>
+            topProgress={
+              <md-linear-progress
+                aria-label="训练阶段进度"
+                value={progressValue}
+                max={5}
+                style={
+                  {
+                    width: '100%',
+                    '--md-linear-progress-track-height': '4px',
+                    display: 'block',
+                  } as React.CSSProperties
+                }
+              ></md-linear-progress>
+            }
+          />
 
-          <TrialChatScrollArea scrollKey={chatScrollKey} endAnchorRef={chatEndRef}>
+          <TrialChatScrollArea
+            scrollKey={chatScrollKey}
+            endAnchorRef={chatEndRef}
+            scrollPaddingBottomClassName="pb-[calc(env(safe-area-inset-bottom,0px)+6rem)]"
+            scrollToBottomBottomClassName="bottom-[calc(env(safe-area-inset-bottom,0px)+6rem)]"
+            composer={
+              !isTerminal && session.state !== 'COMPLETED' ? (
+                <ChatComposer>
+                  {!hasDialogue && (
+                    <p className="px-2 text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                      完成第一轮对话后，即可点击“获取策略建议”查看分步沟通技巧。
+                    </p>
+                  )}
+
+                  <div className="pointer-events-auto bg-[var(--md-sys-color-primary-container)] rounded-full p-1.5 shadow-md flex items-center gap-1.5">
+                    <md-icon-button
+                      aria-label={loadingCoaching ? '生成建议中' : '获取策略建议'}
+                      className="shrink-0"
+                      style={
+                        {
+                          '--md-icon-button-state-layer-height': '44px',
+                          '--md-icon-button-state-layer-width': '44px',
+                          '--md-icon-button-icon-size': '22px',
+                          '--md-icon-button-icon-color':
+                            'var(--md-sys-color-on-primary-container)',
+                        } as React.CSSProperties
+                      }
+                      disabled={!isActive || !hasDialogue || loadingCoaching || sendingTurn || loadingReport}
+                      onClick={() => void handleRequestCoaching()}
+                    >
+                      <md-icon>{loadingCoaching ? 'hourglass_top' : 'lightbulb'}</md-icon>
+                    </md-icon-button>
+
+                    <ChatInputField
+                      label="您的练习反思"
+                      value={inputText}
+                      disabled={!isActive || sendingTurn || loadingReport}
+                      onChange={setInputText}
+                    />
+
+                    <md-icon-button
+                      aria-label={sendingTurn ? '发送中' : '发送'}
+                      className="shrink-0"
+                      style={
+                        {
+                          '--md-icon-button-state-layer-height': '44px',
+                          '--md-icon-button-state-layer-width': '44px',
+                          '--md-icon-button-icon-size': '22px',
+                          '--md-icon-button-icon-color': canSend
+                            ? 'var(--md-sys-color-tertiary)'
+                            : 'var(--md-sys-color-on-primary-container)',
+                        } as React.CSSProperties
+                      }
+                      disabled={!canSend}
+                      onClick={() => void handleSendTurn()}
+                    >
+                      <md-icon>{sendingTurn ? 'hourglass_top' : 'send'}</md-icon>
+                    </md-icon-button>
+                  </div>
+                </ChatComposer>
+              ) : null
+            }
+          >
             <div className="max-w-md mx-auto flex flex-col gap-3 pb-8">
               {/* Terminal Banner */}
               {isTerminal && (
@@ -715,66 +758,6 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
               )}
             </div>
           </TrialChatScrollArea>
-
-          {/* Message Composer pinned to the bottom, riding above the virtual keyboard */}
-          {!isTerminal && session.state !== 'COMPLETED' && (
-            <ChatComposer>
-              <div className="flex items-end gap-2">
-                <md-filled-tonal-icon-button
-                  aria-label={loadingCoaching ? '生成建议中' : '获取策略建议'}
-                  className="shrink-0"
-                  style={
-                    {
-                      '--md-filled-tonal-icon-button-container-height': '48px',
-                      '--md-filled-tonal-icon-button-container-width': '48px',
-                      '--md-filled-tonal-icon-button-icon-size': '22px',
-                    } as React.CSSProperties
-                  }
-                  disabled={!isActive || !hasDialogue || loadingCoaching || sendingTurn || loadingReport}
-                  onClick={() => void handleRequestCoaching()}
-                >
-                  <md-icon>{loadingCoaching ? 'hourglass_top' : 'lightbulb'}</md-icon>
-                </md-filled-tonal-icon-button>
-
-                <ChatInputField
-                  label="您的练习反思"
-                  value={inputText}
-                  disabled={!isActive || sendingTurn || loadingReport}
-                  onChange={setInputText}
-                />
-
-                <md-filled-icon-button
-                  aria-label={sendingTurn ? '发送中' : '发送'}
-                  className="shrink-0"
-                  style={
-                    {
-                      '--md-filled-icon-button-container-height': '48px',
-                      '--md-filled-icon-button-container-width': '48px',
-                      '--md-filled-icon-button-icon-size': '22px',
-                      ...(canSend
-                        ? {
-                            '--md-filled-icon-button-container-color':
-                              'var(--md-sys-color-tertiary)',
-                            '--md-filled-icon-button-icon-color':
-                              'var(--md-sys-color-on-tertiary)',
-                          }
-                        : {}),
-                    } as React.CSSProperties
-                  }
-                  disabled={!canSend}
-                  onClick={() => void handleSendTurn()}
-                >
-                  <md-icon>{sendingTurn ? 'hourglass_top' : 'send'}</md-icon>
-                </md-filled-icon-button>
-              </div>
-
-              {!hasDialogue && (
-                <p className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                  完成第一轮对话后，即可点击“获取策略建议”查看分步沟通技巧。
-                </p>
-              )}
-            </ChatComposer>
-          )}
 
           <TrialHelpSheet
             open={helpSheetOpen}

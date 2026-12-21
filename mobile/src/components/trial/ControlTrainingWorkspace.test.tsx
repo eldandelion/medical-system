@@ -778,18 +778,28 @@ describe('ControlTrainingWorkspace', () => {
 
     const header = document.querySelector('header')!;
     expect(header.className).not.toContain('border');
+    expect(header.querySelector('md-linear-progress')).toBeNull();
     expect(screen.queryByTestId('tech-wait-timer')).toBeNull();
     const activeTimer = screen.getByTestId('active-timer');
-    expect(activeTimer.className).toContain('ml-auto');
+    expect(activeTimer.className).not.toContain('bg-[var(--md-sys-color-primary-container)]');
+    expect(activeTimer.className).not.toContain('rounded-full');
+    expect(activeTimer.className).toContain('text-sm');
+    expect(activeTimer.className).toContain('text-[var(--md-sys-color-on-surface-variant)]');
     expect(activeTimer.textContent).not.toContain('练习');
     const timerRow = activeTimer.parentElement!;
-    expect(timerRow.contains(screen.getByLabelText('暂停'))).toBe(true);
+    const stopBtn = screen.getByLabelText('结束');
+    const pauseBtn = screen.getByLabelText('暂停');
+    expect(timerRow.contains(stopBtn)).toBe(true);
+    expect(timerRow.contains(pauseBtn)).toBe(true);
+    expect(pauseBtn.tagName.toLowerCase()).toBe('md-filled-tonal-button');
+    expect(stopBtn.compareDocumentPosition(pauseBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(pauseBtn.compareDocumentPosition(activeTimer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByText('跳过')).toBeNull();
     expect(screen.queryByText('中止')).toBeNull();
-    expect(timerRow.contains(screen.getByLabelText('结束'))).toBe(true);
 
     const main = screen.getByRole('main');
     expect(main.className).toContain('overflow-y-auto');
+    expect(main.className).toContain('pb-[calc(env(safe-area-inset-bottom,0px)+9rem)]');
     expect(within(main).getByText('希望晚上十一点半以后能保持安静。')).toBeDefined();
     expect(within(main).getByText('12月15日 周二')).toBeDefined();
     expect(within(main).getByText('12月16日 周三')).toBeDefined();
@@ -802,46 +812,56 @@ describe('ControlTrainingWorkspace', () => {
     expect(textField.getAttribute('type')).toBe('text');
     expect(document.querySelector('md-filled-text-field')).toBeNull();
     const inputShell = textField.parentElement!;
-    expect(inputShell.className).toContain('h-12');
-    expect(inputShell.className).toContain('rounded-[24px]');
-    expect(inputShell.className).toContain('bg-[var(--md-sys-color-surface-container-high)]');
+    expect(inputShell.className).toContain('rounded-full');
+    expect(inputShell.className).toContain('bg-[var(--md-sys-color-surface)]');
     expect(inputShell.querySelector('label')).toBeNull();
     expect(textField.className).toContain('bg-transparent');
     expect(textField.className).toContain('outline-none');
-    expect(textField.className).toContain('focus-visible:outline-2');
-    expect(textField.className).toContain('focus-visible:outline-[var(--md-sys-color-primary)]');
+    expect(textField.className).not.toContain('focus-visible:outline-2');
 
     expect(main.contains(textField)).toBe(false);
     const footer = textField.closest('footer');
     expect(footer).not.toBeNull();
     expect(footer?.getAttribute('aria-label')).toBe('消息输入');
-    expect(footer?.className).toContain('shrink-0');
+    expect(footer?.className).toContain('absolute');
+    expect(footer?.className).toContain('bottom-0');
+    expect(footer?.className).toContain('pointer-events-none');
     expect(footer?.className).not.toContain('border');
-    expect(footer?.className).toContain('bg-[var(--md-sys-color-surface)]');
-    expect(footer?.parentElement).toBe(main.parentElement?.parentElement?.parentElement);
-    expect(footer?.contains(screen.getByLabelText('提交本轮回应'))).toBe(true);
-    expect(
-      footer?.contains(document.querySelector('md-filter-chip[label="客观陈述影响并提出时段"]')!)
-    ).toBe(true);
+    expect(footer?.className).not.toContain('bg-[var(--md-sys-color-surface)]');
+    expect(footer?.parentElement).toBe(main.parentElement);
+
+    const outerPill = inputShell.parentElement!;
+    expect(outerPill.className).toContain('bg-[var(--md-sys-color-primary-container)]');
+    expect(outerPill.className).toContain('rounded-full');
+    expect(outerPill.className).toContain('shadow-md');
+    expect(outerPill.className).toContain('pointer-events-auto');
+
+    const submitBtn = screen.getByLabelText('提交本轮回应');
+    expect(submitBtn.tagName.toLowerCase()).toBe('md-icon-button');
+    expect(outerPill.contains(submitBtn)).toBe(true);
+    expect(inputShell.compareDocumentPosition(submitBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    const presetChip = document.querySelector('md-filter-chip[label="客观陈述影响并提出时段"]')!;
+    expect(footer?.contains(presetChip)).toBe(true);
+    expect(presetChip.closest('.pointer-events-auto')).not.toBeNull();
   });
 
   it('applies tertiary color variables to send button only when enabled', () => {
     renderWorkspace();
 
     const sendButton = screen.getByLabelText('提交本轮回应') as HTMLElement;
+    expect(sendButton.tagName.toLowerCase()).toBe('md-icon-button');
     expect(sendButton.hasAttribute('disabled')).toBe(true);
-    expect(sendButton.style.getPropertyValue('--md-filled-icon-button-container-color')).toBe('');
-    expect(sendButton.style.getPropertyValue('--md-filled-icon-button-icon-color')).toBe('');
+    expect(sendButton.style.getPropertyValue('--md-icon-button-icon-color')).toBe(
+      'var(--md-sys-color-on-primary-container)'
+    );
 
     const presetChip = document.querySelector('md-filter-chip[label="客观陈述影响并提出时段"]')!;
     fireEvent.click(presetChip);
 
     expect(sendButton.hasAttribute('disabled')).toBe(false);
-    expect(sendButton.style.getPropertyValue('--md-filled-icon-button-container-color')).toBe(
+    expect(sendButton.style.getPropertyValue('--md-icon-button-icon-color')).toBe(
       'var(--md-sys-color-tertiary)'
-    );
-    expect(sendButton.style.getPropertyValue('--md-filled-icon-button-icon-color')).toBe(
-      'var(--md-sys-color-on-tertiary)'
     );
   });
 
