@@ -659,13 +659,13 @@ describe('ChatInputField', () => {
     expect(input.getAttribute('type')).toBe('text');
     expect(input.getAttribute('placeholder')).toBe('您的练习反思');
     expect(shell.querySelector('label')).toBeNull();
-    expect(shell.className).toContain('h-12');
-    expect(shell.className).toContain('rounded-[24px]');
-    expect(shell.className).toContain('bg-[var(--md-sys-color-surface-container-high)]');
+    expect(shell.className).toContain('h-11');
+    expect(shell.className).toContain('rounded-full');
+    expect(shell.className).toContain('bg-[var(--md-sys-color-surface)]');
     expect(input.className).not.toContain('pt-5');
     expect(input.className).not.toContain('pb-1');
-    expect(input.className).toContain('focus-visible:outline-2');
-    expect(input.className).toContain('focus-visible:outline-[var(--md-sys-color-primary)]');
+    expect(input.className).toContain('outline-none');
+    expect(input.className).not.toContain('focus-visible:outline-2');
 
     fireEvent.change(input, { target: { value: '练习内容' } });
     expect(onChange).toHaveBeenCalledWith('练习内容');
@@ -1212,7 +1212,7 @@ describe('PracticeSessionHeader', () => {
     expect(screen.getByRole('alertdialog', { name: '结束本次练习' })).toBeDefined();
   });
 
-  it('renders bland tonal icon buttons for 暂停/结束 in ACTIVE, tertiary filled icon button for 继续 in PAUSED, and omits 练习 from timer', () => {
+  it('renders stop icon button and stretched pill pause/resume button with tertiary PAUSED state, and omits 练习 from timer', () => {
     const onStateAction = vi.fn();
     const { rerender } = render(
       <PracticeSessionHeader
@@ -1226,19 +1226,6 @@ describe('PracticeSessionHeader', () => {
       />
     );
 
-    const pauseBtn = document.querySelector(
-      'md-filled-tonal-icon-button[aria-label="暂停"]'
-    ) as HTMLElement;
-    expect(pauseBtn).not.toBeNull();
-    expect(pauseBtn.getAttribute('title')).toBe('暂停');
-    expect(pauseBtn.querySelector('md-icon')?.textContent).toBe('pause');
-    expect(pauseBtn.style.getPropertyValue('--md-filled-tonal-icon-button-container-color')).toBe(
-      'var(--md-sys-color-surface-container-high)'
-    );
-    expect(pauseBtn.style.getPropertyValue('--md-filled-tonal-icon-button-icon-color')).toBe(
-      'var(--md-sys-color-on-surface-variant)'
-    );
-
     const endBtn = document.querySelector(
       'md-filled-tonal-icon-button[aria-label="结束"]'
     ) as HTMLElement;
@@ -1249,6 +1236,22 @@ describe('PracticeSessionHeader', () => {
       'var(--md-sys-color-surface-container-high)'
     );
     expect(endBtn.style.getPropertyValue('--md-filled-tonal-icon-button-icon-color')).toBe(
+      'var(--md-sys-color-on-surface-variant)'
+    );
+
+    const pauseBtn = document.querySelector(
+      'md-filled-tonal-button[aria-label="暂停"]'
+    ) as HTMLElement;
+    expect(pauseBtn).not.toBeNull();
+    expect(pauseBtn.getAttribute('title')).toBe('暂停');
+    expect(pauseBtn.querySelector('md-icon')?.textContent).toBe('pause');
+    expect(pauseBtn.style.getPropertyValue('--md-filled-tonal-button-container-shape')).toBe(
+      '9999px'
+    );
+    expect(pauseBtn.style.getPropertyValue('--md-filled-tonal-button-container-color')).toBe(
+      'var(--md-sys-color-surface-container-high)'
+    );
+    expect(pauseBtn.style.getPropertyValue('--md-filled-tonal-button-label-text-color')).toBe(
       'var(--md-sys-color-on-surface-variant)'
     );
 
@@ -1271,21 +1274,21 @@ describe('PracticeSessionHeader', () => {
       />
     );
 
-    expect(document.querySelector('md-filled-tonal-icon-button[aria-label="暂停"]')).toBeNull();
+    expect(document.querySelector('md-filled-tonal-button[aria-label="暂停"]')).toBeNull();
     const resumeBtn = document.querySelector(
-      'md-filled-icon-button[aria-label="继续"]'
+      'md-filled-button[aria-label="继续"]'
     ) as HTMLElement;
     expect(resumeBtn).not.toBeNull();
     expect(resumeBtn.getAttribute('title')).toBe('继续');
     expect(resumeBtn.querySelector('md-icon')?.textContent).toBe('play_arrow');
     expect(resumeBtn.querySelector('md-icon')?.classList.contains('filled')).toBe(true);
-    expect(resumeBtn.style.getPropertyValue('--md-filled-icon-button-container-shape')).toBe(
-      '10px'
+    expect(resumeBtn.style.getPropertyValue('--md-filled-button-container-shape')).toBe(
+      '9999px'
     );
-    expect(resumeBtn.style.getPropertyValue('--md-filled-icon-button-container-color')).toBe(
+    expect(resumeBtn.style.getPropertyValue('--md-filled-button-container-color')).toBe(
       'var(--md-sys-color-tertiary)'
     );
-    expect(resumeBtn.style.getPropertyValue('--md-filled-icon-button-icon-color')).toBe(
+    expect(resumeBtn.style.getPropertyValue('--md-filled-button-label-text-color')).toBe(
       'var(--md-sys-color-on-tertiary)'
     );
 
