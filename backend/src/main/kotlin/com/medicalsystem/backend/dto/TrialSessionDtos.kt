@@ -21,7 +21,7 @@ enum class TrialSessionAction {
 data class TrialSessionStartRequestDto(
     val practiceNumber: Int? = null,
     val trialDay: Int? = null,
-    val forceNew: Boolean = false,
+    val forceNew: Boolean? = false,
     val rootSessionId: Long? = null
 )
 

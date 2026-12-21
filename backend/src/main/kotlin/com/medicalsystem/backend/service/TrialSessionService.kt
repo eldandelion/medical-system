@@ -320,13 +320,14 @@ class TrialSessionService(
                 throw ForbiddenException(ERROR_DAY_LOCKED)
             }
 
+            val forceNew = request.forceNew == true
             val existing = sessionRepository.findFirstByStudentIdAndPracticeNumberAndStateNotOrderByCreatedAtDescIdDesc(
                 studentId,
                 practiceNumber,
                 TrialSessionState.ABANDONED
             )
             if (existing != null &&
-                (!request.forceNew || existing.state == TrialSessionState.ACTIVE || existing.state == TrialSessionState.PAUSED)
+                (!forceNew || existing.state == TrialSessionState.ACTIVE || existing.state == TrialSessionState.PAUSED)
             ) {
                 val (effectivePostMood, effectivePostBurden) = resolveEffectivePostRatings(existing)
                 return@execute existing.toDto(
@@ -336,7 +337,7 @@ class TrialSessionService(
                 )
             }
 
-            val (linkedRootSessionId, nextAttemptNumber) = if (request.forceNew) {
+            val (linkedRootSessionId, nextAttemptNumber) = if (forceNew) {
                 resolveRepracticeLinkage(
                     studentId = studentId,
                     enrollment = enrollment,
