@@ -357,6 +357,7 @@ export interface TrialOnboardingStatusDto {
   lsasAvoidanceScore?: number | null;
   meetsLsasThreshold?: boolean | null;
   lsasAssignmentId?: number | null;
+  commSelfEfficacyCompleted?: boolean;
   baselineCovariatesCompleted: boolean;
   day1BehavioralTaskCompleted: boolean;
   eligibleForRandomization: boolean;

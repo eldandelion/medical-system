@@ -85,6 +85,7 @@ class TrialCandidateService(
         const val ERROR_SCALE_ALREADY_COMPLETED = "SCALE_ALREADY_COMPLETED"
 
         const val SCALE_LSAS_SR = "lsas_sr"
+        const val SCALE_COMM_SELF_EFFICACY = "comm_self_efficacy"
         const val SCALE_BASELINE_COVARIATES = "trial_baseline_covariates"
 
         const val TIMEPOINT_BASELINE = "BASELINE"
@@ -137,7 +138,17 @@ class TrialCandidateService(
         requireStudentExists(studentId)
         val candidate = candidateRepository.findByStudentId(studentId)
             ?: return TrialOnboardingStatusDto()
-        return candidate.toOnboardingStatusDto()
+        val commSelfEfficacyCompleted = candidate.baselineCovariatesCompleted ||
+            hasCompletedBaselineScale(studentId, SCALE_COMM_SELF_EFFICACY)
+        return candidate.toOnboardingStatusDto(commSelfEfficacyCompleted = commSelfEfficacyCompleted)
+    }
+
+    private fun hasCompletedBaselineScale(studentId: Long, batteryCode: String): Boolean {
+        return assignmentJpaRepository.findAllByStudentIdAndBatteryCodeAndTrialTimepointOrderByIdAsc(
+            studentId,
+            batteryCode,
+            TIMEPOINT_BASELINE
+        ).any { it.status == AssessmentStatus.COMPLETED }
     }
 
     @Transactional
@@ -628,7 +639,9 @@ class TrialCandidateService(
         throw NotFoundException(ERROR_CANDIDATE_NOT_FOUND)
     }
 
-    private fun TrialCandidateEntity.toOnboardingStatusDto() = TrialOnboardingStatusDto(
+    private fun TrialCandidateEntity.toOnboardingStatusDto(
+        commSelfEfficacyCompleted: Boolean = baselineCovariatesCompleted
+    ) = TrialOnboardingStatusDto(
         status = status,
         consentAccepted = consentAccepted,
         consentedAt = consentedAt,
@@ -638,6 +651,7 @@ class TrialCandidateService(
         lsasAvoidanceScore = lsasAvoidanceScore,
         meetsLsasThreshold = meetsLsasThreshold,
         lsasAssignmentId = lsasAssignmentId,
+        commSelfEfficacyCompleted = commSelfEfficacyCompleted,
         baselineCovariatesCompleted = baselineCovariatesCompleted,
         day1BehavioralTaskCompleted = day1BehavioralTaskCompleted,
         eligibleForRandomization = consentAccepted &&

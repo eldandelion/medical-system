@@ -335,19 +335,36 @@ describe('TrialOnboardingWizard', () => {
 
     const fillButtons = screen.getAllByText('开始填写');
     expect(fillButtons.length).toBe(2);
-    const firstBtnEl = fillButtons[0].closest('md-outlined-button') as HTMLElement;
-    const secondBtnEl = fillButtons[1].closest('md-outlined-button') as HTMLElement;
+    const firstBtnEl = fillButtons[0].closest('md-filled-button') as HTMLElement;
+    const secondBtnEl = fillButtons[1].closest('md-filled-button') as HTMLElement;
+    expect(firstBtnEl).not.toBeNull();
+    expect(secondBtnEl).not.toBeNull();
     expect(firstBtnEl.hasAttribute('disabled')).toBe(false);
     expect(secondBtnEl.hasAttribute('disabled')).toBe(true);
 
     fireEvent.click(fillButtons[0]);
     await completeScaleInPlayer('经常');
 
+    const completedButtonsAfterFirst = screen.getAllByText('已完成');
+    const firstCompletedBtnEl = completedButtonsAfterFirst
+      .map((el) => el.closest('md-outlined-button'))
+      .find((el) => el !== null);
+    expect(firstCompletedBtnEl).toBeDefined();
+    expect(firstCompletedBtnEl?.hasAttribute('disabled')).toBe(true);
+
     const remainingFillBtn = await screen.findByText('开始填写');
-    const remainingBtnEl = remainingFillBtn.closest('md-outlined-button') as HTMLElement;
+    const remainingBtnEl = remainingFillBtn.closest('md-filled-button') as HTMLElement;
+    expect(remainingBtnEl).not.toBeNull();
     expect(remainingBtnEl.hasAttribute('disabled')).toBe(false);
     fireEvent.click(remainingFillBtn);
     await completeScaleInPlayer('经常');
+
+    const completedOutlinedButtons = Array.from(
+      baselineLayout!.querySelectorAll('md-outlined-button')
+    );
+    expect(completedOutlinedButtons.length).toBe(2);
+    expect(completedOutlinedButtons[0].hasAttribute('disabled')).toBe(true);
+    expect(completedOutlinedButtons[1].hasAttribute('disabled')).toBe(true);
 
     await waitFor(() => {
       const nextBtn = screen.getByText('下一步：Day 1 行为任务').closest('md-filled-button');
@@ -426,5 +443,109 @@ describe('TrialOnboardingWizard', () => {
     const progress = document.querySelector('md-linear-progress');
     expect(progress?.getAttribute('value')).toBe('2');
     expect(progress?.getAttribute('max')).toBe('4');
+  });
+
+  it('shows 继续 on an uncompleted baseline task when a local draft exists', async () => {
+    const draftKey = `intake_draft_${studentNumber}_comm_self_efficacy_BASELINE`;
+    localStorage.setItem(
+      draftKey,
+      JSON.stringify({ answers: { cse_1: 2 }, updatedAt: Date.now() })
+    );
+    try {
+      renderWizard({
+        initialStatus: {
+          status: 'BASELINE_PENDING',
+          consentAccepted: true,
+          lsasTotalScore: 54,
+          meetsLsasThreshold: true,
+          commSelfEfficacyCompleted: false,
+          baselineCovariatesCompleted: false,
+          day1BehavioralTaskCompleted: false,
+          eligibleForRandomization: false,
+        },
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText('继续')).toBeDefined();
+      });
+      const continueBtn = screen.getByText('继续').closest('md-filled-button');
+      expect(continueBtn).not.toBeNull();
+      expect(continueBtn?.hasAttribute('disabled')).toBe(false);
+
+      const secondStartBtn = screen.getByText('开始填写').closest('md-filled-button');
+      expect(secondStartBtn).not.toBeNull();
+      expect(secondStartBtn?.hasAttribute('disabled')).toBe(true);
+    } finally {
+      localStorage.removeItem(draftKey);
+    }
+  });
+
+  it('restores first task as disabled outlined and unlocks second task when commSelfEfficacyCompleted is true', async () => {
+    renderWizard({
+      initialStatus: {
+        status: 'BASELINE_PENDING',
+        consentAccepted: true,
+        lsasTotalScore: 54,
+        meetsLsasThreshold: true,
+        commSelfEfficacyCompleted: true,
+        baselineCovariatesCompleted: false,
+        day1BehavioralTaskCompleted: false,
+        eligibleForRandomization: false,
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: '完成基线两项问卷' })).toBeDefined();
+    });
+
+    const baselineLayout = screen
+      .getByRole('heading', { name: '完成基线两项问卷' })
+      .closest('[data-testid="baseline-step-layout"]') as HTMLElement;
+    const outlinedButtons = baselineLayout.querySelectorAll('md-outlined-button');
+    const filledButtons = baselineLayout.querySelectorAll('md-filled-button');
+
+    expect(outlinedButtons.length).toBe(1);
+    expect(outlinedButtons[0].hasAttribute('disabled')).toBe(true);
+    expect(outlinedButtons[0].textContent).toContain('已完成');
+
+    // First filled button is the unlocked second task; second filled button is the footer CTA (still disabled)
+    expect(filledButtons.length).toBe(2);
+    expect(filledButtons[0].textContent).toContain('开始填写');
+    expect(filledButtons[0].hasAttribute('disabled')).toBe(false);
+    expect(filledButtons[1].textContent).toContain('下一步：Day 1 行为任务');
+    expect(filledButtons[1].hasAttribute('disabled')).toBe(true);
+  });
+
+  it('shows 继续 when cloud draft exists for a task even without localStorage draft', async () => {
+    vi.spyOn(intakeApi, 'getDraft').mockImplementation(async (code) => {
+      if (code === 'trial_baseline_covariates') {
+        return {
+          scaleCode: code,
+          answers: { cov_1: 1 },
+          updatedAt: Date.now(),
+        };
+      }
+      return null;
+    });
+
+    renderWizard({
+      initialStatus: {
+        status: 'BASELINE_PENDING',
+        consentAccepted: true,
+        lsasTotalScore: 54,
+        meetsLsasThreshold: true,
+        commSelfEfficacyCompleted: true,
+        baselineCovariatesCompleted: false,
+        day1BehavioralTaskCompleted: false,
+        eligibleForRandomization: false,
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('继续')).toBeDefined();
+    });
+    const continueBtn = screen.getByText('继续').closest('md-filled-button');
+    expect(continueBtn).not.toBeNull();
+    expect(continueBtn?.hasAttribute('disabled')).toBe(false);
   });
 });

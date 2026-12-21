@@ -131,6 +131,7 @@ data class TrialOnboardingStatusDto(
     val lsasAvoidanceScore: Int? = null,
     val meetsLsasThreshold: Boolean? = null,
     val lsasAssignmentId: Long? = null,
+    val commSelfEfficacyCompleted: Boolean = false,
     val baselineCovariatesCompleted: Boolean = false,
     val day1BehavioralTaskCompleted: Boolean = false,
     val eligibleForRandomization: Boolean = false,

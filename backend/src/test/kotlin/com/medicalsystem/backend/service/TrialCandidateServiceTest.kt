@@ -640,6 +640,38 @@ class TrialCandidateServiceTest {
     }
 
     @Test
+    fun `getMyOnboardingState sets commSelfEfficacyCompleted when comm_self_efficacy BASELINE is completed`() {
+        val studentId = 302L
+        val student = makeStudent(studentId)
+        val user = makeUser(studentId)
+        val candidate = TrialCandidateEntity(
+            id = 302L,
+            studentId = studentId,
+            status = TrialCandidateStatus.BASELINE_PENDING,
+            consentAccepted = true,
+            meetsLsasThreshold = true,
+            baselineCovariatesCompleted = false
+        )
+        val completedCse = AssessmentAssignmentEntity(
+            id = 901L,
+            student = student,
+            assignedByUser = user,
+            batteryCode = "comm_self_efficacy",
+            status = AssessmentStatus.COMPLETED,
+            trialTimepoint = "BASELINE"
+        )
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        whenever(candidateRepository.findByStudentId(studentId)).thenReturn(candidate)
+        whenever(assignmentJpaRepository.findAllByStudentIdAndBatteryCodeAndTrialTimepointOrderByIdAsc(
+            studentId, "comm_self_efficacy", "BASELINE"
+        )).thenReturn(listOf(completedCse))
+
+        val onboarding = service.getMyOnboardingState(studentId)
+        assertTrue(onboarding.commSelfEfficacyCompleted)
+        assertFalse(onboarding.baselineCovariatesCompleted)
+    }
+
+    @Test
     fun `getFunnelSummary and listCandidates aggregate accurately without exposing studentId`() {
         val c1 = TrialCandidateEntity(
             id = 1L,

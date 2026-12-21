@@ -57,6 +57,24 @@ export interface TrialOnboardingWizardProps {
 type OnboardingStep = 1 | 2 | 3 | 4 | 5;
 type BaselineScaleCode = 'comm_self_efficacy' | 'trial_baseline_covariates';
 
+const BASELINE_SCALE_CODES: BaselineScaleCode[] = [
+  'comm_self_efficacy',
+  'trial_baseline_covariates',
+];
+
+function hasLocalBaselineDraft(studentNumber: string, scaleCode: BaselineScaleCode): boolean {
+  if (typeof localStorage === 'undefined' || !studentNumber) return false;
+  try {
+    const raw = localStorage.getItem(`intake_draft_${studentNumber}_${scaleCode}_BASELINE`);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    const answers = parsed && typeof parsed === 'object' ? (parsed.answers ?? parsed) : null;
+    return Boolean(answers && typeof answers === 'object' && Object.keys(answers).length > 0);
+  } catch {
+    return false;
+  }
+}
+
 function deriveInitialStep(status?: TrialOnboardingStatusDto | null): OnboardingStep {
   if (!status || !status.consentAccepted) return 1;
   if (status.status === 'SCREENED_INELIGIBLE' || status.meetsLsasThreshold === false) return 2;
@@ -116,9 +134,17 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
 
   // Step 3 sub-scale tracking
   const [baselineDone, setBaselineDone] = useState<Record<BaselineScaleCode, boolean>>({
-    comm_self_efficacy: Boolean(initialStatus?.baselineCovariatesCompleted),
+    comm_self_efficacy: Boolean(
+      initialStatus?.commSelfEfficacyCompleted || initialStatus?.baselineCovariatesCompleted
+    ),
     trial_baseline_covariates: Boolean(initialStatus?.baselineCovariatesCompleted),
   });
+  const [baselineHasDraft, setBaselineHasDraft] = useState<Record<BaselineScaleCode, boolean>>(
+    () => ({
+      comm_self_efficacy: hasLocalBaselineDraft(studentNumber, 'comm_self_efficacy'),
+      trial_baseline_covariates: hasLocalBaselineDraft(studentNumber, 'trial_baseline_covariates'),
+    })
+  );
 
   // Step 4 state
   const [behavioralDone, setBehavioralDone] = useState<boolean>(
@@ -144,7 +170,9 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
       setStatus(initialStatus);
       setConsentChecked(Boolean(initialStatus.consentAccepted));
       setBaselineDone({
-        comm_self_efficacy: Boolean(initialStatus.baselineCovariatesCompleted),
+        comm_self_efficacy: Boolean(
+          initialStatus.commSelfEfficacyCompleted || initialStatus.baselineCovariatesCompleted
+        ),
         trial_baseline_covariates: Boolean(initialStatus.baselineCovariatesCompleted),
       });
       setBehavioralDone(Boolean(initialStatus.day1BehavioralTaskCompleted));
@@ -162,7 +190,9 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
         setStatus(res);
         setConsentChecked(Boolean(res.consentAccepted));
         setBaselineDone({
-          comm_self_efficacy: Boolean(res.baselineCovariatesCompleted),
+          comm_self_efficacy: Boolean(
+            res.commSelfEfficacyCompleted || res.baselineCovariatesCompleted
+          ),
           trial_baseline_covariates: Boolean(res.baselineCovariatesCompleted),
         });
         setBehavioralDone(Boolean(res.day1BehavioralTaskCompleted));
@@ -219,10 +249,41 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
     }
   };
 
+  const refreshBaselineDrafts = useCallback(() => {
+    setBaselineHasDraft({
+      comm_self_efficacy: hasLocalBaselineDraft(studentNumber, 'comm_self_efficacy'),
+      trial_baseline_covariates: hasLocalBaselineDraft(studentNumber, 'trial_baseline_covariates'),
+    });
+
+    BASELINE_SCALE_CODES.forEach((code) => {
+      if (baselineDone[code]) return;
+      if (typeof intakeApi.getDraft !== 'function') return;
+      Promise.resolve(intakeApi.getDraft(code))
+        .then((draft) => {
+          if (draft?.answers && Object.keys(draft.answers).length > 0) {
+            setBaselineHasDraft((prev) => (prev[code] ? prev : { ...prev, [code]: true }));
+          }
+        })
+        .catch(() => null);
+    });
+  }, [studentNumber, baselineDone]);
+
+  useEffect(() => {
+    if (!open || step !== 3) return;
+    refreshBaselineDrafts();
+  }, [open, step, refreshBaselineDrafts]);
+
   const handlePlayerClose = async (completed: boolean) => {
     const scale = activePlayerScale;
     setActivePlayerScale(null);
-    if (!completed || !scale) return;
+    if (!scale) return;
+
+    if (!completed) {
+      if (scale === 'comm_self_efficacy' || scale === 'trial_baseline_covariates') {
+        refreshBaselineDrafts();
+      }
+      return;
+    }
 
     if (scale === 'lsas_sr') {
       setSyncingScreening(true);
@@ -246,6 +307,7 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
 
     if (scale === 'comm_self_efficacy' || scale === 'trial_baseline_covariates') {
       setBaselineDone((prev) => ({ ...prev, [scale]: true }));
+      setBaselineHasDraft((prev) => ({ ...prev, [scale]: false }));
       if (scale === 'trial_baseline_covariates') {
         Promise.resolve(intakeApi.getOnboardingStatus?.())
           .then((res) => {
@@ -271,6 +333,26 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
   const totalSteps = skippedScreening ? 4 : 5;
   const displayStep = skippedScreening && step > 1 ? step - 1 : step;
 
+  const renderBaselineAction = (scaleCode: BaselineScaleCode, locked = false) => {
+    if (baselineDone[scaleCode]) {
+      return (
+        <OutlinedButton
+          label="已完成"
+          disabled
+          className="h-8 min-h-[32px] px-3 text-xs rounded-full shrink-0"
+        />
+      );
+    }
+    return (
+      <PrimaryButton
+        label={baselineHasDraft[scaleCode] ? '继续' : '开始填写'}
+        className="h-8 min-h-[32px] px-3 text-xs rounded-full shrink-0"
+        disabled={locked}
+        onClick={() => setActivePlayerScale(scaleCode)}
+      />
+    );
+  };
+
   const baselineItems: GroupedInfoItemProps[] = [
     {
       id: 'comm_self_efficacy',
@@ -280,13 +362,7 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
         ? '已完成'
         : '评估日常沟通信心与自我效能感',
       valueClassName: 'whitespace-normal leading-relaxed overflow-visible text-clip',
-      trailing: (
-        <OutlinedButton
-          label={baselineDone.comm_self_efficacy ? '重填' : '开始填写'}
-          className="h-8 min-h-[32px] px-3 text-xs rounded-full shrink-0"
-          onClick={() => setActivePlayerScale('comm_self_efficacy')}
-        />
-      ),
+      trailing: renderBaselineAction('comm_self_efficacy'),
     },
     {
       id: 'trial_baseline_covariates',
@@ -296,13 +372,9 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
         ? '已完成'
         : '采集沟通练习背景与基线特征',
       valueClassName: 'whitespace-normal leading-relaxed overflow-visible text-clip',
-      trailing: (
-        <OutlinedButton
-          label={baselineDone.trial_baseline_covariates ? '重填' : '开始填写'}
-          className="h-8 min-h-[32px] px-3 text-xs rounded-full shrink-0"
-          disabled={!baselineDone.comm_self_efficacy}
-          onClick={() => setActivePlayerScale('trial_baseline_covariates')}
-        />
+      trailing: renderBaselineAction(
+        'trial_baseline_covariates',
+        !baselineDone.comm_self_efficacy
       ),
     },
   ];
