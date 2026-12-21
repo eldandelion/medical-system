@@ -644,37 +644,42 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
             transition={{ duration: 0.22, ease: 'easeOut' }}
             className="w-full h-full flex justify-center items-center overflow-hidden"
           >
-            <div className="w-full max-w-md h-full bg-[var(--md-sys-color-surface)] flex flex-col p-6 items-center justify-center text-center overflow-hidden">
-              <div className="w-20 h-20 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center mb-6 shadow-md animate-bounce">
-                <md-icon
-                  style={{
-                    '--md-icon-size': '48px',
-                    fontSize: '48px',
-                    width: '48px',
-                    height: '48px',
-                    overflow: 'visible',
-                  } as React.CSSProperties}
-                >
-                  task_alt
-                </md-icon>
+            <div className="w-full max-w-md h-full bg-[var(--md-sys-color-surface)] flex flex-col">
+              <div className="flex-1 min-h-0 overflow-y-auto px-5 py-6 flex flex-col items-center">
+                <div className="w-full flex flex-col items-center my-auto text-center">
+                  <div className="w-20 h-20 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center mb-6 shadow-md animate-bounce shrink-0">
+                    <md-icon
+                      style={{
+                        '--md-icon-size': '48px',
+                        fontSize: '48px',
+                        width: '48px',
+                        height: '48px',
+                        overflow: 'visible',
+                      } as React.CSSProperties}
+                    >
+                      task_alt
+                    </md-icon>
+                  </div>
+
+                  <h2 className="text-2xl font-bold text-[var(--md-sys-color-on-surface)]">
+                    作答已提交！
+                  </h2>
+                  <p className="text-sm font-medium text-[var(--md-sys-color-primary)] mt-1">
+                    《{scale?.title || ''}》
+                  </p>
+
+                  <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] mt-4 leading-relaxed max-w-xs">
+                    您的测评数据已安全加密保存在数据库中，后续将由系统管理员导入学校心理健康管理中心进行综合评估。
+                  </p>
+                </div>
               </div>
 
-              <h2 className="text-2xl font-bold text-[var(--md-sys-color-on-surface)]">
-                作答已提交！
-              </h2>
-              <p className="text-sm font-medium text-[var(--md-sys-color-primary)] mt-1">
-                《{scale?.title || ''}》
-              </p>
-
-              <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] mt-4 leading-relaxed max-w-xs">
-                您的测评数据已安全加密保存在数据库中，后续将由系统管理员导入学校心理健康管理中心进行综合评估。
-              </p>
-
-              <div className="w-full mt-10">
+              <div className="shrink-0 px-5 pb-6 pt-3">
                 <PrimaryButton
                   label={trialTimepoint ? '完成并继续' : '返回测评列表'}
-                  icon="arrow_back"
-                  className="w-full h-12 text-base"
+                  icon={trialTimepoint ? 'arrow_forward' : 'arrow_back'}
+                  trailingIcon={Boolean(trialTimepoint)}
+                  className="w-full h-12 min-h-[48px] rounded-full text-sm font-semibold"
                   onClick={() => onClose(true)}
                 />
               </div>

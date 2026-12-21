@@ -9,6 +9,7 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import { OutlinedButton, PrimaryButton, SecondaryButton } from '../common/Buttons';
+import { GroupedInfoList } from '../common/GroupedInfoList';
 
 export type TrialSessionPhase =
   | 'chat'
@@ -212,34 +213,33 @@ export const TrialSuccessScreen: React.FC<TrialSuccessScreenProps> = ({
   children,
 }) => (
   <motion.div {...SCREEN_ENTER_MOTION} className={SCREEN_SHELL_CLASS}>
-    <div
-      className={`flex-1 min-h-0 overflow-y-auto px-5 py-6 flex flex-col items-center ${
-        children ? '' : 'justify-center'
-      }`}
-    >
-      <div className="w-20 h-20 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center mb-6 shadow-md animate-bounce shrink-0">
-        <md-icon style={HERO_ICON_STYLE}>task_alt</md-icon>
+    <div className="flex-1 min-h-0 overflow-y-auto px-5 py-6 flex flex-col items-center">
+      <div className="w-full flex flex-col items-center my-auto">
+        <div className="w-20 h-20 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center mb-6 shadow-md animate-bounce shrink-0">
+          <md-icon style={HERO_ICON_STYLE}>task_alt</md-icon>
+        </div>
+        <h2 className="text-2xl font-bold text-[var(--md-sys-color-on-surface)] text-center">
+          {title}
+        </h2>
+        {subtitle && (
+          <p className="text-sm font-medium text-[var(--md-sys-color-primary)] mt-1 text-center">
+            {subtitle}
+          </p>
+        )}
+        {description && (
+          <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] mt-3 leading-relaxed max-w-xs text-center">
+            {description}
+          </p>
+        )}
+        {children && <div className="w-full mt-6">{children}</div>}
       </div>
-      <h2 className="text-2xl font-bold text-[var(--md-sys-color-on-surface)] text-center">
-        {title}
-      </h2>
-      {subtitle && (
-        <p className="text-sm font-medium text-[var(--md-sys-color-primary)] mt-1 text-center">
-          {subtitle}
-        </p>
-      )}
-      {description && (
-        <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] mt-3 leading-relaxed max-w-xs text-center">
-          {description}
-        </p>
-      )}
-      {children && <div className="w-full mt-6">{children}</div>}
     </div>
 
     <div className="shrink-0 px-5 pb-6 pt-3">
       <PrimaryButton
         label={continueLabel ?? '继续'}
         icon="arrow_forward"
+        trailingIcon
         className="w-full h-12 min-h-[48px] rounded-full text-sm font-semibold"
         onClick={onContinue}
       />
@@ -256,12 +256,27 @@ interface TrialPostMetricScreenProps {
   max: number;
   minLabel: string;
   maxLabel: string;
-  valueColorClass: string;
   onValueChange: (value: number) => void;
   saving?: boolean;
   onSaveAndContinue: () => void;
   onCancel?: () => void;
 }
+
+const SLIDER_TERTIARY_STYLE = {
+  width: '100%',
+  '--md-sys-color-primary': 'var(--md-sys-color-tertiary)',
+  '--md-sys-color-on-primary': 'var(--md-sys-color-on-tertiary)',
+  '--md-slider-active-track-color': 'var(--md-sys-color-tertiary)',
+  '--md-slider-handle-color': 'var(--md-sys-color-tertiary)',
+  '--md-slider-focus-handle-color': 'var(--md-sys-color-tertiary)',
+  '--md-slider-hover-handle-color': 'var(--md-sys-color-tertiary)',
+  '--md-slider-pressed-handle-color': 'var(--md-sys-color-tertiary)',
+  '--md-slider-hover-state-layer-color': 'var(--md-sys-color-tertiary)',
+  '--md-slider-pressed-state-layer-color': 'var(--md-sys-color-tertiary)',
+  '--md-slider-label-container-color': 'var(--md-sys-color-tertiary)',
+  '--md-slider-label-text-color': 'var(--md-sys-color-on-tertiary)',
+  '--md-slider-with-tick-marks-active-container-color': 'var(--md-sys-color-on-tertiary)',
+} as React.CSSProperties;
 
 const TrialPostMetricScreen: React.FC<TrialPostMetricScreenProps> = ({
   trialDay,
@@ -272,7 +287,6 @@ const TrialPostMetricScreen: React.FC<TrialPostMetricScreenProps> = ({
   max,
   minLabel,
   maxLabel,
-  valueColorClass,
   onValueChange,
   saving = false,
   onSaveAndContinue,
@@ -307,15 +321,21 @@ const TrialPostMetricScreen: React.FC<TrialPostMetricScreenProps> = ({
           </p>
         </div>
 
-        <div className="rounded-2xl bg-[var(--md-sys-color-surface-container-low)] p-4 space-y-2">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-medium text-[var(--md-sys-color-on-surface)]">
-              {metricLabel}
+        <div className="flex flex-col items-center justify-center p-6 bg-[var(--md-sys-color-surface-container-low)] rounded-3xl">
+          <div className="flex items-baseline gap-1.5 my-1">
+            <span className="text-5xl font-extrabold font-mono text-[var(--md-sys-color-tertiary)]">
+              {value}
             </span>
-            <span className={`font-mono font-bold ${valueColorClass}`}>
-              {value} / {max}
+            <span className="text-base font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+              / {max} 分
             </span>
           </div>
+          <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] mt-1">
+            {metricLabel}
+          </span>
+        </div>
+
+        <div className="px-2 py-2 bg-transparent flex flex-col gap-3">
           <md-slider
             aria-label={ariaLabel}
             min={min}
@@ -325,12 +345,13 @@ const TrialPostMetricScreen: React.FC<TrialPostMetricScreenProps> = ({
             labeled
             ticks
             className="w-full"
+            style={SLIDER_TERTIARY_STYLE}
             onInput={handleSliderEvent}
             onChange={handleSliderEvent}
           />
-          <div className="flex justify-between text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-            <span>{minLabel}</span>
-            <span>{maxLabel}</span>
+          <div className="flex justify-between items-center px-1 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+            <span className="max-w-[45%] truncate">{minLabel}</span>
+            <span className="max-w-[45%] truncate text-right">{maxLabel}</span>
           </div>
         </div>
       </div>
@@ -339,6 +360,7 @@ const TrialPostMetricScreen: React.FC<TrialPostMetricScreenProps> = ({
         <PrimaryButton
           label={saving ? '保存中...' : '保存并继续'}
           icon="arrow_forward"
+          trailingIcon
           className="w-full h-12 min-h-[48px] rounded-full text-sm font-semibold"
           disabled={saving}
           onClick={onSaveAndContinue}
@@ -374,7 +396,6 @@ export const TrialPostMoodScreen: React.FC<TrialPostMoodScreenProps> = ({
     max={10}
     minLabel="0 = 很差"
     maxLabel="10 = 很好"
-    valueColorClass="text-[var(--md-sys-color-primary)]"
     onValueChange={onPostMoodChange}
     saving={saving}
     onSaveAndContinue={onSaveAndContinue}
@@ -408,7 +429,6 @@ export const TrialPostBurdenScreen: React.FC<TrialPostBurdenScreenProps> = ({
     max={5}
     minLabel="1 = 几乎无负担"
     maxLabel="5 = 负担很重"
-    valueColorClass="text-[var(--md-sys-color-tertiary)]"
     onValueChange={onPostBurdenChange}
     saving={saving}
     onSaveAndContinue={onSaveAndContinue}
@@ -463,16 +483,15 @@ export const TrialNextStepScreen: React.FC<TrialNextStepScreenProps> = ({
       )}
 
       {repracticeSteps && repracticeSteps.length > 0 && (
-        <ol className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-2 list-none">
-          {repracticeSteps.map((step) => (
-            <li
-              key={step.step}
-              className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface)]"
-            >
-              第 {step.step} 步：{step.instruction}
-            </li>
-          ))}
-        </ol>
+        <GroupedInfoList
+          items={repracticeSteps.map((step) => ({
+            id: `repractice-step-${step.step}`,
+            label: `第 ${step.step} 步：${step.instruction}`,
+            value: '',
+            labelClassName: 'whitespace-normal! text-xs! leading-relaxed! font-normal!',
+          }))}
+          fallbackText=""
+        />
       )}
 
       <md-outlined-text-field

@@ -54,7 +54,7 @@ export const QuestionnaireIntroScaffold: React.FC<QuestionnaireIntroScaffoldProp
     <div className="w-full h-full flex flex-col justify-between overflow-hidden overscroll-contain bg-[var(--md-sys-color-surface)]">
       {/* Top Header Bar */}
       <header className="shrink-0 w-full bg-[var(--md-sys-color-surface-container-low)]">
-        <div className="w-full px-4 sm:px-8 py-2.5 flex items-center">
+        <div className="w-full px-4 sm:px-8 py-2.5 flex items-center min-h-[60px]">
           <div className="flex items-center gap-2 min-w-0">
             {!hideBackButton && (
               <md-icon-button onClick={onClose} aria-label="返回测评列表">

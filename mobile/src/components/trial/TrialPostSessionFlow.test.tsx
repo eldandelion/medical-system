@@ -232,16 +232,19 @@ describe('TrialSuccessScreen', () => {
     expect(screen.getByText('第 2 天 MIST 对话练习')).toBeDefined();
     expect(screen.getByText('您已完成本轮沟通训练。')).toBeDefined();
 
-    const scrollArea = screen.getByRole('heading', { level: 2 }).parentElement!;
-    expect(scrollArea.className).toContain('justify-center');
+    const centerWrapper = screen.getByRole('heading', { level: 2 }).parentElement!;
+    expect(centerWrapper.className).toContain('my-auto');
+    const scrollArea = centerWrapper.parentElement!;
     expect(scrollArea.className).toContain('overflow-y-auto');
+    expect(scrollArea.className).not.toContain('justify-center');
 
     const continueBtn = screen.getByText('查看复盘与继续');
+    expect(continueBtn.closest('md-filled-button')?.hasAttribute('trailing-icon')).toBe(true);
     fireEvent.click(continueBtn);
     expect(onContinue).toHaveBeenCalledTimes(1);
   });
 
-  it('renders children underneath without vertical centering and uses default continue label', () => {
+  it('centers children vertically and uses default continue label with trailing arrow icon', () => {
     const onContinue = vi.fn();
     render(
       <TrialSuccessScreen title="练习已完成！" onContinue={onContinue}>
@@ -255,12 +258,17 @@ describe('TrialSuccessScreen', () => {
       </TrialSuccessScreen>
     );
 
-    const scrollArea = screen.getByRole('heading', { level: 2 }).parentElement!;
+    const centerWrapper = screen.getByRole('heading', { level: 2 }).parentElement!;
+    expect(centerWrapper.className).toContain('my-auto');
+    const scrollArea = centerWrapper.parentElement!;
+    expect(scrollArea.className).toContain('overflow-y-auto');
     expect(scrollArea.className).not.toContain('justify-center');
     expect(screen.getByText('练习复盘报告')).toBeDefined();
     expect(screen.getByText('条理清晰')).toBeDefined();
 
-    fireEvent.click(screen.getByText('继续'));
+    const continueBtn = screen.getByText('继续');
+    expect(continueBtn.closest('md-filled-button')?.hasAttribute('trailing-icon')).toBe(true);
+    fireEvent.click(continueBtn);
     expect(onContinue).toHaveBeenCalledTimes(1);
   });
 });
@@ -282,7 +290,10 @@ describe('TrialPostMoodScreen', () => {
     expect(screen.getByRole('heading', { level: 2, name: '记录练习后感受' })).toBeDefined();
     expect(screen.getByText(/第 4 天/)).toBeDefined();
     expect(screen.getByText('练习后心情评分（0–10）')).toBeDefined();
-    expect(screen.getByText('7 / 10')).toBeDefined();
+    const scoreValueEl = screen.getByText('7');
+    expect(scoreValueEl.className).toContain('text-5xl');
+    expect(scoreValueEl.className).toContain('text-[var(--md-sys-color-tertiary)]');
+    expect(screen.getByText('/ 10 分')).toBeDefined();
     expect(screen.getByText('0 = 很差')).toBeDefined();
     expect(screen.getByText('10 = 很好')).toBeDefined();
 
@@ -295,6 +306,7 @@ describe('TrialPostMoodScreen', () => {
 
     const slider = container.querySelector('md-slider') as (HTMLElement & { value?: number }) | null;
     expect(slider).not.toBeNull();
+    expect(slider?.parentElement?.className).toContain('bg-transparent');
     expect(slider?.getAttribute('aria-label')).toBe('练习后心情评分');
     expect(slider?.getAttribute('min')).toBe('0');
     expect(slider?.getAttribute('max')).toBe('10');
@@ -311,7 +323,9 @@ describe('TrialPostMoodScreen', () => {
     fireEvent(slider!, new Event('change', { bubbles: true, composed: true }));
     expect(onPostMoodChange).toHaveBeenLastCalledWith(3);
 
-    fireEvent.click(screen.getByText('保存并继续'));
+    const saveBtn = screen.getByText('保存并继续');
+    expect(saveBtn.closest('md-filled-button')?.hasAttribute('trailing-icon')).toBe(true);
+    fireEvent.click(saveBtn);
     expect(onSaveAndContinue).toHaveBeenCalledTimes(1);
   });
 
@@ -384,7 +398,10 @@ describe('TrialPostBurdenScreen', () => {
     expect(screen.getByRole('heading', { level: 2, name: '记录练习后感受' })).toBeDefined();
     expect(screen.getByText(/第 4 天/)).toBeDefined();
     expect(screen.getByText('主观心理负担（1–5）')).toBeDefined();
-    expect(screen.getByText('2 / 5')).toBeDefined();
+    const scoreValueEl = screen.getByText('2');
+    expect(scoreValueEl.className).toContain('text-5xl');
+    expect(scoreValueEl.className).toContain('text-[var(--md-sys-color-tertiary)]');
+    expect(screen.getByText('/ 5 分')).toBeDefined();
     expect(screen.getByText('1 = 几乎无负担')).toBeDefined();
     expect(screen.getByText('5 = 负担很重')).toBeDefined();
 
@@ -397,6 +414,7 @@ describe('TrialPostBurdenScreen', () => {
 
     const slider = container.querySelector('md-slider') as (HTMLElement & { value?: number }) | null;
     expect(slider).not.toBeNull();
+    expect(slider?.parentElement?.className).toContain('bg-transparent');
     expect(slider?.getAttribute('aria-label')).toBe('主观心理负担');
     expect(slider?.getAttribute('min')).toBe('1');
     expect(slider?.getAttribute('max')).toBe('5');
@@ -413,7 +431,9 @@ describe('TrialPostBurdenScreen', () => {
     fireEvent(slider!, new Event('change', { bubbles: true, composed: true }));
     expect(onPostBurdenChange).toHaveBeenLastCalledWith(1);
 
-    fireEvent.click(screen.getByText('保存并继续'));
+    const saveBtn = screen.getByText('保存并继续');
+    expect(saveBtn.closest('md-filled-button')?.hasAttribute('trailing-icon')).toBe(true);
+    fireEvent.click(saveBtn);
     expect(onSaveAndContinue).toHaveBeenCalledTimes(1);
   });
 
@@ -500,6 +520,11 @@ describe('TrialNextStepScreen', () => {
     expect(screen.getByText('可以针对薄弱环节再练一次，或返回训练中心。')).toBeDefined();
     expect(screen.getByText('第 1 步：深呼吸并回顾刚才的目标句型')).toBeDefined();
     expect(screen.getByText('第 2 步：用平和的语气再次表达具体诉求')).toBeDefined();
+    expect(screen.getByText('第 1 步：深呼吸并回顾刚才的目标句型').className).toContain('text-xs!');
+    expect(screen.getByText('第 1 步：深呼吸并回顾刚才的目标句型').className).toContain('leading-relaxed!');
+    expect(screen.getByText('第 1 步：深呼吸并回顾刚才的目标句型').className).toContain('font-normal!');
+    expect(container.querySelector('ol')).toBeNull();
+    expect(container.querySelectorAll('.grouped-info-row')).toHaveLength(2);
 
     // Strict MD3 rule: zero native input/textarea/select elements
     expect(container.querySelectorAll('input, textarea, select')).toHaveLength(0);

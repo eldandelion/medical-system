@@ -227,7 +227,10 @@ describe('QuestionnairePlayerPage', () => {
     await waitFor(() => {
       expect(screen.getByText('作答已提交！')).toBeDefined();
     });
-    expect(screen.getByText('返回测评列表')).toBeDefined();
+    const backListBtn = screen.getByText('返回测评列表').closest('md-filled-button');
+    expect(backListBtn).not.toBeNull();
+    expect(backListBtn?.hasAttribute('trailing-icon')).toBe(false);
+    expect(backListBtn?.querySelector('md-icon')?.textContent?.trim()).toBe('arrow_back');
   });
 
   it('opens exit confirmation dialog multiple times without getting stuck', async () => {
@@ -1099,6 +1102,8 @@ describe('QuestionnairePlayerPage', () => {
     });
     expect(screen.queryByLabelText('返回测评列表')).toBeNull();
     expect(screen.queryByLabelText('退出')).toBeNull();
+    const introHeaderInner = document.querySelector('header > div');
+    expect(introHeaderInner?.className).toContain('min-h-[60px]');
 
     // Start questionnaire -> question screen
     fireEvent.click(screen.getByText('开始作答'));
@@ -1121,7 +1126,18 @@ describe('QuestionnairePlayerPage', () => {
     await waitFor(() => {
       expect(screen.getByText('作答已提交！')).toBeDefined();
     });
+    const completedCenterWrapper = screen.getByRole('heading', { level: 2, name: '作答已提交！' }).parentElement!;
+    expect(completedCenterWrapper.className).toContain('my-auto');
+    const completedScrollArea = completedCenterWrapper.parentElement!;
+    expect(completedScrollArea.className).toContain('overflow-y-auto');
+    expect(completedScrollArea.className).not.toContain('justify-center');
+    const completedIconCircle = completedCenterWrapper.querySelector('md-icon')?.parentElement;
+    expect(completedIconCircle?.className).toContain('shrink-0');
     const finishBtn = screen.getByText('完成并继续');
+    const finishMdBtn = finishBtn.closest('md-filled-button');
+    expect(finishMdBtn?.hasAttribute('trailing-icon')).toBe(true);
+    expect(finishMdBtn?.querySelector('md-icon')?.textContent?.trim()).toBe('arrow_forward');
+    expect(finishMdBtn?.parentElement?.className).toContain('shrink-0');
     fireEvent.click(finishBtn);
     expect(handleClose).toHaveBeenCalledWith(true);
   });
