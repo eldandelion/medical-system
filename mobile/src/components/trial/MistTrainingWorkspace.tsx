@@ -56,6 +56,72 @@ const STAGE_STEPS = [
   { stage: 5, label: '完成' },
 ] as const;
 
+interface CoachingCueCardProps {
+  entry: TrialSessionCoachingEntryDto;
+  disabled: boolean;
+  onAdoptExample: (exampleSentence: string) => void;
+}
+
+const CoachingCueCard: React.FC<CoachingCueCardProps> = ({
+  entry,
+  disabled,
+  onAdoptExample,
+}) => (
+  <section
+    aria-label="策略辅导建议"
+    className="rounded-2xl p-4 bg-[var(--md-sys-color-secondary-container)]/50 space-y-2.5"
+  >
+    <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center gap-1.5 text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+        <md-icon className="text-[var(--md-sys-color-primary)]">psychology_alt</md-icon>
+        <span>策略辅导（第 {entry.turnNumber} 轮）</span>
+      </div>
+      {typeof entry.score === 'number' && (
+        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface-variant)]">
+          阻力分 {entry.score}/10
+        </span>
+      )}
+    </div>
+
+    {entry.goalContent && (
+      <div className="text-xs text-[var(--md-sys-color-on-surface)]">
+        <span className="font-semibold">当前目标：</span>
+        {entry.goalContent}
+      </div>
+    )}
+
+    {entry.strategyName && (
+      <div className="text-xs text-[var(--md-sys-color-on-surface)]">
+        <span className="font-semibold">推荐策略：</span>
+        {entry.strategyName}
+      </div>
+    )}
+
+    {entry.strategyDescription && (
+      <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+        {entry.strategyDescription}
+      </p>
+    )}
+
+    {entry.exampleSentence && (
+      <div className="pt-1 space-y-2">
+        <div className="p-2.5 rounded-xl bg-[var(--md-sys-color-surface)] text-xs text-[var(--md-sys-color-on-surface)] leading-relaxed">
+          <span className="font-semibold text-[var(--md-sys-color-primary)]">示例参考：</span>
+          {entry.exampleSentence}
+        </div>
+        <md-assist-chip
+          label="填入可编辑示例句"
+          aria-label="填入可编辑示例句"
+          disabled={disabled}
+          onClick={() => onAdoptExample(entry.exampleSentence!)}
+        >
+          <md-icon slot="icon">edit_note</md-icon>
+        </md-assist-chip>
+      </div>
+    )}
+  </section>
+);
+
 export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
   session: initialSession,
   studentNumber,
@@ -136,6 +202,25 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
     if (!session.coachingHistory || session.coachingHistory.length === 0) return null;
     return session.coachingHistory[session.coachingHistory.length - 1];
   }, [session.coachingHistory]);
+
+  const { coachingByTurn, orphanCoachingEntries } = useMemo(() => {
+    const byTurn = new Map<number, TrialSessionCoachingEntryDto[]>();
+    const orphans: TrialSessionCoachingEntryDto[] = [];
+    const turnNumbers = new Set(session.transcript.map((turn) => turn.turnNumber));
+    for (const entry of session.coachingHistory ?? []) {
+      if (turnNumbers.has(entry.turnNumber)) {
+        const list = byTurn.get(entry.turnNumber);
+        if (list) {
+          list.push(entry);
+        } else {
+          byTurn.set(entry.turnNumber, [entry]);
+        }
+      } else {
+        orphans.push(entry);
+      }
+    }
+    return { coachingByTurn: byTurn, orphanCoachingEntries: orphans };
+  }, [session.coachingHistory, session.transcript]);
 
   const currentStage = useMemo(() => {
     if (session.state === 'COMPLETED' || session.report) return 5;
@@ -227,9 +312,9 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
     }
   };
 
-  const handleAdoptExampleSentence = () => {
-    if (!latestCoaching?.exampleSentence || loadingReport) return;
-    setInputText(latestCoaching.exampleSentence);
+  const handleAdoptExampleSentence = (exampleSentence: string) => {
+    if (!exampleSentence || loadingReport) return;
+    setInputText(exampleSentence);
     setPromptAdopted(true);
     setFailedTurn(null);
   };
@@ -479,7 +564,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
           </PracticeSessionHeader>
 
           <TrialChatScrollArea scrollKey={chatScrollKey} endAnchorRef={chatEndRef}>
-            <div className="max-w-md mx-auto flex flex-col gap-4 pb-8">
+            <div className="max-w-md mx-auto flex flex-col gap-3 pb-8">
               {/* Paused / Terminal Banner */}
               {session.state === 'PAUSED' && (
                 <div className="rounded-2xl p-3.5 bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-xs font-medium flex items-center justify-between gap-2">
@@ -494,7 +579,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
 
               {/* Dialogue Stream */}
               <div>
-                <section aria-label="情景对话记录" className="space-y-3">
+                <section aria-label="情景对话记录" className="flex flex-col gap-3">
                   {session.transcript.length === 0 && !pendingUserText && (
                     <div className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
                       请像在真实生活场景中一样，在下方输入您的第一句话，开启与模拟角色的沟通练习。
@@ -505,7 +590,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
                     <React.Fragment key={group.key}>
                       {group.label && <ChatDateDivider label={group.label} />}
                       {group.turns.map((turn) => (
-                        <div key={`${turn.turnNumber}-${turn.timestamp}`} className="space-y-2.5">
+                        <React.Fragment key={`${turn.turnNumber}-${turn.timestamp}`}>
                           <div className="flex justify-end">
                             <div className="max-w-[85%] rounded-2xl rounded-tr-sm px-4 py-2.5 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-sm leading-relaxed">
                               {turn.userText}
@@ -522,13 +607,31 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
                               )}
                             </div>
                           </div>
-                        </div>
+
+                          {(coachingByTurn.get(turn.turnNumber) ?? []).map((entry, idx) => (
+                            <CoachingCueCard
+                              key={`${entry.turnNumber}-${entry.requestedAt}-${idx}`}
+                              entry={entry}
+                              disabled={!isActive || sendingTurn || loadingReport}
+                              onAdoptExample={handleAdoptExampleSentence}
+                            />
+                          ))}
+                        </React.Fragment>
                       ))}
                     </React.Fragment>
                   ))}
 
+                  {orphanCoachingEntries.map((entry, idx) => (
+                    <CoachingCueCard
+                      key={`orphan-${entry.turnNumber}-${entry.requestedAt}-${idx}`}
+                      entry={entry}
+                      disabled={!isActive || sendingTurn || loadingReport}
+                      onAdoptExample={handleAdoptExampleSentence}
+                    />
+                  ))}
+
                   {pendingUserText && (
-                    <div className="space-y-2.5">
+                    <>
                       <div className="flex justify-end">
                         <div className="max-w-[85%] rounded-2xl rounded-tr-sm px-4 py-2.5 bg-[var(--md-sys-color-primary-container)]/80 text-[var(--md-sys-color-on-primary-container)] text-sm leading-relaxed">
                           {pendingUserText}
@@ -548,7 +651,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
                           </div>
                         </div>
                       </div>
-                    </div>
+                    </>
                   )}
 
                   {failedTurn && (
@@ -571,63 +674,6 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
 
                 <div ref={chatEndRef} aria-hidden="true" className="h-0" />
               </div>
-
-              {/* Coaching Strategy Panel */}
-              {latestCoaching && (
-                <section
-                  aria-label="策略辅导建议"
-                  className="rounded-2xl p-4 bg-[var(--md-sys-color-secondary-container)]/50 space-y-2.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 text-sm font-bold text-[var(--md-sys-color-on-surface)]">
-                      <md-icon className="text-[var(--md-sys-color-primary)]">psychology_alt</md-icon>
-                      <span>策略辅导（第 {latestCoaching.turnNumber} 轮）</span>
-                    </div>
-                    {typeof latestCoaching.score === 'number' && (
-                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface-variant)]">
-                        阻力分 {latestCoaching.score}/10
-                      </span>
-                    )}
-                  </div>
-
-                  {latestCoaching.goalContent && (
-                    <div className="text-xs text-[var(--md-sys-color-on-surface)]">
-                      <span className="font-semibold">当前目标：</span>
-                      {latestCoaching.goalContent}
-                    </div>
-                  )}
-
-                  {latestCoaching.strategyName && (
-                    <div className="text-xs text-[var(--md-sys-color-on-surface)]">
-                      <span className="font-semibold">推荐策略：</span>
-                      {latestCoaching.strategyName}
-                    </div>
-                  )}
-
-                  {latestCoaching.strategyDescription && (
-                    <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
-                      {latestCoaching.strategyDescription}
-                    </p>
-                  )}
-
-                  {latestCoaching.exampleSentence && (
-                    <div className="pt-1 space-y-2">
-                      <div className="p-2.5 rounded-xl bg-[var(--md-sys-color-surface)] text-xs text-[var(--md-sys-color-on-surface)] leading-relaxed">
-                        <span className="font-semibold text-[var(--md-sys-color-primary)]">示例参考：</span>
-                        {latestCoaching.exampleSentence}
-                      </div>
-                      <md-assist-chip
-                        label="填入可编辑示例句"
-                        aria-label="填入可编辑示例句"
-                        disabled={!isActive || sendingTurn || loadingReport}
-                        onClick={handleAdoptExampleSentence}
-                      >
-                        <md-icon slot="icon">edit_note</md-icon>
-                      </md-assist-chip>
-                    </div>
-                  )}
-                </section>
-              )}
 
               {loadingReport && (
                 <div

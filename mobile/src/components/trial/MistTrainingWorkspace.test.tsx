@@ -520,14 +520,13 @@ describe('MistTrainingWorkspace', () => {
     expect(screen.queryByText('针对难点再练一次')).toBeNull();
     expect(screen.queryByText('生成复盘报告')).toBeNull();
 
-    // Coaching cue panel must be separated from the dialogue section by a non-collapsing flex gap
+    // Coaching cue panel must sit inline inside the dialogue section with uniform flex gap-3 spacing
     const dialogueSection = screen.getByLabelText('情景对话记录');
     const coachingSection = screen.getByLabelText('策略辅导建议');
-    const dialogueWrapper = dialogueSection.parentElement;
-    expect(dialogueWrapper?.parentElement).toBe(coachingSection.parentElement);
-    expect(coachingSection.parentElement?.className).toContain('flex-col');
-    expect(coachingSection.parentElement?.className).toContain('gap-4');
-    expect(dialogueWrapper?.querySelector('div.h-0')?.className ?? '').not.toContain('-mt-4');
+    expect(dialogueSection.contains(coachingSection)).toBe(true);
+    expect(dialogueSection.className).toContain('flex-col');
+    expect(dialogueSection.className).toContain('gap-3');
+    expect(dialogueSection.querySelector('div.h-0')).toBeNull();
 
     // Adopt example chip to verify promptAdopted & inputText reset later
     fireEvent.click(document.querySelector('md-assist-chip[label="填入可编辑示例句"]')!);
@@ -1270,5 +1269,90 @@ describe('MistTrainingWorkspace', () => {
     await waitFor(() => {
       expect(screen.getByText('继续')).toBeDefined();
     });
+  });
+
+  it('keeps each coaching cue container anchored after the turn where it was called and renders new containers inline', async () => {
+    const multiTurnSession: TrialPracticeSessionDto = {
+      ...baseSession,
+      transcript: [
+        {
+          turnNumber: 1,
+          userText: '第一轮用户发言',
+          npcText: '第一轮角色回复',
+          timestamp: '2026-12-15T10:00:00Z',
+        },
+        {
+          turnNumber: 2,
+          userText: '第二轮用户发言',
+          npcText: '第二轮角色回复',
+          timestamp: '2026-12-15T10:01:00Z',
+        },
+      ],
+      coachingHistory: [
+        {
+          turnNumber: 1,
+          currentStage: 1,
+          score: 5,
+          strategyName: '第一轮策略',
+          exampleSentence: '第一轮示例句',
+          checklist: [],
+          requestedAt: '2026-12-15T10:00:30Z',
+        },
+        {
+          turnNumber: 2,
+          currentStage: 2,
+          score: 3,
+          strategyName: '第二轮策略',
+          exampleSentence: '第二轮示例句',
+          checklist: [],
+          requestedAt: '2026-12-15T10:01:30Z',
+        },
+      ],
+    };
+
+    const extraCueSession: TrialPracticeSessionDto = {
+      ...multiTurnSession,
+      coachingHistory: [
+        ...multiTurnSession.coachingHistory,
+        {
+          turnNumber: 2,
+          currentStage: 2,
+          score: 2,
+          strategyName: '第二轮追加策略',
+          exampleSentence: '第二轮追加示例句',
+          checklist: [],
+          requestedAt: '2026-12-15T10:01:45Z',
+        },
+      ],
+    };
+
+    vi.spyOn(intakeApi, 'requestTrialCoaching').mockResolvedValueOnce(extraCueSession);
+
+    renderWorkspace(multiTurnSession);
+
+    const turn1Npc = screen.getByText('第一轮角色回复');
+    const cue1 = screen.getByText('第一轮策略');
+    const turn2User = screen.getByText('第二轮用户发言');
+    const cue2 = screen.getByText('第二轮策略');
+
+    // Verify inline DOM order: turn 1 -> cue 1 -> turn 2 -> cue 2
+    expect(turn1Npc.compareDocumentPosition(cue1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(cue1.compareDocumentPosition(turn2User) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(turn2User.compareDocumentPosition(cue2) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    // Request another coaching cue on turn 2 -> adds a 3rd container without replacing earlier ones
+    fireEvent.click(screen.getByLabelText('获取策略建议'));
+    await waitFor(() => {
+      expect(screen.getByText('第二轮追加策略')).toBeDefined();
+    });
+    expect(screen.getByText('第一轮策略')).toBeDefined();
+    expect(screen.getByText('第二轮策略')).toBeDefined();
+    expect(screen.getAllByLabelText('策略辅导建议')).toHaveLength(3);
+
+    // Clicking the chip on cue 1 populates cue 1's example sentence
+    const chips = document.querySelectorAll('md-assist-chip[label="填入可编辑示例句"]');
+    expect(chips).toHaveLength(3);
+    fireEvent.click(chips[0]);
+    expect((screen.getByLabelText('您的练习反思') as HTMLInputElement).value).toBe('第一轮示例句');
   });
 });
