@@ -1065,8 +1065,14 @@ class TrialSessionAndBlindRatingIntegrationTest {
         val session2Id = session2Node.get("id").asLong()
         assertNotEquals(session1Id, session2Id)
         assertTrue(session2Node.get("report").isNull)
-        assertTrue(session2Node.get("postMood").isNull)
-        assertTrue(session2Node.get("postBurden").isNull)
+        assertEquals(session1Id, session2Node.get("rootSessionId").asLong())
+        assertEquals(2, session2Node.get("attemptNumber").asInt())
+        // Effective group post-session ratings are inherited in the DTO while the new attempt's DB row stays null
+        assertEquals(8, session2Node.get("postMood").asInt())
+        assertEquals(2, session2Node.get("postBurden").asInt())
+        val newSessionRow = sessionRepository.findById(session2Id).orElseThrow()
+        assertEquals(null, newSessionRow.postMood)
+        assertEquals(null, newSessionRow.postBurden)
 
         // Prior COMPLETED row remains intact in DB
         val priorSession = sessionRepository.findById(session1Id).orElseThrow()

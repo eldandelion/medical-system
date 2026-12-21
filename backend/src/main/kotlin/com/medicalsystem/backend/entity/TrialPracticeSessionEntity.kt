@@ -19,7 +19,8 @@ enum class TrialSessionState {
     name = "trial_practice_sessions",
     indexes = [
         Index(name = "idx_tps_student_practice", columnList = "student_id, practice_number"),
-        Index(name = "idx_tps_study_date_practice", columnList = "study_code, session_date, practice_number")
+        Index(name = "idx_tps_study_date_practice", columnList = "study_code, session_date, practice_number"),
+        Index(name = "idx_tps_root_session", columnList = "root_session_id")
     ]
 )
 class TrialPracticeSessionEntity(
@@ -48,6 +49,12 @@ class TrialPracticeSessionEntity(
 
     @Column(name = "scenario_title", nullable = false, length = 256)
     val scenarioTitle: String,
+
+    @Column(name = "root_session_id")
+    var rootSessionId: Long? = null,
+
+    @Column(name = "attempt_number", nullable = false)
+    var attemptNumber: Int = 1,
 
     @Enumerated(EnumType.STRING)
     @Column(name = "state", nullable = false, length = 24)

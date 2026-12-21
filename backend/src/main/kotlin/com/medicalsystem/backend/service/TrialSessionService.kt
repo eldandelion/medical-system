@@ -11,6 +11,7 @@ import com.medicalsystem.backend.dto.TrialPracticeSessionDto
 import com.medicalsystem.backend.dto.TrialSessionAction
 import com.medicalsystem.backend.dto.TrialSessionCoachingEntryDto
 import com.medicalsystem.backend.dto.TrialSessionCoachingRequestDto
+import com.medicalsystem.backend.dto.TrialSessionReportDto
 import com.medicalsystem.backend.dto.TrialSessionReportRequestDto
 import com.medicalsystem.backend.dto.TrialSessionRepracticeRequestDto
 import com.medicalsystem.backend.dto.TrialSessionStartRequestDto
@@ -29,6 +30,7 @@ import com.medicalsystem.backend.entity.PracticeSessionLogEntity
 import com.medicalsystem.backend.entity.TrialCandidateStatus
 import com.medicalsystem.backend.entity.TrialEnrollmentEntity
 import com.medicalsystem.backend.entity.TrialPracticeSessionEntity
+import com.medicalsystem.backend.entity.TrialSessionReportEntity
 import com.medicalsystem.backend.entity.TrialSessionState
 import com.medicalsystem.backend.exception.ConflictException
 import com.medicalsystem.backend.exception.ForbiddenException
@@ -45,6 +47,7 @@ import com.medicalsystem.backend.repository.StudentJpaRepository
 import com.medicalsystem.backend.repository.TrialCandidateJpaRepository
 import com.medicalsystem.backend.repository.TrialEnrollmentJpaRepository
 import com.medicalsystem.backend.repository.TrialPracticeSessionJpaRepository
+import com.medicalsystem.backend.repository.TrialSessionReportJpaRepository
 import com.medicalsystem.backend.repository.UserJpaRepository
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -70,6 +73,7 @@ import java.util.UUID
 @ConditionalOnProperty(name = ["research.enabled"], havingValue = "true", matchIfMissing = true)
 class TrialSessionService(
     private val sessionRepository: TrialPracticeSessionJpaRepository,
+    private val reportRepository: TrialSessionReportJpaRepository,
     private val practiceLogRepository: PracticeSessionLogJpaRepository,
     private val trialEnrollmentRepository: TrialEnrollmentJpaRepository,
     private val candidateRepository: TrialCandidateJpaRepository,
@@ -107,6 +111,7 @@ class TrialSessionService(
         const val ERROR_INVALID_TURN_INPUT = "INVALID_TURN_INPUT"
         const val ERROR_INVALID_STATE_TRANSITION = "INVALID_SESSION_STATE_TRANSITION"
         const val ERROR_INVALID_POST_RATING = "INVALID_POST_RATING"
+        const val ERROR_ROOT_SESSION_MISMATCH = "TRIAL_ROOT_SESSION_MISMATCH"
 
         val PRACTICE_DAY_TO_NUMBER = mapOf(2 to 1, 4 to 2, 6 to 3)
         val PRACTICE_NUMBER_TO_DAY = mapOf(1 to 2, 2 to 4, 3 to 6)
@@ -156,8 +161,16 @@ class TrialSessionService(
                 ensureEndpointAssignments(studentId)
             }
 
-            val sessionsByPractice = sessionRepository.findByStudentIdOrderByPracticeNumberAscCreatedAtAscIdAsc(studentId)
-                .associateBy { it.practiceNumber }
+            val allSessions = sessionRepository.findByStudentIdOrderByPracticeNumberAscCreatedAtAscIdAsc(studentId)
+            val sessionsByPractice = allSessions.associateBy { it.practiceNumber }
+
+            val rootIds = sessionsByPractice.values.map { it.rootSessionId ?: it.id!! }.distinct()
+            val reportsByRootId = if (rootIds.isNotEmpty()) {
+                reportRepository.findByRootSessionIdInOrderByAttemptNumberAscCreatedAtAscIdAsc(rootIds)
+                    .groupBy { it.rootSessionId }
+            } else {
+                emptyMap()
+            }
 
             val allAssignments = assignmentJpaRepository.findByStudentId(studentId)
 
@@ -168,6 +181,18 @@ class TrialSessionService(
                 val script = scriptsByPractice[practiceNumber]
                 val unlocked = enrolled && (!strictDayLock || currentTrialDay >= dayNumber)
                 val session = sessionsByPractice[practiceNumber]
+                val sessionDto = session?.let { entity ->
+                    val rootId = entity.rootSessionId ?: entity.id!!
+                    val groupSessions = allSessions.filter { (it.rootSessionId ?: it.id) == rootId }
+                    val preloadedReports = reportsByRootId[rootId].orEmpty().map { it.toDto() }
+                    val (effectivePostMood, effectivePostBurden) = resolveEffectivePostRatings(entity, groupSessions)
+                    entity.toDto(
+                        includeControlScript = true,
+                        preloadedReports = preloadedReports,
+                        postMoodOverride = effectivePostMood,
+                        postBurdenOverride = effectivePostBurden
+                    )
+                }
                 val timepoint = PRACTICE_DAY_TO_TIMEPOINT[dayNumber]
                 val postSessionAssessment = timepoint?.let { tp ->
                     allAssignments.firstOrNull {
@@ -190,7 +215,7 @@ class TrialSessionService(
                     scenarioContext = script?.scenarioContext,
                     fixedChecklist = script?.fixedChecklist ?: emptyList(),
                     unlocked = unlocked,
-                    session = session?.toDto(includeControlScript = true),
+                    session = sessionDto,
                     postSessionAssessment = postSessionAssessment
                 )
             }
@@ -303,7 +328,24 @@ class TrialSessionService(
             if (existing != null &&
                 (!request.forceNew || existing.state == TrialSessionState.ACTIVE || existing.state == TrialSessionState.PAUSED)
             ) {
-                return@execute existing.toDto(includeControlScript = true)
+                val (effectivePostMood, effectivePostBurden) = resolveEffectivePostRatings(existing)
+                return@execute existing.toDto(
+                    includeControlScript = true,
+                    postMoodOverride = effectivePostMood,
+                    postBurdenOverride = effectivePostBurden
+                )
+            }
+
+            val (linkedRootSessionId, nextAttemptNumber) = if (request.forceNew) {
+                resolveRepracticeLinkage(
+                    studentId = studentId,
+                    enrollment = enrollment,
+                    practiceNumber = practiceNumber,
+                    targetDay = targetDay,
+                    requestedRootSessionId = request.rootSessionId
+                )
+            } else {
+                null to 1
             }
 
             val script = scriptCatalog.getControlScriptByPractice(practiceNumber)
@@ -319,13 +361,20 @@ class TrialSessionService(
                     practiceNumber = practiceNumber,
                     sessionDate = currentDate,
                     scenarioTitle = script.title,
+                    rootSessionId = linkedRootSessionId,
+                    attemptNumber = nextAttemptNumber,
                     state = TrialSessionState.ACTIVE,
                     repracticeCount = 0,
                     createdAt = timestamp,
                     updatedAt = timestamp
                 )
             )
-            created.toDto(includeControlScript = true)
+            val (effectivePostMood, effectivePostBurden) = resolveEffectivePostRatings(created)
+            created.toDto(
+                includeControlScript = true,
+                postMoodOverride = effectivePostMood,
+                postBurdenOverride = effectivePostBurden
+            )
         }
     }
 
@@ -580,7 +629,8 @@ class TrialSessionService(
 
         val ctx = readOnlyTxTemplate.execute {
             val session = loadOwnedSession(studentId, sessionId)
-            if (!session.reportJson.isNullOrBlank()) {
+            val existingReports = reportRepository.findBySessionIdOrderByCreatedAtAscIdAsc(session.id!!)
+            if (existingReports.isNotEmpty() || !session.reportJson.isNullOrBlank()) {
                 return@execute ReportReadContext(
                     alreadyHasReport = true,
                     trialArm = session.trialArm,
@@ -637,9 +687,28 @@ class TrialSessionService(
         }
 
         return txTemplate.execute {
-            val session = loadOwnedSession(studentId, sessionId)
-            if (generatedReportJson != null && session.reportJson.isNullOrBlank()) {
-                session.reportJson = generatedReportJson
+            val session = loadOwnedSession(studentId, sessionId, forUpdate = true)
+            val existingSessionReports = reportRepository.findBySessionIdOrderByCreatedAtAscIdAsc(session.id!!)
+            if (generatedReportJson != null && existingSessionReports.isEmpty()) {
+                val rootId = session.rootSessionId ?: session.id!!
+                reportRepository.saveAndFlush(
+                    TrialSessionReportEntity(
+                        sessionId = session.id!!,
+                        rootSessionId = rootId,
+                        studentId = session.studentId,
+                        studyCode = session.studyCode,
+                        trialArm = session.trialArm,
+                        trialDay = session.trialDay,
+                        practiceNumber = session.practiceNumber,
+                        attemptNumber = session.attemptNumber,
+                        mistConversationId = session.mistConversationId,
+                        reportJson = generatedReportJson,
+                        createdAt = clock.instant()
+                    )
+                )
+                if (session.reportJson.isNullOrBlank()) {
+                    session.reportJson = generatedReportJson
+                }
             }
             if (session.state == TrialSessionState.ACTIVE || session.state == TrialSessionState.PAUSED) {
                 session.state = TrialSessionState.COMPLETED
@@ -659,7 +728,12 @@ class TrialSessionService(
             val persisted = sessionRepository.saveAndFlush(session)
             val turns = parseTranscript(persisted.transcriptJson)
             syncPracticeSessionLog(persisted, effectiveTurns = turns.size)
-            persisted.toDto(includeControlScript = true)
+            val (effectivePostMood, effectivePostBurden) = resolveEffectivePostRatings(persisted)
+            persisted.toDto(
+                includeControlScript = true,
+                postMoodOverride = effectivePostMood,
+                postBurdenOverride = effectivePostBurden
+            )
         }
     }
 
@@ -803,6 +877,81 @@ class TrialSessionService(
         }
     }
 
+    private fun resolveRepracticeLinkage(
+        studentId: Long,
+        enrollment: TrialEnrollmentEntity,
+        practiceNumber: Int,
+        targetDay: Int,
+        requestedRootSessionId: Long?
+    ): Pair<Long?, Int> {
+        if (requestedRootSessionId != null) {
+            val ref = sessionRepository.findById(requestedRootSessionId)
+                .orElseThrow { NotFoundException(ERROR_SESSION_NOT_FOUND) }
+            if (ref.studentId != studentId) {
+                throw ForbiddenException(ERROR_ACCESS_DENIED)
+            }
+            if (
+                ref.practiceNumber != practiceNumber ||
+                ref.studyCode != enrollment.studyCode ||
+                ref.trialArm != enrollment.trialArm ||
+                ref.trialDay != targetDay ||
+                ref.state == TrialSessionState.SKIPPED
+            ) {
+                throw ValidationException(ERROR_ROOT_SESSION_MISMATCH)
+            }
+            val canonicalRootId = ref.rootSessionId ?: ref.id!!
+            val groupSessions = sessionRepository.findByStudentIdAndPracticeNumberOrderByCreatedAtDesc(
+                studentId,
+                practiceNumber
+            ).filter { (it.rootSessionId ?: it.id) == canonicalRootId }
+            val nextAttempt = (groupSessions.maxOfOrNull { it.attemptNumber } ?: ref.attemptNumber) + 1
+            return canonicalRootId to nextAttempt
+        }
+
+        val allForPractice = sessionRepository.findByStudentIdAndPracticeNumberOrderByCreatedAtDesc(
+            studentId,
+            practiceNumber
+        )
+        val sameDay = allForPractice.filter {
+            it.studyCode == enrollment.studyCode &&
+                it.trialArm == enrollment.trialArm &&
+                it.trialDay == targetDay &&
+                it.state != TrialSessionState.SKIPPED
+        }
+        val prev = sameDay.firstOrNull { it.state != TrialSessionState.ABANDONED }
+            ?: sameDay.firstOrNull {
+                it.state != TrialSessionState.ACTIVE && it.state != TrialSessionState.PAUSED
+            }
+            ?: return null to 1
+
+        val canonicalRootId = prev.rootSessionId ?: prev.id!!
+        val groupSessions = sameDay.filter { (it.rootSessionId ?: it.id) == canonicalRootId }
+        val nextAttempt = (groupSessions.maxOfOrNull { it.attemptNumber } ?: prev.attemptNumber) + 1
+        return canonicalRootId to nextAttempt
+    }
+
+    private fun resolveEffectivePostRatings(
+        session: TrialPracticeSessionEntity,
+        groupSessions: List<TrialPracticeSessionEntity>
+    ): Pair<Int?, Int?> {
+        val effectivePostMood = session.postMood ?: groupSessions.lastOrNull { it.postMood != null }?.postMood
+        val effectivePostBurden = session.postBurden ?: groupSessions.lastOrNull { it.postBurden != null }?.postBurden
+        return effectivePostMood to effectivePostBurden
+    }
+
+    private fun resolveEffectivePostRatings(session: TrialPracticeSessionEntity): Pair<Int?, Int?> {
+        if (session.postMood != null && session.postBurden != null) {
+            return session.postMood to session.postBurden
+        }
+        val rootId = session.rootSessionId ?: session.id!!
+        val groupSessions = sessionRepository.findByStudentIdAndPracticeNumberOrderByCreatedAtDesc(
+            session.studentId,
+            session.practiceNumber
+        ).filter { (it.rootSessionId ?: it.id) == rootId }
+            .sortedWith(compareBy({ it.createdAt }, { it.id }))
+        return resolveEffectivePostRatings(session, groupSessions)
+    }
+
     private fun resolveEnrollment(studentId: Long): TrialEnrollmentEntity? {
         return trialEnrollmentRepository.findByStudentIdAndActiveTrue(studentId)
             ?: trialEnrollmentRepository.findByStudentId(studentId).maxByOrNull { it.startDate }
@@ -822,9 +971,17 @@ class TrialSessionService(
         throw ValidationException(ERROR_INVALID_PRACTICE_DAY)
     }
 
-    private fun loadOwnedSession(studentId: Long, sessionId: Long): TrialPracticeSessionEntity {
-        val session = sessionRepository.findById(sessionId)
-            .orElseThrow { NotFoundException(ERROR_SESSION_NOT_FOUND) }
+    private fun loadOwnedSession(
+        studentId: Long,
+        sessionId: Long,
+        forUpdate: Boolean = false
+    ): TrialPracticeSessionEntity {
+        val optionalSession = if (forUpdate) {
+            sessionRepository.findByIdForUpdate(sessionId)
+        } else {
+            sessionRepository.findById(sessionId)
+        }
+        val session = optionalSession.orElseThrow { NotFoundException(ERROR_SESSION_NOT_FOUND) }
         if (session.studentId != studentId) {
             throw ForbiddenException(ERROR_ACCESS_DENIED)
         }
@@ -1044,12 +1201,33 @@ class TrialSessionService(
         return runCatching { objectMapper.readValue(json, reportMapType) }.getOrNull()
     }
 
-    private fun TrialPracticeSessionEntity.toDto(includeControlScript: Boolean): TrialPracticeSessionDto {
+    private fun TrialSessionReportEntity.toDto(): TrialSessionReportDto {
+        return TrialSessionReportDto(
+            id = id,
+            sessionId = sessionId,
+            rootSessionId = rootSessionId,
+            attemptNumber = attemptNumber,
+            mistConversationId = mistConversationId,
+            report = parseReportNode(reportJson).orEmpty(),
+            createdAt = createdAt
+        )
+    }
+
+    private fun TrialPracticeSessionEntity.toDto(
+        includeControlScript: Boolean,
+        preloadedReports: List<TrialSessionReportDto>? = null,
+        postMoodOverride: Int? = postMood,
+        postBurdenOverride: Int? = postBurden
+    ): TrialPracticeSessionDto {
         val script = if (includeControlScript && trialArm == TrialArm.CONTROL) {
             scriptCatalog.getControlScriptByPractice(practiceNumber)
         } else {
             null
         }
+        val resolvedRootId = rootSessionId ?: id!!
+        val resolvedReports = preloadedReports ?: reportRepository
+            .findByRootSessionIdOrderByAttemptNumberAscCreatedAtAscIdAsc(resolvedRootId)
+            .map { it.toDto() }
         return TrialPracticeSessionDto(
             id = id!!,
             studyCode = studyCode,
@@ -1059,10 +1237,13 @@ class TrialSessionService(
             sessionDate = sessionDate,
             scenarioTitle = scenarioTitle,
             state = state,
+            rootSessionId = resolvedRootId,
+            attemptNumber = attemptNumber,
             mistConversationId = mistConversationId,
             transcript = parseTranscript(transcriptJson),
             coachingHistory = parseCoachingHistory(coachingHistoryJson),
             report = parseReportNode(reportJson),
+            reports = resolvedReports,
             firstResponse = firstResponse,
             promptAdopted = promptAdopted,
             repracticeCount = repracticeCount,
@@ -1070,8 +1251,8 @@ class TrialSessionService(
             activeSeconds = activeSeconds,
             technicalIssueSeconds = technicalIssueSeconds,
             hadTechnicalIssue = hadTechnicalIssue,
-            postMood = postMood,
-            postBurden = postBurden,
+            postMood = postMoodOverride,
+            postBurden = postBurdenOverride,
             lastClientEventAt = lastClientEventAt,
             controlScript = script,
             createdAt = createdAt,

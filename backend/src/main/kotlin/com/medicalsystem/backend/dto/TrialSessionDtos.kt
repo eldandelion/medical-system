@@ -6,6 +6,7 @@ import com.medicalsystem.backend.entity.TrialCandidateStatus
 import com.medicalsystem.backend.entity.TrialSessionState
 import com.medicalsystem.backend.model.AssessmentStatus
 import com.medicalsystem.backend.model.TrialArm
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -20,7 +21,8 @@ enum class TrialSessionAction {
 data class TrialSessionStartRequestDto(
     val practiceNumber: Int? = null,
     val trialDay: Int? = null,
-    val forceNew: Boolean = false
+    val forceNew: Boolean = false,
+    val rootSessionId: Long? = null
 )
 
 data class TrialSessionTurnRequestDto(
@@ -105,6 +107,16 @@ data class TrialSessionCoachingEntryDto(
     val requestedAt: String
 )
 
+data class TrialSessionReportDto(
+    val id: Long,
+    val sessionId: Long,
+    val rootSessionId: Long,
+    val attemptNumber: Int,
+    val mistConversationId: String? = null,
+    val report: Map<String, Any?>,
+    val createdAt: Instant
+)
+
 data class TrialPracticeSessionDto(
     val id: Long,
     val studyCode: String,
@@ -114,10 +126,13 @@ data class TrialPracticeSessionDto(
     val sessionDate: LocalDate,
     val scenarioTitle: String,
     val state: TrialSessionState,
+    val rootSessionId: Long? = null,
+    val attemptNumber: Int = 1,
     val mistConversationId: String? = null,
     val transcript: List<TrialSessionTranscriptTurnDto> = emptyList(),
     val coachingHistory: List<TrialSessionCoachingEntryDto> = emptyList(),
     val report: Map<String, Any?>? = null,
+    val reports: List<TrialSessionReportDto> = emptyList(),
     val firstResponse: String? = null,
     val promptAdopted: Boolean? = null,
     val repracticeCount: Int = 0,

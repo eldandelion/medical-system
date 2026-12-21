@@ -6,14 +6,19 @@ import com.medicalsystem.backend.config.ControlPresetOption
 import com.medicalsystem.backend.config.ControlRepracticeStep
 import com.medicalsystem.backend.config.ControlScriptScenario
 import com.medicalsystem.backend.config.TrialScriptCatalog
+import com.medicalsystem.backend.dto.TrialSessionReportRequestDto
 import com.medicalsystem.backend.dto.TrialSessionRepracticeRequestDto
+import com.medicalsystem.backend.dto.TrialSessionStartRequestDto
 import com.medicalsystem.backend.entity.AssessmentAssignmentEntity
 import com.medicalsystem.backend.entity.StudentEntity
 import com.medicalsystem.backend.entity.TrialEnrollmentEntity
 import com.medicalsystem.backend.entity.TrialPracticeSessionEntity
+import com.medicalsystem.backend.entity.TrialSessionReportEntity
 import com.medicalsystem.backend.entity.TrialSessionState
 import com.medicalsystem.backend.entity.UserEntity
 import com.medicalsystem.backend.exception.ConflictException
+import com.medicalsystem.backend.exception.ForbiddenException
+import com.medicalsystem.backend.exception.ValidationException
 import com.medicalsystem.backend.model.AssessmentStatus
 import com.medicalsystem.backend.model.TrialArm
 import com.medicalsystem.backend.repository.AssessmentAssignmentJpaRepository
@@ -24,7 +29,14 @@ import com.medicalsystem.backend.repository.StudentJpaRepository
 import com.medicalsystem.backend.repository.TrialCandidateJpaRepository
 import com.medicalsystem.backend.repository.TrialEnrollmentJpaRepository
 import com.medicalsystem.backend.repository.TrialPracticeSessionJpaRepository
+import com.medicalsystem.backend.repository.TrialSessionReportJpaRepository
 import com.medicalsystem.backend.repository.UserJpaRepository
+import com.medicalsystem.backend.client.MistChatMetadata
+import com.medicalsystem.backend.client.MistChatResult
+import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.eq
+import org.mockito.kotlin.isNull
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -53,6 +65,7 @@ import java.util.Optional
 class TrialSessionServiceTest {
 
     @Mock private lateinit var sessionRepository: TrialPracticeSessionJpaRepository
+    @Mock private lateinit var reportRepository: TrialSessionReportJpaRepository
     @Mock private lateinit var practiceLogRepository: PracticeSessionLogJpaRepository
     @Mock private lateinit var trialEnrollmentRepository: TrialEnrollmentJpaRepository
     @Mock private lateinit var candidateRepository: TrialCandidateJpaRepository
@@ -122,6 +135,7 @@ class TrialSessionServiceTest {
     fun setUp() {
         service = TrialSessionService(
             sessionRepository = sessionRepository,
+            reportRepository = reportRepository,
             practiceLogRepository = practiceLogRepository,
             trialEnrollmentRepository = trialEnrollmentRepository,
             candidateRepository = candidateRepository,
@@ -648,5 +662,754 @@ class TrialSessionServiceTest {
         assertNotNull(slot2Session)
         assertEquals(104L, slot2Session!!.id)
         assertEquals(TrialSessionState.COMPLETED, slot2Session.state)
+    }
+
+    @Test
+    fun `startSession links explicit rootSessionId and increments attemptNumber`() {
+        val studentId = 1101L
+        val studyCode = "MIST-1101"
+        val enrollment = TrialEnrollmentEntity(
+            id = 11L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            startDate = today.minusDays(2),
+            active = true
+        )
+        val rootSession = TrialPracticeSessionEntity(
+            id = 500L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            state = TrialSessionState.COMPLETED,
+            rootSessionId = null,
+            attemptNumber = 1
+        )
+        val secondAttempt = TrialPracticeSessionEntity(
+            id = 501L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            state = TrialSessionState.COMPLETED,
+            rootSessionId = 500L,
+            attemptNumber = 2
+        )
+
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrueForUpdate(studentId)).thenReturn(enrollment)
+        whenever(
+            sessionRepository.findFirstByStudentIdAndPracticeNumberAndStateNotOrderByCreatedAtDescIdDesc(
+                studentId, 1, TrialSessionState.ABANDONED
+            )
+        ).thenReturn(secondAttempt)
+        whenever(sessionRepository.findById(501L)).thenReturn(Optional.of(secondAttempt))
+        whenever(sessionRepository.findByStudentIdAndPracticeNumberOrderByCreatedAtDesc(studentId, 1))
+            .thenReturn(listOf(secondAttempt, rootSession))
+        whenever(scriptCatalog.getControlScriptByPractice(1)).thenReturn(sampleScripts[0])
+        whenever(sessionRepository.saveAndFlush(any())).thenAnswer { invocation ->
+            val entity = invocation.arguments[0] as TrialPracticeSessionEntity
+            TrialPracticeSessionEntity(
+                id = 502L,
+                studentId = entity.studentId,
+                studyCode = entity.studyCode,
+                trialArm = entity.trialArm,
+                trialDay = entity.trialDay,
+                practiceNumber = entity.practiceNumber,
+                sessionDate = entity.sessionDate,
+                scenarioTitle = entity.scenarioTitle,
+                state = entity.state,
+                rootSessionId = entity.rootSessionId,
+                attemptNumber = entity.attemptNumber
+            )
+        }
+        whenever(reportRepository.findByRootSessionIdOrderByAttemptNumberAscCreatedAtAscIdAsc(500L))
+            .thenReturn(emptyList())
+
+        val result = service.startSession(
+            studentId = studentId,
+            request = TrialSessionStartRequestDto(
+                practiceNumber = 1,
+                forceNew = true,
+                rootSessionId = 501L
+            )
+        )
+
+        assertEquals(502L, result.id)
+        assertEquals(500L, result.rootSessionId)
+        assertEquals(3, result.attemptNumber)
+        assertEquals(emptyList<Any>(), result.reports)
+    }
+
+    @Test
+    fun `startSession auto-links previous same-day session when forceNew is true and rootSessionId is null`() {
+        val studentId = 1102L
+        val studyCode = "MIST-1102"
+        val enrollment = TrialEnrollmentEntity(
+            id = 12L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            startDate = today.minusDays(2),
+            active = true
+        )
+        val priorCompleted = TrialPracticeSessionEntity(
+            id = 600L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            state = TrialSessionState.COMPLETED,
+            rootSessionId = null,
+            attemptNumber = 1
+        )
+
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrueForUpdate(studentId)).thenReturn(enrollment)
+        whenever(
+            sessionRepository.findFirstByStudentIdAndPracticeNumberAndStateNotOrderByCreatedAtDescIdDesc(
+                studentId, 1, TrialSessionState.ABANDONED
+            )
+        ).thenReturn(priorCompleted)
+        whenever(sessionRepository.findByStudentIdAndPracticeNumberOrderByCreatedAtDesc(studentId, 1))
+            .thenReturn(listOf(priorCompleted))
+        whenever(scriptCatalog.getControlScriptByPractice(1)).thenReturn(sampleScripts[0])
+        whenever(sessionRepository.saveAndFlush(any())).thenAnswer { invocation ->
+            val entity = invocation.arguments[0] as TrialPracticeSessionEntity
+            TrialPracticeSessionEntity(
+                id = 601L,
+                studentId = entity.studentId,
+                studyCode = entity.studyCode,
+                trialArm = entity.trialArm,
+                trialDay = entity.trialDay,
+                practiceNumber = entity.practiceNumber,
+                sessionDate = entity.sessionDate,
+                scenarioTitle = entity.scenarioTitle,
+                state = entity.state,
+                rootSessionId = entity.rootSessionId,
+                attemptNumber = entity.attemptNumber
+            )
+        }
+        whenever(reportRepository.findByRootSessionIdOrderByAttemptNumberAscCreatedAtAscIdAsc(600L))
+            .thenReturn(emptyList())
+
+        val result = service.startSession(
+            studentId = studentId,
+            request = TrialSessionStartRequestDto(
+                practiceNumber = 1,
+                forceNew = true,
+                rootSessionId = null
+            )
+        )
+
+        assertEquals(601L, result.id)
+        assertEquals(600L, result.rootSessionId)
+        assertEquals(2, result.attemptNumber)
+    }
+
+    @Test
+    fun `startSession rejects explicit rootSessionId belonging to another student`() {
+        val studentId = 1103L
+        val otherStudentId = 9999L
+        val enrollment = TrialEnrollmentEntity(
+            id = 13L,
+            studentId = studentId,
+            studyCode = "MIST-1103",
+            trialArm = TrialArm.MIST,
+            startDate = today.minusDays(2),
+            active = true
+        )
+        val otherStudentSession = TrialPracticeSessionEntity(
+            id = 700L,
+            studentId = otherStudentId,
+            studyCode = "MIST-9999",
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            state = TrialSessionState.COMPLETED
+        )
+
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrueForUpdate(studentId)).thenReturn(enrollment)
+        whenever(
+            sessionRepository.findFirstByStudentIdAndPracticeNumberAndStateNotOrderByCreatedAtDescIdDesc(
+                studentId, 1, TrialSessionState.ABANDONED
+            )
+        ).thenReturn(null)
+        whenever(sessionRepository.findById(700L)).thenReturn(Optional.of(otherStudentSession))
+
+        val ex = assertThrows(ForbiddenException::class.java) {
+            service.startSession(
+                studentId = studentId,
+                request = TrialSessionStartRequestDto(
+                    practiceNumber = 1,
+                    forceNew = true,
+                    rootSessionId = 700L
+                )
+            )
+        }
+
+        assertEquals(TrialSessionService.ERROR_ACCESS_DENIED, ex.message)
+        verify(sessionRepository, never()).saveAndFlush(any())
+    }
+
+    @Test
+    fun `startSession rejects explicit rootSessionId with mismatched practiceNumber`() {
+        val studentId = 1104L
+        val enrollment = TrialEnrollmentEntity(
+            id = 14L,
+            studentId = studentId,
+            studyCode = "MIST-1104",
+            trialArm = TrialArm.MIST,
+            startDate = today.minusDays(4),
+            active = true
+        )
+        val practice2Session = TrialPracticeSessionEntity(
+            id = 710L,
+            studentId = studentId,
+            studyCode = "MIST-1104",
+            trialArm = TrialArm.MIST,
+            trialDay = 4,
+            practiceNumber = 2,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[1].title,
+            state = TrialSessionState.COMPLETED
+        )
+
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrueForUpdate(studentId)).thenReturn(enrollment)
+        whenever(
+            sessionRepository.findFirstByStudentIdAndPracticeNumberAndStateNotOrderByCreatedAtDescIdDesc(
+                studentId, 1, TrialSessionState.ABANDONED
+            )
+        ).thenReturn(null)
+        whenever(sessionRepository.findById(710L)).thenReturn(Optional.of(practice2Session))
+
+        assertThrows(ValidationException::class.java) {
+            service.startSession(
+                studentId = studentId,
+                request = TrialSessionStartRequestDto(
+                    practiceNumber = 1,
+                    forceNew = true,
+                    rootSessionId = 710L
+                )
+            )
+        }
+
+        verify(sessionRepository, never()).saveAndFlush(any())
+    }
+
+    @Test
+    fun `requestReport creates separate TrialSessionReportEntity per attempt without overwriting earlier report`() {
+        val studentId = 1201L
+        val studyCode = "MIST-1201"
+        val mapper = jacksonObjectMapper()
+        val transcriptJson = """[{"turnNumber":1,"userText":"你好","npcText":"你好呀","timestamp":"2026-06-10T10:00:00"}]"""
+
+        val attempt2Session = TrialPracticeSessionEntity(
+            id = 802L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            state = TrialSessionState.ACTIVE,
+            mistConversationId = "conv-attempt-2",
+            transcriptJson = transcriptJson,
+            rootSessionId = 801L,
+            attemptNumber = 2
+        )
+        val attempt1Report = TrialSessionReportEntity(
+            id = 1L,
+            sessionId = 801L,
+            rootSessionId = 801L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            attemptNumber = 1,
+            mistConversationId = "conv-attempt-1",
+            reportJson = """{"summary":"attempt 1 report"}""",
+            createdAt = Instant.parse("2026-06-10T02:00:00Z")
+        )
+        val mistReportNode = mapper.readTree("""{"summary":"attempt 2 report"}""")
+
+        whenever(sessionRepository.findById(802L)).thenReturn(Optional.of(attempt2Session))
+        whenever(sessionRepository.findByIdForUpdate(802L)).thenReturn(Optional.of(attempt2Session))
+        whenever(reportRepository.findBySessionIdOrderByCreatedAtAscIdAsc(802L)).thenReturn(emptyList())
+        whenever(
+            mistClient.sendChatMessage(
+                custom = eq(3),
+                title = isNull(),
+                query = isNull(),
+                conversationId = eq("conv-attempt-2"),
+                userAlias = eq(studyCode),
+                idempotencyKey = any()
+            )
+        ).thenReturn(
+            MistChatResult(
+                conversationId = "conv-attempt-2",
+                messageId = "msg-2",
+                data = mistReportNode,
+                metadata = MistChatMetadata()
+            )
+        )
+
+        val savedReportCaptor = argumentCaptor<TrialSessionReportEntity>()
+        val attempt2Report = TrialSessionReportEntity(
+            id = 2L,
+            sessionId = 802L,
+            rootSessionId = 801L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            attemptNumber = 2,
+            mistConversationId = "conv-attempt-2",
+            reportJson = """{"summary":"attempt 2 report"}""",
+            createdAt = Instant.parse("2026-06-10T04:00:00Z")
+        )
+        whenever(reportRepository.saveAndFlush(savedReportCaptor.capture())).thenReturn(attempt2Report)
+        whenever(sessionRepository.saveAndFlush(any())).thenAnswer { it.arguments[0] }
+        whenever(reportRepository.findByRootSessionIdOrderByAttemptNumberAscCreatedAtAscIdAsc(801L))
+            .thenReturn(listOf(attempt1Report, attempt2Report))
+        whenever(
+            practiceLogRepository.findByStudyCodeAndSessionDateAndPracticeNumber(any(), any(), any())
+        ).thenReturn(null)
+        whenever(
+            sessionRepository.findByStudentIdAndSessionDateAndPracticeNumberAndStateNotOrderByCreatedAtAscIdAsc(
+                any(), any(), any(), any()
+            )
+        ).thenReturn(emptyList())
+
+        val result = service.requestReport(studentId, 802L, TrialSessionReportRequestDto())
+
+        assertEquals(TrialSessionState.COMPLETED, result.state)
+        assertEquals(801L, result.rootSessionId)
+        assertEquals(2, result.attemptNumber)
+        assertEquals("attempt 2 report", result.report?.get("summary"))
+
+        val persistedReport = savedReportCaptor.firstValue
+        assertEquals(802L, persistedReport.sessionId)
+        assertEquals(801L, persistedReport.rootSessionId)
+        assertEquals(2, persistedReport.attemptNumber)
+        assertEquals("conv-attempt-2", persistedReport.mistConversationId)
+
+        assertEquals(2, result.reports.size)
+        assertEquals(1, result.reports[0].attemptNumber)
+        assertEquals(801L, result.reports[0].sessionId)
+        assertEquals("attempt 1 report", result.reports[0].report["summary"])
+        assertEquals(2, result.reports[1].attemptNumber)
+        assertEquals(802L, result.reports[1].sessionId)
+        assertEquals("attempt 2 report", result.reports[1].report["summary"])
+    }
+
+    @Test
+    fun `requestReport is idempotent for same sessionId and does not call MIST or insert duplicate row`() {
+        val studentId = 1202L
+        val studyCode = "MIST-1202"
+        val existingReport = TrialSessionReportEntity(
+            id = 10L,
+            sessionId = 810L,
+            rootSessionId = 810L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            attemptNumber = 1,
+            mistConversationId = "conv-existing",
+            reportJson = """{"summary":"cached report"}""",
+            createdAt = Instant.parse("2026-06-10T03:00:00Z")
+        )
+        val completedSession = TrialPracticeSessionEntity(
+            id = 810L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            state = TrialSessionState.COMPLETED,
+            mistConversationId = "conv-existing",
+            reportJson = """{"summary":"cached report"}""",
+            rootSessionId = null,
+            attemptNumber = 1
+        )
+
+        whenever(sessionRepository.findById(810L)).thenReturn(Optional.of(completedSession))
+        whenever(sessionRepository.findByIdForUpdate(810L)).thenReturn(Optional.of(completedSession))
+        whenever(reportRepository.findBySessionIdOrderByCreatedAtAscIdAsc(810L)).thenReturn(listOf(existingReport))
+        whenever(reportRepository.findByRootSessionIdOrderByAttemptNumberAscCreatedAtAscIdAsc(810L))
+            .thenReturn(listOf(existingReport))
+        whenever(sessionRepository.saveAndFlush(any())).thenAnswer { it.arguments[0] }
+        whenever(
+            practiceLogRepository.findByStudyCodeAndSessionDateAndPracticeNumber(any(), any(), any())
+        ).thenReturn(null)
+        whenever(
+            sessionRepository.findByStudentIdAndSessionDateAndPracticeNumberAndStateNotOrderByCreatedAtAscIdAsc(
+                any(), any(), any(), any()
+            )
+        ).thenReturn(emptyList())
+
+        val result = service.requestReport(studentId, 810L, TrialSessionReportRequestDto())
+
+        verify(mistClient, never()).sendChatMessage(any(), any(), any(), any(), any(), any())
+        verify(reportRepository, never()).saveAndFlush(any())
+        assertEquals(1, result.reports.size)
+        assertEquals("cached report", result.reports[0].report["summary"])
+    }
+
+    @Test
+    fun `getTimeline returns reports ordered by attemptNumber and preserves postMood and postBurden from earlier attempt`() {
+        val studentId = 1301L
+        val studyCode = "MIST-1301"
+        val enrollment = TrialEnrollmentEntity(
+            id = 15L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            startDate = today.minusDays(2),
+            active = true
+        )
+        val attempt1 = TrialPracticeSessionEntity(
+            id = 950L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            state = TrialSessionState.COMPLETED,
+            rootSessionId = null,
+            attemptNumber = 1,
+            postMood = 7,
+            postBurden = 3
+        )
+        val attempt2 = TrialPracticeSessionEntity(
+            id = 951L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            state = TrialSessionState.COMPLETED,
+            rootSessionId = 950L,
+            attemptNumber = 2,
+            postMood = null,
+            postBurden = null
+        )
+        val report1 = TrialSessionReportEntity(
+            id = 21L,
+            sessionId = 950L,
+            rootSessionId = 950L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            attemptNumber = 1,
+            reportJson = """{"summary":"r1"}""",
+            createdAt = Instant.parse("2026-06-10T01:00:00Z")
+        )
+        val report2 = TrialSessionReportEntity(
+            id = 22L,
+            sessionId = 951L,
+            rootSessionId = 950L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            attemptNumber = 2,
+            reportJson = """{"summary":"r2"}""",
+            createdAt = Instant.parse("2026-06-10T02:00:00Z")
+        )
+
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        whenever(candidateRepository.findByStudentId(studentId)).thenReturn(null)
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrue(studentId)).thenReturn(enrollment)
+        whenever(sessionRepository.findByStudentIdOrderByPracticeNumberAscCreatedAtAscIdAsc(studentId))
+            .thenReturn(listOf(attempt1, attempt2))
+        whenever(reportRepository.findByRootSessionIdInOrderByAttemptNumberAscCreatedAtAscIdAsc(listOf(950L)))
+            .thenReturn(listOf(report1, report2))
+        whenever(scriptCatalog.getAllControlScripts()).thenReturn(sampleScripts)
+        whenever(behavioralTaskRepository.findByStudentIdOrderBySubmittedAtAsc(studentId)).thenReturn(emptyList())
+        whenever(dailyShortMeasureRepository.findByStudentIdOrderByLogDateDesc(studentId)).thenReturn(emptyList())
+        whenever(assignmentJpaRepository.findByStudentId(studentId)).thenReturn(emptyList())
+
+        val timeline = service.getTimeline(studentId)
+
+        val slotSession = timeline.practiceSlots[0].session
+        assertNotNull(slotSession)
+        assertEquals(951L, slotSession!!.id)
+        assertEquals(950L, slotSession.rootSessionId)
+        assertEquals(2, slotSession.attemptNumber)
+        assertEquals(7, slotSession.postMood)
+        assertEquals(3, slotSession.postBurden)
+        assertEquals(2, slotSession.reports.size)
+        assertEquals(1, slotSession.reports[0].attemptNumber)
+        assertEquals(2, slotSession.reports[1].attemptNumber)
+    }
+
+    @Test
+    fun `startSession rejects explicit rootSessionId with cross-arm, cross-studyCode, or SKIPPED state`() {
+        val studentId = 1401L
+        val enrollment = TrialEnrollmentEntity(
+            id = 16L,
+            studentId = studentId,
+            studyCode = "MIST-1401",
+            trialArm = TrialArm.MIST,
+            startDate = today.minusDays(2),
+            active = true
+        )
+        val crossArmRoot = TrialPracticeSessionEntity(
+            id = 720L,
+            studentId = studentId,
+            studyCode = "MIST-1401",
+            trialArm = TrialArm.CONTROL,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            state = TrialSessionState.COMPLETED
+        )
+        val crossStudyCodeRoot = TrialPracticeSessionEntity(
+            id = 721L,
+            studentId = studentId,
+            studyCode = "MIST-OTHER",
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            state = TrialSessionState.COMPLETED
+        )
+        val skippedRoot = TrialPracticeSessionEntity(
+            id = 722L,
+            studentId = studentId,
+            studyCode = "MIST-1401",
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            state = TrialSessionState.SKIPPED
+        )
+
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrueForUpdate(studentId)).thenReturn(enrollment)
+        whenever(
+            sessionRepository.findFirstByStudentIdAndPracticeNumberAndStateNotOrderByCreatedAtDescIdDesc(
+                studentId, 1, TrialSessionState.ABANDONED
+            )
+        ).thenReturn(null)
+
+        for (invalidRoot in listOf(crossArmRoot, crossStudyCodeRoot, skippedRoot)) {
+            whenever(sessionRepository.findById(invalidRoot.id!!)).thenReturn(Optional.of(invalidRoot))
+            val ex = assertThrows(ValidationException::class.java) {
+                service.startSession(
+                    studentId = studentId,
+                    request = TrialSessionStartRequestDto(
+                        practiceNumber = 1,
+                        forceNew = true,
+                        rootSessionId = invalidRoot.id
+                    )
+                )
+            }
+            assertEquals(TrialSessionService.ERROR_ROOT_SESSION_MISMATCH, ex.message)
+        }
+
+        verify(sessionRepository, never()).saveAndFlush(any())
+    }
+
+    @Test
+    fun `startSession fallback ignores SKIPPED, cross-arm, and cross-studyCode sessions`() {
+        val studentId = 1402L
+        val enrollment = TrialEnrollmentEntity(
+            id = 17L,
+            studentId = studentId,
+            studyCode = "MIST-1402",
+            trialArm = TrialArm.MIST,
+            startDate = today.minusDays(2),
+            active = true
+        )
+        val skipped = TrialPracticeSessionEntity(
+            id = 730L,
+            studentId = studentId,
+            studyCode = "MIST-1402",
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            state = TrialSessionState.SKIPPED
+        )
+        val crossArm = TrialPracticeSessionEntity(
+            id = 731L,
+            studentId = studentId,
+            studyCode = "MIST-1402",
+            trialArm = TrialArm.CONTROL,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            state = TrialSessionState.COMPLETED
+        )
+        val crossStudyCode = TrialPracticeSessionEntity(
+            id = 732L,
+            studentId = studentId,
+            studyCode = "MIST-OTHER",
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            state = TrialSessionState.COMPLETED
+        )
+
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrueForUpdate(studentId)).thenReturn(enrollment)
+        whenever(
+            sessionRepository.findFirstByStudentIdAndPracticeNumberAndStateNotOrderByCreatedAtDescIdDesc(
+                studentId, 1, TrialSessionState.ABANDONED
+            )
+        ).thenReturn(skipped)
+        whenever(sessionRepository.findByStudentIdAndPracticeNumberOrderByCreatedAtDesc(studentId, 1))
+            .thenReturn(listOf(skipped, crossArm, crossStudyCode))
+        whenever(scriptCatalog.getControlScriptByPractice(1)).thenReturn(sampleScripts[0])
+        whenever(sessionRepository.saveAndFlush(any())).thenAnswer { invocation ->
+            val entity = invocation.arguments[0] as TrialPracticeSessionEntity
+            TrialPracticeSessionEntity(
+                id = 733L,
+                studentId = entity.studentId,
+                studyCode = entity.studyCode,
+                trialArm = entity.trialArm,
+                trialDay = entity.trialDay,
+                practiceNumber = entity.practiceNumber,
+                sessionDate = entity.sessionDate,
+                scenarioTitle = entity.scenarioTitle,
+                state = entity.state,
+                rootSessionId = entity.rootSessionId,
+                attemptNumber = entity.attemptNumber
+            )
+        }
+        whenever(reportRepository.findByRootSessionIdOrderByAttemptNumberAscCreatedAtAscIdAsc(733L))
+            .thenReturn(emptyList())
+
+        val result = service.startSession(
+            studentId = studentId,
+            request = TrialSessionStartRequestDto(
+                practiceNumber = 1,
+                forceNew = true,
+                rootSessionId = null
+            )
+        )
+
+        assertEquals(733L, result.id)
+        assertEquals(733L, result.rootSessionId)
+        assertEquals(1, result.attemptNumber)
+    }
+
+    @Test
+    fun `startSession and requestReport resolve effective postMood and postBurden from sibling attempts`() {
+        val studentId = 1501L
+        val studyCode = "MIST-1501"
+        val enrollment = TrialEnrollmentEntity(
+            id = 18L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            startDate = today.minusDays(2),
+            active = true
+        )
+        val attempt1 = TrialPracticeSessionEntity(
+            id = 980L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            state = TrialSessionState.COMPLETED,
+            rootSessionId = null,
+            attemptNumber = 1,
+            postMood = 8,
+            postBurden = 2
+        )
+        val attempt2 = TrialPracticeSessionEntity(
+            id = 981L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            state = TrialSessionState.COMPLETED,
+            rootSessionId = 980L,
+            attemptNumber = 2,
+            reportJson = """{"summary":"cached"}""",
+            postMood = null,
+            postBurden = null
+        )
+
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrueForUpdate(studentId)).thenReturn(enrollment)
+        whenever(
+            sessionRepository.findFirstByStudentIdAndPracticeNumberAndStateNotOrderByCreatedAtDescIdDesc(
+                studentId, 1, TrialSessionState.ABANDONED
+            )
+        ).thenReturn(attempt2)
+        whenever(sessionRepository.findByStudentIdAndPracticeNumberOrderByCreatedAtDesc(studentId, 1))
+            .thenReturn(listOf(attempt2, attempt1))
+        whenever(reportRepository.findByRootSessionIdOrderByAttemptNumberAscCreatedAtAscIdAsc(980L))
+            .thenReturn(emptyList())
+
+        val started = service.startSession(
+            studentId = studentId,
+            request = TrialSessionStartRequestDto(practiceNumber = 1)
+        )
+        assertEquals(8, started.postMood)
+        assertEquals(2, started.postBurden)
+
+        whenever(sessionRepository.findById(981L)).thenReturn(Optional.of(attempt2))
+        whenever(sessionRepository.findByIdForUpdate(981L)).thenReturn(Optional.of(attempt2))
+        whenever(reportRepository.findBySessionIdOrderByCreatedAtAscIdAsc(981L)).thenReturn(emptyList())
+        whenever(sessionRepository.saveAndFlush(any())).thenAnswer { it.arguments[0] }
+        whenever(
+            practiceLogRepository.findByStudyCodeAndSessionDateAndPracticeNumber(any(), any(), any())
+        ).thenReturn(null)
+        whenever(
+            sessionRepository.findByStudentIdAndSessionDateAndPracticeNumberAndStateNotOrderByCreatedAtAscIdAsc(
+                any(), any(), any(), any()
+            )
+        ).thenReturn(emptyList())
+
+        val reported = service.requestReport(studentId, 981L, TrialSessionReportRequestDto())
+        assertEquals(8, reported.postMood)
+        assertEquals(2, reported.postBurden)
+        verify(sessionRepository).findByIdForUpdate(981L)
     }
 }

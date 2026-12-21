@@ -7,11 +7,21 @@ import com.medicalsystem.backend.entity.MistFeedbackAuditEntity
 import com.medicalsystem.backend.entity.TrialHelpRequestEntity
 import com.medicalsystem.backend.entity.TrialHelpRequestStatus
 import com.medicalsystem.backend.entity.TrialPracticeSessionEntity
+import com.medicalsystem.backend.entity.TrialSessionReportEntity
 import com.medicalsystem.backend.entity.TrialSessionState
+import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Lock
+import org.springframework.data.jpa.repository.Query
+import org.springframework.data.repository.query.Param
 import java.time.LocalDate
+import java.util.Optional
 
 interface TrialPracticeSessionJpaRepository : JpaRepository<TrialPracticeSessionEntity, Long> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM TrialPracticeSessionEntity s WHERE s.id = :id")
+    fun findByIdForUpdate(@Param("id") id: Long): Optional<TrialPracticeSessionEntity>
+
     fun findByStudentIdOrderByPracticeNumberAscCreatedAtAscIdAsc(studentId: Long): List<TrialPracticeSessionEntity>
     fun findByStudentIdAndPracticeNumberOrderByCreatedAtDesc(
         studentId: Long,
@@ -61,4 +71,12 @@ interface MistFeedbackAuditJpaRepository : JpaRepository<MistFeedbackAuditEntity
     fun findByPracticeSessionIdOrderByAuditedAtDesc(practiceSessionId: Long): List<MistFeedbackAuditEntity>
     fun findByStudyCodeOrderByAuditedAtDesc(studyCode: String): List<MistFeedbackAuditEntity>
     fun findAllByOrderByAuditedAtDesc(): List<MistFeedbackAuditEntity>
+}
+
+interface TrialSessionReportJpaRepository : JpaRepository<TrialSessionReportEntity, Long> {
+    fun findBySessionIdOrderByCreatedAtAscIdAsc(sessionId: Long): List<TrialSessionReportEntity>
+    fun findByRootSessionIdOrderByAttemptNumberAscCreatedAtAscIdAsc(rootSessionId: Long): List<TrialSessionReportEntity>
+    fun findByRootSessionIdInOrderByAttemptNumberAscCreatedAtAscIdAsc(
+        rootSessionIds: Collection<Long>
+    ): List<TrialSessionReportEntity>
 }
