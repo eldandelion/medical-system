@@ -99,6 +99,9 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
   const { showSnackbar } = useSnackbar();
   const [status, setStatus] = useState<TrialOnboardingStatusDto | null>(initialStatus);
   const [step, setStep] = useState<OnboardingStep>(() => deriveInitialStep(initialStatus));
+  const [skippedScreening, setSkippedScreening] = useState<boolean>(
+    () => initialStatus?.meetsLsasThreshold === true
+  );
   const [loadingStatus, setLoadingStatus] = useState<boolean>(!initialStatus);
 
   // Step 1 state
@@ -145,6 +148,7 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
         trial_baseline_covariates: Boolean(initialStatus.baselineCovariatesCompleted),
       });
       setBehavioralDone(Boolean(initialStatus.day1BehavioralTaskCompleted));
+      setSkippedScreening(initialStatus.meetsLsasThreshold === true);
       setStep(deriveInitialStep(initialStatus));
       setLoadingStatus(false);
       return;
@@ -162,6 +166,7 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
           trial_baseline_covariates: Boolean(res.baselineCovariatesCompleted),
         });
         setBehavioralDone(Boolean(res.day1BehavioralTaskCompleted));
+        setSkippedScreening(res.meetsLsasThreshold === true);
         setStep(deriveInitialStep(res));
       })
       .catch(() => {
@@ -263,6 +268,45 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
   const bothBaselineScalesDone =
     baselineDone.comm_self_efficacy && baselineDone.trial_baseline_covariates;
 
+  const totalSteps = skippedScreening ? 4 : 5;
+  const displayStep = skippedScreening && step > 1 ? step - 1 : step;
+
+  const baselineItems: GroupedInfoItemProps[] = [
+    {
+      id: 'comm_self_efficacy',
+      icon: 'record_voice_over',
+      label: '沟通自我效能量表',
+      value: baselineDone.comm_self_efficacy
+        ? '已完成'
+        : '评估日常沟通信心与自我效能感',
+      valueClassName: 'whitespace-normal leading-relaxed overflow-visible text-clip',
+      trailing: (
+        <OutlinedButton
+          label={baselineDone.comm_self_efficacy ? '重填' : '开始填写'}
+          className="h-8 min-h-[32px] px-3 text-xs rounded-full shrink-0"
+          onClick={() => setActivePlayerScale('comm_self_efficacy')}
+        />
+      ),
+    },
+    {
+      id: 'trial_baseline_covariates',
+      icon: 'assignment',
+      label: '基线协变量问卷',
+      value: baselineDone.trial_baseline_covariates
+        ? '已完成'
+        : '采集沟通练习背景与基线特征',
+      valueClassName: 'whitespace-normal leading-relaxed overflow-visible text-clip',
+      trailing: (
+        <OutlinedButton
+          label={baselineDone.trial_baseline_covariates ? '重填' : '开始填写'}
+          className="h-8 min-h-[32px] px-3 text-xs rounded-full shrink-0"
+          disabled={!baselineDone.comm_self_efficacy}
+          onClick={() => setActivePlayerScale('trial_baseline_covariates')}
+        />
+      ),
+    },
+  ];
+
   const ineligible = isScreeningIneligible(status);
 
   const wizardContent = (
@@ -282,8 +326,8 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
       {/* Top App Bar */}
       <header className="shrink-0 w-full bg-[var(--md-sys-color-surface)]">
         <md-linear-progress
-          value={step}
-          max={5}
+          value={displayStep}
+          max={totalSteps}
           style={{
             width: '100%',
             '--md-linear-progress-track-height': '4px',
@@ -306,7 +350,7 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
           </div>
 
           <span className="px-3 py-1 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-xs font-semibold shrink-0">
-            步骤 {step} / 5
+            步骤 {displayStep} / {totalSteps}
           </span>
         </div>
       </header>
@@ -315,7 +359,9 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
       <main className="flex-1 w-full overflow-y-auto flex justify-center">
         <div
           className={`w-full max-w-md p-5 ${
-            step === 1 && !loadingStatus ? 'min-h-full flex flex-col pb-6' : 'pb-12 space-y-5'
+            (step === 1 || step === 3) && !loadingStatus
+              ? 'min-h-full flex flex-col pb-6'
+              : 'pb-12 space-y-5'
           }`}
         >
           {loadingStatus ? (
@@ -458,80 +504,33 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
             )
           ) : step === 3 ? (
             /* Step 3: Baseline Covariates & Communication Self-Efficacy */
-            <div className="space-y-4">
-              <section className="rounded-[24px] p-5 bg-[var(--md-sys-color-surface-container-low)] space-y-2">
-                <h3 className="text-base font-bold text-[var(--md-sys-color-on-surface)]">
-                  第三步：完成基线两项问卷
-                </h3>
-                <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
-                  您的筛查已符合入组条件！请依次完成沟通自我效能量表与基线协变量问卷，完成后即可进入 Day 1 情景任务。
-                </p>
-              </section>
-
-              {/* Card 1: comm_self_efficacy */}
-              <div className="rounded-[20px] p-4 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 flex items-center justify-between gap-3">
-                <div className="min-w-0 space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
-                      沟通自我效能量表
-                    </span>
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                        baselineDone.comm_self_efficacy
-                          ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
-                          : 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]'
-                      }`}
-                    >
-                      {baselineDone.comm_self_efficacy ? '已完成' : '待完成'}
-                    </span>
-                  </div>
-                  <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                    评估日常沟通信心与自我效能感（BASELINE）
+            <div
+              data-testid="baseline-step-layout"
+              className="flex-1 flex flex-col justify-between gap-6"
+            >
+              <div className="space-y-4">
+                <div className="space-y-1.5">
+                  <h3 className="text-3xl font-normal tracking-tight font-[family-name:var(--md-ref-typeface-brand)] text-[var(--md-sys-color-on-surface)]">
+                    完成基线两项问卷
+                  </h3>
+                  <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+                    您的筛查已符合入组条件！请依次完成沟通自我效能量表与基线协变量问卷，完成后即可进入 Day 1 情景任务。
                   </p>
                 </div>
-                <OutlinedButton
-                  label={baselineDone.comm_self_efficacy ? '重填' : '开始填写'}
-                  className="h-9 min-h-[36px] px-4 text-xs rounded-full shrink-0"
-                  onClick={() => setActivePlayerScale('comm_self_efficacy')}
-                />
+
+                <GroupedInfoList items={baselineItems} />
               </div>
 
-              {/* Card 2: trial_baseline_covariates */}
-              <div className="rounded-[20px] p-4 bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 flex items-center justify-between gap-3">
-                <div className="min-w-0 space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
-                      基线协变量问卷
-                    </span>
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                        baselineDone.trial_baseline_covariates
-                          ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
-                          : 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]'
-                      }`}
-                    >
-                      {baselineDone.trial_baseline_covariates ? '已完成' : '待完成'}
-                    </span>
-                  </div>
-                  <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                    采集沟通练习背景与基线特征（BASELINE）
-                  </p>
-                </div>
-                <OutlinedButton
-                  label={baselineDone.trial_baseline_covariates ? '重填' : '开始填写'}
-                  className="h-9 min-h-[36px] px-4 text-xs rounded-full shrink-0"
-                  onClick={() => setActivePlayerScale('trial_baseline_covariates')}
+              <div className="pt-2">
+                <PrimaryButton
+                  label="下一步：Day 1 行为任务"
+                  icon="arrow_forward"
+                  trailingIcon
+                  className="w-full h-12 min-h-[48px] text-base font-medium rounded-full"
+                  disabled={!bothBaselineScalesDone}
+                  onClick={() => setStep(4)}
                 />
               </div>
-
-              <PrimaryButton
-                label="下一步：Day 1 行为任务"
-                icon="arrow_forward"
-                trailingIcon
-                className="w-full h-12 min-h-[48px] text-base font-medium rounded-full"
-                disabled={!bothBaselineScalesDone}
-                onClick={() => setStep(4)}
-              />
             </div>
           ) : step === 4 ? (
             /* Step 4: Day 1 Baseline Behavioral Task */

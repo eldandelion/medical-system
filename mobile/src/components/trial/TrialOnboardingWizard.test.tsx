@@ -310,16 +310,42 @@ describe('TrialOnboardingWizard', () => {
 
     // Step 3: Baseline covariates & comm_self_efficacy
     await waitFor(() => {
-      expect(screen.getByText('第三步：完成基线两项问卷')).toBeDefined();
+      expect(screen.getByRole('heading', { name: '完成基线两项问卷' })).toBeDefined();
     });
+    expect(screen.getByText('步骤 3 / 5')).toBeDefined();
+    expect(screen.queryByText('第三步：完成基线两项问卷')).toBeNull();
+
+    const baselineHeading = screen.getByRole('heading', { name: '完成基线两项问卷' });
+    expect(baselineHeading.className).toContain('text-3xl');
+    expect(baselineHeading.className).toContain('font-normal');
+    expect(baselineHeading.className).toContain('font-[family-name:var(--md-ref-typeface-brand)]');
+    expect(baselineHeading.closest('section')).toBeNull();
+
+    const baselineLayout = baselineHeading.closest(
+      '[data-testid="baseline-step-layout"]'
+    ) as HTMLElement | null;
+    expect(baselineLayout).not.toBeNull();
+    expect(baselineLayout?.className).toContain('flex-col');
+    expect(baselineLayout?.className).toContain('justify-between');
+
+    const baselineRows = baselineLayout!.querySelectorAll('.grouped-info-row');
+    expect(baselineRows.length).toBe(2);
+    expect(baselineRows[0].textContent).toContain('沟通自我效能量表');
+    expect(baselineRows[1].textContent).toContain('基线协变量问卷');
 
     const fillButtons = screen.getAllByText('开始填写');
     expect(fillButtons.length).toBe(2);
+    const firstBtnEl = fillButtons[0].closest('md-outlined-button') as HTMLElement;
+    const secondBtnEl = fillButtons[1].closest('md-outlined-button') as HTMLElement;
+    expect(firstBtnEl.hasAttribute('disabled')).toBe(false);
+    expect(secondBtnEl.hasAttribute('disabled')).toBe(true);
 
     fireEvent.click(fillButtons[0]);
     await completeScaleInPlayer('经常');
 
     const remainingFillBtn = await screen.findByText('开始填写');
+    const remainingBtnEl = remainingFillBtn.closest('md-outlined-button') as HTMLElement;
+    expect(remainingBtnEl.hasAttribute('disabled')).toBe(false);
     fireEvent.click(remainingFillBtn);
     await completeScaleInPlayer('经常');
 
@@ -378,5 +404,27 @@ describe('TrialOnboardingWizard', () => {
     fireEvent.click(screen.getByText('进入自主训练'));
     expect(handleEnterTraining).toHaveBeenCalled();
     expect(handleClose).toHaveBeenCalled();
+  });
+
+  it('displays 步骤 2 / 4 when LSAS-SR screening was already completed on entry', async () => {
+    renderWizard({
+      initialStatus: {
+        status: 'BASELINE_PENDING',
+        consentAccepted: true,
+        lsasTotalScore: 54,
+        meetsLsasThreshold: true,
+        baselineCovariatesCompleted: false,
+        day1BehavioralTaskCompleted: false,
+        eligibleForRandomization: false,
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: '完成基线两项问卷' })).toBeDefined();
+    });
+    expect(screen.getByText('步骤 2 / 4')).toBeDefined();
+    const progress = document.querySelector('md-linear-progress');
+    expect(progress?.getAttribute('value')).toBe('2');
+    expect(progress?.getAttribute('max')).toBe('4');
   });
 });
