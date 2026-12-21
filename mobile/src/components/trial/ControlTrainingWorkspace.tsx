@@ -116,6 +116,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
   const hasDialogue = session.transcript.length > 0;
   const isTerminal = session.state === 'SKIPPED' || session.state === 'ABANDONED';
   const hasReport = Boolean(session.report);
+  const canSend = isActive && !sendingTurn && Boolean(reflectionText.trim() || selectedPresetId);
 
   const presetOptionsForTurn: ControlPresetOptionDto[] = useMemo(() => {
     if (!script?.presetReplyOptions?.length) return [];
@@ -504,9 +505,17 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
                       '--md-filled-icon-button-container-height': '48px',
                       '--md-filled-icon-button-container-width': '48px',
                       '--md-filled-icon-button-icon-size': '22px',
+                      ...(canSend
+                        ? {
+                            '--md-filled-icon-button-container-color':
+                              'var(--md-sys-color-tertiary)',
+                            '--md-filled-icon-button-icon-color':
+                              'var(--md-sys-color-on-tertiary)',
+                          }
+                        : {}),
                     } as React.CSSProperties
                   }
-                  disabled={!isActive || sendingTurn || (!reflectionText.trim() && !selectedPresetId)}
+                  disabled={!canSend}
                   onClick={() => void handleSubmitTurn()}
                 >
                   <md-icon>{sendingTurn ? 'hourglass_top' : 'send'}</md-icon>

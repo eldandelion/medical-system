@@ -236,6 +236,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
   const isActive = session.state === 'ACTIVE';
   const hasDialogue = session.transcript.length > 0;
   const isTerminal = session.state === 'SKIPPED' || session.state === 'ABANDONED';
+  const canSend = isActive && !sendingTurn && !loadingReport && Boolean(inputText.trim());
 
   const sendTurnInternal = async (
     text: string,
@@ -548,12 +549,12 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
                     key={step.stage}
                     data-stage={step.stage}
                     aria-current={isCurrent ? 'step' : undefined}
-                    className={`flex-1 h-7 rounded-full flex items-center justify-center text-[11px] font-semibold transition-colors ${
+                    className={`flex-1 h-7 flex items-center justify-center text-[11px] font-semibold transition-colors ${
                       isCurrent
-                        ? 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
+                        ? 'rounded-lg bg-[var(--md-sys-color-tertiary)] text-[var(--md-sys-color-on-tertiary)]'
                         : isDone
-                          ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
-                          : 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]'
+                          ? 'rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
+                          : 'rounded-full bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]'
                     }`}
                   >
                     {step.label}
@@ -725,9 +726,17 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
                       '--md-filled-icon-button-container-height': '48px',
                       '--md-filled-icon-button-container-width': '48px',
                       '--md-filled-icon-button-icon-size': '22px',
+                      ...(canSend
+                        ? {
+                            '--md-filled-icon-button-container-color':
+                              'var(--md-sys-color-tertiary)',
+                            '--md-filled-icon-button-icon-color':
+                              'var(--md-sys-color-on-tertiary)',
+                          }
+                        : {}),
                     } as React.CSSProperties
                   }
-                  disabled={!isActive || sendingTurn || loadingReport || !inputText.trim()}
+                  disabled={!canSend}
                   onClick={() => void handleSendTurn()}
                 >
                   <md-icon>{sendingTurn ? 'hourglass_top' : 'send'}</md-icon>

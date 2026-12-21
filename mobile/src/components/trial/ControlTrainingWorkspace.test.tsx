@@ -824,11 +824,31 @@ describe('ControlTrainingWorkspace', () => {
     expect(footer?.className).toContain('shrink-0');
     expect(footer?.className).not.toContain('border');
     expect(footer?.className).toContain('bg-[var(--md-sys-color-surface)]');
-    expect(footer?.parentElement).toBe(main.parentElement?.parentElement);
+    expect(footer?.parentElement).toBe(main.parentElement?.parentElement?.parentElement);
     expect(footer?.contains(screen.getByLabelText('提交本轮回应'))).toBe(true);
     expect(
       footer?.contains(document.querySelector('md-filter-chip[label="客观陈述影响并提出时段"]')!)
     ).toBe(true);
+  });
+
+  it('applies tertiary color variables to send button only when enabled', () => {
+    renderWorkspace();
+
+    const sendButton = screen.getByLabelText('提交本轮回应') as HTMLElement;
+    expect(sendButton.hasAttribute('disabled')).toBe(true);
+    expect(sendButton.style.getPropertyValue('--md-filled-icon-button-container-color')).toBe('');
+    expect(sendButton.style.getPropertyValue('--md-filled-icon-button-icon-color')).toBe('');
+
+    const presetChip = document.querySelector('md-filter-chip[label="客观陈述影响并提出时段"]')!;
+    fireEvent.click(presetChip);
+
+    expect(sendButton.hasAttribute('disabled')).toBe(false);
+    expect(sendButton.style.getPropertyValue('--md-filled-icon-button-container-color')).toBe(
+      'var(--md-sys-color-tertiary)'
+    );
+    expect(sendButton.style.getPropertyValue('--md-filled-icon-button-icon-color')).toBe(
+      'var(--md-sys-color-on-tertiary)'
+    );
   });
 
   it('fits the fullscreen workspace to the visual viewport so the pinned composer rises above the keyboard', () => {

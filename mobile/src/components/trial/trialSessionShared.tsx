@@ -503,14 +503,16 @@ export const TrialChatScrollArea: React.FC<TrialChatScrollAreaProps> = ({
   }, [endAnchorRef, scrollToLatest]);
 
   return (
-    <div className="relative flex-1 min-h-0 flex flex-col">
-      <main
-        ref={scrollRef}
-        onScroll={handleScroll}
-        className="flex-1 overflow-y-auto overscroll-contain px-4 py-4"
-      >
-        <div ref={contentRef}>{children}</div>
-      </main>
+    <div className="relative flex-1 min-h-0 flex flex-col bg-[var(--md-sys-color-surface-container)]">
+      <div className="flex-1 min-h-0 flex flex-col bg-[var(--md-sys-color-surface)] rounded-t-[28px] overflow-hidden">
+        <main
+          ref={scrollRef}
+          onScroll={handleScroll}
+          className="flex-1 overflow-y-auto overscroll-contain px-4 py-4"
+        >
+          <div ref={contentRef}>{children}</div>
+        </main>
+      </div>
       {showScrollToBottom && (
         <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 rounded-full">
           <md-elevation
@@ -749,7 +751,7 @@ export const PracticeSessionHeader: React.FC<PracticeSessionHeaderProps> = ({
   }, [session.state, onBack]);
 
   return (
-    <header className="shrink-0 bg-[var(--md-sys-color-surface)] px-4 py-3 space-y-2.5">
+    <header className="shrink-0 bg-[var(--md-sys-color-surface-container)] px-4 py-3 space-y-2.5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
           <md-icon-button onClick={handleBackClick} aria-label="返回训练中心">

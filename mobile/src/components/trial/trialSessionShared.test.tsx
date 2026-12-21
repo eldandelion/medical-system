@@ -688,6 +688,12 @@ describe('TrialChatScrollArea', () => {
     );
     const main = screen.getByRole('main');
     expect(main.textContent).toContain('第一条消息');
+    const sheetWrapper = main.parentElement!;
+    expect(sheetWrapper.className).toContain('bg-[var(--md-sys-color-surface)]');
+    expect(sheetWrapper.className).toContain('rounded-t-[28px]');
+    expect(sheetWrapper.className).toContain('overflow-hidden');
+    const outerWrapper = sheetWrapper.parentElement!;
+    expect(outerWrapper.className).toContain('bg-[var(--md-sys-color-surface-container)]');
 
     Object.defineProperty(main, 'scrollHeight', { configurable: true, value: 1000 });
     Object.defineProperty(main, 'clientHeight', { configurable: true, value: 300 });
@@ -920,6 +926,9 @@ describe('PracticeSessionHeader', () => {
     );
 
     expect(screen.queryByLabelText('人工求助')).toBeNull();
+    const header = document.querySelector('header')!;
+    expect(header.className).toContain('bg-[var(--md-sys-color-surface-container)]');
+    expect(header.className).not.toContain('border');
     const helpButton = screen.getByLabelText('帮助');
     expect(helpButton.tagName.toLowerCase()).toBe('md-icon-button');
     expect(helpButton.getAttribute('title')).toBe('帮助');

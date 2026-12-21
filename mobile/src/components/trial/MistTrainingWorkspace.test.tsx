@@ -982,9 +982,47 @@ describe('MistTrainingWorkspace', () => {
     expect(footer?.className).toContain('shrink-0');
     expect(footer?.className).not.toContain('border');
     expect(footer?.className).toContain('bg-[var(--md-sys-color-surface)]');
-    expect(footer?.parentElement).toBe(main.parentElement?.parentElement);
+    expect(footer?.parentElement).toBe(main.parentElement?.parentElement?.parentElement);
     expect(footer?.contains(screen.getByLabelText('发送'))).toBe(true);
     expect(footer?.contains(screen.getByLabelText('获取策略建议'))).toBe(true);
+  });
+
+  it('styles current stage step with rounded-lg tertiary colors and keeps other steps rounded-full', () => {
+    renderWorkspace();
+
+    const currentStep = document.querySelector('[data-stage][aria-current="step"]') as HTMLElement;
+    expect(currentStep).not.toBeNull();
+    expect(currentStep.className).toContain('rounded-lg');
+    expect(currentStep.className).toContain('bg-[var(--md-sys-color-tertiary)]');
+    expect(currentStep.className).toContain('text-[var(--md-sys-color-on-tertiary)]');
+
+    const otherSteps = Array.from(
+      document.querySelectorAll('[data-stage]:not([aria-current="step"])')
+    ) as HTMLElement[];
+    expect(otherSteps.length).toBeGreaterThan(0);
+    for (const step of otherSteps) {
+      expect(step.className).toContain('rounded-full');
+    }
+  });
+
+  it('applies tertiary color variables to send button only when enabled', () => {
+    renderWorkspace();
+
+    const sendButton = screen.getByLabelText('发送') as HTMLElement;
+    expect(sendButton.hasAttribute('disabled')).toBe(true);
+    expect(sendButton.style.getPropertyValue('--md-filled-icon-button-container-color')).toBe('');
+    expect(sendButton.style.getPropertyValue('--md-filled-icon-button-icon-color')).toBe('');
+
+    const textField = screen.getByLabelText('您的练习反思');
+    changeInput(textField, '可以加我一个吗？');
+
+    expect(sendButton.hasAttribute('disabled')).toBe(false);
+    expect(sendButton.style.getPropertyValue('--md-filled-icon-button-container-color')).toBe(
+      'var(--md-sys-color-tertiary)'
+    );
+    expect(sendButton.style.getPropertyValue('--md-filled-icon-button-icon-color')).toBe(
+      'var(--md-sys-color-on-tertiary)'
+    );
   });
 
   it('auto-scrolls the chat to newest content and shows scroll-to-bottom control when scrolled up', async () => {
