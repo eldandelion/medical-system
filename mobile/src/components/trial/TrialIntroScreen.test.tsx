@@ -18,7 +18,7 @@ const baseSlot: TrialTimelinePracticeSlotDto = {
 };
 
 describe('TrialIntroScreen', () => {
-  it('renders day badge, theme, scenarioTitle, scenarioContext, and read-only checklist without checkboxes or native inputs', () => {
+  it('renders simplified overview without chips, card wrappers, border-b header, checkboxes, or native inputs', () => {
     const { container } = render(
       <TrialIntroScreen
         slot={baseSlot}
@@ -29,18 +29,32 @@ describe('TrialIntroScreen', () => {
 
     expect(screen.getByText('练习前说明')).toBeDefined();
 
+    const header = container.querySelector('header');
+    expect(header).not.toBeNull();
+    expect(header?.className).not.toContain('border-b');
+    expect(header?.className).toContain('bg-transparent');
+
     const topicSection = screen.getByLabelText('本次练习主题');
-    expect(within(topicSection).getByText('第 2 天')).toBeDefined();
-    expect(within(topicSection).getByText('主动沟通')).toBeDefined();
-    expect(within(topicSection).getByText('课堂讨论主动加入陌生小组')).toBeDefined();
+    expect(topicSection.className).not.toContain('bg-[var(--md-sys-color-surface-container-low)]');
+    expect(within(topicSection).queryByText('第 2 天')).toBeNull();
+    expect(within(topicSection).queryByText('主动沟通')).toBeNull();
+    const title = within(topicSection).getByText('课堂讨论主动加入陌生小组');
+    expect(title.className).toContain('text-3xl');
+    expect(title.className).toContain('font-[family-name:var(--md-ref-typeface-brand)]');
     expect(
       within(topicSection).getByText('下课前的分组讨论刚刚开始，你还不认识同组同学，希望自然地加入对话。')
     ).toBeDefined();
 
     const checklistSection = screen.getByLabelText('固定自我核对清单');
+    expect(checklistSection.className).not.toContain('bg-[var(--md-sys-color-surface-container-low)]');
     expect(within(checklistSection).getByText('固定自我核对清单')).toBeDefined();
     expect(within(checklistSection).getByText('先做一次简单的眼神接触或点头示意')).toBeDefined();
     expect(within(checklistSection).getByText('用一句简短的开场白表达想加入的意愿')).toBeDefined();
+    expect(checklistSection.querySelectorAll('.material-symbols-outlined').length).toBe(2);
+
+    const footer = container.querySelector('footer');
+    expect(footer).not.toBeNull();
+    expect(within(footer as HTMLElement).getByText('进入练习')).toBeDefined();
 
     expect(container.querySelectorAll('md-checkbox').length).toBe(0);
     expect(container.querySelectorAll('input, select, textarea').length).toBe(0);

@@ -1,7 +1,7 @@
 /**
  * Pre-Practice Intro Screen (Mobile MD3)
- * Full-screen overlay showing the day badge, theme, scenario title/context,
- * and read-only fixed self-check checklist before starting or resuming a practice session.
+ * Full-screen overlay showing the scenario title/context and read-only
+ * fixed self-check checklist before starting or resuming a practice session.
  */
 
 import React from 'react';
@@ -25,6 +25,14 @@ const SCREEN_ENTER_MOTION = {
   transition: { duration: 0.22, ease: 'easeOut' as const },
 };
 
+const CHECKLIST_ICONS = [
+  'check_circle',
+  'psychology',
+  'chat',
+  'lightbulb',
+  'verified',
+] as const;
+
 export const TrialIntroScreen: React.FC<TrialIntroScreenProps> = ({
   slot,
   isResuming = false,
@@ -41,6 +49,7 @@ export const TrialIntroScreen: React.FC<TrialIntroScreenProps> = ({
 
   const groupedChecklistItems: GroupedInfoItemProps[] = checklistItems.map((item, idx) => ({
     id: `intro-checklist-${idx}`,
+    icon: CHECKLIST_ICONS[idx % CHECKLIST_ICONS.length],
     label: item,
     value: '',
     labelClassName: 'whitespace-normal!',
@@ -53,7 +62,7 @@ export const TrialIntroScreen: React.FC<TrialIntroScreenProps> = ({
       {...SCREEN_ENTER_MOTION}
       className="fixed inset-0 z-40 bg-[var(--md-sys-color-surface)] flex flex-col overflow-hidden"
     >
-      <header className="shrink-0 px-4 py-2.5 border-b border-[var(--md-sys-color-outline-variant)]/60 flex items-center gap-2">
+      <header className="shrink-0 px-4 py-2.5 bg-transparent flex items-center gap-2">
         <div className="max-w-md mx-auto w-full flex items-center gap-2">
           <md-icon-button
             onClick={onBack}
@@ -68,28 +77,19 @@ export const TrialIntroScreen: React.FC<TrialIntroScreenProps> = ({
         </div>
       </header>
 
-      <div className="flex-1 min-h-0 overflow-y-auto px-5 py-5 space-y-4">
-        <div className="max-w-md mx-auto w-full space-y-4">
-          {/* Topic Card */}
+      <div className="flex-1 min-h-0 overflow-y-auto px-5 py-5">
+        <div className="max-w-md mx-auto w-full space-y-6">
+          {/* Topic Heading */}
           <section
             aria-label="本次练习主题"
-            className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-2.5"
+            className="space-y-2.5"
           >
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
-                第 {slot.dayNumber} 天
-              </span>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-primary)]">
-                {slot.theme}
-              </span>
-            </div>
-
-            <h3 className="text-base font-bold text-[var(--md-sys-color-on-surface)] leading-snug">
+            <h3 className="text-3xl font-normal leading-tight tracking-tight font-[family-name:var(--md-ref-typeface-brand)] text-[var(--md-sys-color-on-surface)]">
               {slot.scenarioTitle}
             </h3>
 
             {scenarioContext && (
-              <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+              <p className="text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
                 {scenarioContext}
               </p>
             )}
@@ -99,13 +99,13 @@ export const TrialIntroScreen: React.FC<TrialIntroScreenProps> = ({
           {groupedChecklistItems.length > 0 && (
             <section
               aria-label="固定自我核对清单"
-              className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-2.5"
+              className="space-y-2.5"
             >
               <div className="space-y-1">
                 <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
                   固定自我核对清单
                 </h3>
-                <p className="text-[11px] leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+                <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
                   练习时可随时在右上角“帮助”中回顾以下核对要点。
                 </p>
               </div>
@@ -113,14 +113,16 @@ export const TrialIntroScreen: React.FC<TrialIntroScreenProps> = ({
               <GroupedInfoList
                 items={groupedChecklistItems}
                 fallbackText=""
-                rowClassName="bg-[var(--md-sys-color-surface-container)]"
               />
             </section>
           )}
         </div>
       </div>
 
-      <footer className="shrink-0 px-5 pb-6 pt-3 bg-[var(--md-sys-color-surface)]">
+      <footer
+        className="shrink-0 px-5 pt-3 bg-[var(--md-sys-color-surface)]"
+        style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)' }}
+      >
         <div className="max-w-md mx-auto w-full">
           <PrimaryButton
             label={ctaLabel}

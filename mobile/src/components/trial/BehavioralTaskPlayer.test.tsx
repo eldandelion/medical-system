@@ -62,7 +62,42 @@ describe('BehavioralTaskPlayer', () => {
     });
   });
 
-  it('shows the overview screen first without displaying the dialogue or chat composer', async () => {
+  it('shows the simplified overview screen first without chips, card wrappers, border-b header, or dialogue', async () => {
+    renderPlayer({ onBack: vi.fn() });
+
+    await waitFor(() => {
+      expect(screen.getByText('社团招新现场主动沟通')).toBeDefined();
+    });
+
+    expect(screen.queryByText(/第 1 天基线行为迁移任务/)).toBeNull();
+
+    const header = document.querySelector('header');
+    expect(header).not.toBeNull();
+    expect(header?.className).not.toContain('border-b');
+    expect(header?.className).toContain('bg-transparent');
+
+    const topicSection = screen.getByLabelText('本次任务主题');
+    expect(topicSection.className).not.toContain('bg-[var(--md-sys-color-surface-container-low)]');
+    expect(within(topicSection).queryByText('第 1 天')).toBeNull();
+    expect(within(topicSection).queryByText('基线情景任务')).toBeNull();
+    const title = within(topicSection).getByText('社团招新现场主动沟通');
+    expect(title.className).toContain('text-3xl');
+    expect(title.className).toContain('font-[family-name:var(--md-ref-typeface-brand)]');
+    expect(within(topicSection).getByText(baseDefinition.prompt)).toBeDefined();
+
+    const guideSection = screen.getByLabelText('任务说明');
+    expect(guideSection.className).not.toContain('bg-[var(--md-sys-color-surface-container-low)]');
+    expect(within(guideSection).getByText(/共 2 轮文字对话/)).toBeDefined();
+    expect(guideSection.querySelectorAll('.material-symbols-outlined').length).toBeGreaterThanOrEqual(3);
+
+    const footer = document.querySelector('footer');
+    expect(footer).not.toBeNull();
+    expect(within(footer as HTMLElement).getByRole('button', { name: /开始任务/ })).toBeDefined();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByText(baseDefinition.turn1FixedNpcReply)).toBeNull();
+  });
+
+  it('pins the CTA to the bottom with flex-1 justify-between when embedded without onBack', async () => {
     renderPlayer();
 
     await waitFor(() => {
@@ -70,16 +105,9 @@ describe('BehavioralTaskPlayer', () => {
     });
 
     const topicSection = screen.getByLabelText('本次任务主题');
-    expect(within(topicSection).getByText('第 1 天')).toBeDefined();
-    expect(within(topicSection).getByText('基线情景任务')).toBeDefined();
-    expect(within(topicSection).getByText(baseDefinition.prompt)).toBeDefined();
-
-    const guideSection = screen.getByLabelText('任务说明');
-    expect(within(guideSection).getByText(/共 2 轮文字对话/)).toBeDefined();
-
-    expect(screen.getByRole('button', { name: /开始任务/ })).toBeDefined();
-    expect(screen.queryByRole('textbox')).toBeNull();
-    expect(screen.queryByText(baseDefinition.turn1FixedNpcReply)).toBeNull();
+    const overviewRoot = topicSection.parentElement?.parentElement;
+    expect(overviewRoot?.className).toContain('flex-1');
+    expect(overviewRoot?.className).toContain('justify-between');
   });
 
   it('transitions to chat UI on 开始任务, supports help sheet and back to overview', async () => {
@@ -239,7 +267,7 @@ describe('BehavioralTaskPlayer', () => {
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
-  it('displays ENDPOINT badge and keeps send disabled for empty/whitespace drafts', async () => {
+  it('displays ENDPOINT badge in chat and keeps send disabled for empty/whitespace drafts', async () => {
     vi.mocked(intakeApi.getBehavioralTaskDefinition).mockResolvedValue({
       ...baseDefinition,
       timepoint: 'ENDPOINT',
@@ -249,11 +277,16 @@ describe('BehavioralTaskPlayer', () => {
     renderPlayer({ timepoint: 'ENDPOINT' });
 
     await waitFor(() => {
-      expect(screen.getByText('终点情景任务')).toBeDefined();
-      expect(screen.getByText('第 7 天')).toBeDefined();
+      expect(screen.getByRole('button', { name: /开始任务/ })).toBeDefined();
     });
 
+    expect(screen.queryByText('终点情景任务')).toBeNull();
+    expect(screen.queryByText('第 7 天')).toBeNull();
+
     fireEvent.click(screen.getByRole('button', { name: /开始任务/ }));
+    expect(screen.getByText(/终点情景任务/)).toBeDefined();
+    expect(screen.getByText(/第 7 天/)).toBeDefined();
+
     const turn1Input = screen.getByRole('textbox', { name: '第一轮回复' });
     fireEvent.change(turn1Input, { target: { value: '   ' } });
     expect(

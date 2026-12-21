@@ -431,7 +431,7 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
       <main className="flex-1 w-full overflow-y-auto flex justify-center">
         <div
           className={`w-full max-w-md p-5 ${
-            (step === 1 || step === 3) && !loadingStatus
+            (step === 1 || step === 3 || step === 4) && !loadingStatus
               ? 'min-h-full flex flex-col pb-6'
               : 'pb-12 space-y-5'
           }`}
@@ -606,19 +606,21 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
             </div>
           ) : step === 4 ? (
             /* Step 4: Day 1 Baseline Behavioral Task */
-            <div className="space-y-4">
+            <div className="flex-1 flex flex-col justify-between gap-6">
               <BehavioralTaskPlayer
                 timepoint="BASELINE"
                 onComplete={handleBehavioralComplete}
               />
 
               {behavioralDone && (
-                <PrimaryButton
-                  label="下一步：随机分组揭晓"
-                  icon="casino"
-                  className="w-full h-12 min-h-[48px] text-base font-medium rounded-full"
-                  onClick={() => setStep(5)}
-                />
+                <div className="pt-2">
+                  <PrimaryButton
+                    label="下一步：随机分组揭晓"
+                    icon="casino"
+                    className="w-full h-12 min-h-[48px] text-base font-medium rounded-full"
+                    onClick={() => setStep(5)}
+                  />
+                </div>
               )}
             </div>
           ) : (

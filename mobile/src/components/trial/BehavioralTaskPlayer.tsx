@@ -29,21 +29,29 @@ const SCREEN_ENTER_MOTION = {
   transition: { duration: 0.22, ease: 'easeOut' as const },
 };
 
+const DAY_TITLE_PREFIX_REGEX = /^第\s*\d+\s*天[^：:]*[：:]\s*/;
+
+const formatTaskTitle = (rawTitle: string): string =>
+  rawTitle.replace(DAY_TITLE_PREFIX_REGEX, '').trim() || rawTitle;
+
 const TASK_GUIDE_ITEMS: GroupedInfoItemProps[] = [
   {
     id: 'guide-turns',
+    icon: 'forum',
     label: '共 2 轮文字对话：先主动回应场景，再根据对方回复继续表达。',
     value: '',
     labelClassName: 'whitespace-normal!',
   },
   {
     id: 'guide-independent',
+    icon: 'edit_note',
     label: '请按你的真实想法自然表达，本任务不提供提示模板或限时倒计时。',
     value: '',
     labelClassName: 'whitespace-normal!',
   },
   {
     id: 'guide-blind',
+    icon: 'lock',
     label: '提交后记录将匿名保存，仅用于后续盲评分析，不影响随机分组结果。',
     value: '',
     labelClassName: 'whitespace-normal!',
@@ -415,12 +423,12 @@ export const BehavioralTaskPlayer: React.FC<BehavioralTaskPlayerProps> = ({
     }
   };
 
-  const wrapWithOverlay = (content: React.ReactNode) => {
+  const wrapWithOverlay = (content: React.ReactNode, footer?: React.ReactNode) => {
     if (!onBack) return content;
 
     return (
       <div className="fixed inset-0 z-40 bg-[var(--md-sys-color-surface)] flex flex-col overflow-hidden">
-        <header className="shrink-0 px-4 py-2.5 border-b border-[var(--md-sys-color-outline-variant)]/60 flex items-center gap-2">
+        <header className="shrink-0 px-4 py-2.5 bg-transparent flex items-center gap-2">
           <div className="max-w-md mx-auto w-full flex items-center gap-2">
             <md-icon-button onClick={onBack} aria-label="返回训练中心">
               <md-icon>arrow_back</md-icon>
@@ -434,6 +442,15 @@ export const BehavioralTaskPlayer: React.FC<BehavioralTaskPlayerProps> = ({
         <div className="flex-1 min-h-0 overflow-y-auto px-5 py-5">
           <div className="max-w-md mx-auto w-full">{content}</div>
         </div>
+
+        {footer && (
+          <footer
+            className="shrink-0 px-5 pt-3 bg-[var(--md-sys-color-surface)]"
+            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)' }}
+          >
+            <div className="max-w-md mx-auto w-full">{footer}</div>
+          </footer>
+        )}
       </div>
     );
   };
@@ -465,73 +482,73 @@ export const BehavioralTaskPlayer: React.FC<BehavioralTaskPlayerProps> = ({
 
   const dayLabel = `第 ${definition.dayNumber} 天`;
   const taskBadgeLabel = timepoint === 'BASELINE' ? '基线情景任务' : '终点情景任务';
+  const displayTitle = formatTaskTitle(definition.title);
 
   if (phase === 'overview') {
     const ctaLabel = submission ? '查看记录' : '开始任务';
+    const ctaButton = (
+      <PrimaryButton
+        label={ctaLabel}
+        icon={submission ? 'visibility' : 'play_arrow'}
+        className="w-full h-12 min-h-[48px] rounded-full text-sm font-semibold"
+        onClick={() => setPhase('chat')}
+      />
+    );
+
     return wrapWithOverlay(
       <motion.div
         {...SCREEN_ENTER_MOTION}
-        className="flex flex-col space-y-4"
+        className={
+          onBack
+            ? 'flex flex-col space-y-6'
+            : 'flex-1 flex flex-col justify-between gap-6'
+        }
       >
-        {/* Topic Card */}
-        <section
-          aria-label="本次任务主题"
-          className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-2.5"
-        >
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
-              {dayLabel}
-            </span>
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-primary)]">
-              {taskBadgeLabel}
-            </span>
-          </div>
-
-          <h3 className="text-base font-bold text-[var(--md-sys-color-on-surface)] leading-snug">
-            {definition.title}
-          </h3>
-
-          <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
-            {definition.prompt}
-          </p>
-        </section>
-
-        {/* Read-only Guide Section */}
-        <section
-          aria-label="任务说明"
-          className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-2.5"
-        >
-          <div className="space-y-1">
-            <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
-              任务说明
+        <div className="space-y-6">
+          {/* Topic Heading */}
+          <section
+            aria-label="本次任务主题"
+            className="space-y-2.5"
+          >
+            <h3 className="text-3xl font-normal leading-tight tracking-tight font-[family-name:var(--md-ref-typeface-brand)] text-[var(--md-sys-color-on-surface)]">
+              {displayTitle}
             </h3>
-            <p className="text-[11px] leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
-              对话中可随时点击右上角“帮助”回顾情景说明。
+
+            <p className="text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+              {definition.prompt}
             </p>
-          </div>
+          </section>
 
-          <GroupedInfoList
-            items={TASK_GUIDE_ITEMS}
-            fallbackText=""
-            rowClassName="bg-[var(--md-sys-color-surface-container)]"
-          />
-        </section>
+          {/* Read-only Guide Section */}
+          <section
+            aria-label="任务说明"
+            className="space-y-2.5"
+          >
+            <div className="space-y-1">
+              <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+                任务说明
+              </h3>
+              <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+                对话中可随时点击右上角“帮助”回顾情景说明。
+              </p>
+            </div>
 
-        <div className="pt-2">
-          <PrimaryButton
-            label={ctaLabel}
-            icon={submission ? 'visibility' : 'play_arrow'}
-            className="w-full h-12 min-h-[48px] rounded-full text-sm font-semibold"
-            onClick={() => setPhase('chat')}
-          />
+            <GroupedInfoList
+              items={TASK_GUIDE_ITEMS}
+              fallbackText=""
+            />
+          </section>
         </div>
-      </motion.div>
+
+        {!onBack && <div className="pt-2">{ctaButton}</div>}
+      </motion.div>,
+      onBack ? ctaButton : undefined
     );
   }
 
   return (
     <BehavioralTaskChatOverlay
-      definition={definition}
+      definition={{ ...definition, title: displayTitle }}
       dayLabel={dayLabel}
       taskBadgeLabel={taskBadgeLabel}
       turn1={turn1}
