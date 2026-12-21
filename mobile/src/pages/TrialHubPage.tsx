@@ -162,13 +162,9 @@ const ObservationDayCard: React.FC<ObservationDayCardProps> = ({
   const status = getObservationDayStatus(currentTrialDay, config.dayNumber);
   const isCurrentDay = status === 'current';
 
-  const containerClassName = isCurrentDay
-    ? 'rounded-2xl p-4 bg-[var(--md-sys-color-secondary-container)]/35 space-y-2.5'
-    : 'rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-2.5';
-
   return (
-    <div className={containerClassName}>
-      <div className="flex items-start justify-between gap-2">
+    <div data-trial-day={config.dayNumber} className="space-y-2.5">
+      <div className="flex items-start justify-between gap-2 px-1">
         <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
@@ -189,33 +185,34 @@ const ObservationDayCard: React.FC<ObservationDayCardProps> = ({
         )}
       </div>
 
-      <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+      <p className="px-1 text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
         {config.description}
       </p>
 
-      {isCurrentDay && (
-        <div className="pt-1">
-          <GroupedInfoList
-            rowClassName="bg-[var(--md-sys-color-surface-container)]"
-            items={[
-              {
-                id: `observation-daily-measure-${config.dayNumber}`,
-                icon: 'calendar_month',
-                label: '今日心情与沟通记录',
-                value: isTodayCompleted ? '已完成' : '待填写',
-                trailing: (
-                  <OutlinedButton
-                    label={isTodayCompleted ? '已完成' : '开始填写'}
-                    className="h-8 min-h-[32px] px-3 text-xs rounded-full"
-                    disabled={isTodayCompleted}
-                    onClick={onOpenDailyMeasure}
-                  />
-                ),
-              },
-            ]}
-          />
-        </div>
-      )}
+      <div className="pt-1">
+        <GroupedInfoList
+          items={[
+            {
+              id: `observation-daily-measure-${config.dayNumber}`,
+              icon: 'calendar_month',
+              label: '今日心情与沟通记录',
+              value: isCurrentDay
+                ? isTodayCompleted
+                  ? '已完成'
+                  : '待填写'
+                : OBSERVATION_DAY_STATUS_LABELS[status],
+              trailing: (
+                <OutlinedButton
+                  label={isCurrentDay && isTodayCompleted ? '已完成' : '开始填写'}
+                  className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+                  disabled={!isCurrentDay || isTodayCompleted}
+                  onClick={onOpenDailyMeasure}
+                />
+              ),
+            },
+          ]}
+        />
+      </div>
     </div>
   );
 };
@@ -562,7 +559,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
 
       {/* 7-Day Timeline Roadmap */}
       {!loading && timeline && isRandomized && (
-        <section aria-label="7天训练日程路线图" className="space-y-3">
+        <section aria-label="7天训练日程路线图" className="space-y-6">
           <div className="px-1 flex items-center justify-between">
             <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
               7 天训练日程
@@ -573,8 +570,8 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
           </div>
 
           {/* Day 1 Baseline Card */}
-          <div className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
+          <div data-trial-day={1} className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2 px-1">
               <div className="flex items-center gap-2">
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
                   第 1 天
@@ -588,7 +585,6 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
             {baselineItems.length > 0 && (
               <div className="pt-1">
                 <GroupedInfoList
-                  rowClassName="bg-[var(--md-sys-color-surface-container)]"
                   items={baselineItems}
                 />
               </div>
@@ -601,7 +597,6 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
             const sessionState = session?.state ?? null;
             const slotArm = session?.trialArm ?? effectiveArm;
             const isStarting = startingSlotDay === slot.dayNumber;
-            const isCurrentDay = timeline.currentTrialDay === slot.dayNumber;
             const isPracticeEnded = isPracticeSessionEnded(sessionState);
             const isRatingsDone = session?.postMood != null && session?.postBurden != null;
             const isPostCheckDone = slot.postSessionAssessment?.status === 'COMPLETED';
@@ -676,14 +671,8 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
 
             return (
               <React.Fragment key={slot.practiceNumber}>
-                <div
-                  className={`rounded-2xl p-4 space-y-2.5 ${
-                    isCurrentDay && slot.unlocked
-                      ? 'bg-[var(--md-sys-color-secondary-container)]/35'
-                      : 'bg-[var(--md-sys-color-surface-container-low)]'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
+                <div data-trial-day={slot.dayNumber} className="space-y-2.5">
+                  <div className="flex items-start justify-between gap-2 px-1">
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
@@ -700,7 +689,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
                   </div>
 
                   {session && (
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                    <div className="px-1 flex flex-wrap items-center gap-2 text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
                       <span>对话 {session.transcript.length} 轮</span>
                       {session.repracticeCount > 0 && (
                         <span>· 再练 {session.repracticeCount} 次</span>
@@ -710,7 +699,6 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
 
                   <div className="pt-1">
                     <GroupedInfoList
-                      rowClassName="bg-[var(--md-sys-color-surface-container)]"
                       items={slotItems}
                     />
                   </div>
@@ -728,8 +716,8 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
           })}
 
           {/* Day 7 Endpoint Card */}
-          <div className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-3">
-            <div className="flex items-center justify-between gap-2">
+          <div data-trial-day={7} className="space-y-3">
+            <div className="flex items-center justify-between gap-2 px-1">
               <div className="flex items-center gap-2">
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]">
                   第 7 天
@@ -743,7 +731,6 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
             {endpointItems.length > 0 && (
               <div className="pt-1">
                 <GroupedInfoList
-                  rowClassName="bg-[var(--md-sys-color-surface-container)]"
                   items={endpointItems}
                 />
               </div>

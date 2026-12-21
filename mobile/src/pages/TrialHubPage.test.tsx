@@ -124,7 +124,7 @@ const expectPersonalDetailsRowStyle = (row: Element | null, radiusClass: string)
   expect(row).not.toBeNull();
   const el = row as HTMLElement;
   expect(el.className).toContain('grouped-info-row');
-  expect(el.className).toContain('bg-[var(--md-sys-color-surface-container)]');
+  expect(el.className).toContain('bg-[var(--md-sys-color-surface-container-low)]');
   expect(el.className).toContain('px-4');
   expect(el.className).toContain('py-3.5');
   expect(el.className).toContain('min-h-[56px]');
@@ -249,7 +249,7 @@ describe('TrialHubPage', () => {
     await screen.findByText('基线评估与迁移任务');
     const day1Card = screen
       .getByText('基线评估与迁移任务')
-      .closest('div[class*="rounded-"]') as HTMLElement;
+      .closest('[data-trial-day]') as HTMLElement;
     const day1Header = day1Card.firstElementChild as HTMLElement;
     expect(day1Header.querySelector('[role="img"]')).toBeNull();
     expect(within(day1Header).queryByText('待完成')).toBeNull();
@@ -269,14 +269,11 @@ describe('TrialHubPage', () => {
     expectRowButtonDisabled(baselineRow, '开始填写', 'md-outlined-button', true);
     expect(baselineRow?.parentElement?.parentElement?.className).toContain('pt-1');
 
-    // Current-day practice card keeps its highlighted background and renders 3 grouped list rows
+    // Current-day practice section renders 3 grouped list rows directly without an outer card
     const currentDayCard = screen
       .getByText('课堂讨论主动加入陌生小组')
-      .closest('div[class*="rounded-"]') as HTMLElement;
-    expectAssessmentCardStyle(currentDayCard);
-    expect(currentDayCard.className).toContain(
-      'bg-[var(--md-sys-color-secondary-container)]/35'
-    );
+      .closest('[data-trial-day]') as HTMLElement;
+    expect(currentDayCard.className).not.toContain('rounded-');
     expect(currentDayCard.firstElementChild?.querySelector('[role="img"]')).toBeNull();
     expect(within(currentDayCard).queryByText('未开始')).toBeNull();
 
@@ -303,11 +300,11 @@ describe('TrialHubPage', () => {
     expectRowButtonDisabled(currentPostCheckRow, '开始填写', 'md-outlined-button', true);
     expect(currentPracticeRow?.parentElement?.parentElement?.className).toContain('pt-1');
 
-    // Locked practice card renders 3 grouped rows with all buttons disabled
+    // Locked practice section renders 3 grouped rows with all buttons disabled
     const lockedPracticeCard = screen
       .getByText('向合租室友明确表达具体需要')
-      .closest('div[class*="rounded-"]') as HTMLElement;
-    expectAssessmentCardStyle(lockedPracticeCard);
+      .closest('[data-trial-day]') as HTMLElement;
+    expect(lockedPracticeCard.className).not.toContain('rounded-');
     expect(lockedPracticeCard.firstElementChild?.querySelector('[role="img"]')).toBeNull();
     expect(screen.queryByText('尚未解锁')).toBeNull();
     expect(screen.queryByText(/第 4 天开放/)).toBeNull();
@@ -334,8 +331,8 @@ describe('TrialHubPage', () => {
     // Locked Day 7 header shows no corner status icon; rows render disabled per-task buttons
     const day7Card = screen
       .getByText('终点行为迁移任务与结项评估')
-      .closest('div[class*="rounded-"]') as HTMLElement;
-    expectAssessmentCardStyle(day7Card);
+      .closest('[data-trial-day]') as HTMLElement;
+    expect(day7Card.className).not.toContain('rounded-');
     const day7Header = day7Card.firstElementChild as HTMLElement;
     expect(day7Header.querySelector('[role="img"]')).toBeNull();
     expect(within(day7Header).queryByText('第 7 天解锁')).toBeNull();
@@ -433,7 +430,7 @@ describe('TrialHubPage', () => {
     render(<TrialHubPage />);
 
     const scenario = await screen.findByText('课堂讨论主动加入陌生小组');
-    const card = scenario.closest('div[class*="rounded-"]') as HTMLElement;
+    const card = scenario.closest('[data-trial-day]') as HTMLElement;
     expect(card.firstElementChild?.querySelector('[role="img"]')).toBeNull();
     expect(within(card).queryByText('查看复盘')).toBeNull();
 
@@ -469,7 +466,7 @@ describe('TrialHubPage', () => {
     render(<TrialHubPage />);
 
     const day7Card = (await screen.findByText('终点行为迁移任务与结项评估')).closest(
-      'div[class*="rounded-"]'
+      '[data-trial-day]'
     ) as HTMLElement;
     expect(within(day7Card).queryByText('已解锁')).toBeNull();
     expect(day7Card.firstElementChild?.querySelector('[role="img"]')).toBeNull();
@@ -508,7 +505,7 @@ describe('TrialHubPage', () => {
     render(<TrialHubPage />);
 
     const day1Card = (await screen.findByText('基线评估与迁移任务')).closest(
-      'div[class*="rounded-"]'
+      '[data-trial-day]'
     ) as HTMLElement;
     const day1Header = day1Card.firstElementChild as HTMLElement;
     expect(within(day1Header).queryByText('待完成')).toBeNull();
@@ -529,7 +526,7 @@ describe('TrialHubPage', () => {
 
     const day7Card = screen
       .getByText('终点行为迁移任务与结项评估')
-      .closest('div[class*="rounded-"]') as HTMLElement;
+      .closest('[data-trial-day]') as HTMLElement;
     const day7Header = day7Card.firstElementChild as HTMLElement;
     expect(within(day7Header).queryByText('已解锁')).toBeNull();
     expect(day7Header.querySelector('[role="img"]')).toBeNull();
@@ -626,7 +623,7 @@ describe('TrialHubPage', () => {
     const { container } = render(<TrialHubPage />);
 
     const card = (await screen.findByText('课堂讨论主动加入陌生小组')).closest(
-      'div[class*="rounded-"]'
+      '[data-trial-day]'
     ) as HTMLElement;
     const launchBtn = within(card).getByText('开始任务').closest('md-filled-tonal-button') as HTMLElement;
     fireEvent.click(launchBtn);
@@ -699,7 +696,7 @@ describe('TrialHubPage', () => {
     render(<TrialHubPage />);
 
     const card = (await screen.findByText('课堂讨论主动加入陌生小组')).closest(
-      'div[class*="rounded-"]'
+      '[data-trial-day]'
     ) as HTMLElement;
     const practiceRow = within(card).getByText('情景对话练习').closest('.grouped-info-row');
     expect(practiceRow?.textContent).toContain('已暂停');
@@ -785,7 +782,7 @@ describe('TrialHubPage', () => {
     render(<TrialHubPage />);
 
     const card = (await screen.findByText('课堂讨论主动加入陌生小组')).closest(
-      'div[class*="rounded-"]'
+      '[data-trial-day]'
     ) as HTMLElement;
     const practiceRow = within(card).getByText('情景对话练习').closest('.grouped-info-row');
     expect(practiceRow?.textContent).toContain('进行中');
@@ -818,7 +815,7 @@ describe('TrialHubPage', () => {
     render(<TrialHubPage />);
 
     const card = (await screen.findByText('课堂讨论主动加入陌生小组')).closest(
-      'div[class*="rounded-"]'
+      '[data-trial-day]'
     ) as HTMLElement;
     expect(within(card).getByText('标准化书面练习')).toBeDefined();
     expect(within(card).queryByText('情景对话练习')).toBeNull();
@@ -868,7 +865,7 @@ describe('TrialHubPage', () => {
     render(<TrialHubPage />);
 
     const card = (await screen.findByText('课堂讨论主动加入陌生小组')).closest(
-      'div[class*="rounded-"]'
+      '[data-trial-day]'
     ) as HTMLElement;
 
     const practiceRow = within(card).getByText('情景对话练习').closest('.grouped-info-row');
@@ -932,7 +929,7 @@ describe('TrialHubPage', () => {
     render(<TrialHubPage />);
 
     const card = (await screen.findByText('课堂讨论主动加入陌生小组')).closest(
-      'div[class*="rounded-"]'
+      '[data-trial-day]'
     ) as HTMLElement;
 
     const practiceRow = within(card).getByText('情景对话练习').closest('.grouped-info-row');
@@ -992,7 +989,7 @@ describe('TrialHubPage', () => {
     render(<TrialHubPage />);
 
     const card = (await screen.findByText('课堂讨论主动加入陌生小组')).closest(
-      'div[class*="rounded-"]'
+      '[data-trial-day]'
     ) as HTMLElement;
 
     const practiceRow = within(card).getByText('情景对话练习').closest('.grouped-info-row');
@@ -1053,7 +1050,7 @@ describe('TrialHubPage', () => {
       const { unmount } = render(<TrialHubPage />);
 
       const card = (await screen.findByText('课堂讨论主动加入陌生小组')).closest(
-        'div[class*="rounded-"]'
+        '[data-trial-day]'
       ) as HTMLElement;
       const repracticeBtn = within(card).getByText('重新练习').closest('md-filled-tonal-button') as HTMLElement;
       fireEvent.click(repracticeBtn);
@@ -1120,7 +1117,7 @@ describe('TrialHubPage', () => {
     render(<TrialHubPage />);
 
     const card = (await screen.findByText('课堂讨论主动加入陌生小组')).closest(
-      'div[class*="rounded-"]'
+      '[data-trial-day]'
     ) as HTMLElement;
 
     const practiceRow = within(card).getByText('情景对话练习').closest('.grouped-info-row');
@@ -1171,7 +1168,7 @@ describe('TrialHubPage', () => {
     render(<TrialHubPage />);
 
     const card = (await screen.findByText('课堂讨论主动加入陌生小组')).closest(
-      'div[class*="rounded-"]'
+      '[data-trial-day]'
     ) as HTMLElement;
     const ratingsRow = within(card).getByText('练习后感受记录').closest('.grouped-info-row') as HTMLElement;
     const startRatingsBtn = within(ratingsRow).getByText('开始填写').closest('md-outlined-button') as HTMLElement;
@@ -1255,7 +1252,7 @@ describe('TrialHubPage', () => {
     render(<TrialHubPage />);
 
     const card = (await screen.findByText('课堂讨论主动加入陌生小组')).closest(
-      'div[class*="rounded-"]'
+      '[data-trial-day]'
     ) as HTMLElement;
     const ratingsRow = within(card).getByText('练习后感受记录').closest('.grouped-info-row') as HTMLElement;
     fireEvent.click(within(ratingsRow).getByText('开始填写').closest('md-outlined-button') as HTMLElement);
@@ -1270,7 +1267,7 @@ describe('TrialHubPage', () => {
 
     // Wait for refreshed hub card and re-open to save
     const refreshedCard = (await screen.findByText('课堂讨论主动加入陌生小组')).closest(
-      'div[class*="rounded-"]'
+      '[data-trial-day]'
     ) as HTMLElement;
     const refreshedRatingsRow = within(refreshedCard)
       .getByText('练习后感受记录')
@@ -1332,7 +1329,7 @@ describe('TrialHubPage', () => {
     );
 
     const card = (await screen.findByText('课堂讨论主动加入陌生小组')).closest(
-      'div[class*="rounded-"]'
+      '[data-trial-day]'
     ) as HTMLElement;
     const ratingsRow = within(card).getByText('练习后感受记录').closest('.grouped-info-row') as HTMLElement;
     fireEvent.click(within(ratingsRow).getByText('开始填写').closest('md-outlined-button') as HTMLElement);
@@ -1387,7 +1384,7 @@ describe('TrialHubPage', () => {
     render(<TrialHubPage />);
 
     const card = (await screen.findByText('课堂讨论主动加入陌生小组')).closest(
-      'div[class*="rounded-"]'
+      '[data-trial-day]'
     ) as HTMLElement;
     const postCheckRow = within(card)
       .getByText('干预后即时体验评估')
@@ -1454,31 +1451,37 @@ describe('TrialHubPage', () => {
 
       const day3Card = within(roadmap)
         .getByText('日常生活观察')
-        .closest('div[class*="rounded-"]') as HTMLElement;
-      expectAssessmentCardStyle(day3Card);
-      expect(day3Card.className).toContain('bg-[var(--md-sys-color-surface-container-low)]');
-      expect(day3Card.className).not.toContain('bg-[var(--md-sys-color-secondary-container)]/35');
+        .closest('[data-trial-day]') as HTMLElement;
+      expect(day3Card.className).not.toContain('rounded-');
       expect(within(day3Card).getByText('日常观察')).toBeDefined();
       expect(
         within(day3Card).getByText(
           '无需训练，按固定时间完成今日简短记录（有无交往机会、是否尝试或回避）。'
         )
       ).toBeDefined();
-      expect(within(day3Card).getByText('届时开放')).toBeDefined();
-      expect(day3Card.querySelector('.grouped-info-row')).toBeNull();
+      expect(within(day3Card).getAllByText('届时开放').length).toBeGreaterThanOrEqual(1);
+      const day3RecordRow = within(day3Card)
+        .getByText('今日心情与沟通记录')
+        .closest('.grouped-info-row') as HTMLElement;
+      expect(day3RecordRow).not.toBeNull();
+      expect(day3RecordRow.className).toContain('bg-[var(--md-sys-color-surface-container-low)]');
+      expectRowButtonDisabled(day3RecordRow, '开始填写', 'md-outlined-button', true);
 
       const day5Card = within(roadmap)
         .getByText('日常生活观察与支持')
-        .closest('div[class*="rounded-"]') as HTMLElement;
-      expectAssessmentCardStyle(day5Card);
-      expect(day5Card.className).toContain('bg-[var(--md-sys-color-surface-container-low)]');
-      expect(day5Card.className).not.toContain('bg-[var(--md-sys-color-secondary-container)]/35');
+        .closest('[data-trial-day]') as HTMLElement;
+      expect(day5Card.className).not.toContain('rounded-');
       expect(within(day5Card).getByText('日常观察')).toBeDefined();
       expect(
         within(day5Card).getByText('无需训练，可报告训练困难、申请暂停或联系工作人员。')
       ).toBeDefined();
-      expect(within(day5Card).getByText('届时开放')).toBeDefined();
-      expect(day5Card.querySelector('.grouped-info-row')).toBeNull();
+      expect(within(day5Card).getAllByText('届时开放').length).toBeGreaterThanOrEqual(1);
+      const day5RecordRow = within(day5Card)
+        .getByText('今日心情与沟通记录')
+        .closest('.grouped-info-row') as HTMLElement;
+      expect(day5RecordRow).not.toBeNull();
+      expect(day5RecordRow.className).toContain('bg-[var(--md-sys-color-surface-container-low)]');
+      expectRowButtonDisabled(day5RecordRow, '开始填写', 'md-outlined-button', true);
       expect(within(day5Card).queryByText('联系支持')).toBeNull();
     });
 
@@ -1497,14 +1500,13 @@ describe('TrialHubPage', () => {
       const roadmap = await screen.findByLabelText('7天训练日程路线图');
       const day3Card = within(roadmap)
         .getByText('日常生活观察')
-        .closest('div[class*="rounded-"]') as HTMLElement;
-      expect(day3Card.className).toContain('bg-[var(--md-sys-color-secondary-container)]/35');
+        .closest('[data-trial-day]') as HTMLElement;
 
       const recordRow = within(day3Card)
         .getByText('今日心情与沟通记录')
         .closest('.grouped-info-row') as HTMLElement;
       expect(recordRow).not.toBeNull();
-      expect(recordRow.className).toContain('bg-[var(--md-sys-color-surface-container)]');
+      expect(recordRow.className).toContain('bg-[var(--md-sys-color-surface-container-low)]');
       expect(within(recordRow).getByText('待填写')).toBeDefined();
       expectRowButtonDisabled(recordRow, '开始填写', 'md-outlined-button', false);
 
@@ -1515,8 +1517,8 @@ describe('TrialHubPage', () => {
 
       const day5Card = within(roadmap)
         .getByText('日常生活观察与支持')
-        .closest('div[class*="rounded-"]') as HTMLElement;
-      expect(within(day5Card).getByText('届时开放')).toBeDefined();
+        .closest('[data-trial-day]') as HTMLElement;
+      expect(within(day5Card).getAllByText('届时开放').length).toBeGreaterThanOrEqual(1);
     });
 
     it('highlights Day 5 with completed disabled row when currentTrialDay is 5 and todayDailyMeasure is COMPLETED, and marks Day 3 as 已过观察日', async () => {
@@ -1542,23 +1544,25 @@ describe('TrialHubPage', () => {
       const roadmap = await screen.findByLabelText('7天训练日程路线图');
       const day3Card = within(roadmap)
         .getByText('日常生活观察')
-        .closest('div[class*="rounded-"]') as HTMLElement;
-      expect(day3Card.className).toContain('bg-[var(--md-sys-color-surface-container-low)]');
-      expect(within(day3Card).getByText('已过观察日')).toBeDefined();
+        .closest('[data-trial-day]') as HTMLElement;
+      expect(within(day3Card).getAllByText('已过观察日').length).toBeGreaterThanOrEqual(1);
       expect(within(day3Card).queryByText('已完成')).toBeNull();
-      expect(day3Card.querySelector('.grouped-info-row')).toBeNull();
+      const day3PastRow = within(day3Card)
+        .getByText('今日心情与沟通记录')
+        .closest('.grouped-info-row') as HTMLElement;
+      expect(day3PastRow).not.toBeNull();
+      expectRowButtonDisabled(day3PastRow, '开始填写', 'md-outlined-button', true);
 
       const day5Card = within(roadmap)
         .getByText('日常生活观察与支持')
-        .closest('div[class*="rounded-"]') as HTMLElement;
-      expect(day5Card.className).toContain('bg-[var(--md-sys-color-secondary-container)]/35');
+        .closest('[data-trial-day]') as HTMLElement;
       expect(within(day5Card).queryByText('联系支持')).toBeNull();
 
       const recordRow = within(day5Card)
         .getByText('今日心情与沟通记录')
         .closest('.grouped-info-row') as HTMLElement;
       expect(recordRow).not.toBeNull();
-      expect(recordRow.className).toContain('bg-[var(--md-sys-color-surface-container)]');
+      expect(recordRow.className).toContain('bg-[var(--md-sys-color-surface-container-low)]');
       expect(within(recordRow).getAllByText('已完成').length).toBeGreaterThanOrEqual(1);
       const actionBtn = recordRow.querySelector('md-outlined-button');
       expect(actionBtn).not.toBeNull();
@@ -1579,14 +1583,14 @@ describe('TrialHubPage', () => {
       const roadmap = await screen.findByLabelText('7天训练日程路线图');
       const day3Card = within(roadmap)
         .getByText('日常生活观察')
-        .closest('div[class*="rounded-"]') as HTMLElement;
+        .closest('[data-trial-day]') as HTMLElement;
       const day5Card = within(roadmap)
         .getByText('日常生活观察与支持')
-        .closest('div[class*="rounded-"]') as HTMLElement;
+        .closest('[data-trial-day]') as HTMLElement;
 
-      expect(within(day3Card).getByText('已过观察日')).toBeDefined();
+      expect(within(day3Card).getAllByText('已过观察日').length).toBeGreaterThanOrEqual(1);
       expect(within(day3Card).queryByText('已完成')).toBeNull();
-      expect(within(day5Card).getByText('已过观察日')).toBeDefined();
+      expect(within(day5Card).getAllByText('已过观察日').length).toBeGreaterThanOrEqual(1);
       expect(within(day5Card).queryByText('已完成')).toBeNull();
     });
   });
