@@ -504,8 +504,20 @@ export interface TrialSessionCoachingEntryDto {
   requestedAt: string;
 }
 
+export interface TrialSessionReportDto {
+  id: number;
+  sessionId: number;
+  rootSessionId: number;
+  attemptNumber: number;
+  mistConversationId?: string | null;
+  report: Record<string, unknown>;
+  createdAt: string;
+}
+
 export interface TrialPracticeSessionDto {
   id: number;
+  rootSessionId?: number;
+  attemptNumber?: number;
   studyCode: string;
   trialArm: TrialArm;
   trialDay: number;
@@ -517,6 +529,7 @@ export interface TrialPracticeSessionDto {
   transcript: TrialSessionTranscriptTurnDto[];
   coachingHistory: TrialSessionCoachingEntryDto[];
   report?: Record<string, unknown> | null;
+  reports?: TrialSessionReportDto[];
   firstResponse?: string | null;
   promptAdopted?: boolean | null;
   repracticeCount: number;
@@ -986,7 +999,7 @@ export const intakeApi = {
   startTrialSession: (
     dayNumber: number,
     practiceNumber?: number,
-    options?: { forceNew?: boolean }
+    options?: { forceNew?: boolean; rootSessionId?: number }
   ) =>
     request<TrialPracticeSessionDto>('/api/trial/sessions/start', {
       method: 'POST',
@@ -994,6 +1007,7 @@ export const intakeApi = {
         trialDay: dayNumber,
         ...(practiceNumber !== undefined ? { practiceNumber } : {}),
         ...(options?.forceNew ? { forceNew: true } : {}),
+        ...(options?.rootSessionId !== undefined ? { rootSessionId: options.rootSessionId } : {}),
       }),
     }),
 

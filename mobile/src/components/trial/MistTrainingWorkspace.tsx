@@ -22,6 +22,7 @@ import { TrialHelpSheet } from './TrialHelpSheet';
 import {
   MistReportCard,
   parseMistReport,
+  resolvePostSessionNextPhase,
   TrialNextStepScreen,
   TrialPostBurdenScreen,
   TrialPostMoodScreen,
@@ -362,10 +363,14 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
         repracticeRecordedForSessionIdRef.current = session.id;
         applySessionUpdate(updated);
       }
+      const rootSessionId =
+        session.rootSessionId != null && session.rootSessionId > 0
+          ? session.rootSessionId
+          : session.id;
       const nextSession = await intakeApi.startTrialSession(
         session.trialDay,
         session.practiceNumber,
-        { forceNew: true }
+        { forceNew: true, rootSessionId }
       );
       resetForNewSession(nextSession);
       showSnackbar({
@@ -445,7 +450,12 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
       );
       applySessionUpdate(updated);
       showSnackbar({ message: '已保存练习后心情评分', icon: 'check_circle' });
-      setPhase('post_burden');
+      const nextPhase = resolvePostSessionNextPhase(updated, postCheckCompleted);
+      if (nextPhase) {
+        setPhase(nextPhase);
+      } else {
+        onBack();
+      }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : '保存心情评分失败';
       showSnackbar({ message, variant: 'error', icon: 'error' });
@@ -469,12 +479,29 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
       );
       applySessionUpdate(updated);
       showSnackbar({ message: '已保存主观心理负担评分', icon: 'check_circle' });
-      setPhase(postCheckCompleted ? 'next_step' : 'post_check');
+      const nextPhase = resolvePostSessionNextPhase(updated, postCheckCompleted);
+      if (nextPhase) {
+        setPhase(nextPhase);
+      } else {
+        onBack();
+      }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : '保存负担评分失败';
       showSnackbar({ message, variant: 'error', icon: 'error' });
     } finally {
       setSavingRatings(false);
+    }
+  };
+
+  const selfAssessmentCompleted =
+    resolvePostSessionNextPhase(session, postCheckCompleted) === null;
+
+  const handleFinishNextStep = () => {
+    const nextPhase = resolvePostSessionNextPhase(session, postCheckCompleted);
+    if (nextPhase) {
+      setPhase(nextPhase);
+    } else {
+      onBack();
     }
   };
 
@@ -760,7 +787,8 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
         <TrialSuccessScreen
           title={session.state === 'ABANDONED' ? '本次练习已结束' : '已完成本次沟通练习！'}
           subtitle={`第 ${session.trialDay} 天 · 第 ${session.practiceNumber} 次 · ${session.scenarioTitle}`}
-          onContinue={() => setPhase('post_mood')}
+          attemptNumber={session.attemptNumber}
+          onContinue={() => setPhase('next_step')}
         >
           {parsedReport ? (
             <MistReportCard report={parsedReport} />
@@ -800,7 +828,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
           onClose={(completed) => {
             if (completed) {
               setPostCheckCompleted(true);
-              setPhase('next_step');
+              onBack();
             }
           }}
         />
@@ -809,6 +837,8 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
           title="难点巩固再练"
           description="回想刚才的对话难点，尝试结合复盘建议重新组织一句更从容、具体的回应，再开启一轮巩固练习。"
           ariaLabel="难点巩固再练"
+          attemptNumber={session.attemptNumber}
+          selfAssessmentCompleted={selfAssessmentCompleted}
           repracticeCount={session.repracticeCount}
           repracticeNote={repracticeNote}
           noteLabel="再练一句试试（可选记录）"
@@ -817,7 +847,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
           noteDisabled={repracticeRecordedForSessionIdRef.current === session.id}
           onRepracticeNoteChange={setRepracticeNote}
           onRepractice={() => void handleRepractice()}
-          onFinish={onBack}
+          onFinish={handleFinishNextStep}
         />
       )}
     </div>

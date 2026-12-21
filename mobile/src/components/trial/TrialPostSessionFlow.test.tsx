@@ -3,12 +3,33 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import {
   MistReportCard,
   parseMistReport,
+  resolvePostSessionNextPhase,
   TrialNextStepScreen,
   TrialPostBurdenScreen,
   TrialPostMoodScreen,
   TrialSessionPhase,
   TrialSuccessScreen,
 } from './TrialPostSessionFlow';
+
+describe('resolvePostSessionNextPhase', () => {
+  it('returns post_mood when postMood is null or undefined', () => {
+    expect(resolvePostSessionNextPhase({ postMood: null, postBurden: null }, false)).toBe('post_mood');
+    expect(resolvePostSessionNextPhase({ postMood: undefined, postBurden: 2 }, true)).toBe('post_mood');
+  });
+
+  it('returns post_burden when postMood is set but postBurden is missing', () => {
+    expect(resolvePostSessionNextPhase({ postMood: 0, postBurden: null }, false)).toBe('post_burden');
+    expect(resolvePostSessionNextPhase({ postMood: 6, postBurden: undefined }, true)).toBe('post_burden');
+  });
+
+  it('returns post_check when mood and burden are set but postCheckCompleted is false', () => {
+    expect(resolvePostSessionNextPhase({ postMood: 5, postBurden: 2 }, false)).toBe('post_check');
+  });
+
+  it('returns null when mood, burden, and postCheckCompleted are all complete', () => {
+    expect(resolvePostSessionNextPhase({ postMood: 0, postBurden: 1 }, true)).toBeNull();
+  });
+});
 
 describe('parseMistReport', () => {
   it('returns null for null, undefined, or primitive values', () => {
@@ -270,6 +291,23 @@ describe('TrialSuccessScreen', () => {
     expect(continueBtn.closest('md-filled-button')?.hasAttribute('trailing-icon')).toBe(true);
     fireEvent.click(continueBtn);
     expect(onContinue).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders subtle attempt label when attemptNumber is provided and omits it when absent', () => {
+    const { rerender } = render(
+      <TrialSuccessScreen title="练习已完成！" attemptNumber={2} onContinue={vi.fn()} />
+    );
+    expect(screen.getByText('第 2 次尝试')).toBeDefined();
+
+    rerender(
+      <TrialSuccessScreen title="练习已完成！" attemptNumber={1} onContinue={vi.fn()} />
+    );
+    expect(screen.getByText('第 1 次尝试')).toBeDefined();
+
+    rerender(
+      <TrialSuccessScreen title="练习已完成！" onContinue={vi.fn()} />
+    );
+    expect(screen.queryByText(/第 .* 次尝试/)).toBeNull();
   });
 });
 
@@ -543,7 +581,58 @@ describe('TrialNextStepScreen', () => {
     fireEvent.click(screen.getByText('针对难点再练一次'));
     expect(onRepractice).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByText('返回训练中心'));
+    fireEvent.click(screen.getByText('跳过再练，进入自评'));
+    expect(onFinish).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows dynamic finish button label based on attemptNumber and selfAssessmentCompleted', () => {
+    const onFinish = vi.fn();
+    const { rerender } = render(
+      <TrialNextStepScreen
+        title="难点巩固再练"
+        repracticeCount={0}
+        repracticeNote=""
+        noteLabel="再练笔记"
+        notePlaceholder="记录你的想法"
+        onRepracticeNoteChange={vi.fn()}
+        onRepractice={vi.fn()}
+        onFinish={onFinish}
+      />
+    );
+    expect(screen.getByText('跳过再练，进入自评')).toBeDefined();
+
+    rerender(
+      <TrialNextStepScreen
+        title="难点巩固再练"
+        attemptNumber={2}
+        repracticeCount={1}
+        repracticeNote=""
+        noteLabel="再练笔记"
+        notePlaceholder="记录你的想法"
+        onRepracticeNoteChange={vi.fn()}
+        onRepractice={vi.fn()}
+        onFinish={onFinish}
+      />
+    );
+    expect(screen.getByText('完成练习，进入自评')).toBeDefined();
+
+    rerender(
+      <TrialNextStepScreen
+        title="难点巩固再练"
+        attemptNumber={2}
+        selfAssessmentCompleted={true}
+        repracticeCount={1}
+        repracticeNote=""
+        noteLabel="再练笔记"
+        notePlaceholder="记录你的想法"
+        onRepracticeNoteChange={vi.fn()}
+        onRepractice={vi.fn()}
+        onFinish={onFinish}
+      />
+    );
+    const finishBtn = screen.getByText('返回训练中心');
+    expect(finishBtn).toBeDefined();
+    fireEvent.click(finishBtn);
     expect(onFinish).toHaveBeenCalledTimes(1);
   });
 
@@ -568,7 +657,7 @@ describe('TrialNextStepScreen', () => {
     const repracticeBtn = screen.getByText('准备新练习...').closest('md-filled-tonal-button');
     expect(repracticeBtn?.hasAttribute('disabled')).toBe(true);
 
-    const finishBtn = screen.getByText('返回训练中心').closest('md-outlined-button');
+    const finishBtn = screen.getByText('跳过再练，进入自评').closest('md-outlined-button');
     expect(finishBtn?.hasAttribute('disabled')).toBe(true);
   });
 
@@ -599,7 +688,7 @@ describe('TrialNextStepScreen', () => {
     const repracticeBtn = screen.getByText('针对难点再练一次').closest('md-filled-tonal-button');
     expect(repracticeBtn?.hasAttribute('disabled')).toBe(false);
 
-    const finishBtn = screen.getByText('返回训练中心').closest('md-outlined-button');
+    const finishBtn = screen.getByText('跳过再练，进入自评').closest('md-outlined-button');
     expect(finishBtn?.hasAttribute('disabled')).toBe(false);
   });
 });

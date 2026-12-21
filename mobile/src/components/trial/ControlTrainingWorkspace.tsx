@@ -19,6 +19,7 @@ import { SecondaryButton } from '../common/Buttons';
 import { GroupedInfoList } from '../common/GroupedInfoList';
 import { TrialHelpSheet } from './TrialHelpSheet';
 import {
+  resolvePostSessionNextPhase,
   TrialNextStepScreen,
   TrialPostBurdenScreen,
   TrialPostMoodScreen,
@@ -63,6 +64,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
 
   const [sendingTurn, setSendingTurn] = useState(false);
   const [syncingChecklist, setSyncingChecklist] = useState(false);
+  const [loadingReport, setLoadingReport] = useState(false);
   const [stateUpdating, setStateUpdating] = useState(false);
   const [repracticing, setRepracticing] = useState(false);
   const [repracticeNote, setRepracticeNote] = useState('');
@@ -76,6 +78,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
     initialSession.state === 'COMPLETED' ? 'success' : 'chat'
   );
 
+  const reportIdempotencyKeyRef = useRef<string | null>(null);
   const repracticeRecordedForSessionIdRef = useRef<number | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
@@ -101,6 +104,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
     setSelectedPresetId(null);
     setReflectionText('');
     setCheckedItems({});
+    reportIdempotencyKeyRef.current = null;
     setPostMood(nextSession.postMood ?? 6);
     setPostBurden(nextSession.postBurden ?? 2);
     setRepracticeNote('');
@@ -223,10 +227,14 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
         applySessionUpdate(updated);
       }
 
+      const rootSessionId =
+        session.rootSessionId != null && session.rootSessionId > 0
+          ? session.rootSessionId
+          : session.id;
       const nextSession = await intakeApi.startTrialSession(
         session.trialDay,
         session.practiceNumber,
-        { forceNew: true }
+        { forceNew: true, rootSessionId }
       );
       resetForNewSession(nextSession);
       showSnackbar({
@@ -241,8 +249,38 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
     }
   };
 
+  const handleRequestReport = async () => {
+    if (loadingReport || sendingTurn || !hasDialogue || isTerminal) return;
+    const reportKey = reportIdempotencyKeyRef.current ?? createIdempotencyKey();
+    reportIdempotencyKeyRef.current = reportKey;
+    setLoadingReport(true);
+    try {
+      const updated = await runTrackedRequest(() =>
+        intakeApi.requestTrialReport(session.id, {
+          activeSeconds,
+          technicalIssueSeconds,
+          clientEventAt: new Date().toISOString(),
+          idempotencyKey: reportKey,
+        })
+      );
+      reportIdempotencyKeyRef.current = null;
+      applySessionUpdate(updated);
+      setPhase('success');
+      showSnackbar({ message: '已生成练习小结', icon: 'task_alt' });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : '生成练习小结失败，请重试';
+      showSnackbar({ message, variant: 'error', icon: 'error' });
+    } finally {
+      setLoadingReport(false);
+    }
+  };
+
   const handleStateAction = async (action: TrialSessionAction) => {
-    if (stateUpdating) return;
+    if (stateUpdating || loadingReport) return;
+    if (action === 'ABANDON' && hasDialogue && !isTerminal) {
+      await handleRequestReport();
+      return;
+    }
     setStateUpdating(true);
     try {
       const updated = await runTrackedRequest(() =>
@@ -302,7 +340,12 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
       );
       applySessionUpdate(updated);
       showSnackbar({ message: '已保存练习后心情评分', icon: 'check_circle' });
-      setPhase('post_burden');
+      const nextPhase = resolvePostSessionNextPhase(updated, postCheckCompleted);
+      if (nextPhase) {
+        setPhase(nextPhase);
+      } else {
+        onBack();
+      }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : '保存心情评分失败';
       showSnackbar({ message, variant: 'error', icon: 'error' });
@@ -326,12 +369,29 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
       );
       applySessionUpdate(updated);
       showSnackbar({ message: '已保存主观心理负担评分', icon: 'check_circle' });
-      setPhase(postCheckCompleted ? 'next_step' : 'post_check');
+      const nextPhase = resolvePostSessionNextPhase(updated, postCheckCompleted);
+      if (nextPhase) {
+        setPhase(nextPhase);
+      } else {
+        onBack();
+      }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : '保存负担评分失败';
       showSnackbar({ message, variant: 'error', icon: 'error' });
     } finally {
       setSavingRatings(false);
+    }
+  };
+
+  const selfAssessmentCompleted =
+    resolvePostSessionNextPhase(session, postCheckCompleted) === null;
+
+  const handleFinishNextStep = () => {
+    const nextPhase = resolvePostSessionNextPhase(session, postCheckCompleted);
+    if (nextPhase) {
+      setPhase(nextPhase);
+    } else {
+      onBack();
     }
   };
 
@@ -430,7 +490,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
             session={session}
             armLabel="标准化书面练习"
             activeSeconds={activeSeconds}
-            stateUpdating={stateUpdating}
+            stateUpdating={stateUpdating || loadingReport}
             onStateAction={(action) => void handleStateAction(action)}
             onOpenHelp={() => setHelpSheetOpen(true)}
             onBack={onBack}
@@ -537,7 +597,8 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
         <TrialSuccessScreen
           title={session.state === 'ABANDONED' ? '本次练习已结束' : '本次标准化脚本练习已完成'}
           subtitle={`第 ${session.trialDay} 天 · 标准化书面练习`}
-          onContinue={() => setPhase('post_mood')}
+          attemptNumber={session.attemptNumber}
+          onContinue={() => setPhase('next_step')}
         >
           <div className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-2">
             <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed text-center">
@@ -579,7 +640,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
           onClose={(completed) => {
             if (completed) {
               setPostCheckCompleted(true);
-              setPhase('next_step');
+              onBack();
             }
           }}
         />
@@ -589,7 +650,9 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
         <TrialNextStepScreen
           title="巩固再练步骤"
           ariaLabel="难点再练步骤"
-          description="您可以根据以下巩固步骤进行针对性再练，或直接返回训练中心。"
+          description="您可以根据以下巩固步骤进行针对性再练，或继续完成自评。"
+          attemptNumber={session.attemptNumber}
+          selfAssessmentCompleted={selfAssessmentCompleted}
           repracticeCount={session.repracticeCount}
           repracticeSteps={script?.repracticeSteps}
           repracticeNote={repracticeNote}
@@ -599,7 +662,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
           noteDisabled={repracticeRecordedForSessionIdRef.current === session.id}
           onRepracticeNoteChange={setRepracticeNote}
           onRepractice={() => void handleRepractice()}
-          onFinish={onBack}
+          onFinish={handleFinishNextStep}
         />
       )}
     </div>

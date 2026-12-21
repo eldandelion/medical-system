@@ -187,10 +187,11 @@ describe('ControlTrainingWorkspace', () => {
     });
   });
 
-  it('walks through sequential post-session flow and resets state on re-practice new session', async () => {
+  it('walks through reordered post-session flow (requestTrialReport -> success -> next_step -> re-practice with rootSessionId -> success -> next_step -> post_mood -> post_burden -> post_check -> onBack)', async () => {
     const onBack = vi.fn();
     const sessionWithTurn: TrialPracticeSessionDto = {
       ...controlSession,
+      attemptNumber: 1,
       activeSeconds: 45,
       transcript: [
         {
@@ -212,33 +213,20 @@ describe('ControlTrainingWorkspace', () => {
         },
       ],
     });
-    const endedSession: TrialPracticeSessionDto = {
+    const reportedSession: TrialPracticeSessionDto = {
       ...sessionWithTurn,
-      state: 'ABANDONED',
+      state: 'COMPLETED',
+      report: { mode: 'CONTROL_SCRIPT_SUMMARY', completedTurns: 1 },
     };
-    const stateSpy = vi
-      .spyOn(intakeApi, 'updateTrialSessionState')
-      .mockResolvedValueOnce(endedSession)
-      .mockResolvedValueOnce({
-        ...endedSession,
-        postMood: 8,
-      })
-      .mockResolvedValueOnce({
-        ...endedSession,
-        postMood: 8,
-        postBurden: 3,
-      });
-    const repracticeSpy = vi
-      .spyOn(intakeApi, 'recordTrialRepractice')
-      .mockResolvedValue({
-        ...endedSession,
-        postMood: 8,
-        postBurden: 3,
-        repracticeCount: 1,
-      });
+    const repracticedSession: TrialPracticeSessionDto = {
+      ...reportedSession,
+      repracticeCount: 1,
+    };
     const newSession: TrialPracticeSessionDto = {
       ...controlSession,
       id: 303,
+      rootSessionId: 202,
+      attemptNumber: 2,
       state: 'ACTIVE',
       transcript: [],
       coachingHistory: [],
@@ -249,6 +237,38 @@ describe('ControlTrainingWorkspace', () => {
       postMood: null,
       postBurden: null,
     };
+    const secondReportedSession: TrialPracticeSessionDto = {
+      ...newSession,
+      state: 'COMPLETED',
+      transcript: [
+        {
+          turnNumber: 1,
+          userText: '新一轮表达',
+          npcText: '收到，谢谢你明确沟通。',
+          timestamp: '2026-12-15T10:10:00Z',
+        },
+      ],
+      report: { mode: 'CONTROL_SCRIPT_SUMMARY', completedTurns: 1 },
+    };
+
+    const reportSpy = vi
+      .spyOn(intakeApi, 'requestTrialReport')
+      .mockResolvedValueOnce(reportedSession)
+      .mockResolvedValueOnce(secondReportedSession);
+    const stateSpy = vi
+      .spyOn(intakeApi, 'updateTrialSessionState')
+      .mockResolvedValueOnce({
+        ...secondReportedSession,
+        postMood: 8,
+      })
+      .mockResolvedValueOnce({
+        ...secondReportedSession,
+        postMood: 8,
+        postBurden: 3,
+      });
+    const repracticeSpy = vi
+      .spyOn(intakeApi, 'recordTrialRepractice')
+      .mockResolvedValue(repracticedSession);
     const startSpy = vi
       .spyOn(intakeApi, 'startTrialSession')
       .mockResolvedValue(newSession);
@@ -286,116 +306,42 @@ describe('ControlTrainingWorkspace', () => {
     fireEvent.click(presetChip);
     expect((screen.getByLabelText('您的练习反思') as HTMLInputElement).value).not.toBe('');
 
-    // Phase 1 -> 2: Summary button is removed; user advances only via 结束 button + confirm dialog
+    // End session with turns -> calls requestTrialReport so each Control attempt persists a separate report row
     expect(screen.queryByText('生成练习小结')).toBeNull();
     fireEvent.click(screen.getByLabelText('结束'));
     const endDialog = screen.getByRole('alertdialog', { name: '结束本次练习' });
     fireEvent.click(within(endDialog).getByText('确认结束'));
     await waitFor(() => {
-      expect(stateSpy).toHaveBeenCalledWith(
-        202,
-        expect.objectContaining({ action: 'ABANDON' })
-      );
-      expect(screen.getByText('本次练习已结束')).toBeDefined();
+      expect(reportSpy).toHaveBeenCalledTimes(1);
+      expect(screen.getByText('本次标准化脚本练习已完成')).toBeDefined();
     });
+    expect(reportSpy.mock.calls[0][0]).toBe(202);
+    expect(stateSpy).not.toHaveBeenCalled();
 
-    // Success screen: chat header, composer & 返回训练中心 hidden
+    // Success screen: chat header, composer & 返回训练中心 hidden, attempt # visible
+    expect(screen.getByText('第 1 次尝试')).toBeDefined();
     expect(document.querySelector('header')).toBeNull();
     expect(document.querySelector('footer[aria-label="消息输入"]')).toBeNull();
     expect(screen.queryByText('返回训练中心')).toBeNull();
-    expect(screen.getByText('本次练习已提前结束，共记录 1 轮书面练习回应，累计再练 0 次。')).toBeDefined();
+    expect(screen.getByText('您已完成 1 轮书面练习回应，累计再练 0 次。')).toBeDefined();
     expect(screen.getByText('继续')).toBeDefined();
     expect(screen.queryByLabelText('练习后心情评分')).toBeNull();
     expect(screen.queryByText('巩固再练步骤')).toBeNull();
 
-    // Phase: success -> post_mood (no header / no back / no burden slider)
+    // Phase: success -> next_step
     fireEvent.click(screen.getByText('继续'));
-    expect(document.querySelector('header')).toBeNull();
-    expect(screen.queryByLabelText('返回训练中心')).toBeNull();
-    expect(screen.queryByText('返回训练中心')).toBeNull();
-    expect(screen.getByText('记录练习后感受')).toBeDefined();
-    expect(screen.getByLabelText('练习后心情评分')).toBeDefined();
-    expect(screen.queryByLabelText('主观心理负担')).toBeNull();
-    expect(screen.queryByText('巩固再练步骤')).toBeNull();
-
-    // Adjust mood and save -> post_burden
-    const moodSlider = document.querySelector('md-slider[aria-label="练习后心情评分"]') as unknown as { value: number } & Element;
-    moodSlider.value = 8;
-    fireEvent(moodSlider, new Event('input', { bubbles: true, composed: true }));
-    fireEvent.click(screen.getByText('保存并继续'));
-    await waitFor(() => {
-      expect(stateSpy).toHaveBeenNthCalledWith(
-        2,
-        202,
-        expect.objectContaining({
-          action: 'ABANDON',
-          postMood: 8,
-          activeSeconds: expect.any(Number),
-          technicalIssueSeconds: expect.any(Number),
-          clientEventAt: expect.any(String),
-        })
-      );
-      expect(stateSpy.mock.calls[1][1].postBurden).toBeUndefined();
-      expect(screen.getByLabelText('主观心理负担')).toBeDefined();
-    });
-
-    // Phase: post_burden (no header / no back / no mood slider)
-    expect(document.querySelector('header')).toBeNull();
-    expect(screen.queryByLabelText('返回训练中心')).toBeNull();
-    expect(screen.queryByText('返回训练中心')).toBeNull();
-    expect(screen.queryByLabelText('练习后心情评分')).toBeNull();
-
-    const burdenSlider = document.querySelector('md-slider[aria-label="主观心理负担"]') as unknown as { value: number } & Element;
-    burdenSlider.value = 3;
-    fireEvent(burdenSlider, new Event('input', { bubbles: true, composed: true }));
-    fireEvent.click(screen.getByText('保存并继续'));
-
-    await waitFor(() => {
-      expect(stateSpy).toHaveBeenNthCalledWith(
-        3,
-        202,
-        expect.objectContaining({
-          action: 'ABANDON',
-          postBurden: 3,
-          activeSeconds: expect.any(Number),
-          technicalIssueSeconds: expect.any(Number),
-          clientEventAt: expect.any(String),
-        })
-      );
-      expect(stateSpy.mock.calls[2][1].postMood).toBeUndefined();
-      expect(screen.getByTestId('mock-questionnaire-player')).toBeDefined();
-    });
-
-    // Phase: post_check with disableExit and alwaysShowIntro enabled
-    const player = screen.getByTestId('mock-questionnaire-player');
-    expect(player.textContent).toContain('trial_post_session_check');
-    expect(player.textContent).toContain('DAY_4');
-    expect(player.getAttribute('data-disable-exit')).toBe('true');
-    expect(player.getAttribute('data-always-show-intro')).toBe('true');
-
-    // Non-completion close stays on post_check
-    fireEvent.click(within(player).getByText('未完成关闭'));
-    expect(screen.getByTestId('mock-questionnaire-player')).toBeDefined();
-
-    // Completing post_check advances to next_step
-    fireEvent.click(within(player).getByText('完成评估'));
     await waitFor(() => {
       expect(screen.getByText('巩固再练步骤')).toBeDefined();
     });
-
     expect(screen.getByText(/把指责句式改写为“事实 \+ 感受 \+ 具体请求”三段表达。/)).toBeDefined();
     const noteField = document.querySelector(
       'md-outlined-text-field[label="再练巩固记录（可选）"]'
     ) as HTMLInputElement;
     expect(noteField).not.toBeNull();
     expect(screen.getByText('针对难点再练一次')).toBeDefined();
-    expect(screen.getByText('返回训练中心')).toBeDefined();
+    expect(screen.getByText('跳过再练，进入自评')).toBeDefined();
 
-    // Returning to center invokes onBack
-    fireEvent.click(screen.getByText('返回训练中心'));
-    expect(onBack).toHaveBeenCalledTimes(1);
-
-    // Re-practice: record repractice, start new session with forceNew: true, and reset workspace
+    // Re-practice: record repractice, start new session with forceNew: true & rootSessionId: 202, and reset workspace
     (noteField as unknown as { value: string }).value = '试着先陈述客观事实';
     fireEvent(noteField, new Event('input', { bubbles: true, composed: true }));
     fireEvent.click(screen.getByText('针对难点再练一次'));
@@ -411,7 +357,7 @@ describe('ControlTrainingWorkspace', () => {
           clientEventAt: expect.any(String),
         })
       );
-      expect(startSpy).toHaveBeenCalledWith(4, 2, { forceNew: true });
+      expect(startSpy).toHaveBeenCalledWith(4, 2, { forceNew: true, rootSessionId: 202 });
       expect(screen.getByLabelText('您的练习反思')).toBeDefined();
     });
 
@@ -431,7 +377,7 @@ describe('ControlTrainingWorkspace', () => {
       expect(screen.queryByRole('dialog', { name: '帮助' })).toBeNull();
     });
 
-    // Walk new session to post_mood -> post_burden -> next_step (postCheckCompleted preserved, skipping post_check!)
+    // Turn on attempt 2 and end -> success (第 2 次尝试) -> next_step (完成练习，进入自评) -> post_mood -> post_burden -> post_check -> onBack
     vi.spyOn(intakeApi, 'submitTrialTurn').mockResolvedValue({
       ...newSession,
       transcript: [
@@ -443,22 +389,6 @@ describe('ControlTrainingWorkspace', () => {
         },
       ],
     });
-    const newEndedSession: TrialPracticeSessionDto = {
-      ...newSession,
-      state: 'ABANDONED',
-      transcript: [
-        {
-          turnNumber: 1,
-          userText: '新一轮表达',
-          npcText: '收到，谢谢你明确沟通。',
-          timestamp: '2026-12-15T10:10:00Z',
-        },
-      ],
-    };
-    stateSpy
-      .mockResolvedValueOnce(newEndedSession)
-      .mockResolvedValueOnce({ ...newEndedSession, postMood: 6 })
-      .mockResolvedValueOnce({ ...newEndedSession, postMood: 6, postBurden: 2 });
 
     fireEvent.change(screen.getByLabelText('您的练习反思'), { target: { value: '新一轮表达' } });
     fireEvent.click(screen.getByLabelText('提交本轮回应'));
@@ -470,29 +400,95 @@ describe('ControlTrainingWorkspace', () => {
     const nextEndDialog = screen.getByRole('alertdialog', { name: '结束本次练习' });
     fireEvent.click(within(nextEndDialog).getByText('确认结束'));
     await waitFor(() => {
+      expect(reportSpy).toHaveBeenCalledTimes(2);
       expect(screen.getByText('继续')).toBeDefined();
     });
+    expect(screen.getByText('第 2 次尝试')).toBeDefined();
+
     fireEvent.click(screen.getByText('继续'));
-    expect(screen.getByLabelText('练习后心情评分')).toBeDefined();
-    fireEvent.click(screen.getByText('保存并继续'));
-    await waitFor(() => {
-      expect(screen.getByLabelText('主观心理负担')).toBeDefined();
-    });
-    fireEvent.click(screen.getByText('保存并继续'));
     await waitFor(() => {
       expect(screen.getByText('巩固再练步骤')).toBeDefined();
     });
-    expect(screen.queryByTestId('mock-questionnaire-player')).toBeNull();
     const resetNoteField = document.querySelector(
       'md-outlined-text-field[label="再练巩固记录（可选）"]'
     );
     expect(resetNoteField?.getAttribute('value')).toBe('');
+    expect(screen.getByText('完成练习，进入自评')).toBeDefined();
+
+    fireEvent.click(screen.getByText('完成练习，进入自评'));
+    expect(document.querySelector('header')).toBeNull();
+    expect(screen.queryByLabelText('返回训练中心')).toBeNull();
+    expect(screen.getByText('记录练习后感受')).toBeDefined();
+    expect(screen.getByLabelText('练习后心情评分')).toBeDefined();
+    expect(screen.queryByLabelText('主观心理负担')).toBeNull();
+
+    // Adjust mood and save -> post_burden
+    const moodSlider = document.querySelector('md-slider[aria-label="练习后心情评分"]') as unknown as { value: number } & Element;
+    moodSlider.value = 8;
+    fireEvent(moodSlider, new Event('input', { bubbles: true, composed: true }));
+    fireEvent.click(screen.getByText('保存并继续'));
+    await waitFor(() => {
+      expect(stateSpy).toHaveBeenNthCalledWith(
+        1,
+        303,
+        expect.objectContaining({
+          action: 'COMPLETE',
+          postMood: 8,
+          activeSeconds: expect.any(Number),
+          technicalIssueSeconds: expect.any(Number),
+          clientEventAt: expect.any(String),
+        })
+      );
+      expect(stateSpy.mock.calls[0][1].postBurden).toBeUndefined();
+      expect(screen.getByLabelText('主观心理负担')).toBeDefined();
+    });
+
+    const burdenSlider = document.querySelector('md-slider[aria-label="主观心理负担"]') as unknown as { value: number } & Element;
+    burdenSlider.value = 3;
+    fireEvent(burdenSlider, new Event('input', { bubbles: true, composed: true }));
+    fireEvent.click(screen.getByText('保存并继续'));
+
+    await waitFor(() => {
+      expect(stateSpy).toHaveBeenNthCalledWith(
+        2,
+        303,
+        expect.objectContaining({
+          action: 'COMPLETE',
+          postBurden: 3,
+          activeSeconds: expect.any(Number),
+          technicalIssueSeconds: expect.any(Number),
+          clientEventAt: expect.any(String),
+        })
+      );
+      expect(stateSpy.mock.calls[1][1].postMood).toBeUndefined();
+      expect(screen.getByTestId('mock-questionnaire-player')).toBeDefined();
+    });
+
+    // Phase: post_check with disableExit and alwaysShowIntro enabled
+    const player = screen.getByTestId('mock-questionnaire-player');
+    expect(player.textContent).toContain('trial_post_session_check');
+    expect(player.textContent).toContain('DAY_4');
+    expect(player.getAttribute('data-disable-exit')).toBe('true');
+    expect(player.getAttribute('data-always-show-intro')).toBe('true');
+
+    // Non-completion close stays on post_check
+    fireEvent.click(within(player).getByText('未完成关闭'));
+    expect(screen.getByTestId('mock-questionnaire-player')).toBeDefined();
+
+    // Completing post_check calls onBack()
+    fireEvent.click(within(player).getByText('完成评估'));
+    await waitFor(() => {
+      expect(onBack).toHaveBeenCalledTimes(1);
+    });
   });
 
-  it('skips post_check straight to next_step when initialPostCheckCompleted is true', async () => {
+  it('returns directly to training center from next_step when self-assessment is already complete', async () => {
+    const onBack = vi.fn();
     const completedSession: TrialPracticeSessionDto = {
       ...controlSession,
       state: 'COMPLETED',
+      postMood: 6,
+      postBurden: 2,
       transcript: [
         {
           turnNumber: 1,
@@ -503,22 +499,15 @@ describe('ControlTrainingWorkspace', () => {
       ],
       report: { mode: 'CONTROL_SCRIPT_SUMMARY', completedTurns: 1 },
     };
-    vi.spyOn(intakeApi, 'updateTrialSessionState').mockResolvedValue(completedSession);
 
-    renderWorkspace(completedSession, vi.fn(), true);
+    renderWorkspace(completedSession, onBack, true);
 
     fireEvent.click(screen.getByText('继续'));
-    expect(screen.getByLabelText('练习后心情评分')).toBeDefined();
-    fireEvent.click(screen.getByText('保存并继续'));
     await waitFor(() => {
-      expect(screen.getByLabelText('主观心理负担')).toBeDefined();
+      expect(screen.getByText('返回训练中心')).toBeDefined();
     });
-    fireEvent.click(screen.getByText('保存并继续'));
-
-    await waitFor(() => {
-      expect(screen.getByText('巩固再练步骤')).toBeDefined();
-    });
-    expect(screen.queryByTestId('mock-questionnaire-player')).toBeNull();
+    fireEvent.click(screen.getByText('返回训练中心'));
+    expect(onBack).toHaveBeenCalledTimes(1);
   });
 
   it('stays on post_mood screen and shows error snackbar without 返回训练中心 when saving mood fails', async () => {
@@ -542,6 +531,10 @@ describe('ControlTrainingWorkspace', () => {
     renderWorkspace(completedSession);
 
     fireEvent.click(screen.getByText('继续'));
+    await waitFor(() => {
+      expect(screen.getByText('跳过再练，进入自评')).toBeDefined();
+    });
+    fireEvent.click(screen.getByText('跳过再练，进入自评'));
     expect(screen.getByLabelText('练习后心情评分')).toBeDefined();
 
     fireEvent.click(screen.getByText('保存并继续'));
@@ -576,6 +569,10 @@ describe('ControlTrainingWorkspace', () => {
     renderWorkspace(completedSession);
 
     fireEvent.click(screen.getByText('继续'));
+    await waitFor(() => {
+      expect(screen.getByText('跳过再练，进入自评')).toBeDefined();
+    });
+    fireEvent.click(screen.getByText('跳过再练，进入自评'));
     fireEvent.click(screen.getByText('保存并继续'));
     await waitFor(() => {
       expect(screen.getByLabelText('主观心理负担')).toBeDefined();
@@ -606,7 +603,6 @@ describe('ControlTrainingWorkspace', () => {
       ],
       report: { mode: 'CONTROL_SCRIPT_SUMMARY', completedTurns: 1 },
     };
-    vi.spyOn(intakeApi, 'updateTrialSessionState').mockResolvedValue(completedSession);
     const repracticeSpy = vi
       .spyOn(intakeApi, 'recordTrialRepractice')
       .mockResolvedValue({ ...completedSession, repracticeCount: 1 });
@@ -624,11 +620,6 @@ describe('ControlTrainingWorkspace', () => {
     renderWorkspace(completedSession, vi.fn(), true);
 
     fireEvent.click(screen.getByText('继续'));
-    fireEvent.click(screen.getByText('保存并继续'));
-    await waitFor(() => {
-      expect(screen.getByLabelText('主观心理负担')).toBeDefined();
-    });
-    fireEvent.click(screen.getByText('保存并继续'));
     await waitFor(() => {
       expect(screen.getByText('巩固再练步骤')).toBeDefined();
     });
@@ -651,6 +642,8 @@ describe('ControlTrainingWorkspace', () => {
       expect(screen.getByLabelText('您的练习反思')).toBeDefined();
     });
     expect(repracticeSpy).toHaveBeenCalledTimes(1);
+    expect(startSpy).toHaveBeenNthCalledWith(1, 4, 2, { forceNew: true, rootSessionId: 202 });
+    expect(startSpy).toHaveBeenNthCalledWith(2, 4, 2, { forceNew: true, rootSessionId: 202 });
   });
 
   it('initializes phase to success when mounted with COMPLETED session state', () => {
@@ -924,38 +917,22 @@ describe('ControlTrainingWorkspace', () => {
     expect(document.querySelector('header')).not.toBeNull();
   });
 
-  it('transitions through success -> post_mood -> post_burden -> post_check -> next_step -> repractice when ending session (ABANDON)', async () => {
-    const sessionWithTurn: TrialPracticeSessionDto = {
-      ...controlSession,
-      transcript: [
-        {
-          turnNumber: 1,
-          userText: '希望晚上十一点半以后能保持安静。',
-          npcText: '好的，我注意音量。',
-          timestamp: '2026-12-15T10:02:00Z',
-        },
-      ],
-    };
+  it('falls back to ABANDON when ending empty session (no transcript turns) and transitions through success -> next_step -> repractice', async () => {
     const abandonedSession: TrialPracticeSessionDto = {
-      ...sessionWithTurn,
+      ...controlSession,
+      transcript: [],
       state: 'ABANDONED',
       report: null,
     };
-    const moodSavedSession: TrialPracticeSessionDto = {
-      ...abandonedSession,
-      postMood: 7,
-    };
-    const burdenSavedSession: TrialPracticeSessionDto = {
-      ...moodSavedSession,
-      postBurden: 3,
-    };
     const repracticedSession: TrialPracticeSessionDto = {
-      ...burdenSavedSession,
+      ...abandonedSession,
       repracticeCount: 1,
     };
     const nextSession: TrialPracticeSessionDto = {
       ...controlSession,
       id: 305,
+      rootSessionId: 202,
+      attemptNumber: 2,
       state: 'ACTIVE',
       transcript: [],
       coachingHistory: [],
@@ -967,11 +944,10 @@ describe('ControlTrainingWorkspace', () => {
       postBurden: null,
     };
 
+    const reportSpy = vi.spyOn(intakeApi, 'requestTrialReport');
     const stateSpy = vi
       .spyOn(intakeApi, 'updateTrialSessionState')
-      .mockResolvedValueOnce(abandonedSession)
-      .mockResolvedValueOnce(moodSavedSession)
-      .mockResolvedValueOnce(burdenSavedSession);
+      .mockResolvedValueOnce(abandonedSession);
     const repracticeSpy = vi
       .spyOn(intakeApi, 'recordTrialRepractice')
       .mockResolvedValue(repracticedSession);
@@ -979,7 +955,7 @@ describe('ControlTrainingWorkspace', () => {
       .spyOn(intakeApi, 'startTrialSession')
       .mockResolvedValue(nextSession);
 
-    renderWorkspace(sessionWithTurn);
+    renderWorkspace(controlSession);
 
     fireEvent.click(screen.getByLabelText('结束'));
     const dialog = screen.getByRole('alertdialog', { name: '结束本次练习' });
@@ -998,58 +974,14 @@ describe('ControlTrainingWorkspace', () => {
       );
       expect(screen.getByText('本次练习已结束')).toBeDefined();
     });
+    expect(reportSpy).not.toHaveBeenCalled();
     expect(
-      screen.getByText('本次练习已提前结束，共记录 1 轮书面练习回应，累计再练 0 次。')
+      screen.getByText('本次练习已提前结束，共记录 0 轮书面练习回应，累计再练 0 次。')
     ).toBeDefined();
     expect(document.querySelector('header')).toBeNull();
 
-    // Advance to post_mood
+    // Advance from success -> next_step
     fireEvent.click(screen.getByText('继续'));
-    expect(screen.getByText('记录练习后感受')).toBeDefined();
-    expect(screen.getByLabelText('练习后心情评分')).toBeDefined();
-    expect(screen.queryByLabelText('主观心理负担')).toBeNull();
-
-    const moodSlider = document.querySelector('md-slider[aria-label="练习后心情评分"]') as unknown as { value: number } & Element;
-    moodSlider.value = 7;
-    fireEvent(moodSlider, new Event('input', { bubbles: true, composed: true }));
-    fireEvent.click(screen.getByText('保存并继续'));
-
-    await waitFor(() => {
-      expect(stateSpy).toHaveBeenNthCalledWith(
-        2,
-        202,
-        expect.objectContaining({
-          action: 'ABANDON',
-          postMood: 7,
-          activeSeconds: expect.any(Number),
-          technicalIssueSeconds: expect.any(Number),
-          clientEventAt: expect.any(String),
-        })
-      );
-      expect(screen.getByLabelText('主观心理负担')).toBeDefined();
-    });
-
-    const burdenSlider = document.querySelector('md-slider[aria-label="主观心理负担"]') as unknown as { value: number } & Element;
-    burdenSlider.value = 3;
-    fireEvent(burdenSlider, new Event('input', { bubbles: true, composed: true }));
-    fireEvent.click(screen.getByText('保存并继续'));
-
-    await waitFor(() => {
-      expect(stateSpy).toHaveBeenNthCalledWith(
-        3,
-        202,
-        expect.objectContaining({
-          action: 'ABANDON',
-          postBurden: 3,
-          activeSeconds: expect.any(Number),
-          technicalIssueSeconds: expect.any(Number),
-          clientEventAt: expect.any(String),
-        })
-      );
-      expect(screen.getByTestId('mock-questionnaire-player')).toBeDefined();
-    });
-
-    fireEvent.click(screen.getByText('完成评估'));
     await waitFor(() => {
       expect(screen.getByText('巩固再练步骤')).toBeDefined();
     });
@@ -1067,7 +999,7 @@ describe('ControlTrainingWorkspace', () => {
           clientEventAt: expect.any(String),
         })
       );
-      expect(startSpy).toHaveBeenCalledWith(4, 2, { forceNew: true });
+      expect(startSpy).toHaveBeenCalledWith(4, 2, { forceNew: true, rootSessionId: 202 });
       expect(screen.getByLabelText('您的练习反思')).toBeDefined();
     });
   });
