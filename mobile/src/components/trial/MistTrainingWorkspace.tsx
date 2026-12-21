@@ -609,24 +609,46 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
                       onChange={setInputText}
                     />
 
-                    <md-icon-button
-                      aria-label={sendingTurn ? '发送中' : '发送'}
-                      className="shrink-0"
-                      style={
-                        {
-                          '--md-icon-button-state-layer-height': '44px',
-                          '--md-icon-button-state-layer-width': '44px',
-                          '--md-icon-button-icon-size': '22px',
-                          '--md-icon-button-icon-color': canSend
-                            ? 'var(--md-sys-color-tertiary)'
-                            : 'var(--md-sys-color-on-primary-container)',
-                        } as React.CSSProperties
-                      }
-                      disabled={!canSend}
-                      onClick={() => void handleSendTurn()}
-                    >
-                      <md-icon>{sendingTurn ? 'hourglass_top' : 'send'}</md-icon>
-                    </md-icon-button>
+                    {canSend ? (
+                      <md-filled-icon-button
+                        aria-label="发送"
+                        className="shrink-0"
+                        style={
+                          {
+                            '--md-filled-icon-button-container-width': '44px',
+                            '--md-filled-icon-button-container-height': '44px',
+                            '--md-filled-icon-button-icon-size': '22px',
+                            '--md-filled-icon-button-container-color': 'var(--md-sys-color-tertiary)',
+                            '--md-filled-icon-button-icon-color': 'var(--md-sys-color-on-tertiary)',
+                            '--md-filled-icon-button-hover-icon-color': 'var(--md-sys-color-on-tertiary)',
+                            '--md-filled-icon-button-focus-icon-color': 'var(--md-sys-color-on-tertiary)',
+                            '--md-filled-icon-button-pressed-icon-color': 'var(--md-sys-color-on-tertiary)',
+                            '--md-filled-icon-button-hover-state-layer-color': 'var(--md-sys-color-on-tertiary)',
+                            '--md-filled-icon-button-pressed-state-layer-color': 'var(--md-sys-color-on-tertiary)',
+                          } as React.CSSProperties
+                        }
+                        onClick={() => void handleSendTurn()}
+                      >
+                        <md-icon>send</md-icon>
+                      </md-filled-icon-button>
+                    ) : (
+                      <md-icon-button
+                        aria-label={sendingTurn ? '发送中' : '发送'}
+                        className="shrink-0"
+                        style={
+                          {
+                            '--md-icon-button-state-layer-height': '44px',
+                            '--md-icon-button-state-layer-width': '44px',
+                            '--md-icon-button-icon-size': '22px',
+                            '--md-icon-button-icon-color':
+                              'var(--md-sys-color-on-primary-container)',
+                          } as React.CSSProperties
+                        }
+                        disabled
+                      >
+                        <md-icon>{sendingTurn ? 'hourglass_top' : 'send'}</md-icon>
+                      </md-icon-button>
+                    )}
                   </div>
                 </ChatComposer>
               ) : null

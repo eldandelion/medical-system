@@ -1130,22 +1130,37 @@ describe('MistTrainingWorkspace', () => {
     expect(style.getPropertyValue('--md-filled-button-container-shape')).toBe('9999px');
   });
 
-  it('applies tertiary color variables to send button only when enabled', () => {
+  it('renders filled circular tertiary send button only when enabled', () => {
     renderWorkspace();
 
-    const sendButton = screen.getByLabelText('发送') as HTMLElement;
-    expect(sendButton.tagName.toLowerCase()).toBe('md-icon-button');
-    expect(sendButton.hasAttribute('disabled')).toBe(true);
-    expect(sendButton.style.getPropertyValue('--md-icon-button-icon-color')).toBe(
+    const disabledSendButton = screen.getByLabelText('发送') as HTMLElement;
+    expect(disabledSendButton.tagName.toLowerCase()).toBe('md-icon-button');
+    expect(disabledSendButton.hasAttribute('disabled')).toBe(true);
+    expect(disabledSendButton.style.getPropertyValue('--md-icon-button-icon-color')).toBe(
       'var(--md-sys-color-on-primary-container)'
     );
+    expect(document.querySelector('md-filled-icon-button')).toBeNull();
 
     const textField = screen.getByLabelText('您的练习反思');
     changeInput(textField, '可以加我一个吗？');
 
-    expect(sendButton.hasAttribute('disabled')).toBe(false);
-    expect(sendButton.style.getPropertyValue('--md-icon-button-icon-color')).toBe(
+    const enabledSendButton = screen.getByLabelText('发送') as HTMLElement;
+    expect(enabledSendButton.tagName.toLowerCase()).toBe('md-filled-icon-button');
+    expect(enabledSendButton.hasAttribute('disabled')).toBe(false);
+    expect(enabledSendButton.style.getPropertyValue('--md-filled-icon-button-container-width')).toBe(
+      '44px'
+    );
+    expect(
+      enabledSendButton.style.getPropertyValue('--md-filled-icon-button-container-height')
+    ).toBe('44px');
+    expect(enabledSendButton.style.getPropertyValue('--md-filled-icon-button-icon-size')).toBe(
+      '22px'
+    );
+    expect(enabledSendButton.style.getPropertyValue('--md-filled-icon-button-container-color')).toBe(
       'var(--md-sys-color-tertiary)'
+    );
+    expect(enabledSendButton.style.getPropertyValue('--md-filled-icon-button-icon-color')).toBe(
+      'var(--md-sys-color-on-tertiary)'
     );
   });
 
