@@ -110,7 +110,6 @@ const getFollowUpRowState = ({
 
 interface ObservationDayConfig {
   dayNumber: 3 | 5;
-  badgeLabel: string;
   title: string;
   description: string;
 }
@@ -118,13 +117,11 @@ interface ObservationDayConfig {
 const OBSERVATION_DAYS_BY_AFTER_PRACTICE_DAY: Partial<Record<number, ObservationDayConfig>> = {
   2: {
     dayNumber: 3,
-    badgeLabel: '日常观察',
     title: '日常生活观察',
     description: '无需训练，按固定时间完成今日简短记录（有无交往机会、是否尝试或回避）。',
   },
   4: {
     dayNumber: 5,
-    badgeLabel: '日常观察',
     title: '日常生活观察与支持',
     description: '无需训练，可报告训练困难、申请暂停或联系工作人员。',
   },
@@ -141,9 +138,19 @@ const getObservationDayStatus = (
   return 'past';
 };
 
-const OBSERVATION_DAY_STATUS_LABELS: Record<Exclude<ObservationDayStatus, 'current'>, string> = {
+const OBSERVATION_DAY_STATUS_LABELS: Partial<Record<Exclude<ObservationDayStatus, 'current'>, string>> = {
   upcoming: '届时开放',
-  past: '已过观察日',
+};
+
+const getDayChipClassName = (isCurrentDay: boolean, isDay7 = false): string => {
+  if (isDay7) {
+    return isCurrentDay
+      ? 'px-2.5 py-0.5 rounded-lg text-[11px] font-bold shrink-0 bg-[var(--md-sys-color-tertiary)] text-[var(--md-sys-color-on-tertiary)]'
+      : 'px-2.5 py-0.5 rounded-full text-[11px] font-bold shrink-0 bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]';
+  }
+  return isCurrentDay
+    ? 'px-2.5 py-0.5 rounded-lg text-[11px] font-bold shrink-0 bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
+    : 'px-2.5 py-0.5 rounded-full text-[11px] font-bold shrink-0 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]';
 };
 
 interface ObservationDayCardProps {
@@ -161,26 +168,22 @@ const ObservationDayCard: React.FC<ObservationDayCardProps> = ({
 }) => {
   const status = getObservationDayStatus(currentTrialDay, config.dayNumber);
   const isCurrentDay = status === 'current';
+  const statusLabel = status === 'current' ? undefined : OBSERVATION_DAY_STATUS_LABELS[status];
 
   return (
     <div data-trial-day={config.dayNumber} className="space-y-2.5">
-      <div className="flex items-start justify-between gap-2 px-1">
-        <div className="space-y-1 min-w-0">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
-              第 {config.dayNumber} 天
-            </span>
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-primary)]">
-              {config.badgeLabel}
-            </span>
-          </div>
-          <h4 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+      <div className="flex items-center justify-between gap-2 px-1">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className={getDayChipClassName(isCurrentDay)}>
+            第 {config.dayNumber} 天
+          </span>
+          <h4 className="text-sm font-bold text-[var(--md-sys-color-on-surface)] min-w-0">
             {config.title}
           </h4>
         </div>
-        {status !== 'current' && (
+        {statusLabel && (
           <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] shrink-0">
-            {OBSERVATION_DAY_STATUS_LABELS[status]}
+            {statusLabel}
           </span>
         )}
       </div>
@@ -191,6 +194,7 @@ const ObservationDayCard: React.FC<ObservationDayCardProps> = ({
 
       <div className="pt-1">
         <GroupedInfoList
+          fallbackText=""
           items={[
             {
               id: `observation-daily-measure-${config.dayNumber}`,
@@ -200,7 +204,7 @@ const ObservationDayCard: React.FC<ObservationDayCardProps> = ({
                 ? isTodayCompleted
                   ? '已完成'
                   : '待填写'
-                : OBSERVATION_DAY_STATUS_LABELS[status],
+                : statusLabel,
               trailing: (
                 <OutlinedButton
                   label={isCurrentDay && isTodayCompleted ? '已完成' : '开始填写'}
@@ -572,11 +576,11 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
           {/* Day 1 Baseline Card */}
           <div data-trial-day={1} className="space-y-2.5">
             <div className="flex items-center justify-between gap-2 px-1">
-              <div className="flex items-center gap-2">
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className={getDayChipClassName(timeline.currentTrialDay === 1)}>
                   第 1 天
                 </span>
-                <span className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+                <span className="text-sm font-bold text-[var(--md-sys-color-on-surface)] min-w-0">
                   基线评估与迁移任务
                 </span>
               </div>
@@ -672,17 +676,12 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
             return (
               <React.Fragment key={slot.practiceNumber}>
                 <div data-trial-day={slot.dayNumber} className="space-y-2.5">
-                  <div className="flex items-start justify-between gap-2 px-1">
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
-                          第 {slot.dayNumber} 天
-                        </span>
-                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-primary)]">
-                          {slot.theme}
-                        </span>
-                      </div>
-                      <h4 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+                  <div className="flex items-center justify-between gap-2 px-1">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className={getDayChipClassName(timeline.currentTrialDay === slot.dayNumber)}>
+                        第 {slot.dayNumber} 天
+                      </span>
+                      <h4 className="text-sm font-bold text-[var(--md-sys-color-on-surface)] min-w-0">
                         {slot.scenarioTitle}
                       </h4>
                     </div>
@@ -718,11 +717,11 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
           {/* Day 7 Endpoint Card */}
           <div data-trial-day={7} className="space-y-3">
             <div className="flex items-center justify-between gap-2 px-1">
-              <div className="flex items-center gap-2">
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className={getDayChipClassName(timeline.currentTrialDay === 7, true)}>
                   第 7 天
                 </span>
-                <span className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+                <span className="text-sm font-bold text-[var(--md-sys-color-on-surface)] min-w-0">
                   终点行为迁移任务与结项评估
                 </span>
               </div>

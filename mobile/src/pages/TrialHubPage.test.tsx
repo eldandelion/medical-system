@@ -274,6 +274,13 @@ describe('TrialHubPage', () => {
       .getByText('课堂讨论主动加入陌生小组')
       .closest('[data-trial-day]') as HTMLElement;
     expect(currentDayCard.className).not.toContain('rounded-');
+    expect(within(currentDayCard).queryByText('主动沟通')).toBeNull();
+    const currentDayChip = within(currentDayCard).getByText('第 2 天');
+    expect(currentDayChip.className).toContain('rounded-lg');
+    expect(currentDayChip.className).toContain('bg-[var(--md-sys-color-primary)]');
+    expect(currentDayChip.parentElement).toBe(
+      within(currentDayCard).getByText('课堂讨论主动加入陌生小组').parentElement
+    );
     expect(currentDayCard.firstElementChild?.querySelector('[role="img"]')).toBeNull();
     expect(within(currentDayCard).queryByText('未开始')).toBeNull();
 
@@ -305,6 +312,12 @@ describe('TrialHubPage', () => {
       .getByText('向合租室友明确表达具体需要')
       .closest('[data-trial-day]') as HTMLElement;
     expect(lockedPracticeCard.className).not.toContain('rounded-');
+    expect(within(lockedPracticeCard).queryByText('表达需要')).toBeNull();
+    const lockedDayChip = within(lockedPracticeCard).getByText('第 4 天');
+    expect(lockedDayChip.className).toContain('rounded-full');
+    expect(lockedDayChip.parentElement).toBe(
+      within(lockedPracticeCard).getByText('向合租室友明确表达具体需要').parentElement
+    );
     expect(lockedPracticeCard.firstElementChild?.querySelector('[role="img"]')).toBeNull();
     expect(screen.queryByText('尚未解锁')).toBeNull();
     expect(screen.queryByText(/第 4 天开放/)).toBeNull();
@@ -1453,7 +1466,12 @@ describe('TrialHubPage', () => {
         .getByText('日常生活观察')
         .closest('[data-trial-day]') as HTMLElement;
       expect(day3Card.className).not.toContain('rounded-');
-      expect(within(day3Card).getByText('日常观察')).toBeDefined();
+      expect(within(day3Card).queryByText('日常观察')).toBeNull();
+      const day3Chip = within(day3Card).getByText('第 3 天');
+      expect(day3Chip.className).toContain('rounded-full');
+      expect(day3Chip.parentElement).toBe(
+        within(day3Card).getByText('日常生活观察').parentElement
+      );
       expect(
         within(day3Card).getByText(
           '无需训练，按固定时间完成今日简短记录（有无交往机会、是否尝试或回避）。'
@@ -1471,7 +1489,12 @@ describe('TrialHubPage', () => {
         .getByText('日常生活观察与支持')
         .closest('[data-trial-day]') as HTMLElement;
       expect(day5Card.className).not.toContain('rounded-');
-      expect(within(day5Card).getByText('日常观察')).toBeDefined();
+      expect(within(day5Card).queryByText('日常观察')).toBeNull();
+      const day5Chip = within(day5Card).getByText('第 5 天');
+      expect(day5Chip.className).toContain('rounded-full');
+      expect(day5Chip.parentElement).toBe(
+        within(day5Card).getByText('日常生活观察与支持').parentElement
+      );
       expect(
         within(day5Card).getByText('无需训练，可报告训练困难、申请暂停或联系工作人员。')
       ).toBeDefined();
@@ -1501,6 +1524,9 @@ describe('TrialHubPage', () => {
       const day3Card = within(roadmap)
         .getByText('日常生活观察')
         .closest('[data-trial-day]') as HTMLElement;
+      const day3ActiveChip = within(day3Card).getByText('第 3 天');
+      expect(day3ActiveChip.className).toContain('rounded-lg');
+      expect(day3ActiveChip.className).toContain('bg-[var(--md-sys-color-primary)]');
 
       const recordRow = within(day3Card)
         .getByText('今日心情与沟通记录')
@@ -1521,7 +1547,7 @@ describe('TrialHubPage', () => {
       expect(within(day5Card).getAllByText('届时开放').length).toBeGreaterThanOrEqual(1);
     });
 
-    it('highlights Day 5 with completed disabled row when currentTrialDay is 5 and todayDailyMeasure is COMPLETED, and marks Day 3 as 已过观察日', async () => {
+    it('highlights Day 5 with completed disabled row when currentTrialDay is 5 and todayDailyMeasure is COMPLETED, and omits 已过观察日 on Day 3', async () => {
       (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
         ...timelineWithDay6,
         currentTrialDay: 5,
@@ -1545,8 +1571,9 @@ describe('TrialHubPage', () => {
       const day3Card = within(roadmap)
         .getByText('日常生活观察')
         .closest('[data-trial-day]') as HTMLElement;
-      expect(within(day3Card).getAllByText('已过观察日').length).toBeGreaterThanOrEqual(1);
+      expect(within(day3Card).queryByText('已过观察日')).toBeNull();
       expect(within(day3Card).queryByText('已完成')).toBeNull();
+      expect(within(day3Card).queryByText('未填报')).toBeNull();
       const day3PastRow = within(day3Card)
         .getByText('今日心情与沟通记录')
         .closest('.grouped-info-row') as HTMLElement;
@@ -1556,6 +1583,9 @@ describe('TrialHubPage', () => {
       const day5Card = within(roadmap)
         .getByText('日常生活观察与支持')
         .closest('[data-trial-day]') as HTMLElement;
+      const day5ActiveChip = within(day5Card).getByText('第 5 天');
+      expect(day5ActiveChip.className).toContain('rounded-lg');
+      expect(day5ActiveChip.className).toContain('bg-[var(--md-sys-color-primary)]');
       expect(within(day5Card).queryByText('联系支持')).toBeNull();
 
       const recordRow = within(day5Card)
@@ -1569,7 +1599,7 @@ describe('TrialHubPage', () => {
       expect(actionBtn?.hasAttribute('disabled')).toBe(true);
     });
 
-    it('shows 已过观察日 on both Day 3 and Day 5 when currentTrialDay is past Day 5', async () => {
+    it('omits 已过观察日 on both Day 3 and Day 5 when currentTrialDay is past Day 5 and highlights Day 7 chip', async () => {
       (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
         ...timelineWithDay6,
         currentTrialDay: 7,
@@ -1587,11 +1617,19 @@ describe('TrialHubPage', () => {
       const day5Card = within(roadmap)
         .getByText('日常生活观察与支持')
         .closest('[data-trial-day]') as HTMLElement;
+      const day7Card = within(roadmap)
+        .getByText('终点行为迁移任务与结项评估')
+        .closest('[data-trial-day]') as HTMLElement;
 
-      expect(within(day3Card).getAllByText('已过观察日').length).toBeGreaterThanOrEqual(1);
+      expect(within(day3Card).queryByText('已过观察日')).toBeNull();
       expect(within(day3Card).queryByText('已完成')).toBeNull();
-      expect(within(day5Card).getAllByText('已过观察日').length).toBeGreaterThanOrEqual(1);
+      expect(within(day3Card).queryByText('未填报')).toBeNull();
+      expect(within(day5Card).queryByText('已过观察日')).toBeNull();
       expect(within(day5Card).queryByText('已完成')).toBeNull();
+      expect(within(day5Card).queryByText('未填报')).toBeNull();
+      const day7Chip = within(day7Card).getByText('第 7 天');
+      expect(day7Chip.className).toContain('rounded-lg');
+      expect(day7Chip.className).toContain('bg-[var(--md-sys-color-tertiary)]');
     });
   });
 });
