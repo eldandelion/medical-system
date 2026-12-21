@@ -513,11 +513,21 @@ describe('MistTrainingWorkspace', () => {
 
     renderWorkspace(coachedSession);
 
-    // Chat phase (even with hasDialogue): rating & re-practice must NOT render
+    // Chat phase (even with hasDialogue): rating, re-practice & standalone report button must NOT render
     expect(screen.queryByLabelText('练习后心情评分')).toBeNull();
     expect(screen.queryByLabelText('主观心理负担')).toBeNull();
     expect(screen.queryByText('难点巩固再练')).toBeNull();
     expect(screen.queryByText('针对难点再练一次')).toBeNull();
+    expect(screen.queryByText('生成复盘报告')).toBeNull();
+
+    // Coaching cue panel must be separated from the dialogue section by a non-collapsing flex gap
+    const dialogueSection = screen.getByLabelText('情景对话记录');
+    const coachingSection = screen.getByLabelText('策略辅导建议');
+    const dialogueWrapper = dialogueSection.parentElement;
+    expect(dialogueWrapper?.parentElement).toBe(coachingSection.parentElement);
+    expect(coachingSection.parentElement?.className).toContain('flex-col');
+    expect(coachingSection.parentElement?.className).toContain('gap-4');
+    expect(dialogueWrapper?.querySelector('div.h-0')?.className ?? '').not.toContain('-mt-4');
 
     // Adopt example chip to verify promptAdopted & inputText reset later
     fireEvent.click(document.querySelector('md-assist-chip[label="填入可编辑示例句"]')!);
@@ -525,8 +535,11 @@ describe('MistTrainingWorkspace', () => {
       '我对活动流程梳理挺感兴趣的，可以先帮忙整理大纲吗？'
     );
 
-    // Request report without postMood/postBurden
-    fireEvent.click(screen.getByText('生成复盘报告'));
+    // End session via header 结束 button -> triggers requestTrialReport without postMood/postBurden
+    fireEvent.click(screen.getByText('结束'));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog', { name: '结束本次练习' })).getByText('确认结束')
+    );
 
     await waitFor(() => {
       expect(reportSpy).toHaveBeenCalledTimes(1);
@@ -692,7 +705,10 @@ describe('MistTrainingWorkspace', () => {
       .mockResolvedValueOnce({ ...secondReported, postMood: 6 })
       .mockResolvedValueOnce({ ...secondReported, postMood: 6, postBurden: 2 });
 
-    fireEvent.click(screen.getByText('生成复盘报告'));
+    fireEvent.click(screen.getByText('结束'));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog', { name: '结束本次练习' })).getByText('确认结束')
+    );
     await waitFor(() => {
       expect(screen.getByText('继续')).toBeDefined();
     });
@@ -1085,9 +1101,15 @@ describe('MistTrainingWorkspace', () => {
     expect(document.querySelector('header')).not.toBeNull();
   });
 
-  it('transitions through success -> post_mood -> post_burden -> post_check -> next_step -> repractice when ending session (ABANDON)', async () => {
-    const abandonedSession: TrialPracticeSessionDto = {
+  it('transitions through success -> post_mood -> post_burden -> post_check -> next_step -> repractice when ending empty session (ABANDON)', async () => {
+    const emptySession: TrialPracticeSessionDto = {
       ...baseSession,
+      transcript: [],
+      coachingHistory: [],
+      report: null,
+    };
+    const abandonedSession: TrialPracticeSessionDto = {
+      ...emptySession,
       state: 'ABANDONED',
       report: null,
     };
@@ -1116,6 +1138,7 @@ describe('MistTrainingWorkspace', () => {
       postBurden: null,
     };
 
+    const reportSpy = vi.spyOn(intakeApi, 'requestTrialReport');
     const stateSpy = vi
       .spyOn(intakeApi, 'updateTrialSessionState')
       .mockResolvedValueOnce(abandonedSession)
@@ -1128,7 +1151,7 @@ describe('MistTrainingWorkspace', () => {
       .spyOn(intakeApi, 'startTrialSession')
       .mockResolvedValue(nextSession);
 
-    renderWorkspace(baseSession);
+    renderWorkspace(emptySession);
 
     fireEvent.click(screen.getByText('结束'));
     const dialog = screen.getByRole('alertdialog', { name: '结束本次练习' });
@@ -1147,8 +1170,9 @@ describe('MistTrainingWorkspace', () => {
       );
       expect(screen.getByText('本次练习已结束')).toBeDefined();
     });
+    expect(reportSpy).not.toHaveBeenCalled();
     expect(
-      screen.getByText('本次练习共记录 1 轮对话。请点击下方按钮继续记录练习后感受。')
+      screen.getByText('本次练习共记录 0 轮对话。请点击下方按钮继续记录练习后感受。')
     ).toBeDefined();
     expect(document.querySelector('header')).toBeNull();
 
@@ -1213,6 +1237,38 @@ describe('MistTrainingWorkspace', () => {
       );
       expect(startSpy).toHaveBeenCalledWith(2, 1, { forceNew: true });
       expect(document.querySelector('header')).not.toBeNull();
+    });
+  });
+
+  it('shows progress status and disables composer controls while generating review report after 结束', async () => {
+    let resolveReport!: (value: TrialPracticeSessionDto) => void;
+    const reportPromise = new Promise<TrialPracticeSessionDto>((resolve) => {
+      resolveReport = resolve;
+    });
+    vi.spyOn(intakeApi, 'requestTrialReport').mockReturnValue(reportPromise);
+
+    renderWorkspace(baseSession);
+
+    fireEvent.click(screen.getByText('结束'));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog', { name: '结束本次练习' })).getByText('确认结束')
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('正在生成复盘报告...')).toBeDefined();
+    });
+    expect((screen.getByLabelText('您的练习反思') as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByLabelText('发送').hasAttribute('disabled')).toBe(true);
+    expect(screen.getByLabelText('获取策略建议').hasAttribute('disabled')).toBe(true);
+
+    resolveReport({
+      ...baseSession,
+      state: 'COMPLETED',
+      report: { items: [{ strengths_01: '开场礼貌自然' }] },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('继续')).toBeDefined();
     });
   });
 });

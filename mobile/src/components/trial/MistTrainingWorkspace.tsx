@@ -192,13 +192,13 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
 
   const handleSendTurn = async () => {
     const trimmed = inputText.trim();
-    if (!trimmed || sendingTurn || !isActive) return;
+    if (!trimmed || sendingTurn || loadingReport || !isActive) return;
     const key = createIdempotencyKey();
     await sendTurnInternal(trimmed, promptAdopted, key);
   };
 
   const handleRetryFailedTurn = async () => {
-    if (!failedTurn || sendingTurn || !isActive) return;
+    if (!failedTurn || sendingTurn || loadingReport || !isActive) return;
     await sendTurnInternal(
       failedTurn.text,
       failedTurn.promptAdopted,
@@ -207,7 +207,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
   };
 
   const handleRequestCoaching = async () => {
-    if (loadingCoaching || !isActive || !hasDialogue) return;
+    if (loadingCoaching || loadingReport || !isActive || !hasDialogue) return;
     setLoadingCoaching(true);
     try {
       const updated = await runTrackedRequest(() =>
@@ -228,14 +228,14 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
   };
 
   const handleAdoptExampleSentence = () => {
-    if (!latestCoaching?.exampleSentence) return;
+    if (!latestCoaching?.exampleSentence || loadingReport) return;
     setInputText(latestCoaching.exampleSentence);
     setPromptAdopted(true);
     setFailedTurn(null);
   };
 
   const handleRequestReport = async () => {
-    if (loadingReport || !hasDialogue || isTerminal) return;
+    if (loadingReport || sendingTurn || !hasDialogue || isTerminal) return;
     const reportKey = reportIdempotencyKeyRef.current ?? createIdempotencyKey();
     reportIdempotencyKeyRef.current = reportKey;
     setLoadingReport(true);
@@ -295,7 +295,11 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
   };
 
   const handleStateAction = async (action: TrialSessionAction) => {
-    if (stateUpdating) return;
+    if (stateUpdating || loadingReport) return;
+    if (action === 'ABANDON' && hasDialogue && !isTerminal) {
+      await handleRequestReport();
+      return;
+    }
     setStateUpdating(true);
     try {
       const updated = await runTrackedRequest(() =>
@@ -319,7 +323,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
   };
 
   const handlePauseAndBack = async () => {
-    if (stateUpdating) return;
+    if (stateUpdating || loadingReport) return;
     setStateUpdating(true);
     try {
       const updated = await runTrackedRequest(() =>
@@ -437,7 +441,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
             session={session}
             armLabel="MIST AI 沟通训练"
             activeSeconds={activeSeconds}
-            stateUpdating={stateUpdating}
+            stateUpdating={stateUpdating || loadingReport || sendingTurn}
             onStateAction={(action) => void handleStateAction(action)}
             onOpenHelp={() => setHelpSheetOpen(true)}
             onBack={onBack}
@@ -475,7 +479,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
           </PracticeSessionHeader>
 
           <TrialChatScrollArea scrollKey={chatScrollKey} endAnchorRef={chatEndRef}>
-            <div className="max-w-md mx-auto space-y-4 pb-8">
+            <div className="max-w-md mx-auto flex flex-col gap-4 pb-8">
               {/* Paused / Terminal Banner */}
               {session.state === 'PAUSED' && (
                 <div className="rounded-2xl p-3.5 bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] text-xs font-medium flex items-center justify-between gap-2">
@@ -489,82 +493,84 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
               )}
 
               {/* Dialogue Stream */}
-              <section aria-label="情景对话记录" className="space-y-3">
-                {session.transcript.length === 0 && !pendingUserText && (
-                  <div className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
-                    请像在真实生活场景中一样，在下方输入您的第一句话，开启与模拟角色的沟通练习。
-                  </div>
-                )}
+              <div>
+                <section aria-label="情景对话记录" className="space-y-3">
+                  {session.transcript.length === 0 && !pendingUserText && (
+                    <div className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+                      请像在真实生活场景中一样，在下方输入您的第一句话，开启与模拟角色的沟通练习。
+                    </div>
+                  )}
 
-                {groupTurnsByDay(session.transcript).map((group) => (
-                  <React.Fragment key={group.key}>
-                    {group.label && <ChatDateDivider label={group.label} />}
-                    {group.turns.map((turn) => (
-                      <div key={`${turn.turnNumber}-${turn.timestamp}`} className="space-y-2.5">
-                        <div className="flex justify-end">
-                          <div className="max-w-[85%] rounded-2xl rounded-tr-sm px-4 py-2.5 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-sm leading-relaxed">
-                            {turn.userText}
+                  {groupTurnsByDay(session.transcript).map((group) => (
+                    <React.Fragment key={group.key}>
+                      {group.label && <ChatDateDivider label={group.label} />}
+                      {group.turns.map((turn) => (
+                        <div key={`${turn.turnNumber}-${turn.timestamp}`} className="space-y-2.5">
+                          <div className="flex justify-end">
+                            <div className="max-w-[85%] rounded-2xl rounded-tr-sm px-4 py-2.5 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-sm leading-relaxed">
+                              {turn.userText}
+                            </div>
+                          </div>
+
+                          <div className="flex justify-start">
+                            <div className="max-w-[85%] rounded-2xl rounded-tl-sm px-4 py-2.5 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] text-sm leading-relaxed space-y-1">
+                              <div>{turn.npcText}</div>
+                              {turn.botEmotion && (
+                                <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                                  角色状态：{turn.botEmotion}
+                                </div>
+                              )}
+                            </div>
                           </div>
                         </div>
+                      ))}
+                    </React.Fragment>
+                  ))}
 
-                        <div className="flex justify-start">
-                          <div className="max-w-[85%] rounded-2xl rounded-tl-sm px-4 py-2.5 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] text-sm leading-relaxed space-y-1">
-                            <div>{turn.npcText}</div>
-                            {turn.botEmotion && (
-                              <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                                角色状态：{turn.botEmotion}
-                              </div>
-                            )}
+                  {pendingUserText && (
+                    <div className="space-y-2.5">
+                      <div className="flex justify-end">
+                        <div className="max-w-[85%] rounded-2xl rounded-tr-sm px-4 py-2.5 bg-[var(--md-sys-color-primary-container)]/80 text-[var(--md-sys-color-on-primary-container)] text-sm leading-relaxed">
+                          {pendingUserText}
+                        </div>
+                      </div>
+                      <div className="flex justify-start">
+                        <div
+                          role="status"
+                          className="max-w-[85%] rounded-2xl rounded-tl-sm px-4 py-3 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] text-xs flex items-center gap-3"
+                        >
+                          <md-circular-progress indeterminate style={{ '--md-circular-progress-size': '20px' } as React.CSSProperties} />
+                          <div className="space-y-0.5">
+                            <div className="font-semibold">AI 角色正在思考回复...</div>
+                            <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                              若等待超过 15 秒，本次等待将自动计入“故障/等待”
+                            </div>
                           </div>
                         </div>
                       </div>
-                    ))}
-                  </React.Fragment>
-                ))}
+                    </div>
+                  )}
 
-                {pendingUserText && (
-                  <div className="space-y-2.5">
-                    <div className="flex justify-end">
-                      <div className="max-w-[85%] rounded-2xl rounded-tr-sm px-4 py-2.5 bg-[var(--md-sys-color-primary-container)]/80 text-[var(--md-sys-color-on-primary-container)] text-sm leading-relaxed">
-                        {pendingUserText}
+                  {failedTurn && (
+                    <div className="rounded-2xl p-3.5 bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] text-xs space-y-2">
+                      <div className="font-semibold">发送失败：{failedTurn.error}</div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate opacity-80">待重试：{failedTurn.text}</span>
+                        <PrimaryButton
+                          label="重试发送"
+                          icon="refresh"
+                          className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+                          iconSize="16px"
+                          disabled={sendingTurn || loadingReport || !isActive}
+                          onClick={() => void handleRetryFailedTurn()}
+                        />
                       </div>
                     </div>
-                    <div className="flex justify-start">
-                      <div
-                        role="status"
-                        className="max-w-[85%] rounded-2xl rounded-tl-sm px-4 py-3 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] text-xs flex items-center gap-3"
-                      >
-                        <md-circular-progress indeterminate style={{ '--md-circular-progress-size': '20px' } as React.CSSProperties} />
-                        <div className="space-y-0.5">
-                          <div className="font-semibold">AI 角色正在思考回复...</div>
-                          <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                            若等待超过 15 秒，本次等待将自动计入“故障/等待”
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
+                  )}
+                </section>
 
-                {failedTurn && (
-                  <div className="rounded-2xl p-3.5 bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] text-xs space-y-2">
-                    <div className="font-semibold">发送失败：{failedTurn.error}</div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate opacity-80">待重试：{failedTurn.text}</span>
-                      <PrimaryButton
-                        label="重试发送"
-                        icon="refresh"
-                        className="h-8 min-h-[32px] px-3 text-xs rounded-full"
-                        iconSize="16px"
-                        disabled={sendingTurn || !isActive}
-                        onClick={() => void handleRetryFailedTurn()}
-                      />
-                    </div>
-                  </div>
-                )}
-              </section>
-
-              <div ref={chatEndRef} aria-hidden="true" className="-mt-4 h-0" />
+                <div ref={chatEndRef} aria-hidden="true" className="h-0" />
+              </div>
 
               {/* Coaching Strategy Panel */}
               {latestCoaching && (
@@ -613,7 +619,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
                       <md-assist-chip
                         label="填入可编辑示例句"
                         aria-label="填入可编辑示例句"
-                        disabled={!isActive || sendingTurn}
+                        disabled={!isActive || sendingTurn || loadingReport}
                         onClick={handleAdoptExampleSentence}
                       >
                         <md-icon slot="icon">edit_note</md-icon>
@@ -623,17 +629,17 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
                 </section>
               )}
 
-              {/* Generate Review Report Trigger */}
-              {hasDialogue && !isTerminal && (
-                <section>
-                  <PrimaryButton
-                    label={loadingReport ? '正在生成复盘报告...' : '生成复盘报告'}
-                    icon="summarize"
-                    className="w-full h-12 min-h-[48px] rounded-full text-sm font-semibold"
-                    disabled={loadingReport || sendingTurn}
-                    onClick={() => void handleRequestReport()}
+              {loadingReport && (
+                <div
+                  role="status"
+                  className="rounded-2xl p-3.5 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] text-xs flex items-center gap-3"
+                >
+                  <md-circular-progress
+                    indeterminate
+                    style={{ '--md-circular-progress-size': '20px' } as React.CSSProperties}
                   />
-                </section>
+                  <span className="font-semibold">正在生成复盘报告...</span>
+                </div>
               )}
             </div>
           </TrialChatScrollArea>
@@ -652,7 +658,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
                       '--md-filled-tonal-icon-button-icon-size': '22px',
                     } as React.CSSProperties
                   }
-                  disabled={!isActive || !hasDialogue || loadingCoaching || sendingTurn}
+                  disabled={!isActive || !hasDialogue || loadingCoaching || sendingTurn || loadingReport}
                   onClick={() => void handleRequestCoaching()}
                 >
                   <md-icon>{loadingCoaching ? 'hourglass_top' : 'lightbulb'}</md-icon>
@@ -661,7 +667,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
                 <ChatInputField
                   label="您的练习反思"
                   value={inputText}
-                  disabled={!isActive || sendingTurn}
+                  disabled={!isActive || sendingTurn || loadingReport}
                   onChange={setInputText}
                 />
 
@@ -675,7 +681,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
                       '--md-filled-icon-button-icon-size': '22px',
                     } as React.CSSProperties
                   }
-                  disabled={!isActive || sendingTurn || !inputText.trim()}
+                  disabled={!isActive || sendingTurn || loadingReport || !inputText.trim()}
                   onClick={() => void handleSendTurn()}
                 >
                   <md-icon>{sendingTurn ? 'hourglass_top' : 'send'}</md-icon>
