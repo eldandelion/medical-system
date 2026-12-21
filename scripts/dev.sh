@@ -113,6 +113,8 @@ echo -e "${YELLOW}[1/4] Checking shared infrastructure (MySQL, MinIO & MIST)...$
 cd "$ROOT_DIR"
 # Local dev usually has no AxonHub key; let MIST boot so /health passes and chat returns a clear 503 until AXONHUB_API_KEY is set.
 export MIST_ALLOW_UNCONFIGURED_LLM="${MIST_ALLOW_UNCONFIGURED_LLM:-true}"
+# Unlock all 7 MIST trial days in local dev so the full protocol can be exercised on day 1 (set TRIAL_STRICT_DAY_LOCK=true to lock).
+export TRIAL_STRICT_DAY_LOCK="${TRIAL_STRICT_DAY_LOCK:-false}"
 docker compose -p medical-system up -d db minio minio-init mist
 
 echo -e "${YELLOW}[2/4] Verifying MySQL connection on port 3307...${NC}"

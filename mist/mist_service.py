@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field
 from build_mist import ROOT, load_catalog
 from mist_risk import screen_user_text
 from mist_runtime import (
-    BASE_URL, FEEDBACK_FIELDS, PROMPT_VERSION, assemble_turn, complete_feedback, dumps, finish, goal_for,
+    BASE_URL, FEEDBACK_FIELDS, MODEL, PROMPT_VERSION, assemble_turn, complete_feedback, dumps, finish, goal_for,
     prepare, read_stage_success, required_strings, stage_after_judgment, validate_completion, validate_reflection,
 )
 from mist_store import IdempotencyConflict, Session, SessionStore, WriteConflict
@@ -87,15 +87,21 @@ def axonhub_tls_context():
 
 
 class AxonHub:
-    def __init__(self, client: httpx.Client, api_key: str):
+    def __init__(self, client: httpx.Client, api_key: str, base_url: str = BASE_URL, model: str = MODEL):
         self.client = client
         self.api_key = api_key
+        self.base_url = base_url.rstrip("/")
+        self.model = model
 
     def __call__(self, payload):
+        if self.model != MODEL:
+            parsed = json.loads(payload)
+            parsed["model"] = self.model
+            payload = dumps(parsed)
         try:
             with self.client.stream(
                 "POST",
-                f"{BASE_URL}/chat/completions",
+                f"{self.base_url}/chat/completions",
                 content=payload.encode("utf-8"),
                 headers={
                     "Content-Type": "application/json",
@@ -405,8 +411,10 @@ def main(argv=None):
         uvicorn.run(app, host=args.host, port=args.port)
         return 0
 
+    base_url = os.getenv("MIST_LLM_BASE_URL", "").strip() or BASE_URL
+    model = os.getenv("MIST_LLM_MODEL", "").strip() or MODEL
     with httpx.Client(timeout=httpx.Timeout(75.0, connect=10.0), verify=axonhub_tls_context()) as client:
-        app = create_app(AxonHub(client, axonhub_key), store, catalog, api_key)
+        app = create_app(AxonHub(client, axonhub_key, base_url=base_url, model=model), store, catalog, api_key)
         uvicorn.run(app, host=args.host, port=args.port)
     return 0
 
