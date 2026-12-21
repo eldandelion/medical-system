@@ -184,16 +184,14 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
       </AnimatePresence>
 
       {/* Trial Onboarding Wizard Overlay */}
-      {trialWizardOpen && (
-        <TrialOnboardingWizard
-          open={trialWizardOpen}
-          studentNumber={student?.studentNumber ?? ''}
-          initialStatus={onboardingStatus}
-          onClose={() => setTrialWizardOpen(false)}
-          onEnterTraining={onNavigateToTrialHub}
-          onStatusChange={setOnboardingStatus}
-        />
-      )}
+      <TrialOnboardingWizard
+        open={trialWizardOpen}
+        studentNumber={student?.studentNumber ?? ''}
+        initialStatus={onboardingStatus}
+        onClose={() => setTrialWizardOpen(false)}
+        onEnterTraining={onNavigateToTrialHub}
+        onStatusChange={setOnboardingStatus}
+      />
 
       <div className="space-y-4">
         {/* Segmented Filter */}

@@ -630,7 +630,7 @@ describe('TrialHubPage', () => {
     expect(consentBtn?.textContent).toContain('已完成');
     expect(consentBtn?.hasAttribute('disabled')).toBe(true);
 
-    // Row 2: baseline (pending -> enabled PrimaryButton calling onNavigateToAssessments)
+    // Row 2: baseline (pending -> enabled PrimaryButton opening onboarding wizard)
     const baselineRow = within(onboardingSection)
       .getByText('基线问卷')
       .closest('.grouped-info-row') as HTMLElement;
@@ -640,7 +640,10 @@ describe('TrialHubPage', () => {
     fireEvent.click(
       within(baselineRow).getByText('去完成').closest('md-filled-button') as HTMLElement
     );
-    expect(onNavigateToAssessments).toHaveBeenCalledTimes(1);
+    expect(
+      await screen.findByRole('dialog', { name: '7天社交沟通自主训练研究入组向导' })
+    ).toBeDefined();
+    expect(onNavigateToAssessments).not.toHaveBeenCalled();
 
     // Row 3: day 1 behavioral task (pending -> enabled PrimaryButton opening behavioral task modal)
     const day1Row = within(onboardingSection)
@@ -677,7 +680,7 @@ describe('TrialHubPage', () => {
     expect(screen.queryByText(/研究编号/)).toBeNull();
     expect(screen.queryByLabelText('今日每日短测')).toBeNull();
 
-    // Consent pending -> clicking calls onNavigateToAssessments
+    // Consent pending -> clicking opens onboarding wizard directly
     const consentRow = within(onboardingSection)
       .getByText('知情同意与筛查')
       .closest('.grouped-info-row') as HTMLElement;
@@ -686,7 +689,10 @@ describe('TrialHubPage', () => {
     fireEvent.click(
       within(consentRow).getByText('去完成').closest('md-filled-button') as HTMLElement
     );
-    expect(onNavigateToAssessments).toHaveBeenCalledTimes(1);
+    expect(
+      await screen.findByRole('dialog', { name: '7天社交沟通自主训练研究入组向导' })
+    ).toBeDefined();
+    expect(onNavigateToAssessments).not.toHaveBeenCalled();
   });
 
   it('uses flattened display heading for SCREENED_INELIGIBLE onboarding state', async () => {
@@ -734,7 +740,7 @@ describe('TrialHubPage', () => {
     expect(screen.queryByLabelText('今日每日短测')).toBeNull();
   });
 
-  it('disables consent/baseline buttons and shows fallback hint when onNavigateToAssessments is not provided', async () => {
+  it('keeps consent/baseline buttons enabled and hides fallback hint even when onNavigateToAssessments is not provided', async () => {
     (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
       ...randomizedTimeline,
       studyCode: null,
@@ -755,16 +761,16 @@ describe('TrialHubPage', () => {
     const consentRow = within(onboardingSection)
       .getByText('知情同意与筛查')
       .closest('.grouped-info-row') as HTMLElement;
-    expectRowButtonDisabled(consentRow, '去完成', 'md-filled-button', true);
+    expectRowButtonDisabled(consentRow, '去完成', 'md-filled-button', false);
 
     const baselineRow = within(onboardingSection)
       .getByText('基线问卷')
       .closest('.grouped-info-row') as HTMLElement;
-    expectRowButtonDisabled(baselineRow, '去完成', 'md-filled-button', true);
+    expectRowButtonDisabled(baselineRow, '去完成', 'md-filled-button', false);
 
     expect(
-      within(onboardingSection).getByText('请切换至底部“问卷测评”标签页继续完成入组流程。')
-    ).toBeDefined();
+      within(onboardingSection).queryByText('请切换至底部“问卷测评”标签页继续完成入组流程。')
+    ).toBeNull();
   });
 
   it('opens TrialIntroScreen on fresh 开始任务 without calling startTrialSession until confirmed, and supports backing out', async () => {

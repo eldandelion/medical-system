@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   intakeApi,
   TrialOnboardingStatusDto,
@@ -7,7 +8,42 @@ import {
 import { QuestionnairePlayerPage } from '../../pages/QuestionnairePlayerPage';
 import { BehavioralTaskPlayer } from './BehavioralTaskPlayer';
 import { PrimaryButton, OutlinedButton } from '../common/Buttons';
+import { GroupedInfoList } from '../common/GroupedInfoList';
+import type { GroupedInfoItemProps } from '../common/GroupedInfoList';
 import { useSnackbar } from '../../contexts/SnackbarContext';
+
+const CONSENT_ITEMS: GroupedInfoItemProps[] = [
+  {
+    id: 'purpose',
+    icon: 'flag',
+    label: '1. 研究目的与流程',
+    value:
+      '本研究旨在评估为期 7 天的结构化社交沟通训练对大学生社交自信与日常互动体验的支持效果。完成筛查与基线任务后，系统将为您随机分配训练方案（MIST AI 沟通训练组或标准化书面练习对照组）。',
+    className: 'items-start',
+    labelClassName: 'whitespace-normal font-semibold',
+    valueClassName: 'whitespace-normal leading-relaxed overflow-visible text-clip',
+  },
+  {
+    id: 'voluntary',
+    icon: 'handshake',
+    label: '2. 自愿参与与退出权',
+    value:
+      '参与本研究完全遵循自愿原则。您在研究任意阶段均有权随时暂停或退出，且不会对您的学业、心理普查档案或校内常规心理服务产生任何不利影响。',
+    className: 'items-start',
+    labelClassName: 'whitespace-normal font-semibold',
+    valueClassName: 'whitespace-normal leading-relaxed overflow-visible text-clip',
+  },
+  {
+    id: 'privacy',
+    icon: 'shield',
+    label: '3. 隐私保护与危机处理声明',
+    value:
+      '研究数据将以匿名研究编码进行加密存储与统计分析。若在测评或训练过程中出现明显心理困扰或紧急危机风险，学校心理健康教育中心将依规范启动专业关怀与线下支持转介。',
+    className: 'items-start',
+    labelClassName: 'whitespace-normal font-semibold',
+    valueClassName: 'whitespace-normal leading-relaxed overflow-visible text-clip',
+  },
+];
 
 export interface TrialOnboardingWizardProps {
   open?: boolean;
@@ -160,8 +196,6 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
     performRandomization();
   }, [open, step, loadingStatus, status?.trialArm, performRandomization]);
 
-  if (!open) return null;
-
   const handleSubmitConsent = async () => {
     if (!consentChecked || submittingConsent) return;
     setSubmittingConsent(true);
@@ -232,12 +266,19 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
   const ineligible = isScreeningIneligible(status);
 
   const wizardContent = (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="7天社交沟通自主训练研究入组向导"
-      className="fixed inset-0 z-40 bg-[var(--md-sys-color-surface)] flex flex-col overflow-hidden"
-    >
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          key="trial-onboarding-wizard"
+          role="dialog"
+          aria-modal="true"
+          aria-label="7天社交沟通自主训练研究入组向导"
+          initial={{ opacity: 0, y: 28 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 28 }}
+          transition={{ duration: 0.25, ease: [0.32, 0.72, 0, 1] }}
+          className="fixed inset-0 z-40 bg-[var(--md-sys-color-surface)] flex flex-col overflow-hidden"
+        >
       {/* Top App Bar */}
       <header className="shrink-0 w-full bg-[var(--md-sys-color-surface)]">
         <md-linear-progress
@@ -272,7 +313,11 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
 
       {/* Main Content */}
       <main className="flex-1 w-full overflow-y-auto flex justify-center">
-        <div className="w-full max-w-md p-5 pb-12 space-y-5">
+        <div
+          className={`w-full max-w-md p-5 ${
+            step === 1 && !loadingStatus ? 'min-h-full flex flex-col pb-6' : 'pb-12 space-y-5'
+          }`}
+        >
           {loadingStatus ? (
             <div className="py-16 flex flex-col items-center justify-center gap-3">
               <md-circular-progress indeterminate></md-circular-progress>
@@ -282,85 +327,56 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
             </div>
           ) : step === 1 ? (
             /* Step 1: Informed Consent */
-            <div className="space-y-4">
-              <section className="rounded-[24px] p-5 bg-[var(--md-sys-color-surface-container-low)] space-y-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
-                    <md-icon style={{ '--md-icon-size': '22px' } as React.CSSProperties}>
-                      verified_user
-                    </md-icon>
-                  </div>
-                  <div>
-                    <h3 className="text-base font-bold text-[var(--md-sys-color-on-surface)]">
-                      研究知情同意书
-                    </h3>
-                    <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                      请仔细阅读以下研究说明与权益保障条款
-                    </p>
-                  </div>
+            <div
+              data-testid="consent-step-layout"
+              className="flex-1 flex flex-col justify-between gap-6"
+            >
+              <div className="space-y-4">
+                <div className="space-y-1.5">
+                  <h3 className="text-3xl font-normal tracking-tight font-[family-name:var(--md-ref-typeface-brand)] text-[var(--md-sys-color-on-surface)]">
+                    研究知情同意书
+                  </h3>
+                  <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+                    请仔细阅读以下研究说明与权益保障条款
+                  </p>
                 </div>
 
-                <div className="space-y-3 text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
-                  <div>
-                    <div className="font-semibold text-[var(--md-sys-color-on-surface)]">
-                      1. 研究目的与流程
-                    </div>
-                    <p>
-                      本研究旨在评估为期 7 天的结构化社交沟通训练对大学生社交自信与日常互动体验的支持效果。完成筛查与基线任务后，系统将为您随机分配训练方案（MIST AI 沟通训练组或标准化书面练习对照组）。
-                    </p>
-                  </div>
-
-                  <div>
-                    <div className="font-semibold text-[var(--md-sys-color-on-surface)]">
-                      2. 自愿参与与退出权
-                    </div>
-                    <p>
-                      参与本研究完全遵循自愿原则。您在研究任意阶段均有权随时暂停或退出，且不会对您的学业、心理普查档案或校内常规心理服务产生任何不利影响。
-                    </p>
-                  </div>
-
-                  <div>
-                    <div className="font-semibold text-[var(--md-sys-color-on-surface)]">
-                      3. 隐私保护与危机处理声明
-                    </div>
-                    <p>
-                      研究数据将以匿名研究编码进行加密存储与统计分析。若在测评或训练过程中出现明显心理困扰或紧急危机风险，学校心理健康教育中心将依规范启动专业关怀与线下支持转介。
-                    </p>
-                  </div>
-                </div>
-              </section>
-
-              <div
-                role="checkbox"
-                aria-checked={consentChecked}
-                tabIndex={0}
-                onClick={() => setConsentChecked((prev) => !prev)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setConsentChecked((prev) => !prev);
-                  }
-                }}
-                className="flex items-start gap-3 p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/60 cursor-pointer select-none"
-              >
-                <md-checkbox
-                  checked={consentChecked}
-                  tabIndex={-1}
-                  className="pointer-events-none shrink-0 mt-0.5"
-                ></md-checkbox>
-                <span className="text-sm font-medium text-[var(--md-sys-color-on-surface)] leading-relaxed">
-                  我已阅读并充分理解上述研究目的、自愿原则及隐私与危机处理声明，自愿参与本次研究
-                </span>
+                <GroupedInfoList items={CONSENT_ITEMS} />
               </div>
 
-              <PrimaryButton
-                label={submittingConsent ? '提交中...' : '同意并继续'}
-                icon="arrow_forward"
-                trailingIcon
-                className="w-full h-12 min-h-[48px] text-base font-medium rounded-full"
-                disabled={!consentChecked || submittingConsent}
-                onClick={handleSubmitConsent}
-              />
+              <div className="space-y-3 pt-2">
+                <div
+                  role="checkbox"
+                  aria-checked={consentChecked}
+                  tabIndex={0}
+                  onClick={() => setConsentChecked((prev) => !prev)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setConsentChecked((prev) => !prev);
+                    }
+                  }}
+                  className="flex items-start gap-3 p-4 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] cursor-pointer select-none"
+                >
+                  <md-checkbox
+                    checked={consentChecked}
+                    tabIndex={-1}
+                    className="pointer-events-none shrink-0 mt-0.5"
+                  ></md-checkbox>
+                  <span className="text-sm font-medium text-[var(--md-sys-color-on-surface)] leading-relaxed">
+                    我已阅读并充分理解上述研究目的、自愿原则及隐私与危机处理声明，自愿参与本次研究
+                  </span>
+                </div>
+
+                <PrimaryButton
+                  label={submittingConsent ? '提交中...' : '同意并继续'}
+                  icon="arrow_forward"
+                  trailingIcon
+                  className="w-full h-12 min-h-[48px] text-base font-medium rounded-full"
+                  disabled={!consentChecked || submittingConsent}
+                  onClick={handleSubmitConsent}
+                />
+              </div>
             </div>
           ) : step === 2 ? (
             /* Step 2: LSAS-SR Screening */
@@ -614,7 +630,9 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
           onClose={handlePlayerClose}
         />
       )}
-    </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 
   return typeof document !== 'undefined' ? createPortal(wizardContent, document.body) : wizardContent;

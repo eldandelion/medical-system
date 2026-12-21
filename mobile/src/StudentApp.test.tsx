@@ -468,4 +468,47 @@ describe('StudentApp', () => {
     expect(within(header).getByRole('radio', { name: /进行中/ })).toBeDefined();
     expect(within(header).getByRole('radio', { name: /已结案/ })).toBeDefined();
   });
+
+  it('opens the onboarding wizard directly when clicking onboarding task buttons on TrialHubPage', async () => {
+    const timelineSpy = vi.spyOn(intakeApi, 'getTrialTimeline').mockResolvedValue({
+      enrolled: false,
+      candidateStatus: 'CONSENTED',
+      currentTrialDay: 0,
+      strictDayLock: false,
+      endpointUnlocked: false,
+      onboardingCompleted: false,
+      dailyMeasuresCompleted: 0,
+      dailyMeasuresAssigned: 0,
+      practiceSlots: [],
+      behavioralTasks: [],
+      baselineAssessments: [],
+      endpointAssessments: [],
+    });
+    const onboardingSpy = vi.spyOn(intakeApi, 'getOnboardingStatus').mockResolvedValue({
+      status: 'CONSENTED',
+      consentAccepted: false,
+      baselineCovariatesCompleted: false,
+      day1BehavioralTaskCompleted: false,
+      eligibleForRandomization: false,
+    });
+
+    try {
+      renderWithProviders({});
+      const tabs = document.querySelectorAll('md-navigation-tab');
+      fireEvent.click(tabs[1]);
+
+      await screen.findByText('知情同意与筛查');
+      const actionButtons = screen.getAllByRole('button', { name: '去完成' });
+      expect(actionButtons.length).toBeGreaterThanOrEqual(2);
+      expect(actionButtons[0].hasAttribute('disabled')).toBe(false);
+      expect(actionButtons[1].hasAttribute('disabled')).toBe(false);
+
+      fireEvent.click(actionButtons[0]);
+      await screen.findByRole('dialog', { name: '7天社交沟通自主训练研究入组向导' });
+      expect(screen.queryByText('中南大学 · 心理普查')).toBeNull();
+    } finally {
+      timelineSpy.mockRestore();
+      onboardingSpy.mockRestore();
+    }
+  });
 });

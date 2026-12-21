@@ -95,7 +95,33 @@ describe('TrialOnboardingWizard', () => {
       expect(screen.getByText('研究知情同意书')).toBeDefined();
     });
 
+    // Display heading without outer card container
+    const heading = screen.getByRole('heading', { name: '研究知情同意书' });
+    expect(heading.className).toContain('text-3xl');
+    expect(heading.className).toContain('font-normal');
+    expect(heading.className).toContain('font-[family-name:var(--md-ref-typeface-brand)]');
+    expect(heading.closest('section')).toBeNull();
+
+    // Consent bullet points rendered via GroupedInfoList (3 rows, full text wrapping)
+    const rows = document.querySelectorAll('.grouped-info-row');
+    expect(rows.length).toBe(3);
+    expect(rows[0].textContent).toContain('1. 研究目的与流程');
+    expect(rows[1].textContent).toContain('2. 自愿参与与退出权');
+    expect(rows[2].textContent).toContain('3. 隐私保护与危机处理声明');
+    rows.forEach((row) => {
+      expect(row.textContent).not.toBe('');
+      expect(row.className).toContain('items-start');
+    });
+
+    // Borderless consent checkbox row pinned at the bottom with the agree button
+    const checkboxRow = screen.getByRole('checkbox');
+    expect(checkboxRow.className).not.toContain('border');
     expect(screen.getByText(/自愿原则及隐私与危机处理声明/)).toBeDefined();
+
+    const stepContainer = checkboxRow.closest('[data-testid="consent-step-layout"]') as HTMLElement | null;
+    expect(stepContainer).not.toBeNull();
+    expect(stepContainer?.className).toContain('flex-col');
+    expect(stepContainer?.className).toContain('justify-between');
 
     const submitBtn = screen.getByText('同意并继续').closest('md-filled-button') as HTMLElement;
     expect(submitBtn.hasAttribute('disabled')).toBe(true);

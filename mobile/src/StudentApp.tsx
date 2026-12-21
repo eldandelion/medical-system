@@ -309,6 +309,7 @@ export function AppContent() {
           <TrialHubPage
             openDailyMeasureOnMount={dailyMeasureDeepLinkOpen}
             onDailyMeasureHandled={() => setDailyMeasureDeepLinkOpen(false)}
+            onNavigateToAssessments={() => handleTabChange(0)}
             helpModalOpen={helpModalOpen}
             onHelpModalClose={() => setHelpModalOpen(false)}
           />

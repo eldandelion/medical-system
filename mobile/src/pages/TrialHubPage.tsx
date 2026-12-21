@@ -24,6 +24,7 @@ import { DailyShortMeasureSheet } from '../components/trial/DailyShortMeasureShe
 import { MistTrainingWorkspace } from '../components/trial/MistTrainingWorkspace';
 import { TrialHelpModal } from '../components/trial/TrialHelpModal';
 import { TrialIntroScreen } from '../components/trial/TrialIntroScreen';
+import { TrialOnboardingWizard } from '../components/trial/TrialOnboardingWizard';
 import { TrialPostSessionRecoveryModal } from '../components/trial/TrialPostSessionRecoveryModal';
 import { useOptionalAuth } from '../contexts/AuthContext';
 import { useSnackbar } from '../contexts/SnackbarContext';
@@ -232,7 +233,6 @@ const ObservationDayCard: React.FC<ObservationDayCardProps> = ({
 export const TrialHubPage: React.FC<TrialHubPageProps> = ({
   openDailyMeasureOnMount = false,
   onDailyMeasureHandled,
-  onNavigateToAssessments,
   helpModalOpen = false,
   onHelpModalClose,
 }) => {
@@ -258,6 +258,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
     scaleCode: string;
     timepoint: 'BASELINE' | 'ENDPOINT' | 'DAY_2' | 'DAY_4' | 'DAY_6';
   } | null>(null);
+  const [wizardOpen, setWizardOpen] = useState(false);
 
   const refreshData = useCallback(async () => {
     setLoading(true);
@@ -370,8 +371,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
             <PrimaryButton
               label="去完成"
               className="h-8 min-h-[32px] px-3 text-xs rounded-full"
-              disabled={!onNavigateToAssessments}
-              onClick={onNavigateToAssessments}
+              onClick={() => setWizardOpen(true)}
             />
           ),
         },
@@ -390,8 +390,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
             <PrimaryButton
               label="去完成"
               className="h-8 min-h-[32px] px-3 text-xs rounded-full"
-              disabled={!onNavigateToAssessments}
-              onClick={onNavigateToAssessments}
+              onClick={() => setWizardOpen(true)}
             />
           ),
         },
@@ -614,13 +613,6 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
               </p>
 
               <GroupedInfoList items={onboardingItems} />
-
-              {!onNavigateToAssessments &&
-                (!onboarding.consentAccepted || !onboarding.baselineCovariatesCompleted) && (
-                  <p className="text-xs font-medium text-[var(--md-sys-color-primary)]">
-                    请切换至底部“问卷测评”标签页继续完成入组流程。
-                  </p>
-                )}
             </>
           )}
         </section>
@@ -888,6 +880,18 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
           }}
         />
       )}
+
+      {/* Onboarding Wizard Overlay */}
+      <TrialOnboardingWizard
+        open={wizardOpen}
+        studentNumber={student?.studentNumber || ''}
+        initialStatus={onboarding}
+        onClose={() => {
+          setWizardOpen(false);
+          void refreshData();
+        }}
+        onStatusChange={(next) => setOnboarding(next)}
+      />
     </div>
   );
 };
