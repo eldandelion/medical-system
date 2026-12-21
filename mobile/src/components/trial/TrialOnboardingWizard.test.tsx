@@ -372,27 +372,37 @@ describe('TrialOnboardingWizard', () => {
     });
     fireEvent.click(screen.getByText('下一步：Day 1 行为任务'));
 
-    // Step 4: Behavioral Task Player
+    // Step 4: Behavioral Task Player (overview first, then reused chat UI)
     await waitFor(() => {
       expect(screen.getByText('社团招新自我介绍')).toBeDefined();
     });
+    fireEvent.click(screen.getByText('开始任务'));
 
-    const turn1Field = document.querySelector('md-outlined-text-field') as any;
-    expect(turn1Field).not.toBeNull();
-    turn1Field.value = '学长你好，我想了解一下活动策划部。';
-    fireEvent(turn1Field, new Event('input', { bubbles: true, composed: true }));
+    const turn1Field = await screen.findByRole('textbox', { name: '第一轮回复' });
+    fireEvent.change(turn1Field, {
+      target: { value: '学长你好，我想了解一下活动策划部。' },
+    });
 
-    fireEvent.click(screen.getByText('发送第一轮回复'));
+    const sendTurn1Btn = document.querySelector(
+      'md-filled-icon-button[aria-label="发送第一轮回复"]'
+    ) as HTMLElement;
+    expect(sendTurn1Btn).not.toBeNull();
+    fireEvent.click(sendTurn1Btn);
 
     await waitFor(() => {
       expect(screen.getByText('你好呀，请问对我们社团哪个部门感兴趣？')).toBeDefined();
     });
 
-    const turn2Field = document.querySelector('md-outlined-text-field') as any;
-    turn2Field.value = '我对策划校内活动很感兴趣，能加个联系方式吗？';
-    fireEvent(turn2Field, new Event('input', { bubbles: true, composed: true }));
+    const turn2Field = screen.getByRole('textbox', { name: '第二轮回复' });
+    fireEvent.change(turn2Field, {
+      target: { value: '我对策划校内活动很感兴趣，能加个联系方式吗？' },
+    });
 
-    fireEvent.click(screen.getByText('提交任务'));
+    const submitBtn = document.querySelector(
+      'md-filled-icon-button[aria-label="提交任务"]'
+    ) as HTMLElement;
+    expect(submitBtn).not.toBeNull();
+    fireEvent.click(submitBtn);
 
     await waitFor(() => {
       expect(submitBtSpy).toHaveBeenCalledWith(
@@ -406,6 +416,10 @@ describe('TrialOnboardingWizard', () => {
       expect(screen.getByText('太好了，欢迎周五晚上来参加我们的招新宣讲会！')).toBeDefined();
     });
 
+    fireEvent.click(screen.getByText('完成任务'));
+    await waitFor(() => {
+      expect(screen.getByText('下一步：随机分组揭晓')).toBeDefined();
+    });
     fireEvent.click(screen.getByText('下一步：随机分组揭晓'));
 
     // Step 5: Randomization Reveal

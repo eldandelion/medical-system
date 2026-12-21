@@ -838,32 +838,14 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
 
       {/* Behavioral Task Overlay */}
       {activeBehavioralTimepoint && (
-        <div className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex flex-col overflow-hidden">
-          <header className="shrink-0 px-4 py-2.5 border-b border-[var(--md-sys-color-outline-variant)]/60 flex items-center gap-2">
-            <md-icon-button
-              onClick={() => setActiveBehavioralTimepoint(null)}
-              aria-label="返回训练中心"
-            >
-              <md-icon>arrow_back</md-icon>
-            </md-icon-button>
-            <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
-              {activeBehavioralTimepoint === 'BASELINE'
-                ? '第 1 天基线行为迁移任务'
-                : '第 7 天终点行为迁移任务'}
-            </h3>
-          </header>
-          <main className="flex-1 overflow-y-auto p-4">
-            <div className="max-w-md mx-auto">
-              <BehavioralTaskPlayer
-                timepoint={activeBehavioralTimepoint}
-                onComplete={() => {
-                  setActiveBehavioralTimepoint(null);
-                  void refreshData();
-                }}
-              />
-            </div>
-          </main>
-        </div>
+        <BehavioralTaskPlayer
+          timepoint={activeBehavioralTimepoint}
+          onBack={() => setActiveBehavioralTimepoint(null)}
+          onComplete={() => {
+            setActiveBehavioralTimepoint(null);
+            void refreshData();
+          }}
+        />
       )}
 
       {/* Trial Questionnaire Overlay */}
