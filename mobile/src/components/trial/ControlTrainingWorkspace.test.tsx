@@ -85,7 +85,8 @@ describe('ControlTrainingWorkspace (Static Reading Reader)', () => {
   const renderWorkspace = (
     session: TrialPracticeSessionDto = readingSessionFixture,
     onBack: () => void = vi.fn(),
-    initialPostCheckCompleted = false
+    initialPostCheckCompleted = false,
+    onSessionUpdated?: (updated: TrialPracticeSessionDto) => void
   ) =>
     render(
       <SnackbarProvider>
@@ -93,6 +94,7 @@ describe('ControlTrainingWorkspace (Static Reading Reader)', () => {
           session={session}
           studentNumber="8209220533"
           onBack={onBack}
+          onSessionUpdated={onSessionUpdated}
           initialPostCheckCompleted={initialPostCheckCompleted}
         />
       </SnackbarProvider>
@@ -442,14 +444,16 @@ describe('ControlTrainingWorkspace (Static Reading Reader)', () => {
     });
   });
 
-  it('shows confirmation dialog before pausing and exiting when back arrow is clicked during an ACTIVE session', async () => {
+  it('shows confirmation dialog, awaits PAUSE without calling onSessionUpdated, and closes when back arrow is clicked during an ACTIVE session', async () => {
     const onBack = vi.fn();
-    const readingSpy = vi.spyOn(intakeApi, 'recordReadingEvent').mockResolvedValue({
-      ...readingSessionFixture,
-      state: 'PAUSED',
+    const onSessionUpdated = vi.fn();
+    let resolvePause!: (value: TrialPracticeSessionDto) => void;
+    const pausePromise = new Promise<TrialPracticeSessionDto>((resolve) => {
+      resolvePause = resolve;
     });
+    const readingSpy = vi.spyOn(intakeApi, 'recordReadingEvent').mockReturnValue(pausePromise);
 
-    renderWorkspace(readingSessionFixture, onBack);
+    renderWorkspace(readingSessionFixture, onBack, false, onSessionUpdated);
 
     fireEvent.click(screen.getByLabelText('返回'));
     expect(screen.getByText('暂离本次阅读？')).toBeDefined();
@@ -462,8 +466,65 @@ describe('ControlTrainingWorkspace (Static Reading Reader)', () => {
         501,
         expect.objectContaining({ eventType: 'PAUSE' })
       );
+    });
+    expect(onBack).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolvePause({
+        ...readingSessionFixture,
+        state: 'PAUSED',
+      });
+      await pausePromise;
+    });
+
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(onSessionUpdated).not.toHaveBeenCalled();
+  });
+
+  it('closes without hanging if PAUSE fails when back arrow confirmation is accepted', async () => {
+    const onBack = vi.fn();
+    const onSessionUpdated = vi.fn();
+    const readingSpy = vi
+      .spyOn(intakeApi, 'recordReadingEvent')
+      .mockRejectedValue(new Error('network error'));
+
+    renderWorkspace(readingSessionFixture, onBack, false, onSessionUpdated);
+
+    fireEvent.click(screen.getByLabelText('返回'));
+    fireEvent.click(screen.getByText('暂停并返回'));
+
+    await waitFor(() => {
+      expect(readingSpy).toHaveBeenCalledWith(
+        501,
+        expect.objectContaining({ eventType: 'PAUSE' })
+      );
       expect(onBack).toHaveBeenCalledTimes(1);
     });
+    expect(onSessionUpdated).not.toHaveBeenCalled();
+  });
+
+  it('resumes ticking the visible timer immediately when reopened in ACTIVE state', () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'],
+    });
+    const resumedSession: TrialPracticeSessionDto = {
+      ...readingSessionFixture,
+      state: 'ACTIVE',
+      activeSeconds: 45,
+      readingSession: {
+        ...readingSessionFixture.readingSession!,
+        visibleSeconds: 45,
+        pauseSeconds: 12,
+      },
+    };
+
+    renderWorkspace(resumedSession);
+
+    expect(screen.getByTestId('active-timer').textContent).toContain('00:45');
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(screen.getByTestId('active-timer').textContent).toContain('00:48');
   });
 
   it('opens reading material instead of jumping to completion screen when reopening a COMPLETED session', () => {

@@ -47,6 +47,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
   const [stateUpdating, setStateUpdating] = useState(false);
   const [phase, setPhase] = useState<ReaderPhase>('reading');
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const closingRef = useRef(false);
 
   const reading = session.readingSession ?? null;
   const pages: StaticReadingPageDto[] = useMemo(() => reading?.pages ?? [], [reading]);
@@ -68,6 +69,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
   }, [reading, defaultInitialPage]);
 
   const applySessionUpdate = (updated: TrialPracticeSessionDto) => {
+    if (closingRef.current) return;
     setSession(updated);
     onSessionUpdated?.(updated);
   };
@@ -183,14 +185,21 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
     onBack();
   };
 
-  const handleConfirmPauseAndBack = () => {
+  const handleConfirmPauseAndBack = async () => {
+    if (stateUpdating || closingRef.current) return;
+    closingRef.current = true;
     setConfirmPauseBackOpen(false);
-    if (isActive && typeof intakeApi.recordReadingEvent === 'function') {
-      void sendOrQueueEvent('PAUSE').catch(() => {
-        // Best-effort pause when leaving
-      });
+    setStateUpdating(true);
+    try {
+      if (isActive && typeof intakeApi.recordReadingEvent === 'function') {
+        await sendOrQueueEvent('PAUSE');
+      }
+    } catch {
+      // Best-effort pause when leaving; sendOrQueueEvent queues offline/on error.
+    } finally {
+      setStateUpdating(false);
+      onBack();
     }
-    onBack();
   };
 
   const handleSuccessContinue = () => {
@@ -424,7 +433,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
             confirmVariant="secondary"
             disabled={stateUpdating}
             onCancel={() => setConfirmPauseBackOpen(false)}
-            onConfirm={handleConfirmPauseAndBack}
+            onConfirm={() => void handleConfirmPauseAndBack()}
           />
 
           <ConfirmAlertDialog
