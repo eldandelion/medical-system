@@ -567,6 +567,103 @@ export const POST_SESSION_DIFFICULTY_OPTIONS = [
   '其他',
 ] as const;
 
+type SurveyStep = 'mood' | 'burden' | 'difficulty';
+
+const SURVEY_STEPS: readonly SurveyStep[] = ['mood', 'burden', 'difficulty'];
+
+interface OptionalMetricSliderStepProps {
+  question: string;
+  metricLabel: string;
+  ariaLabel: string;
+  value: number | null;
+  fallbackSliderValue: number;
+  minLabel: string;
+  maxLabel: string;
+  disabled?: boolean;
+  onChange: (value: number) => void;
+  onClear: () => void;
+}
+
+const OptionalMetricSliderStep: React.FC<OptionalMetricSliderStepProps> = ({
+  question,
+  metricLabel,
+  ariaLabel,
+  value,
+  fallbackSliderValue,
+  minLabel,
+  maxLabel,
+  disabled = false,
+  onChange,
+  onClear,
+}) => {
+  const handleSliderEvent = (e: Event) => {
+    const val = Number((e.target as HTMLInputElement | null)?.value);
+    if (!Number.isNaN(val)) onChange(val);
+  };
+
+  return (
+    <section aria-label={ariaLabel} className="space-y-6">
+      <div className="space-y-1">
+        <h3 className="text-lg font-bold text-[var(--md-sys-color-on-surface)]">{question}</h3>
+      </div>
+
+      <div className="flex flex-col items-center justify-center p-6 bg-[var(--md-sys-color-surface-container-low)] rounded-3xl">
+        {value === null ? (
+          <div className="flex items-center justify-center my-2 min-h-[52px]">
+            <span className="text-2xl font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+              未选择
+            </span>
+          </div>
+        ) : (
+          <div className="flex items-baseline gap-1.5 my-1 min-h-[52px]">
+            <span className="text-5xl font-extrabold font-mono text-[var(--md-sys-color-tertiary)]">
+              {value}
+            </span>
+            <span className="text-base font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+              / 10 分
+            </span>
+          </div>
+        )}
+        <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] mt-1">
+          {metricLabel}
+        </span>
+        {value !== null && (
+          <md-text-button
+            className="mt-2"
+            onClick={onClear}
+            disabled={disabled}
+          >
+            清除
+          </md-text-button>
+        )}
+      </div>
+
+      <div className="px-2 py-2 bg-transparent flex flex-col gap-3">
+        <md-slider
+          aria-label={ariaLabel}
+          min={0}
+          max={10}
+          step={1}
+          value={value ?? fallbackSliderValue}
+          labeled
+          ticks
+          className="w-full"
+          style={{
+            ...SLIDER_TERTIARY_STYLE,
+            opacity: value === null ? 0.55 : 1,
+          }}
+          onInput={handleSliderEvent}
+          onChange={handleSliderEvent}
+        />
+        <div className="flex justify-between items-center px-1 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+          <span className="max-w-[45%] truncate">{minLabel}</span>
+          <span className="max-w-[45%] truncate text-right">{maxLabel}</span>
+        </div>
+      </div>
+    </section>
+  );
+};
+
 export interface TrialPostSessionSurveyScreenProps {
   trialDay: number;
   onComplete: () => void;
@@ -579,6 +676,7 @@ export const TrialPostSessionSurveyScreen: React.FC<TrialPostSessionSurveyScreen
   onCancel,
 }) => {
   const { showSnackbar } = useSnackbar();
+  const [stepIndex, setStepIndex] = useState(0);
   const [moodNow, setMoodNow] = useState<number | null>(null);
   const [burden, setBurden] = useState<number | null>(null);
   const [difficulty, setDifficulty] = useState<string[]>([]);
@@ -586,6 +684,9 @@ export const TrialPostSessionSurveyScreen: React.FC<TrialPostSessionSurveyScreen
   const [submitting, setSubmitting] = useState(false);
   const submittedRef = useRef(false);
 
+  const currentStep = SURVEY_STEPS[stepIndex];
+  const isFirstStep = stepIndex === 0;
+  const isLastStep = stepIndex === SURVEY_STEPS.length - 1;
   const hasOtherSelected = difficulty.includes('其他');
 
   const handleToggleDifficulty = (option: string) => {
@@ -599,6 +700,22 @@ export const TrialPostSessionSurveyScreen: React.FC<TrialPostSessionSurveyScreen
       }
       return [...withoutNone, option];
     });
+  };
+
+  const handleBack = () => {
+    if (isFirstStep) {
+      onCancel?.();
+      return;
+    }
+    setStepIndex((prev) => Math.max(0, prev - 1));
+  };
+
+  const handleNext = () => {
+    if (isLastStep) {
+      void handleSubmit();
+      return;
+    }
+    setStepIndex((prev) => Math.min(SURVEY_STEPS.length - 1, prev + 1));
   };
 
   const handleSubmit = async () => {
@@ -635,195 +752,107 @@ export const TrialPostSessionSurveyScreen: React.FC<TrialPostSessionSurveyScreen
 
   return (
     <motion.div {...SCREEN_ENTER_MOTION} className={SCREEN_SHELL_CLASS}>
-      {onCancel && (
-        <header className="shrink-0 px-2 pt-3 flex items-center">
+      <header className="shrink-0 px-2 pt-3 flex items-center justify-between">
+        {!isFirstStep || onCancel ? (
           <md-icon-button
-            aria-label="返回训练中心"
+            aria-label={isFirstStep ? '返回训练中心' : '上一步'}
             disabled={submitting}
-            onClick={onCancel}
+            onClick={handleBack}
           >
             <md-icon>arrow_back</md-icon>
           </md-icon-button>
-        </header>
-      )}
+        ) : (
+          <span className="w-10 h-10" aria-hidden="true" />
+        )}
+        <span className="px-3 text-xs font-mono font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+          {stepIndex + 1} / {SURVEY_STEPS.length}
+        </span>
+      </header>
 
       <div className="flex-1 min-h-0 overflow-y-auto px-5 py-6 space-y-6">
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           <h2 className="text-xl font-bold text-[var(--md-sys-color-on-surface)]">
             活动后感受记录
           </h2>
           <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
-            第 {trialDay} 天 · 所有题目均为选填，无默认选项。您可以跳过不愿回答的问题。
+            第 {trialDay} 天 · 选填，无默认选项
           </p>
         </div>
 
-        {/* mood_now (0–10, unselected by default) */}
-        <section
-          aria-label="此刻心情评分"
-          className="rounded-3xl p-5 bg-[var(--md-sys-color-surface-container-low)] space-y-3"
-        >
-          <div className="flex items-start justify-between gap-2">
+        {currentStep === 'mood' && (
+          <OptionalMetricSliderStep
+            key="mood"
+            question="您此刻的心情怎么样？"
+            metricLabel="此刻心情评分（0–10，选填）"
+            ariaLabel="此刻心情评分"
+            value={moodNow}
+            fallbackSliderValue={5}
+            minLabel="0 = 很差"
+            maxLabel="10 = 很好"
+            disabled={submitting}
+            onChange={setMoodNow}
+            onClear={() => setMoodNow(null)}
+          />
+        )}
+
+        {currentStep === 'burden' && (
+          <OptionalMetricSliderStep
+            key="burden"
+            question="这次活动给您带来的负担有多重？"
+            metricLabel="活动负担评分（0–10，选填）"
+            ariaLabel="活动负担评分"
+            value={burden}
+            fallbackSliderValue={0}
+            minLabel="0 = 没有"
+            maxLabel="10 = 非常重"
+            disabled={submitting}
+            onChange={setBurden}
+            onClear={() => setBurden(null)}
+          />
+        )}
+
+        {currentStep === 'difficulty' && (
+          <section
+            aria-label="遇到的困难"
+            className="rounded-3xl p-5 bg-[var(--md-sys-color-surface-container-low)] space-y-3"
+          >
             <div className="space-y-0.5">
               <div className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
-                您此刻的心情怎么样？
+                在这次活动中，您遇到了哪些困难？（可多选）
               </div>
               <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                0–10 分（选填）
+                选择“没有”将取消其他选项（选填）
               </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <span
-                className={`text-sm font-semibold ${
-                  moodNow === null
-                    ? 'text-[var(--md-sys-color-on-surface-variant)]'
-                    : 'font-mono text-lg text-[var(--md-sys-color-tertiary)]'
-                }`}
-              >
-                {moodNow === null ? '未选择' : `${moodNow} / 10`}
-              </span>
-              {moodNow !== null && (
-                <md-text-button
-                  onClick={() => setMoodNow(null)}
+
+            <md-chip-set aria-label="困难选项">
+              {POST_SESSION_DIFFICULTY_OPTIONS.map((option) => (
+                <md-filter-chip
+                  key={option}
+                  label={option}
+                  aria-label={option}
+                  selected={difficulty.includes(option)}
                   disabled={submitting}
-                >
-                  清除
-                </md-text-button>
-              )}
-            </div>
-          </div>
+                  onClick={() => handleToggleDifficulty(option)}
+                />
+              ))}
+            </md-chip-set>
 
-          <md-slider
-            aria-label="此刻心情评分"
-            min={0}
-            max={10}
-            step={1}
-            value={moodNow ?? 5}
-            labeled
-            ticks
-            className="w-full"
-            style={{
-              ...SLIDER_TERTIARY_STYLE,
-              opacity: moodNow === null ? 0.55 : 1,
-            }}
-            onInput={(e: Event) => {
-              const val = Number((e.target as HTMLInputElement | null)?.value);
-              if (!Number.isNaN(val)) setMoodNow(val);
-            }}
-            onChange={(e: Event) => {
-              const val = Number((e.target as HTMLInputElement | null)?.value);
-              if (!Number.isNaN(val)) setMoodNow(val);
-            }}
-          />
-          <div className="flex justify-between items-center text-xs text-[var(--md-sys-color-on-surface-variant)]">
-            <span>0 = 很差</span>
-            <span>10 = 很好</span>
-          </div>
-        </section>
-
-        {/* burden (0–10, unselected by default) */}
-        <section
-          aria-label="活动负担评分"
-          className="rounded-3xl p-5 bg-[var(--md-sys-color-surface-container-low)] space-y-3"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div className="space-y-0.5">
-              <div className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
-                这次活动给您带来的负担有多重？
-              </div>
-              <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                0–10 分（选填）
-              </div>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <span
-                className={`text-sm font-semibold ${
-                  burden === null
-                    ? 'text-[var(--md-sys-color-on-surface-variant)]'
-                    : 'font-mono text-lg text-[var(--md-sys-color-tertiary)]'
-                }`}
-              >
-                {burden === null ? '未选择' : `${burden} / 10`}
-              </span>
-              {burden !== null && (
-                <md-text-button
-                  onClick={() => setBurden(null)}
-                  disabled={submitting}
-                >
-                  清除
-                </md-text-button>
-              )}
-            </div>
-          </div>
-
-          <md-slider
-            aria-label="活动负担评分"
-            min={0}
-            max={10}
-            step={1}
-            value={burden ?? 0}
-            labeled
-            ticks
-            className="w-full"
-            style={{
-              ...SLIDER_TERTIARY_STYLE,
-              opacity: burden === null ? 0.55 : 1,
-            }}
-            onInput={(e: Event) => {
-              const val = Number((e.target as HTMLInputElement | null)?.value);
-              if (!Number.isNaN(val)) setBurden(val);
-            }}
-            onChange={(e: Event) => {
-              const val = Number((e.target as HTMLInputElement | null)?.value);
-              if (!Number.isNaN(val)) setBurden(val);
-            }}
-          />
-          <div className="flex justify-between items-center text-xs text-[var(--md-sys-color-on-surface-variant)]">
-            <span>0 = 没有</span>
-            <span>10 = 非常重</span>
-          </div>
-        </section>
-
-        {/* difficulty multi-select */}
-        <section
-          aria-label="遇到的困难"
-          className="rounded-3xl p-5 bg-[var(--md-sys-color-surface-container-low)] space-y-3"
-        >
-          <div className="space-y-0.5">
-            <div className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
-              在这次活动中，您遇到了哪些困难？（可多选）
-            </div>
-            <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-              选择“没有”将取消其他选项（选填）
-            </div>
-          </div>
-
-          <md-chip-set aria-label="困难选项">
-            {POST_SESSION_DIFFICULTY_OPTIONS.map((option) => (
-              <md-filter-chip
-                key={option}
-                label={option}
-                aria-label={option}
-                selected={difficulty.includes(option)}
+            {hasOtherSelected && (
+              <md-outlined-text-field
+                label="其他困难说明"
+                placeholder="可选填写"
+                value={difficultyOther}
                 disabled={submitting}
-                onClick={() => handleToggleDifficulty(option)}
+                className="w-full"
+                onInput={(e: Event) => {
+                  const target = e.target as HTMLInputElement | null;
+                  setDifficultyOther(target?.value ?? '');
+                }}
               />
-            ))}
-          </md-chip-set>
-
-          {hasOtherSelected && (
-            <md-outlined-text-field
-              label="其他困难说明"
-              placeholder="可选填写"
-              value={difficultyOther}
-              disabled={submitting}
-              className="w-full"
-              onInput={(e: Event) => {
-                const target = e.target as HTMLInputElement | null;
-                setDifficultyOther(target?.value ?? '');
-              }}
-            />
-          )}
-        </section>
+            )}
+          </section>
+        )}
       </div>
 
       <div
@@ -831,12 +860,12 @@ export const TrialPostSessionSurveyScreen: React.FC<TrialPostSessionSurveyScreen
         style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 20px)' }}
       >
         <PrimaryButton
-          label={submitting ? '提交中...' : '提交并完成'}
-          icon="check"
+          label={isLastStep ? (submitting ? '提交中...' : '提交并完成') : '下一步'}
+          icon={isLastStep ? 'check' : 'arrow_forward'}
           trailingIcon
           className="w-full h-12 min-h-[48px] rounded-full text-sm font-semibold"
           disabled={submitting}
-          onClick={() => void handleSubmit()}
+          onClick={handleNext}
         />
       </div>
     </motion.div>

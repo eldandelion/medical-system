@@ -697,32 +697,86 @@ describe('TrialNextStepScreen', () => {
 });
 
 describe('TrialPostSessionSurveyScreen', () => {
-  it('renders noPrefill optional fields, enforces 没有 mutual exclusivity, shows difficulty_other only for 其他, and submits once', async () => {
+  it('renders a 3-step one-metric-per-screen flow, preserves values on back, enforces 没有 mutual exclusivity, and submits full payload once', async () => {
     const onComplete = vi.fn();
+    const onCancel = vi.fn();
     const submitSpy = vi.spyOn(intakeApi, 'submitTrialAssessment').mockResolvedValue({
       success: true,
       assignmentId: 42,
       timepoint: 'DAY_2',
       scaleCode: 'post_session',
       status: 'COMPLETED',
-      totalQuestionsAnswered: 3,
+      totalQuestionsAnswered: 4,
       completedAt: '2026-12-23T12:00:00Z',
     });
 
     const { container } = render(
       <SnackbarProvider>
-        <TrialPostSessionSurveyScreen trialDay={2} onComplete={onComplete} />
+        <TrialPostSessionSurveyScreen trialDay={2} onComplete={onComplete} onCancel={onCancel} />
       </SnackbarProvider>
     );
 
     // Zero native inputs/textarea/select
     expect(container.querySelectorAll('input, textarea, select')).toHaveLength(0);
 
-    // Heading and unselected (noPrefill) state for mood_now and burden
-    expect(screen.getByText('活动后感受记录')).toBeDefined();
-    expect(screen.getAllByText('未选择')).toHaveLength(2);
+    // --- Step 1: mood_now only ---
+    expect(screen.getByText('1 / 3')).toBeDefined();
+    expect(screen.getByText('未选择')).toBeDefined();
+    expect(container.querySelector('md-slider[aria-label="此刻心情评分"]')).not.toBeNull();
+    expect(container.querySelector('md-slider[aria-label="活动负担评分"]')).toBeNull();
+    expect(container.querySelector('md-chip-set')).toBeNull();
+    expect(screen.queryByText('提交并完成')).toBeNull();
 
-    // No difficulty_other input initially
+    // Back button on step 1 calls onCancel
+    fireEvent.click(screen.getByLabelText('返回训练中心'));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+
+    // Interact with mood_now slider (0-10) and verify opacity + 清除
+    const moodSlider = container.querySelector('md-slider[aria-label="此刻心情评分"]') as unknown as HTMLElement & { value: number };
+    expect(moodSlider.style.opacity).toBe('0.55');
+    moodSlider.value = 7;
+    fireEvent(moodSlider, new Event('input', { bubbles: true, composed: true }));
+    expect(screen.getByText('7')).toBeDefined();
+    expect(moodSlider.style.opacity).toBe('1');
+
+    // Clear resets mood_now to 未选择
+    fireEvent.click(screen.getByText('清除'));
+    expect(screen.getByText('未选择')).toBeDefined();
+    expect(moodSlider.style.opacity).toBe('0.55');
+
+    // Re-select mood_now = 7 and advance to Step 2
+    moodSlider.value = 7;
+    fireEvent(moodSlider, new Event('input', { bubbles: true, composed: true }));
+    fireEvent.click(screen.getByText('下一步'));
+
+    // --- Step 2: burden only ---
+    expect(screen.getByText('2 / 3')).toBeDefined();
+    expect(screen.getByText('未选择')).toBeDefined();
+    expect(container.querySelector('md-slider[aria-label="活动负担评分"]')).not.toBeNull();
+    expect(container.querySelector('md-slider[aria-label="此刻心情评分"]')).toBeNull();
+    expect(container.querySelector('md-chip-set')).toBeNull();
+
+    // Back to Step 1 preserves mood_now = 7
+    fireEvent.click(screen.getByLabelText('上一步'));
+    expect(screen.getByText('1 / 3')).toBeDefined();
+    expect(screen.getByText('7')).toBeDefined();
+    expect(onCancel).toHaveBeenCalledTimes(1);
+
+    // Return to Step 2, select burden = 3, advance to Step 3
+    fireEvent.click(screen.getByText('下一步'));
+    const burdenSlider = container.querySelector('md-slider[aria-label="活动负担评分"]') as unknown as HTMLElement & { value: number };
+    expect(burdenSlider.style.opacity).toBe('0.55');
+    burdenSlider.value = 3;
+    fireEvent(burdenSlider, new Event('input', { bubbles: true, composed: true }));
+    expect(screen.getByText('3')).toBeDefined();
+    expect(burdenSlider.style.opacity).toBe('1');
+
+    fireEvent.click(screen.getByText('下一步'));
+
+    // --- Step 3: difficulty only ---
+    expect(screen.getByText('3 / 3')).toBeDefined();
+    expect(container.querySelector('md-slider')).toBeNull();
+    expect(container.querySelector('md-chip-set')).not.toBeNull();
     expect(container.querySelector('md-outlined-text-field[label="其他困难说明"]')).toBeNull();
 
     // Select a non-"没有" option, then "其他"
@@ -754,10 +808,12 @@ describe('TrialPostSessionSurveyScreen', () => {
     otherField.value = '网络偶尔慢';
     fireEvent(otherField, new Event('input', { bubbles: true, composed: true }));
 
-    // Interact with mood_now slider (0-10)
-    const moodSlider = container.querySelector('md-slider[aria-label="此刻心情评分"]') as unknown as { value: number } & Element;
-    moodSlider.value = 7;
-    fireEvent(moodSlider, new Event('input', { bubbles: true, composed: true }));
+    // Back to Step 2 preserves burden = 3, then forward preserves difficulty_other
+    fireEvent.click(screen.getByLabelText('上一步'));
+    expect(screen.getByText('2 / 3')).toBeDefined();
+    expect(screen.getByText('3')).toBeDefined();
+    fireEvent.click(screen.getByText('下一步'));
+    expect(screen.getByText('3 / 3')).toBeDefined();
 
     // Submit once
     const submitBtn = screen.getByText('提交并完成');
@@ -767,6 +823,7 @@ describe('TrialPostSessionSurveyScreen', () => {
     expect(submitSpy).toHaveBeenCalledTimes(1);
     expect(submitSpy).toHaveBeenCalledWith('DAY_2', 'post_session', {
       mood_now: 7,
+      burden: 3,
       difficulty: ['其他'],
       difficulty_other: '网络偶尔慢',
     });
@@ -776,7 +833,7 @@ describe('TrialPostSessionSurveyScreen', () => {
     submitSpy.mockRestore();
   });
 
-  it('allows skipping all optional items and submits empty answers object', async () => {
+  it('allows skipping all 3 optional steps and submits empty answers object', async () => {
     const onComplete = vi.fn();
     const submitSpy = vi.spyOn(intakeApi, 'submitTrialAssessment').mockResolvedValue({
       success: true,
@@ -794,6 +851,13 @@ describe('TrialPostSessionSurveyScreen', () => {
       </SnackbarProvider>
     );
 
+    expect(screen.getByText('1 / 3')).toBeDefined();
+    fireEvent.click(screen.getByText('下一步'));
+
+    expect(screen.getByText('2 / 3')).toBeDefined();
+    fireEvent.click(screen.getByText('下一步'));
+
+    expect(screen.getByText('3 / 3')).toBeDefined();
     fireEvent.click(screen.getByText('提交并完成'));
 
     expect(submitSpy).toHaveBeenCalledWith('DAY_4', 'post_session', {});

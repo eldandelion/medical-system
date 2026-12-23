@@ -27,6 +27,7 @@ import { TrialIntroScreen } from '../components/trial/TrialIntroScreen';
 import { TrialOnboardingWizard } from '../components/trial/TrialOnboardingWizard';
 import { TrialPostSessionSurveyScreen } from '../components/trial/TrialPostSessionFlow';
 import { TrialPostSessionRecoveryModal } from '../components/trial/TrialPostSessionRecoveryModal';
+import { createIdempotencyKey } from '../components/trial/trialSessionShared';
 import { useOptionalAuth } from '../contexts/AuthContext';
 import { useSnackbar } from '../contexts/SnackbarContext';
 import { QuestionnairePlayerPage } from './QuestionnairePlayerPage';
@@ -322,7 +323,9 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
 
   const handleLaunchSlot = (slot: TrialTimelinePracticeSlotDto) => {
     if (!slot.unlocked || startingSlotDay !== null) return;
-    if (slot.session?.state === 'ACTIVE' || slot.session?.state === 'SKIPPED') {
+    const isControlArm =
+      (slot.session?.trialArm ?? timeline?.trialArm ?? onboarding?.trialArm) === 'CONTROL';
+    if (!isControlArm && (slot.session?.state === 'ACTIVE' || slot.session?.state === 'SKIPPED')) {
       setActiveSession(slot.session);
       return;
     }
@@ -335,13 +338,30 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
 
     setStartingSlotDay(slot.dayNumber);
     try {
+      const isControlArm =
+        (slot.session?.trialArm ?? timeline?.trialArm ?? onboarding?.trialArm) === 'CONTROL';
+      if (isControlArm && (slot.session?.state === 'ACTIVE' || slot.session?.state === 'SKIPPED')) {
+        setIntroSlot(null);
+        setActiveSession(slot.session);
+        return;
+      }
+
       if (slot.session?.state === 'PAUSED') {
-        const resumed = await intakeApi.updateTrialSessionState(slot.session.id, {
-          action: 'RESUME',
-          activeSeconds: slot.session.activeSeconds,
-          technicalIssueSeconds: slot.session.technicalIssueSeconds,
-          clientEventAt: new Date().toISOString(),
-        });
+        const resumed = isControlArm
+          ? await intakeApi.recordReadingEvent(slot.session.id, {
+              eventId: createIdempotencyKey(),
+              eventType: 'RESUME',
+              visibleSec: slot.session.readingSession?.visibleSeconds ?? slot.session.activeSeconds,
+              pauseSec: slot.session.readingSession?.pauseSeconds ?? 0,
+              waitSec: slot.session.readingSession?.waitSeconds ?? slot.session.technicalIssueSeconds,
+              clientEventAt: new Date().toISOString(),
+            })
+          : await intakeApi.updateTrialSessionState(slot.session.id, {
+              action: 'RESUME',
+              activeSeconds: slot.session.activeSeconds,
+              technicalIssueSeconds: slot.session.technicalIssueSeconds,
+              clientEventAt: new Date().toISOString(),
+            });
         setIntroSlot(null);
         setActiveSession(resumed);
         void refreshData();

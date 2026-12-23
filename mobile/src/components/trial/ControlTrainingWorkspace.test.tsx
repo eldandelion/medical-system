@@ -112,12 +112,48 @@ describe('ControlTrainingWorkspace (Static Reading Reader)', () => {
     expect(screen.getByText('第 1 次阅读：认识社交焦虑')).toBeDefined();
     expect(screen.getByTestId('active-timer').textContent).toContain('00:00');
 
-    // Progress indicator
-    expect(screen.getByText('第 1 / 2 页（已读 1 / 2 页）')).toBeDefined();
+    // Progress indicator (without 已读 suffix)
+    expect(screen.getByText('第 1 / 2 页')).toBeDefined();
+    expect(screen.queryByText(/（已读/)).toBeNull();
     const progress = container.querySelector('md-linear-progress');
     expect(progress).not.toBeNull();
     expect(progress?.getAttribute('value')).toBe('1');
     expect(progress?.getAttribute('max')).toBe('2');
+
+    // Reading sheet has rounded-[28px] and overflow-hidden inside surface-container outer wrapper
+    const article = screen.getByRole('article', { name: '第 1 页内容' });
+    const scrollArea = article.parentElement?.parentElement;
+    const innerSheet = scrollArea?.parentElement;
+    const outerWrapper = innerSheet?.parentElement;
+    expect(innerSheet?.className).toContain('rounded-[28px]');
+    expect(innerSheet?.className).toContain('overflow-hidden');
+    expect(outerWrapper?.className).toContain('bg-[var(--md-sys-color-surface-container)]');
+
+    // Footer matches header surface-container background
+    const footer = container.querySelector('footer');
+    expect(footer?.className).toContain('bg-[var(--md-sys-color-surface-container)]');
+
+    // Removed actions: 提前结束 and 人工求助 are NOT rendered
+    expect(screen.queryByLabelText('提前结束')).toBeNull();
+    expect(screen.queryByLabelText('人工求助')).toBeNull();
+
+    // Pause button matches PracticeSessionHeader full-width pill styling
+    const pauseBtn = screen.getByLabelText('暂停') as HTMLElement;
+    expect(pauseBtn.tagName.toLowerCase()).toBe('md-filled-tonal-button');
+    expect(pauseBtn.className).toContain('w-full');
+    expect(pauseBtn.parentElement?.className).toContain('flex-1');
+    expect(pauseBtn.parentElement?.className).toContain('min-w-0');
+    expect(pauseBtn.style.getPropertyValue('--md-filled-tonal-button-container-shape')).toBe('9999px');
+    expect(pauseBtn.style.getPropertyValue('--md-filled-tonal-button-container-height')).toBe('36px');
+    expect(pauseBtn.style.getPropertyValue('--md-filled-tonal-button-container-color')).toBe(
+      'var(--md-sys-color-surface-container-high)'
+    );
+    expect(pauseBtn.style.getPropertyValue('--md-filled-tonal-button-label-text-color')).toBe(
+      'var(--md-sys-color-on-surface-variant)'
+    );
+    expect(pauseBtn.style.getPropertyValue('--md-filled-tonal-button-icon-color')).toBe(
+      'var(--md-sys-color-on-surface-variant)'
+    );
 
     // Notice banner
     expect(screen.getByText('本材料为科普阅读，不构成医疗诊断。')).toBeDefined();
@@ -145,20 +181,29 @@ describe('ControlTrainingWorkspace (Static Reading Reader)', () => {
     expect(completeBtn?.hasAttribute('disabled')).toBe(true);
   });
 
-  it('toggles font size between 标准 and 较大 and opens TrialHelpModal from 人工求助', async () => {
+  it('toggles font size using an md-icon-button and does not render 人工求助 or 提前结束', () => {
     vi.spyOn(intakeApi, 'recordReadingEvent').mockResolvedValue(readingSessionFixture);
-    renderWorkspace();
+    const { container } = renderWorkspace();
 
+    const heading = screen.getByText('第一章：什么是社交焦虑');
     const bodyParagraph = screen.getByText('这是第 1 页的正文内容。');
+    expect(heading.className).toContain('text-xl');
     expect(bodyParagraph.className).toContain('text-base');
 
-    const fontToggle = screen.getByText('标准');
+    const fontToggle = screen.getByLabelText('切换字号');
+    expect(fontToggle.tagName.toLowerCase()).toBe('md-icon-button');
+    expect(container.querySelector('md-text-button[aria-label="切换字号"]')).toBeNull();
+
     fireEvent.click(fontToggle);
-    expect(screen.getByText('较大')).toBeDefined();
+    expect(heading.className).toContain('text-2xl');
     expect(bodyParagraph.className).toContain('text-lg');
 
-    fireEvent.click(screen.getByLabelText('人工求助'));
-    expect(await screen.findByRole('dialog', { name: '人工求助' })).toBeDefined();
+    fireEvent.click(fontToggle);
+    expect(heading.className).toContain('text-xl');
+    expect(bodyParagraph.className).toContain('text-base');
+
+    expect(screen.queryByLabelText('人工求助')).toBeNull();
+    expect(screen.queryByLabelText('提前结束')).toBeNull();
   });
 
   it('deduplicates viewedPageNumbers, sends PAGE_VIEW events, and enables completion only when all pages viewed', async () => {
@@ -178,7 +223,8 @@ describe('ControlTrainingWorkspace (Static Reading Reader)', () => {
 
     await waitFor(() => {
       expect(screen.getByText('第二章：日常调适视角')).toBeDefined();
-      expect(screen.getByText('第 2 / 2 页（已读 2 / 2 页）')).toBeDefined();
+      expect(screen.getByText('第 2 / 2 页')).toBeDefined();
+      expect(screen.queryByText(/（已读/)).toBeNull();
     });
 
     expect(readingSpy).toHaveBeenCalledWith(
@@ -190,11 +236,12 @@ describe('ControlTrainingWorkspace (Static Reading Reader)', () => {
       })
     );
 
-    // Go back to page 1 -> viewed count stays deduplicated at 2 / 2
+    // Go back to page 1 -> completion button stays enabled because viewed pages are deduplicated
     fireEvent.click(screen.getByText('上一页'));
     await waitFor(() => {
       expect(screen.getByText('第一章：什么是社交焦虑')).toBeDefined();
-      expect(screen.getByText('第 1 / 2 页（已读 2 / 2 页）')).toBeDefined();
+      expect(screen.getByText('第 1 / 2 页')).toBeDefined();
+      expect(screen.queryByText(/（已读/)).toBeNull();
     });
 
     // Completion button is now enabled
@@ -258,10 +305,18 @@ describe('ControlTrainingWorkspace (Static Reading Reader)', () => {
     fireEvent.click(screen.getByText('继续'));
 
     await waitFor(() => {
-      expect(screen.getByText('活动后感受记录')).toBeDefined();
+      expect(screen.getByText('1 / 3')).toBeDefined();
     });
 
-    // Submit optional post-session survey
+    // Step through 3-step optional post-session survey
+    fireEvent.click(screen.getByText('下一步'));
+    await waitFor(() => {
+      expect(screen.getByText('2 / 3')).toBeDefined();
+    });
+    fireEvent.click(screen.getByText('下一步'));
+    await waitFor(() => {
+      expect(screen.getByText('3 / 3')).toBeDefined();
+    });
     fireEvent.click(screen.getByText('提交并完成'));
 
     await waitFor(() => {
@@ -334,7 +389,7 @@ describe('ControlTrainingWorkspace (Static Reading Reader)', () => {
     expect(completeCalls).toHaveLength(0);
   });
 
-  it('handles PAUSE/RESUME and EARLY_END confirmation dialog', async () => {
+  it('handles PAUSE/RESUME with PracticeSessionHeader pill styling and removes 提前结束 button', async () => {
     const onBack = vi.fn();
     const readingSpy = vi.spyOn(intakeApi, 'recordReadingEvent').mockImplementation(async (_id, payload) => {
       if (payload.eventType === 'PAUSE') {
@@ -343,13 +398,12 @@ describe('ControlTrainingWorkspace (Static Reading Reader)', () => {
       if (payload.eventType === 'RESUME') {
         return { ...readingSessionFixture, state: 'ACTIVE' };
       }
-      if (payload.eventType === 'EARLY_END') {
-        return { ...readingSessionFixture, state: 'ABANDONED' };
-      }
       return readingSessionFixture;
     });
 
     renderWorkspace(readingSessionFixture, onBack, true);
+
+    expect(screen.queryByLabelText('提前结束')).toBeNull();
 
     fireEvent.click(screen.getByLabelText('暂停'));
     await waitFor(() => {
@@ -360,24 +414,76 @@ describe('ControlTrainingWorkspace (Static Reading Reader)', () => {
       expect(screen.getByLabelText('继续')).toBeDefined();
     });
 
-    fireEvent.click(screen.getByLabelText('继续'));
+    const resumeBtn = screen.getByLabelText('继续') as HTMLElement;
+    expect(resumeBtn.tagName.toLowerCase()).toBe('md-filled-button');
+    expect(resumeBtn.className).toContain('w-full');
+    expect(resumeBtn.parentElement?.className).toContain('flex-1');
+    expect(resumeBtn.parentElement?.className).toContain('min-w-0');
+    expect(resumeBtn.style.getPropertyValue('--md-filled-button-container-shape')).toBe('9999px');
+    expect(resumeBtn.style.getPropertyValue('--md-filled-button-container-height')).toBe('36px');
+    expect(resumeBtn.style.getPropertyValue('--md-filled-button-container-color')).toBe(
+      'var(--md-sys-color-tertiary)'
+    );
+    expect(resumeBtn.style.getPropertyValue('--md-filled-button-label-text-color')).toBe(
+      'var(--md-sys-color-on-tertiary)'
+    );
+    expect(resumeBtn.style.getPropertyValue('--md-filled-button-icon-color')).toBe(
+      'var(--md-sys-color-on-tertiary)'
+    );
+    const playIcon = resumeBtn.querySelector('md-icon');
+    expect(playIcon?.className).toContain('filled');
+
+    fireEvent.click(resumeBtn);
     await waitFor(() => {
       expect(readingSpy).toHaveBeenCalledWith(
         501,
         expect.objectContaining({ eventType: 'RESUME' })
       );
     });
+  });
 
-    fireEvent.click(screen.getByLabelText('提前结束'));
-    const dialog = await screen.findByRole('alertdialog', { name: '提前结束本次阅读' });
-    fireEvent.click(within(dialog).getByText('确认结束'));
+  it('shows confirmation dialog before pausing and exiting when back arrow is clicked during an ACTIVE session', async () => {
+    const onBack = vi.fn();
+    const readingSpy = vi.spyOn(intakeApi, 'recordReadingEvent').mockResolvedValue({
+      ...readingSessionFixture,
+      state: 'PAUSED',
+    });
 
+    renderWorkspace(readingSessionFixture, onBack);
+
+    fireEvent.click(screen.getByLabelText('返回'));
+    expect(screen.getByText('暂离本次阅读？')).toBeDefined();
+    expect(onBack).not.toHaveBeenCalled();
+    expect(readingSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText('暂停并返回'));
     await waitFor(() => {
       expect(readingSpy).toHaveBeenCalledWith(
         501,
-        expect.objectContaining({ eventType: 'EARLY_END' })
+        expect.objectContaining({ eventType: 'PAUSE' })
       );
-      expect(screen.getByText('本次阅读已提前结束')).toBeDefined();
+      expect(onBack).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('opens reading material instead of jumping to completion screen when reopening a COMPLETED session', () => {
+    const onBack = vi.fn();
+    const completedSession: TrialPracticeSessionDto = {
+      ...readingSessionFixture,
+      state: 'COMPLETED',
+      readingSession: {
+        ...readingSessionFixture.readingSession!,
+        viewedPages: [1, 2],
+        readingConfirmed: true,
+      },
+    };
+
+    renderWorkspace(completedSession, onBack);
+
+    expect(screen.getByText('第一章：什么是社交焦虑')).toBeDefined();
+    expect(screen.queryByText('本次阅读已完成')).toBeNull();
+    expect(screen.getByLabelText('暂停').hasAttribute('disabled')).toBe(true);
+    fireEvent.click(screen.getByText('返回训练中心'));
+    expect(onBack).toHaveBeenCalledTimes(1);
   });
 });

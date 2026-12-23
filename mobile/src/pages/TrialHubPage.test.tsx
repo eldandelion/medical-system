@@ -15,6 +15,7 @@ vi.mock('../api/intakeApi', () => ({
     getOnboardingStatus: vi.fn(),
     startTrialSession: vi.fn(),
     updateTrialSessionState: vi.fn(),
+    recordReadingEvent: vi.fn(),
   },
 }));
 
@@ -934,6 +935,140 @@ describe('TrialHubPage', () => {
     await vi.waitFor(() => {
       expect(screen.queryByLabelText('本次练习主题')).toBeNull();
     });
+  });
+
+  it('uses recordReadingEvent RESUME instead of updateTrialSessionState for a PAUSED CONTROL session', async () => {
+    const pausedReadingSession = {
+      id: 77,
+      studyCode: 'STUDY-001',
+      trialArm: 'CONTROL' as const,
+      trialDay: 2,
+      practiceNumber: 1,
+      sessionDate: '2026-12-16',
+      scenarioTitle: '静态阅读材料 1',
+      state: 'PAUSED' as const,
+      transcript: [],
+      coachingHistory: [],
+      repracticeCount: 0,
+      activeSeconds: 90,
+      technicalIssueSeconds: 0,
+      hadTechnicalIssue: false,
+      readingSession: {
+        taskCode: 'reading_1',
+        materialVersion: 'v1',
+        pageNumbers: [1, 2],
+        viewedPages: [1],
+        visibleSeconds: 90,
+        pauseSeconds: 12,
+        waitSeconds: 0,
+        readingConfirmed: false,
+        pages: [],
+      },
+      createdAt: '2026-12-16T09:00:00',
+      updatedAt: '2026-12-16T09:05:00',
+    };
+    const resumedReadingSession = { ...pausedReadingSession, state: 'ACTIVE' as const };
+
+    (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...randomizedTimeline,
+      trialArm: 'CONTROL',
+      practiceSlots: [
+        {
+          ...randomizedTimeline.practiceSlots[0],
+          scenarioTitle: '静态阅读材料 1',
+          session: pausedReadingSession,
+        },
+        randomizedTimeline.practiceSlots[1],
+      ],
+    });
+    (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...pendingOnboarding,
+      trialArm: 'CONTROL',
+    });
+    (intakeApi.recordReadingEvent as ReturnType<typeof vi.fn>).mockResolvedValue(
+      resumedReadingSession
+    );
+
+    render(<TrialHubPage />);
+
+    const card = (await screen.findByText('第 2 天 · 静态阅读材料 1')).closest(
+      '[data-trial-day]'
+    ) as HTMLElement;
+    const resumeCardBtn = within(card)
+      .getByText('继续阅读')
+      .closest('md-filled-tonal-button') as HTMLElement;
+    fireEvent.click(resumeCardBtn);
+
+    await screen.findByText('练习前说明');
+    const introFooterBtn = screen
+      .getAllByText('继续练习')
+      .map((el) => el.closest('md-filled-button'))
+      .find((btn) => btn && !card.contains(btn)) as HTMLElement;
+    fireEvent.click(introFooterBtn);
+
+    await vi.waitFor(() => {
+      expect(intakeApi.recordReadingEvent).toHaveBeenCalledWith(
+        77,
+        expect.objectContaining({
+          eventType: 'RESUME',
+          visibleSec: 90,
+          pauseSec: 12,
+          waitSec: 0,
+        })
+      );
+    });
+    expect(intakeApi.updateTrialSessionState).not.toHaveBeenCalled();
+  });
+
+  it('always opens TrialIntroScreen first for an ACTIVE CONTROL reading session', async () => {
+    const activeReadingSession = {
+      id: 88,
+      studyCode: 'STUDY-001',
+      trialArm: 'CONTROL' as const,
+      trialDay: 2,
+      practiceNumber: 1,
+      sessionDate: '2026-12-16',
+      scenarioTitle: '静态阅读材料 1',
+      state: 'ACTIVE' as const,
+      transcript: [],
+      coachingHistory: [],
+      repracticeCount: 0,
+      activeSeconds: 30,
+      technicalIssueSeconds: 0,
+      hadTechnicalIssue: false,
+      createdAt: '2026-12-16T09:00:00',
+      updatedAt: '2026-12-16T09:05:00',
+    };
+
+    (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...randomizedTimeline,
+      trialArm: 'CONTROL',
+      practiceSlots: [
+        {
+          ...randomizedTimeline.practiceSlots[0],
+          scenarioTitle: '静态阅读材料 1',
+          session: activeReadingSession,
+        },
+        randomizedTimeline.practiceSlots[1],
+      ],
+    });
+    (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...pendingOnboarding,
+      trialArm: 'CONTROL',
+    });
+
+    render(<TrialHubPage />);
+
+    const card = (await screen.findByText('第 2 天 · 静态阅读材料 1')).closest(
+      '[data-trial-day]'
+    ) as HTMLElement;
+    const continueBtn = within(card)
+      .getByText('继续阅读')
+      .closest('md-filled-tonal-button') as HTMLElement;
+    fireEvent.click(continueBtn);
+
+    expect(await screen.findByText('练习前说明')).toBeDefined();
+    expect(screen.queryByTestId('training-workspace')).toBeNull();
   });
 
   it('bypasses TrialIntroScreen when launching an ACTIVE slot', async () => {

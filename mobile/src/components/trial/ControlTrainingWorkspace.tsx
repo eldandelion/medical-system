@@ -12,7 +12,6 @@ import {
 } from '../../api/intakeApi';
 import { useSnackbar } from '../../contexts/SnackbarContext';
 import { OutlinedButton, PrimaryButton } from '../common/Buttons';
-import { TrialHelpModal } from './TrialHelpModal';
 import {
   TrialPostSessionSurveyScreen,
   TrialSuccessScreen,
@@ -43,15 +42,10 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
   const { showSnackbar } = useSnackbar();
   const [session, setSession] = useState<TrialPracticeSessionDto>(initialSession);
   const [largeFont, setLargeFont] = useState(false);
-  const [helpModalOpen, setHelpModalOpen] = useState(false);
   const [confirmCompleteOpen, setConfirmCompleteOpen] = useState(false);
-  const [confirmEarlyEndOpen, setConfirmEarlyEndOpen] = useState(false);
+  const [confirmPauseBackOpen, setConfirmPauseBackOpen] = useState(false);
   const [stateUpdating, setStateUpdating] = useState(false);
-  const [phase, setPhase] = useState<ReaderPhase>(
-    initialSession.state === 'COMPLETED' || initialSession.state === 'ABANDONED'
-      ? 'success'
-      : 'reading'
-  );
+  const [phase, setPhase] = useState<ReaderPhase>('reading');
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   const reading = session.readingSession ?? null;
@@ -113,6 +107,10 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
   const isActive = session.state === 'ACTIVE';
   const isPaused = session.state === 'PAUSED';
   const isEarlyEnded = session.state === 'ABANDONED';
+  const isEnded =
+    session.state === 'COMPLETED' ||
+    session.state === 'ABANDONED' ||
+    session.state === 'SKIPPED';
 
   const handlePrevPage = () => {
     if (activePageIndex <= 0) return;
@@ -133,7 +131,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
   };
 
   const handleTogglePause = async () => {
-    if (stateUpdating) return;
+    if (stateUpdating || isEnded) return;
     setStateUpdating(true);
     try {
       const eventType = isPaused ? 'RESUME' : 'PAUSE';
@@ -177,30 +175,16 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
     }
   };
 
-  const handleConfirmEarlyEnd = async () => {
-    if (stateUpdating) return;
-    setConfirmEarlyEndOpen(false);
-    setStateUpdating(true);
-    try {
-      const updated = await sendOrQueueEvent('EARLY_END');
-      if (updated) {
-        applySessionUpdate(updated);
-      } else {
-        applySessionUpdate({
-          ...session,
-          state: 'ABANDONED',
-        });
-      }
-      setPhase('success');
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : '结束阅读失败，请稍后重试';
-      showSnackbar({ message, variant: 'error', icon: 'error' });
-    } finally {
-      setStateUpdating(false);
+  const handleBackClick = () => {
+    if (isActive) {
+      setConfirmPauseBackOpen(true);
+      return;
     }
+    onBack();
   };
 
-  const handleBackClick = () => {
+  const handleConfirmPauseAndBack = () => {
+    setConfirmPauseBackOpen(false);
     if (isActive && typeof intakeApi.recordReadingEvent === 'function') {
       void sendOrQueueEvent('PAUSE').catch(() => {
         // Best-effort pause when leaving
@@ -252,52 +236,64 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
-                  <md-text-button
+                  <md-icon-button
                     aria-label="切换字号"
+                    aria-pressed={largeFont}
+                    title={largeFont ? '切换为标准字号' : '切换为较大字号'}
                     onClick={() => setLargeFont((prev) => !prev)}
                   >
-                    {largeFont ? '较大' : '标准'}
-                  </md-text-button>
-                  <md-icon-button
-                    aria-label="人工求助"
-                    title="人工求助"
-                    onClick={() => setHelpModalOpen(true)}
-                  >
-                    <md-icon>support_agent</md-icon>
+                    <md-icon>{largeFont ? 'text_decrease' : 'text_increase'}</md-icon>
                   </md-icon-button>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <md-outlined-button
-                  aria-label="提前结束"
-                  disabled={stateUpdating}
-                  onClick={() => setConfirmEarlyEndOpen(true)}
-                  style={{ '--md-outlined-button-container-height': '36px' } as React.CSSProperties}
-                >
-                  提前结束
-                </md-outlined-button>
-                {isPaused ? (
-                  <md-filled-button
-                    aria-label="继续"
-                    disabled={stateUpdating}
-                    onClick={() => void handleTogglePause()}
-                    style={{ '--md-filled-button-container-height': '36px' } as React.CSSProperties}
-                  >
-                    <md-icon slot="icon">play_arrow</md-icon>
-                    继续
-                  </md-filled-button>
-                ) : (
-                  <md-filled-tonal-button
-                    aria-label="暂停"
-                    disabled={stateUpdating}
-                    onClick={() => void handleTogglePause()}
-                    style={{ '--md-filled-tonal-button-container-height': '36px' } as React.CSSProperties}
-                  >
-                    <md-icon slot="icon">pause</md-icon>
-                    暂停
-                  </md-filled-tonal-button>
-                )}
+              <div className="flex items-center gap-2.5">
+                <div className="flex-1 min-w-0">
+                  {isPaused ? (
+                    <md-filled-button
+                      aria-label="继续"
+                      title="继续"
+                      disabled={stateUpdating || isEnded}
+                      onClick={() => void handleTogglePause()}
+                      className="w-full"
+                      style={
+                        {
+                          '--md-filled-button-container-shape': '9999px',
+                          '--md-filled-button-container-height': '36px',
+                          '--md-filled-button-container-color': 'var(--md-sys-color-tertiary)',
+                          '--md-filled-button-label-text-color': 'var(--md-sys-color-on-tertiary)',
+                          '--md-filled-button-icon-color': 'var(--md-sys-color-on-tertiary)',
+                        } as React.CSSProperties
+                      }
+                    >
+                      <md-icon slot="icon" className="filled">play_arrow</md-icon>
+                      继续
+                    </md-filled-button>
+                  ) : (
+                    <md-filled-tonal-button
+                      aria-label="暂停"
+                      title="暂停"
+                      disabled={stateUpdating || isEnded}
+                      onClick={() => void handleTogglePause()}
+                      className="w-full"
+                      style={
+                        {
+                          '--md-filled-tonal-button-container-shape': '9999px',
+                          '--md-filled-tonal-button-container-height': '36px',
+                          '--md-filled-tonal-button-container-color':
+                            'var(--md-sys-color-surface-container-high)',
+                          '--md-filled-tonal-button-label-text-color':
+                            'var(--md-sys-color-on-surface-variant)',
+                          '--md-filled-tonal-button-icon-color':
+                            'var(--md-sys-color-on-surface-variant)',
+                        } as React.CSSProperties
+                      }
+                    >
+                      <md-icon slot="icon">pause</md-icon>
+                      暂停
+                    </md-filled-tonal-button>
+                  )}
+                </div>
                 <span
                   data-testid="active-timer"
                   className="ml-auto shrink-0 inline-flex items-center gap-1.5 font-mono font-semibold text-sm text-[var(--md-sys-color-on-surface-variant)]"
@@ -309,66 +305,70 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
             </div>
           </header>
 
-          <div
-            ref={scrollContainerRef}
-            className="flex-1 min-h-0 overflow-y-auto px-5 py-5 pb-12"
-          >
-            <div className="max-w-2xl mx-auto space-y-5">
-              {(reading?.displayNotice || reading?.instructions) && (
-                <section
-                  aria-label="阅读说明"
-                  className="rounded-2xl p-4 bg-[var(--md-sys-color-secondary-container)]/40 text-[var(--md-sys-color-on-surface)] space-y-1.5"
-                >
-                  {reading.displayNotice && (
-                    <p className="text-xs font-medium leading-relaxed">
-                      {reading.displayNotice}
-                    </p>
+          <div className="relative flex-1 min-h-0 flex flex-col bg-[var(--md-sys-color-surface-container)]">
+            <div className="relative flex-1 min-h-0 flex flex-col bg-[var(--md-sys-color-surface)] rounded-[28px] overflow-hidden">
+              <div
+                ref={scrollContainerRef}
+                className="flex-1 min-h-0 overflow-y-auto px-5 py-5 pb-12"
+              >
+                <div className="max-w-2xl mx-auto space-y-5">
+                  {(reading?.displayNotice || reading?.instructions) && (
+                    <section
+                      aria-label="阅读说明"
+                      className="rounded-2xl p-4 bg-[var(--md-sys-color-secondary-container)]/40 text-[var(--md-sys-color-on-surface)] space-y-1.5"
+                    >
+                      {reading.displayNotice && (
+                        <p className="text-xs font-medium leading-relaxed">
+                          {reading.displayNotice}
+                        </p>
+                      )}
+                      {reading.instructions && (
+                        <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+                          {reading.instructions}
+                        </p>
+                      )}
+                    </section>
                   )}
-                  {reading.instructions && (
-                    <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
-                      {reading.instructions}
-                    </p>
-                  )}
-                </section>
-              )}
 
-              {activePage ? (
-                <article
-                  aria-label={`第 ${activePage.pageNumber} 页内容`}
-                  className="space-y-4"
-                >
-                  {activePage.blocks.map((block, idx) =>
-                    block.type === 'heading' ? (
-                      <h3
-                        key={`${activePage.pageNumber}-h-${idx}`}
-                        className={`${
-                          largeFont ? 'text-2xl' : 'text-xl'
-                        } font-bold leading-snug text-[var(--md-sys-color-on-surface)]`}
-                      >
-                        {block.text}
-                      </h3>
-                    ) : (
-                      <p
-                        key={`${activePage.pageNumber}-p-${idx}`}
-                        className={`${
-                          largeFont ? 'text-lg leading-loose' : 'text-base leading-relaxed'
-                        } text-[var(--md-sys-color-on-surface)]`}
-                      >
-                        {block.text}
-                      </p>
-                    )
+                  {activePage ? (
+                    <article
+                      aria-label={`第 ${activePage.pageNumber} 页内容`}
+                      className="space-y-4"
+                    >
+                      {activePage.blocks.map((block, idx) =>
+                        block.type === 'heading' ? (
+                          <h3
+                            key={`${activePage.pageNumber}-h-${idx}`}
+                            className={`${
+                              largeFont ? 'text-2xl' : 'text-xl'
+                            } font-bold leading-snug text-[var(--md-sys-color-on-surface)]`}
+                          >
+                            {block.text}
+                          </h3>
+                        ) : (
+                          <p
+                            key={`${activePage.pageNumber}-p-${idx}`}
+                            className={`${
+                              largeFont ? 'text-lg leading-loose' : 'text-base leading-relaxed'
+                            } text-[var(--md-sys-color-on-surface)]`}
+                          >
+                            {block.text}
+                          </p>
+                        )
+                      )}
+                    </article>
+                  ) : (
+                    <div className="py-12 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
+                      暂无可显示的阅读内容
+                    </div>
                   )}
-                </article>
-              ) : (
-                <div className="py-12 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">
-                  暂无可显示的阅读内容
                 </div>
-              )}
+              </div>
             </div>
           </div>
 
           <footer
-            className="shrink-0 bg-[var(--md-sys-color-surface-container-low)] px-4 pt-3 space-y-2.5"
+            className="shrink-0 bg-[var(--md-sys-color-surface-container)] px-4 pt-3 space-y-2.5"
             style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 14px)' }}
           >
             <div className="max-w-2xl mx-auto space-y-2.5">
@@ -381,7 +381,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
                   onClick={handlePrevPage}
                 />
                 <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] text-center">
-                  第 {activePageIndex + 1} / {totalPages} 页（已读 {viewedAssignedCount} / {totalPages} 页）
+                  第 {activePageIndex + 1} / {totalPages} 页
                 </span>
                 <OutlinedButton
                   label="下一页"
@@ -393,21 +393,38 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
                 />
               </div>
 
-              <PrimaryButton
-                label="我已读完本次材料"
-                icon="task_alt"
-                className="w-full h-12 min-h-[48px] rounded-full text-sm font-semibold"
-                disabled={!allPagesViewed || stateUpdating}
-                onClick={() => setConfirmCompleteOpen(true)}
-              />
+              {isEnded ? (
+                <PrimaryButton
+                  label="返回训练中心"
+                  icon="arrow_back"
+                  className="w-full h-12 min-h-[48px] rounded-full text-sm font-semibold"
+                  onClick={onBack}
+                />
+              ) : (
+                <PrimaryButton
+                  label="我已读完本次材料"
+                  icon="task_alt"
+                  className="w-full h-12 min-h-[48px] rounded-full text-sm font-semibold"
+                  disabled={!allPagesViewed || stateUpdating}
+                  onClick={() => setConfirmCompleteOpen(true)}
+                />
+              )}
             </div>
           </footer>
 
-          <TrialHelpModal
-            open={helpModalOpen}
-            trialDay={session.trialDay}
-            sessionId={session.id}
-            onClose={() => setHelpModalOpen(false)}
+          <ConfirmAlertDialog
+            open={confirmPauseBackOpen}
+            ariaLabel="暂离本次阅读"
+            title="暂离本次阅读？"
+            icon="pause_circle"
+            iconClassName="text-[var(--md-sys-color-primary)]"
+            description="返回后本次阅读将自动暂停，已阅读的页码和计时会保留。之后可点击“继续阅读”恢复。"
+            confirmLabel="暂停并返回"
+            confirmIcon="pause"
+            confirmVariant="secondary"
+            disabled={stateUpdating}
+            onCancel={() => setConfirmPauseBackOpen(false)}
+            onConfirm={handleConfirmPauseAndBack}
           />
 
           <ConfirmAlertDialog
@@ -421,21 +438,6 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
             disabled={stateUpdating}
             onCancel={() => setConfirmCompleteOpen(false)}
             onConfirm={() => void handleConfirmComplete()}
-          />
-
-          <ConfirmAlertDialog
-            open={confirmEarlyEndOpen}
-            ariaLabel="提前结束本次阅读"
-            title="提前结束本次阅读？"
-            icon="stop_circle"
-            iconClassName="text-[var(--md-sys-color-error)]"
-            description="提前结束后，已阅读的页码与计时会保留，并可填写活动后感受记录。"
-            confirmLabel="确认结束"
-            confirmIcon="stop_circle"
-            confirmVariant="destructive"
-            disabled={stateUpdating}
-            onCancel={() => setConfirmEarlyEndOpen(false)}
-            onConfirm={() => void handleConfirmEarlyEnd()}
           />
         </>
       )}
