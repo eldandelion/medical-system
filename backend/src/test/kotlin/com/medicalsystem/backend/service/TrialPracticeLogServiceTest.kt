@@ -4,6 +4,7 @@ import com.medicalsystem.backend.dto.PracticeLogBulkIngestRequest
 import com.medicalsystem.backend.dto.PracticeLogIngestRequest
 import com.medicalsystem.backend.dto.SupportContactLogRequest
 import com.medicalsystem.backend.entity.PracticeLogSource
+import com.medicalsystem.backend.entity.PracticeSessionLogEntity
 import com.medicalsystem.backend.entity.ResearchSubjectEntity
 import com.medicalsystem.backend.entity.SupportCategory
 import com.medicalsystem.backend.exception.NotFoundException
@@ -13,6 +14,7 @@ import com.medicalsystem.backend.repository.ResearchSubjectRepository
 import com.medicalsystem.backend.repository.SupportContactLogJpaRepository
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -376,9 +378,33 @@ class TrialPracticeLogServiceTest {
         assertEquals(0L, rows[0].totalActiveMinutes)
         assertEquals(15L, rows[0].totalSupportMinutes)
         assertEquals(0L, rows[0].totalIssueSeconds)
-        assertEquals(0L, rows[0].totalEffectiveTurns)
-        assertEquals(0L, rows[0].totalRepracticeCount)
+        assertNull(rows[0].totalEffectiveTurns)
+        assertNull(rows[0].totalRepracticeCount)
         assertEquals(false, rows[0].flags["hadTechnicalIssue"])
         assertEquals(true, rows[0].flags["extraSupportLogged"])
+    }
+
+    @Test
+    fun `trial progress preserves null turns and repractice for control reading logs`() {
+        practiceLogRepository.save(
+            PracticeSessionLogEntity(
+                studyCode = "STU-002",
+                sessionDate = day1,
+                practiceNumber = 1,
+                activeSeconds = 300,
+                effectiveTurns = null,
+                repracticeCount = null,
+                hadTechnicalIssue = false,
+                issueSeconds = 0,
+                source = PracticeLogSource.READING
+            )
+        )
+
+        val rows = service.trialProgress().associateBy { it.studyCode }
+        val row = rows.getValue("STU-002")
+        assertEquals(1L, row.practicesCompleted)
+        assertEquals(5L, row.totalActiveMinutes)
+        assertNull(row.totalEffectiveTurns)
+        assertNull(row.totalRepracticeCount)
     }
 }

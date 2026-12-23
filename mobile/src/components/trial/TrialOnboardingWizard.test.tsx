@@ -210,7 +210,7 @@ describe('TrialOnboardingWizard', () => {
       expect(screen.getByText('感谢您的参与与认真作答')).toBeDefined();
     });
     expect(screen.getByText('校园心理健康支持资源')).toBeDefined();
-    expect(screen.queryByText('第三步：完成基线两项问卷')).toBeNull();
+    expect(screen.queryByText('第三步：完成基线三项问卷')).toBeNull();
   });
 
   it('advances from Step 2 (>=38) -> Step 3 -> Step 4 BehavioralTaskPlayer -> Step 5 Randomization Reveal', async () => {
@@ -225,6 +225,7 @@ describe('TrialOnboardingWizard', () => {
     vi.spyOn(intakeApi, 'getScaleDetail').mockImplementation(async (code) => {
       if (code === 'lsas_sr') return makeScaleDetail('lsas_sr', 'LSAS-SR 社交焦虑量表', 'lsas_1');
       if (code === 'comm_self_efficacy') return makeScaleDetail('comm_self_efficacy', '沟通自我效能量表', 'cse_1');
+      if (code === 'bfne_12') return makeScaleDetail('bfne_12', 'BFNE-12 简版负面评价恐惧量表', 'bfne_1');
       return makeScaleDetail('trial_baseline_covariates', '基线协变量问卷', 'cov_1');
     });
 
@@ -240,6 +241,7 @@ describe('TrialOnboardingWizard', () => {
       status: 'BASELINE_PENDING',
       lsasTotalScore: 54,
       meetsLsasThreshold: true,
+      bfne12Completed: true,
       baselineCovariatesCompleted: true,
       day1BehavioralTaskCompleted: true,
       eligibleForRandomization: true,
@@ -311,14 +313,14 @@ describe('TrialOnboardingWizard', () => {
     // Step 2: LSAS-SR opens directly without intermediate step card
     await completeScaleInPlayer('经常');
 
-    // Step 3: Baseline covariates & comm_self_efficacy
+    // Step 3: Baseline covariates, BFNE-12 & comm_self_efficacy
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: '完成基线两项问卷' })).toBeDefined();
+      expect(screen.getByRole('heading', { name: '完成基线三项问卷' })).toBeDefined();
     });
     expect(screen.getByText('步骤 3 / 5')).toBeDefined();
-    expect(screen.queryByText('第三步：完成基线两项问卷')).toBeNull();
+    expect(screen.queryByText('第三步：完成基线三项问卷')).toBeNull();
 
-    const baselineHeading = screen.getByRole('heading', { name: '完成基线两项问卷' });
+    const baselineHeading = screen.getByRole('heading', { name: '完成基线三项问卷' });
     expect(baselineHeading.className).toContain('text-3xl');
     expect(baselineHeading.className).toContain('font-normal');
     expect(baselineHeading.className).toContain('font-[family-name:var(--md-ref-typeface-brand)]');
@@ -332,29 +334,35 @@ describe('TrialOnboardingWizard', () => {
     expect(baselineLayout?.className).toContain('justify-between');
 
     const baselineRows = baselineLayout!.querySelectorAll('.grouped-info-row');
-    expect(baselineRows.length).toBe(2);
+    expect(baselineRows.length).toBe(3);
     expect(baselineRows[0].textContent).toContain('沟通自我效能量表');
-    expect(baselineRows[1].textContent).toContain('基线协变量问卷');
+    expect(baselineRows[1].textContent).toContain('BFNE-12 简版负面评价恐惧量表');
+    expect(baselineRows[2].textContent).toContain('基线协变量问卷');
 
     const fillButtons = screen.getAllByText('开始填写');
-    expect(fillButtons.length).toBe(2);
+    expect(fillButtons.length).toBe(3);
     const firstBtnEl = fillButtons[0].closest('md-filled-button') as HTMLElement;
     const secondBtnEl = fillButtons[1].closest('md-filled-button') as HTMLElement;
+    const thirdBtnEl = fillButtons[2].closest('md-filled-button') as HTMLElement;
     expect(firstBtnEl).not.toBeNull();
     expect(secondBtnEl).not.toBeNull();
+    expect(thirdBtnEl).not.toBeNull();
     expect(firstBtnEl.hasAttribute('disabled')).toBe(false);
     expect(secondBtnEl.hasAttribute('disabled')).toBe(true);
+    expect(thirdBtnEl.hasAttribute('disabled')).toBe(true);
 
+    // Complete 1st scale: comm_self_efficacy
     fireEvent.click(fillButtons[0]);
     await completeScaleInPlayer('经常');
 
-    const completedButtonsAfterFirst = screen.getAllByText('已完成');
-    const firstCompletedBtnEl = completedButtonsAfterFirst
-      .map((el) => el.closest('md-outlined-button'))
-      .find((el) => el !== null);
-    expect(firstCompletedBtnEl).toBeDefined();
-    expect(firstCompletedBtnEl?.hasAttribute('disabled')).toBe(true);
+    // Complete 2nd scale: bfne_12
+    const afterFirstFillBtns = await screen.findAllByText('开始填写');
+    expect(afterFirstFillBtns[0].closest('md-filled-button')?.hasAttribute('disabled')).toBe(false);
+    expect(afterFirstFillBtns[1].closest('md-filled-button')?.hasAttribute('disabled')).toBe(true);
+    fireEvent.click(afterFirstFillBtns[0]);
+    await completeScaleInPlayer('经常');
 
+    // Complete 3rd scale: trial_baseline_covariates
     const remainingFillBtn = await screen.findByText('开始填写');
     const remainingBtnEl = remainingFillBtn.closest('md-filled-button') as HTMLElement;
     expect(remainingBtnEl).not.toBeNull();
@@ -365,9 +373,10 @@ describe('TrialOnboardingWizard', () => {
     const completedOutlinedButtons = Array.from(
       baselineLayout!.querySelectorAll('md-outlined-button')
     );
-    expect(completedOutlinedButtons.length).toBe(2);
+    expect(completedOutlinedButtons.length).toBe(3);
     expect(completedOutlinedButtons[0].hasAttribute('disabled')).toBe(true);
     expect(completedOutlinedButtons[1].hasAttribute('disabled')).toBe(true);
+    expect(completedOutlinedButtons[2].hasAttribute('disabled')).toBe(true);
 
     await waitFor(() => {
       const nextBtn = screen.getByText('下一步：Day 1 行为任务').closest('md-filled-button');
@@ -454,7 +463,7 @@ describe('TrialOnboardingWizard', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: '完成基线两项问卷' })).toBeDefined();
+      expect(screen.getByRole('heading', { name: '完成基线三项问卷' })).toBeDefined();
     });
     expect(screen.getByText('步骤 2 / 4')).toBeDefined();
     const progress = document.querySelector('md-linear-progress');
@@ -489,7 +498,7 @@ describe('TrialOnboardingWizard', () => {
       expect(continueBtn).not.toBeNull();
       expect(continueBtn?.hasAttribute('disabled')).toBe(false);
 
-      const secondStartBtn = screen.getByText('开始填写').closest('md-filled-button');
+      const secondStartBtn = screen.getAllByText('开始填写')[0].closest('md-filled-button');
       expect(secondStartBtn).not.toBeNull();
       expect(secondStartBtn?.hasAttribute('disabled')).toBe(true);
     } finally {
@@ -512,11 +521,11 @@ describe('TrialOnboardingWizard', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: '完成基线两项问卷' })).toBeDefined();
+      expect(screen.getByRole('heading', { name: '完成基线三项问卷' })).toBeDefined();
     });
 
     const baselineLayout = screen
-      .getByRole('heading', { name: '完成基线两项问卷' })
+      .getByRole('heading', { name: '完成基线三项问卷' })
       .closest('[data-testid="baseline-step-layout"]') as HTMLElement;
     const outlinedButtons = baselineLayout.querySelectorAll('md-outlined-button');
     const filledButtons = baselineLayout.querySelectorAll('md-filled-button');
@@ -525,20 +534,22 @@ describe('TrialOnboardingWizard', () => {
     expect(outlinedButtons[0].hasAttribute('disabled')).toBe(true);
     expect(outlinedButtons[0].textContent).toContain('已完成');
 
-    // First filled button is the unlocked second task; second filled button is the footer CTA (still disabled)
-    expect(filledButtons.length).toBe(2);
+    // First filled button is the unlocked second task (bfne_12); second is locked third task; third is disabled footer CTA
+    expect(filledButtons.length).toBe(3);
     expect(filledButtons[0].textContent).toContain('开始填写');
     expect(filledButtons[0].hasAttribute('disabled')).toBe(false);
-    expect(filledButtons[1].textContent).toContain('下一步：Day 1 行为任务');
+    expect(filledButtons[1].textContent).toContain('开始填写');
     expect(filledButtons[1].hasAttribute('disabled')).toBe(true);
+    expect(filledButtons[2].textContent).toContain('下一步：Day 1 行为任务');
+    expect(filledButtons[2].hasAttribute('disabled')).toBe(true);
   });
 
   it('shows 继续 when cloud draft exists for a task even without localStorage draft', async () => {
     vi.spyOn(intakeApi, 'getDraft').mockImplementation(async (code) => {
-      if (code === 'trial_baseline_covariates') {
+      if (code === 'bfne_12') {
         return {
           scaleCode: code,
-          answers: { cov_1: 1 },
+          answers: { bfne_1: 1 },
           updatedAt: Date.now(),
         };
       }
@@ -552,6 +563,7 @@ describe('TrialOnboardingWizard', () => {
         lsasTotalScore: 54,
         meetsLsasThreshold: true,
         commSelfEfficacyCompleted: true,
+        bfne12Completed: false,
         baselineCovariatesCompleted: false,
         day1BehavioralTaskCompleted: false,
         eligibleForRandomization: false,
@@ -592,6 +604,55 @@ describe('TrialOnboardingWizard', () => {
     await waitFor(() => {
       expect(screen.queryByLabelText('返回测评列表')).toBeNull();
     });
+  });
+
+  it('shows 下一步：随机分组揭晓 immediately without auto-advancing when Day 1 behavioral task is already submitted despite stale flag', async () => {
+    const getStatusSpy = vi.spyOn(intakeApi, 'getOnboardingStatus');
+    vi.spyOn(intakeApi, 'getBehavioralTaskDefinition').mockResolvedValue({
+      timepoint: 'BASELINE',
+      dayNumber: 1,
+      scenarioCode: 'SCENE_BASELINE_V1',
+      title: '社团招新现场主动沟通',
+      prompt: '模拟社团招新现场，请主动开口完成 2 轮简短互动。',
+      turn1FixedNpcReply: '听起来不错，你平时最想参与哪类活动？',
+      turn2ClosingNpcReply: '谢谢你的分享，期待后续一起合作！',
+      rubric: {
+        totalMax: 4,
+        criteria: [],
+      },
+      submitted: true,
+      submission: {
+        taskId: 77,
+        blindToken: 'BLIND-077',
+        timepoint: 'BASELINE',
+        scenarioCode: 'SCENE_BASELINE_V1',
+        turn1UserText: '第一轮已提交',
+        turn1NpcReply: '听起来不错，你平时最想参与哪类活动？',
+        turn2UserText: '第二轮已提交',
+        turn2NpcReply: '谢谢你的分享，期待后续一起合作！',
+        status: 'SUBMITTED',
+        submittedAt: '2026-12-21T10:00:00Z',
+      },
+    });
+
+    renderWizard({
+      initialStatus: {
+        status: 'BASELINE_PENDING',
+        consentAccepted: true,
+        lsasTotalScore: 54,
+        meetsLsasThreshold: true,
+        commSelfEfficacyCompleted: true,
+        baselineCovariatesCompleted: true,
+        day1BehavioralTaskCompleted: false,
+        eligibleForRandomization: false,
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /查看记录/ })).toBeDefined();
+    });
+    expect(screen.getByText('下一步：随机分组揭晓')).toBeDefined();
+    expect(getStatusSpy).not.toHaveBeenCalled();
   });
 
   it('closes wizard when user backs out of directly launched LSAS-SR overview', async () => {
@@ -665,7 +726,7 @@ describe('TrialOnboardingWizard', () => {
 
     fireEvent.click(screen.getByText('重试同步筛查结果'));
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: '完成基线两项问卷' })).toBeDefined();
+      expect(screen.getByRole('heading', { name: '完成基线三项问卷' })).toBeDefined();
     });
     expect(syncSpy).toHaveBeenCalledTimes(2);
   });

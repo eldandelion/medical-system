@@ -194,4 +194,43 @@ describe('TrialIntroScreen', () => {
     const backBtn = screen.getByLabelText('返回训练中心');
     expect(backBtn.hasAttribute('disabled')).toBe(true);
   });
+
+  it('renders reading intro for readingSlot without checklist and with 开始阅读 / 继续阅读 CTA', () => {
+    const readingSlot: TrialTimelinePracticeSlotDto = {
+      dayNumber: 2,
+      practiceNumber: 1,
+      theme: '静态阅读',
+      scenarioTitle: '第 1 次阅读：认识社交焦虑',
+      unlocked: true,
+      session: null,
+      readingSlot: {
+        taskCode: 'READ_D2_P1',
+        title: '第 1 次阅读：认识社交焦虑',
+        pageNumbers: [1, 2, 3],
+        instructions: '请按顺序静心阅读各页内容。',
+        plannedMinutes: 30,
+        materialVersion: 'STATIC_v1',
+        displayNotice: '本材料仅供科普阅读，不构成医疗诊断。',
+        activeDialogue: false,
+        postForm: 'POST_SESSION',
+        pages: [],
+      },
+    };
+
+    const { rerender } = render(
+      <TrialIntroScreen slot={readingSlot} onStart={vi.fn()} onBack={vi.fn()} />
+    );
+
+    expect(screen.getByText('阅读前说明')).toBeDefined();
+    expect(screen.getByText('本材料仅供科普阅读，不构成医疗诊断。')).toBeDefined();
+    expect(screen.getByText(/第 1–3 页/)).toBeDefined();
+    expect(screen.getByText(/约 30 分钟/)).toBeDefined();
+    expect(screen.queryByLabelText('固定自我核对清单')).toBeNull();
+    expect(screen.getByText('开始阅读')).toBeDefined();
+
+    rerender(
+      <TrialIntroScreen slot={readingSlot} isResuming onStart={vi.fn()} onBack={vi.fn()} />
+    );
+    expect(screen.getByText('继续阅读')).toBeDefined();
+  });
 });

@@ -1412,4 +1412,62 @@ class TrialSessionServiceTest {
         assertEquals(2, reported.postBurden)
         verify(sessionRepository).findByIdForUpdate(981L)
     }
+
+    @Test
+    fun `getTimeline includes bfne_12 in baseline and endpoint assessments and creates it on Day 7`() {
+        val studentId = 1601L
+        val enrollment = TrialEnrollmentEntity(
+            id = 19L,
+            studentId = studentId,
+            studyCode = "MIST-1601",
+            trialArm = TrialArm.MIST,
+            startDate = today.minusDays(7),
+            active = true
+        )
+        val student = mock<StudentEntity>()
+        val user = mock<UserEntity>()
+
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        whenever(studentRepository.findById(studentId)).thenReturn(Optional.of(student))
+        whenever(userRepository.findById(studentId)).thenReturn(Optional.of(user))
+        whenever(candidateRepository.findByStudentId(studentId)).thenReturn(null)
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrue(studentId)).thenReturn(enrollment)
+        whenever(sessionRepository.findByStudentIdOrderByPracticeNumberAscCreatedAtAscIdAsc(studentId))
+            .thenReturn(emptyList())
+        whenever(scriptCatalog.getAllControlScripts()).thenReturn(sampleScripts)
+        whenever(behavioralTaskRepository.findByStudentIdOrderBySubmittedAtAsc(studentId)).thenReturn(emptyList())
+        whenever(dailyShortMeasureRepository.findByStudentIdOrderByLogDateDesc(studentId)).thenReturn(emptyList())
+        whenever(assignmentJpaRepository.findByStudentId(studentId)).thenReturn(emptyList())
+        for (code in TrialSessionService.ENDPOINT_SCALE_CODES) {
+            whenever(
+                assignmentJpaRepository.findAllByStudentIdAndBatteryCodeAndTrialTimepointOrderByIdAsc(
+                    studentId,
+                    code,
+                    TrialCandidateService.TIMEPOINT_ENDPOINT
+                )
+            ).thenReturn(emptyList())
+        }
+        whenever(assignmentJpaRepository.save(any<AssessmentAssignmentEntity>())).thenAnswer { it.arguments[0] }
+
+        val timeline = service.getTimeline(studentId)
+
+        assertEquals(true, timeline.endpointUnlocked)
+        assertEquals(
+            listOf("lsas_sr", "comm_self_efficacy", "bfne_12", "trial_baseline_covariates"),
+            timeline.baselineAssessments.map { it.scaleCode }
+        )
+        assertEquals(
+            listOf("lsas_sr", "comm_self_efficacy", "bfne_12", "trial_endpoint_feedback"),
+            timeline.endpointAssessments.map { it.scaleCode }
+        )
+
+        val savedCaptor = argumentCaptor<AssessmentAssignmentEntity>()
+        verify(assignmentJpaRepository, org.mockito.kotlin.times(TrialSessionService.ENDPOINT_SCALE_CODES.size))
+            .save(savedCaptor.capture())
+        val savedCodes = savedCaptor.allValues.map { it.batteryCode }
+        org.junit.jupiter.api.Assertions.assertTrue(savedCodes.contains("bfne_12"))
+        org.junit.jupiter.api.Assertions.assertTrue(
+            savedCaptor.allValues.all { it.trialTimepoint == TrialCandidateService.TIMEPOINT_ENDPOINT }
+        )
+    }
 }

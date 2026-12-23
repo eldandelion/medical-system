@@ -487,8 +487,12 @@ export function TrialProgressAndSupportView() {
                           {row.practicesCompleted} 次
                         </td>
                         <td className="py-3 px-4">{row.totalActiveMinutes} 分钟</td>
-                        <td className="py-3 px-4">{row.totalEffectiveTurns} 轮</td>
-                        <td className="py-3 px-4">{row.totalRepracticeCount} 次</td>
+                        <td className="py-3 px-4">
+                          {row.totalEffectiveTurns == null ? '不适用' : `${row.totalEffectiveTurns} 轮`}
+                        </td>
+                        <td className="py-3 px-4">
+                          {row.totalRepracticeCount == null ? '不适用' : `${row.totalRepracticeCount} 次`}
+                        </td>
                         <td className="py-3 px-4">
                           <span
                             className={

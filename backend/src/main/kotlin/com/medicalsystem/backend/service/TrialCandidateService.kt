@@ -12,9 +12,11 @@ import com.medicalsystem.backend.dto.TrialEnrollRequestDto
 import com.medicalsystem.backend.dto.TrialFunnelSummaryDto
 import com.medicalsystem.backend.dto.TrialOnboardingStatusDto
 import com.medicalsystem.backend.entity.AssessmentAssignmentEntity
+import com.medicalsystem.backend.entity.BehavioralTaskTimepoint
 import com.medicalsystem.backend.entity.TrialCandidateEntity
 import com.medicalsystem.backend.entity.TrialCandidateStatus
 import com.medicalsystem.backend.entity.TrialRandomizationSlotEntity
+import com.medicalsystem.backend.entity.TrialSessionState
 import com.medicalsystem.backend.exception.ConflictException
 import com.medicalsystem.backend.exception.ForbiddenException
 import com.medicalsystem.backend.exception.NotFoundException
@@ -27,10 +29,12 @@ import com.medicalsystem.backend.model.BatteryId
 import com.medicalsystem.backend.model.TrialArm
 import com.medicalsystem.backend.model.User
 import com.medicalsystem.backend.repository.AssessmentAssignmentJpaRepository
+import com.medicalsystem.backend.repository.BehavioralTaskJpaRepository
 import com.medicalsystem.backend.repository.ResearchIdentityMapRepository
 import com.medicalsystem.backend.repository.StudentJpaRepository
 import com.medicalsystem.backend.repository.TrialCandidateJpaRepository
 import com.medicalsystem.backend.repository.TrialEnrollmentJpaRepository
+import com.medicalsystem.backend.repository.TrialPracticeSessionJpaRepository
 import com.medicalsystem.backend.repository.TrialRandomizationSlotJpaRepository
 import com.medicalsystem.backend.repository.UserJpaRepository
 import org.springframework.beans.factory.annotation.Value
@@ -64,7 +68,9 @@ class TrialCandidateService(
     private val researchIdentityMapRepository: ResearchIdentityMapRepository? = null,
     private val transactionManager: PlatformTransactionManager? = null,
     @Value("\${mist.daily-push.zone:Asia/Shanghai}") private val pushZone: String = "Asia/Shanghai",
-    private val clock: Clock = Clock.systemDefaultZone()
+    private val clock: Clock = Clock.systemDefaultZone(),
+    private val behavioralTaskRepository: BehavioralTaskJpaRepository? = null,
+    private val trialPracticeSessionRepository: TrialPracticeSessionJpaRepository? = null
 ) {
     companion object {
         const val ERROR_STUDENT_NOT_FOUND = "STUDENT_NOT_FOUND"
@@ -78,6 +84,7 @@ class TrialCandidateService(
         const val ERROR_LSAS_THRESHOLD_NOT_MET = "TRIAL_LSAS_THRESHOLD_NOT_MET"
         const val ERROR_BASELINE_COVARIATES_INCOMPLETE = "TRIAL_BASELINE_COVARIATES_INCOMPLETE"
         const val ERROR_DAY1_TASK_INCOMPLETE = "TRIAL_DAY1_BEHAVIORAL_TASK_INCOMPLETE"
+        const val ERROR_BFNE_12_INCOMPLETE = "TRIAL_BFNE_12_INCOMPLETE"
         const val ERROR_CANDIDATE_NOT_ELIGIBLE = "TRIAL_CANDIDATE_NOT_ELIGIBLE"
         const val ERROR_ALREADY_RANDOMIZED = "TRIAL_ALREADY_RANDOMIZED"
         const val ERROR_INVALID_TIMEPOINT = "INVALID_TRIAL_TIMEPOINT"
@@ -86,6 +93,7 @@ class TrialCandidateService(
 
         const val SCALE_LSAS_SR = "lsas_sr"
         const val SCALE_COMM_SELF_EFFICACY = "comm_self_efficacy"
+        const val SCALE_BFNE_12 = "bfne_12"
         const val SCALE_BASELINE_COVARIATES = "trial_baseline_covariates"
 
         const val TIMEPOINT_BASELINE = "BASELINE"
@@ -105,6 +113,11 @@ class TrialCandidateService(
         )
 
         private val BLOCK_SIZES = listOf(4, 6)
+        private val POST_RANDOMIZATION_STATUSES = setOf(
+            TrialCandidateStatus.RANDOMIZED,
+            TrialCandidateStatus.ACTIVE,
+            TrialCandidateStatus.COMPLETED
+        )
         private val TERMINAL_OR_POST_RANDOMIZATION = setOf(
             TrialCandidateStatus.RANDOMIZED,
             TrialCandidateStatus.ACTIVE,
@@ -140,7 +153,22 @@ class TrialCandidateService(
             ?: return TrialOnboardingStatusDto()
         val commSelfEfficacyCompleted = candidate.baselineCovariatesCompleted ||
             hasCompletedBaselineScale(studentId, SCALE_COMM_SELF_EFFICACY)
-        return candidate.toOnboardingStatusDto(commSelfEfficacyCompleted = commSelfEfficacyCompleted)
+        val bfne12Completed = hasCompletedBaselineScale(studentId, SCALE_BFNE_12)
+        val day1BehavioralTaskCompleted = hasCompletedDay1BehavioralTask(candidate)
+        return candidate.toOnboardingStatusDto(
+            commSelfEfficacyCompleted = commSelfEfficacyCompleted,
+            bfne12Completed = bfne12Completed,
+            day1BehavioralTaskCompleted = day1BehavioralTaskCompleted
+        )
+    }
+
+    private fun hasCompletedDay1BehavioralTask(candidate: TrialCandidateEntity): Boolean {
+        if (candidate.day1BehavioralTaskCompleted) return true
+        val taskRepo = behavioralTaskRepository ?: return false
+        return taskRepo.findByStudentIdAndTimepoint(
+            candidate.studentId,
+            BehavioralTaskTimepoint.BASELINE
+        ) != null
     }
 
     private fun hasCompletedBaselineScale(studentId: Long, batteryCode: String): Boolean {
@@ -346,6 +374,7 @@ class TrialCandidateService(
                 )
 
                 val timestamp = now()
+                lockedCandidate.day1BehavioralTaskCompleted = true
                 lockedCandidate.status = TrialCandidateStatus.ACTIVE
                 lockedCandidate.studyCode = subject.studyCode
                 lockedCandidate.aliasDisplay = subject.aliasDisplay
@@ -438,6 +467,43 @@ class TrialCandidateService(
         }
 
         return candidateRepository.save(candidate).toSummaryDto()
+    }
+
+    @Transactional
+    fun withdrawConsent(studentId: Long, reason: String? = null): TrialOnboardingStatusDto {
+        requireStudentExists(studentId)
+        val candidate = candidateRepository.findByStudentId(studentId)
+            ?: throw NotFoundException(ERROR_CANDIDATE_NOT_FOUND)
+        val timestamp = now()
+        candidate.consentAccepted = false
+        candidate.status = TrialCandidateStatus.DROPPED_OUT
+        candidate.dropoutReason = reason?.trim()?.takeIf { it.isNotEmpty() }
+        candidate.dropoutStage = candidate.dropoutStage ?: "CONSENT_WITHDRAWN"
+        candidate.droppedAt = timestamp
+        candidate.updatedAt = timestamp
+
+        candidate.enrollmentId?.let { enrollmentId ->
+            trialEnrollmentRepository.findById(enrollmentId).ifPresent { enrollment ->
+                if (enrollment.active) {
+                    enrollment.active = false
+                    trialEnrollmentRepository.save(enrollment)
+                }
+            }
+        }
+        trialEnrollmentRepository.findByStudentIdAndActiveTrue(studentId)?.let { activeEnrollment ->
+            activeEnrollment.active = false
+            trialEnrollmentRepository.save(activeEnrollment)
+        }
+
+        trialPracticeSessionRepository
+            ?.findByStudentIdAndTrialArmAndState(studentId, TrialArm.CONTROL, TrialSessionState.ACTIVE)
+            ?.forEach { activeSession ->
+                activeSession.state = TrialSessionState.PAUSED
+                activeSession.updatedAt = timestamp
+                trialPracticeSessionRepository.save(activeSession)
+            }
+
+        return candidateRepository.save(candidate).toOnboardingStatusDto()
     }
 
     @Transactional
@@ -588,8 +654,13 @@ class TrialCandidateService(
         if (!candidate.baselineCovariatesCompleted) {
             throw ValidationException(ERROR_BASELINE_COVARIATES_INCOMPLETE)
         }
-        if (!candidate.day1BehavioralTaskCompleted) {
+        if (!hasCompletedDay1BehavioralTask(candidate)) {
             throw ValidationException(ERROR_DAY1_TASK_INCOMPLETE)
+        }
+        if (candidate.status !in POST_RANDOMIZATION_STATUSES &&
+            !hasCompletedBaselineScale(candidate.studentId, SCALE_BFNE_12)
+        ) {
+            throw ValidationException(ERROR_BFNE_12_INCOMPLETE)
         }
     }
 
@@ -640,7 +711,9 @@ class TrialCandidateService(
     }
 
     private fun TrialCandidateEntity.toOnboardingStatusDto(
-        commSelfEfficacyCompleted: Boolean = baselineCovariatesCompleted
+        commSelfEfficacyCompleted: Boolean = baselineCovariatesCompleted,
+        bfne12Completed: Boolean = false,
+        day1BehavioralTaskCompleted: Boolean = this.day1BehavioralTaskCompleted
     ) = TrialOnboardingStatusDto(
         status = status,
         consentAccepted = consentAccepted,
@@ -652,12 +725,14 @@ class TrialCandidateService(
         meetsLsasThreshold = meetsLsasThreshold,
         lsasAssignmentId = lsasAssignmentId,
         commSelfEfficacyCompleted = commSelfEfficacyCompleted,
+        bfne12Completed = bfne12Completed,
         baselineCovariatesCompleted = baselineCovariatesCompleted,
         day1BehavioralTaskCompleted = day1BehavioralTaskCompleted,
         eligibleForRandomization = consentAccepted &&
             meetsLsasThreshold == true &&
             baselineCovariatesCompleted &&
             day1BehavioralTaskCompleted &&
+            (bfne12Completed || status in POST_RANDOMIZATION_STATUSES) &&
             status !in setOf(
                 TrialCandidateStatus.DEFERRED,
                 TrialCandidateStatus.DROPPED_OUT,

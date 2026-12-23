@@ -9,6 +9,7 @@ import com.medicalsystem.backend.entity.TrialHelpRequestStatus
 import com.medicalsystem.backend.entity.TrialPracticeSessionEntity
 import com.medicalsystem.backend.entity.TrialSessionReportEntity
 import com.medicalsystem.backend.entity.TrialSessionState
+import com.medicalsystem.backend.model.TrialArm
 import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
@@ -42,6 +43,11 @@ interface TrialPracticeSessionJpaRepository : JpaRepository<TrialPracticeSession
     ): List<TrialPracticeSessionEntity>
 
     fun findByStudyCodeOrderByTrialDayAscCreatedAtAsc(studyCode: String): List<TrialPracticeSessionEntity>
+    fun findByStudentIdAndTrialArmAndState(
+        studentId: Long,
+        trialArm: TrialArm,
+        state: TrialSessionState
+    ): List<TrialPracticeSessionEntity>
     fun findAllByOrderByUpdatedAtDesc(): List<TrialPracticeSessionEntity>
 }
 

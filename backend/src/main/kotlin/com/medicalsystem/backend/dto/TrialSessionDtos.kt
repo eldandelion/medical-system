@@ -1,6 +1,7 @@
 package com.medicalsystem.backend.dto
 
 import com.medicalsystem.backend.config.ControlScriptScenario
+import com.medicalsystem.backend.config.StaticReadingPage
 import com.medicalsystem.backend.entity.BehavioralTaskStatus
 import com.medicalsystem.backend.entity.TrialCandidateStatus
 import com.medicalsystem.backend.entity.TrialSessionState
@@ -17,6 +18,58 @@ enum class TrialSessionAction {
     ABANDON,
     COMPLETE
 }
+
+enum class TrialReadingEventType {
+    PAGE_VIEW,
+    HEARTBEAT,
+    PAUSE,
+    RESUME,
+    COMPLETE,
+    EARLY_END,
+    SKIP
+}
+
+data class TrialReadingEventRequestDto(
+    val eventId: String,
+    val eventType: TrialReadingEventType,
+    val pageNumber: Int? = null,
+    val visibleSec: Int? = null,
+    val pauseSec: Int? = null,
+    val waitSec: Int? = null,
+    val confirmed: Boolean? = null,
+    val deviceSessionToken: String? = null,
+    val clientEventAt: LocalDateTime? = null
+)
+
+data class TrialReadingSlotDto(
+    val taskCode: String,
+    val title: String,
+    val pageNumbers: List<Int> = emptyList(),
+    val instructions: String = "",
+    val plannedMinutes: Int = 30,
+    val materialVersion: String = "",
+    val displayNotice: String? = null,
+    val activeDialogue: Boolean = false,
+    val postForm: String = "POST_SESSION",
+    val pages: List<StaticReadingPage> = emptyList()
+)
+
+data class TrialReadingSessionDto(
+    val taskCode: String,
+    val materialVersion: String,
+    val pageNumbers: List<Int> = emptyList(),
+    val viewedPages: List<Int> = emptyList(),
+    val currentPage: Int? = null,
+    val visibleSeconds: Int = 0,
+    val pauseSeconds: Int = 0,
+    val waitSeconds: Int = 0,
+    val readingConfirmed: Boolean = false,
+    val completedAt: LocalDateTime? = null,
+    val activeDeviceToken: String? = null,
+    val displayNotice: String? = null,
+    val instructions: String? = null,
+    val pages: List<StaticReadingPage> = emptyList()
+)
 
 data class TrialSessionStartRequestDto(
     val practiceNumber: Int? = null,
@@ -135,7 +188,7 @@ data class TrialPracticeSessionDto(
     val reports: List<TrialSessionReportDto> = emptyList(),
     val firstResponse: String? = null,
     val promptAdopted: Boolean? = null,
-    val repracticeCount: Int = 0,
+    val repracticeCount: Int? = 0,
     val repracticeOutcome: String? = null,
     val activeSeconds: Int = 0,
     val technicalIssueSeconds: Int = 0,
@@ -144,6 +197,7 @@ data class TrialPracticeSessionDto(
     val postBurden: Int? = null,
     val lastClientEventAt: LocalDateTime? = null,
     val controlScript: ControlScriptScenario? = null,
+    val readingSession: TrialReadingSessionDto? = null,
     val createdAt: LocalDateTime,
     val updatedAt: LocalDateTime
 )
@@ -164,7 +218,8 @@ data class TrialTimelinePracticeSlotDto(
     val fixedChecklist: List<String> = emptyList(),
     val unlocked: Boolean,
     val session: TrialPracticeSessionDto? = null,
-    val postSessionAssessment: TrialTimelineAssessmentStatusDto? = null
+    val postSessionAssessment: TrialTimelineAssessmentStatusDto? = null,
+    val readingSlot: TrialReadingSlotDto? = null
 )
 
 data class TrialTimelineBehavioralTaskSlotDto(

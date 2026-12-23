@@ -358,6 +358,7 @@ export interface TrialOnboardingStatusDto {
   meetsLsasThreshold?: boolean | null;
   lsasAssignmentId?: number | null;
   commSelfEfficacyCompleted?: boolean;
+  bfne12Completed?: boolean;
   baselineCovariatesCompleted: boolean;
   day1BehavioralTaskCompleted: boolean;
   eligibleForRandomization: boolean;
@@ -515,6 +516,67 @@ export interface TrialSessionReportDto {
   createdAt: string;
 }
 
+export type TrialReadingEventType =
+  | 'PAGE_VIEW'
+  | 'HEARTBEAT'
+  | 'PAUSE'
+  | 'RESUME'
+  | 'COMPLETE'
+  | 'EARLY_END'
+  | 'SKIP';
+
+export interface TrialReadingEventRequestDto {
+  eventId: string;
+  eventType: TrialReadingEventType;
+  pageNumber?: number;
+  visibleSec?: number;
+  pauseSec?: number;
+  waitSec?: number;
+  confirmed?: boolean;
+  deviceSessionToken?: string;
+  clientEventAt?: string;
+}
+
+export interface StaticReadingBlockDto {
+  type: 'heading' | 'text' | string;
+  text: string;
+}
+
+export interface StaticReadingPageDto {
+  pageNumber: number;
+  blocks: StaticReadingBlockDto[];
+}
+
+export interface TrialReadingSlotDto {
+  taskCode: string;
+  title: string;
+  pageNumbers: number[];
+  instructions: string;
+  plannedMinutes: number;
+  materialVersion: string;
+  displayNotice?: string | null;
+  activeDialogue: boolean;
+  postForm: string;
+  pages: StaticReadingPageDto[];
+}
+
+export interface TrialReadingSessionDto {
+  taskCode: string;
+  materialVersion: string;
+  pageNumbers: number[];
+  viewedPages: number[];
+  currentPage?: number | null;
+  visibleSeconds: number;
+  pauseSeconds: number;
+  waitSeconds: number;
+  readingConfirmed: boolean;
+  completedAt?: string | null;
+  activeDeviceToken?: string | null;
+  displayNotice?: string | null;
+  instructions?: string | null;
+  pages: StaticReadingPageDto[];
+}
+
 export interface TrialPracticeSessionDto {
   id: number;
   rootSessionId?: number;
@@ -533,7 +595,7 @@ export interface TrialPracticeSessionDto {
   reports?: TrialSessionReportDto[];
   firstResponse?: string | null;
   promptAdopted?: boolean | null;
-  repracticeCount: number;
+  repracticeCount: number | null;
   repracticeOutcome?: string | null;
   activeSeconds: number;
   technicalIssueSeconds: number;
@@ -542,6 +604,7 @@ export interface TrialPracticeSessionDto {
   postBurden?: number | null;
   lastClientEventAt?: string | null;
   controlScript?: ControlScriptScenarioDto | null;
+  readingSession?: TrialReadingSessionDto | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -620,6 +683,7 @@ export interface TrialTimelinePracticeSlotDto {
   unlocked: boolean;
   session?: TrialPracticeSessionDto | null;
   postSessionAssessment?: TrialTimelineAssessmentStatusDto | null;
+  readingSlot?: TrialReadingSlotDto | null;
 }
 
 export interface TrialTimelineBehavioralTaskSlotDto {
@@ -962,6 +1026,12 @@ export const intakeApi = {
       }),
     }),
 
+  withdrawTrialConsent: (reason?: string) =>
+    request<TrialOnboardingStatusDto>('/api/trial/onboarding/withdraw', {
+      method: 'POST',
+      body: JSON.stringify(reason ? { reason } : {}),
+    }),
+
   syncTrialScreening: (lsasAssignmentId?: number) =>
     request<TrialOnboardingStatusDto>('/api/trial/onboarding/screening-sync', {
       method: 'POST',
@@ -1049,6 +1119,13 @@ export const intakeApi = {
 
   updateTrialSessionState: (sessionId: number, payload: TrialSessionStateRequestDto) =>
     request<TrialPracticeSessionDto>(`/api/trial/sessions/${sessionId}/state`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      timeoutMs: TRIAL_SESSION_REQUEST_TIMEOUT_MS,
+    }),
+
+  recordReadingEvent: (sessionId: number, payload: TrialReadingEventRequestDto) =>
+    request<TrialPracticeSessionDto>(`/api/trial/sessions/${sessionId}/reading-events`, {
       method: 'POST',
       body: JSON.stringify(payload),
       timeoutMs: TRIAL_SESSION_REQUEST_TIMEOUT_MS,

@@ -15,5 +15,6 @@ enum class PsychometricTestType {
     GHQ_12,
     ASRS,
     LSAS_SR,
-    COMM_SELF_EFFICACY
+    COMM_SELF_EFFICACY,
+    BFNE_12
 }

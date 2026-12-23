@@ -40,12 +40,18 @@ export const TrialIntroScreen: React.FC<TrialIntroScreenProps> = ({
   onStart,
   onBack,
 }) => {
-  const scenarioContext =
-    slot.scenarioContext || slot.session?.controlScript?.scenarioContext || null;
+  const readingSlot = slot.readingSlot ?? null;
+  const isReading = readingSlot !== null;
 
-  const checklistItems = slot.fixedChecklist?.length
-    ? slot.fixedChecklist
-    : (slot.session?.controlScript?.fixedChecklist ?? []);
+  const scenarioContext = isReading
+    ? readingSlot.instructions || null
+    : slot.scenarioContext || slot.session?.controlScript?.scenarioContext || null;
+
+  const checklistItems = isReading
+    ? []
+    : slot.fixedChecklist?.length
+      ? slot.fixedChecklist
+      : (slot.session?.controlScript?.fixedChecklist ?? []);
 
   const groupedChecklistItems: GroupedInfoItemProps[] = checklistItems.map((item, idx) => ({
     id: `intro-checklist-${idx}`,
@@ -55,7 +61,17 @@ export const TrialIntroScreen: React.FC<TrialIntroScreenProps> = ({
     labelClassName: 'whitespace-normal!',
   }));
 
-  const ctaLabel = starting ? '进入中...' : isResuming ? '继续练习' : '进入练习';
+  const pageRangeText = formatReadingPageRange(readingSlot?.pageNumbers ?? []);
+
+  const ctaLabel = starting
+    ? '进入中...'
+    : isReading
+      ? isResuming
+        ? '继续阅读'
+        : '开始阅读'
+      : isResuming
+        ? '继续练习'
+        : '进入练习';
 
   return (
     <motion.div
@@ -72,7 +88,7 @@ export const TrialIntroScreen: React.FC<TrialIntroScreenProps> = ({
             <md-icon>arrow_back</md-icon>
           </md-icon-button>
           <h2 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
-            练习前说明
+            {isReading ? '阅读前说明' : '练习前说明'}
           </h2>
         </div>
       </header>
@@ -81,11 +97,11 @@ export const TrialIntroScreen: React.FC<TrialIntroScreenProps> = ({
         <div className="max-w-md mx-auto w-full space-y-6">
           {/* Topic Heading */}
           <section
-            aria-label="本次练习主题"
+            aria-label={isReading ? '本次阅读主题' : '本次练习主题'}
             className="space-y-2.5"
           >
             <h3 className="text-3xl font-normal leading-tight tracking-tight font-[family-name:var(--md-ref-typeface-brand)] text-[var(--md-sys-color-on-surface)]">
-              {slot.scenarioTitle}
+              {isReading ? readingSlot.title || slot.scenarioTitle : slot.scenarioTitle}
             </h3>
 
             {scenarioContext && (
@@ -95,8 +111,36 @@ export const TrialIntroScreen: React.FC<TrialIntroScreenProps> = ({
             )}
           </section>
 
-          {/* Read-only Checklist Section */}
-          {groupedChecklistItems.length > 0 && (
+          {isReading && (
+            <section aria-label="阅读说明与提示" className="space-y-3">
+              {readingSlot.displayNotice && (
+                <div className="rounded-2xl p-4 bg-[var(--md-sys-color-secondary-container)]/40 text-xs leading-relaxed text-[var(--md-sys-color-on-surface)]">
+                  {readingSlot.displayNotice}
+                </div>
+              )}
+              <GroupedInfoList
+                items={[
+                  {
+                    id: 'reading-pages',
+                    icon: 'menu_book',
+                    label: '阅读页码范围',
+                    value: pageRangeText,
+                  },
+                  {
+                    id: 'reading-duration',
+                    icon: 'schedule',
+                    label: '建议阅读时长',
+                    value: `约 ${readingSlot.plannedMinutes || 30} 分钟（可随时暂停或提前结束）`,
+                    valueClassName: 'whitespace-normal',
+                  },
+                ]}
+                fallbackText=""
+              />
+            </section>
+          )}
+
+          {/* Read-only Checklist Section (MIST only) */}
+          {!isReading && groupedChecklistItems.length > 0 && (
             <section
               aria-label="固定自我核对清单"
               className="space-y-2.5"
@@ -136,3 +180,11 @@ export const TrialIntroScreen: React.FC<TrialIntroScreenProps> = ({
     </motion.div>
   );
 };
+
+function formatReadingPageRange(pageNumbers: number[]): string {
+  if (!pageNumbers.length) return '按顺序阅读全部页面';
+  const sorted = [...pageNumbers].sort((a, b) => a - b);
+  const first = sorted[0];
+  const last = sorted[sorted.length - 1];
+  return first === last ? `第 ${first} 页` : `第 ${first}–${last} 页（共 ${sorted.length} 页）`;
+}

@@ -101,6 +101,6 @@ data class TrialProgressRow(
     val totalSupportMinutes: Long,
     val flags: Map<String, Boolean>,
     val totalIssueSeconds: Long = 0,
-    val totalEffectiveTurns: Long = 0,
-    val totalRepracticeCount: Long = 0
+    val totalEffectiveTurns: Long? = null,
+    val totalRepracticeCount: Long? = null
 )

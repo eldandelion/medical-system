@@ -13,7 +13,7 @@ import java.time.LocalDateTime
  *
  * 幂等键：(studyCode, sessionDate, practiceNumber)，唯一约束见 @Table。
  */
-enum class PracticeLogSource { MIST, MANUAL }
+enum class PracticeLogSource { MIST, MANUAL, READING }
 
 @Entity
 @Table(
@@ -42,13 +42,13 @@ class PracticeSessionLogEntity(
     @Column(name = "active_seconds", nullable = false)
     var activeSeconds: Int,
 
-    /** 有效轮次 */
-    @Column(name = "effective_turns", nullable = false)
-    var effectiveTurns: Int,
+    /** 有效轮次（阅读对照组为 null） */
+    @Column(name = "effective_turns", nullable = true)
+    var effectiveTurns: Int?,
 
-    /** 重练次数 */
-    @Column(name = "repractice_count", nullable = false)
-    var repracticeCount: Int,
+    /** 重练次数（阅读对照组为 null） */
+    @Column(name = "repractice_count", nullable = true)
+    var repracticeCount: Int?,
 
     @Column(name = "had_technical_issue", nullable = false)
     var hadTechnicalIssue: Boolean,
@@ -89,8 +89,8 @@ class PracticeSessionLogEntity(
             studyCode: String,
             practiceNumber: Int,
             activeSeconds: Int,
-            effectiveTurns: Int,
-            repracticeCount: Int,
+            effectiveTurns: Int?,
+            repracticeCount: Int?,
             hadTechnicalIssue: Boolean,
             issueSeconds: Int
         ) {
@@ -99,8 +99,8 @@ class PracticeSessionLogEntity(
             }
             if (practiceNumber !in 1..3) throw ValidationException("INVALID_PRACTICE_NUMBER")
             if (activeSeconds < 0) throw ValidationException("NEGATIVE_ACTIVE_SECONDS")
-            if (effectiveTurns < 0) throw ValidationException("NEGATIVE_EFFECTIVE_TURNS")
-            if (repracticeCount < 0) throw ValidationException("NEGATIVE_REPRACTICE_COUNT")
+            if (effectiveTurns != null && effectiveTurns < 0) throw ValidationException("NEGATIVE_EFFECTIVE_TURNS")
+            if (repracticeCount != null && repracticeCount < 0) throw ValidationException("NEGATIVE_REPRACTICE_COUNT")
             if (issueSeconds < 0) throw ValidationException("NEGATIVE_ISSUE_SECONDS")
             if (hadTechnicalIssue && issueSeconds <= 0) {
                 throw ValidationException("ISSUE_SECONDS_REQUIRED")
@@ -125,8 +125,8 @@ class PracticeSessionLogEntity(
 
     fun updateFrom(
         activeSeconds: Int,
-        effectiveTurns: Int,
-        repracticeCount: Int,
+        effectiveTurns: Int?,
+        repracticeCount: Int?,
         hadTechnicalIssue: Boolean,
         issueSeconds: Int,
         source: PracticeLogSource,

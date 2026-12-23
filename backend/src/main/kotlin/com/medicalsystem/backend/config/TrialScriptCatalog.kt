@@ -67,12 +67,55 @@ data class BehavioralTaskDefinition(
     val rubric: BehavioralRubric = BehavioralRubric()
 )
 
+data class StaticReadingBlock(
+    val type: String = "text",
+    val text: String = ""
+)
+
+data class StaticReadingPage(
+    val pageNumber: Int = 1,
+    val blocks: List<StaticReadingBlock> = emptyList()
+)
+
+data class StaticReadingSessionSpec(
+    val dayNumber: Int = 2,
+    val practiceNumber: Int = 1,
+    val taskCode: String = "",
+    val title: String = "",
+    val pageNumbers: List<Int> = emptyList(),
+    val instructions: String = "",
+    val plannedMinutes: Int = 30,
+    val postForm: String = "POST_SESSION",
+    val activeDialogue: Boolean = false
+)
+
+data class StaticReadingCatalogData(
+    val schemaVersion: String = "1.0",
+    val protocolVersion: String = "",
+    val arm: String = "STATIC_READING",
+    val materialVersion: String = "",
+    val title: String = "",
+    val author: String = "",
+    val sourceFile: String = "",
+    val sourceSha256: String = "",
+    val releaseStatus: String = "",
+    val displayNotice: String = "",
+    val instructions: String = "",
+    val sessions: List<StaticReadingSessionSpec> = emptyList(),
+    val pages: List<StaticReadingPage> = emptyList()
+)
+
 @Component
 class TrialScriptCatalog {
     private val objectMapper: ObjectMapper = jacksonObjectMapper()
     private var controlScriptsByDay: Map<Int, ControlScriptScenario> = emptyMap()
     private var controlScriptsByPractice: Map<Int, ControlScriptScenario> = emptyMap()
     private var behavioralTasksByTimepoint: Map<String, BehavioralTaskDefinition> = emptyMap()
+    private var staticReadingCatalog: StaticReadingCatalogData? = null
+    private var staticReadingSessionsByDay: Map<Int, StaticReadingSessionSpec> = emptyMap()
+    private var staticReadingSessionsByPractice: Map<Int, StaticReadingSessionSpec> = emptyMap()
+    private var staticReadingSessionsByTaskCode: Map<String, StaticReadingSessionSpec> = emptyMap()
+    private var staticReadingPagesByNumber: Map<Int, StaticReadingPage> = emptyMap()
 
     @PostConstruct
     fun init() {
@@ -102,6 +145,46 @@ class TrialScriptCatalog {
                 behavioralTasksByTimepoint = list.associateBy { it.timepoint.trim().uppercase() }
             }
         }
+
+        val readingResource = ClassPathResource("trial/static_reading.json")
+        if (readingResource.exists()) {
+            readingResource.inputStream.use { input ->
+                val data: StaticReadingCatalogData = objectMapper.readValue(
+                    input,
+                    StaticReadingCatalogData::class.java
+                )
+                staticReadingCatalog = data
+                staticReadingSessionsByDay = data.sessions.associateBy { it.dayNumber }
+                staticReadingSessionsByPractice = data.sessions.associateBy { it.practiceNumber }
+                staticReadingSessionsByTaskCode = data.sessions.associateBy { it.taskCode.trim().uppercase() }
+                staticReadingPagesByNumber = data.pages.associateBy { it.pageNumber }
+            }
+        }
+    }
+
+    fun getStaticReadingCatalog(): StaticReadingCatalogData? {
+        if (staticReadingCatalog == null) load()
+        return staticReadingCatalog
+    }
+
+    fun getStaticReadingSessionByPractice(practiceNumber: Int): StaticReadingSessionSpec? {
+        if (staticReadingSessionsByPractice.isEmpty()) load()
+        return staticReadingSessionsByPractice[practiceNumber]
+    }
+
+    fun getStaticReadingSessionByDay(dayNumber: Int): StaticReadingSessionSpec? {
+        if (staticReadingSessionsByDay.isEmpty()) load()
+        return staticReadingSessionsByDay[dayNumber]
+    }
+
+    fun getStaticReadingSessionByTaskCode(taskCode: String): StaticReadingSessionSpec? {
+        if (staticReadingSessionsByTaskCode.isEmpty()) load()
+        return staticReadingSessionsByTaskCode[taskCode.trim().uppercase()]
+    }
+
+    fun getStaticReadingPages(pageNumbers: List<Int>): List<StaticReadingPage> {
+        if (staticReadingPagesByNumber.isEmpty()) load()
+        return pageNumbers.mapNotNull { staticReadingPagesByNumber[it] }
     }
 
     fun getControlScriptByDay(dayNumber: Int): ControlScriptScenario? {

@@ -80,8 +80,10 @@ class AssessmentCatalogLoader(
             loadStandaloneSurvey(resolver, "general_health_screener.json", includeInCatalog = false)
             loadStandaloneSurvey(resolver, "lsas_sr.json", includeInCatalog = true)
             loadStandaloneSurvey(resolver, "comm_self_efficacy.json", includeInCatalog = true)
+            loadStandaloneSurvey(resolver, "bfne_12.json", includeInCatalog = true)
             loadStandaloneSurvey(resolver, "trial_baseline_covariates.json", includeInCatalog = true)
             loadStandaloneSurvey(resolver, "trial_post_session_check.json", includeInCatalog = true)
+            loadStandaloneSurvey(resolver, "post_session.json", includeInCatalog = true)
             loadStandaloneSurvey(resolver, "trial_endpoint_feedback.json", includeInCatalog = true)
 
             // 3. Load assessment batteries (assessment_groups.json)
@@ -231,6 +233,7 @@ class AssessmentCatalogLoader(
                 val estimatedMinutes = root.get("estimatedMinutes")?.asInt() ?: 10
                 val durationStr = root.get("duration")?.asText() ?: "$estimatedMinutes 分钟"
                 val instructions = root.get("instructions")?.asText() ?: description
+                val noPrefill = root.get("noPrefill")?.asBoolean() ?: false
 
                 val introItemsList = mutableListOf<ScaleIntroItem>()
                 if (root.has("introItems") && root.get("introItems").isArray) {
@@ -303,7 +306,8 @@ class AssessmentCatalogLoader(
                     instructions = instructions,
                     introItems = Collections.unmodifiableList(introItemsList),
                     orderNum = standaloneSurveysMap.size + 1,
-                    sections = Collections.unmodifiableList(sectionsList)
+                    sections = Collections.unmodifiableList(sectionsList),
+                    noPrefill = noPrefill
                 )
                 standaloneSurveysMap[code] = scale
                 if (includeInCatalog) {

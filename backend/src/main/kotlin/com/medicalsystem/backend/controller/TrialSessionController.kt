@@ -1,6 +1,7 @@
 package com.medicalsystem.backend.controller
 
 import com.medicalsystem.backend.dto.TrialPracticeSessionDto
+import com.medicalsystem.backend.dto.TrialReadingEventRequestDto
 import com.medicalsystem.backend.dto.TrialSessionCoachingRequestDto
 import com.medicalsystem.backend.dto.TrialSessionReportRequestDto
 import com.medicalsystem.backend.dto.TrialSessionRepracticeRequestDto
@@ -111,6 +112,16 @@ class TrialSessionController(
     ): ResponseEntity<TrialPracticeSessionDto> {
         val currentUser = requireStudent(user)
         return ResponseEntity.ok(trialSessionService.updateState(currentUser.id, sessionId, request))
+    }
+
+    @PostMapping("/{sessionId}/reading-events")
+    fun recordReadingEvent(
+        @PathVariable sessionId: Long,
+        @RequestBody request: TrialReadingEventRequestDto,
+        @CurrentUser user: User?
+    ): ResponseEntity<TrialPracticeSessionDto> {
+        val currentUser = requireStudent(user)
+        return ResponseEntity.ok(trialSessionService.recordReadingEvent(currentUser.id, sessionId, request))
     }
 
     private fun requireStudent(user: User?): User {

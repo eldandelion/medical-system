@@ -164,8 +164,8 @@ class TrialPracticeLogService(
                     "extraSupportLogged" to (supportMinutes > 0L)
                 ),
                 totalIssueSeconds = agg?.totalIssueSeconds ?: 0L,
-                totalEffectiveTurns = agg?.totalEffectiveTurns ?: 0L,
-                totalRepracticeCount = agg?.totalRepracticeCount ?: 0L
+                totalEffectiveTurns = agg?.totalEffectiveTurns,
+                totalRepracticeCount = agg?.totalRepracticeCount
             )
         }
     }

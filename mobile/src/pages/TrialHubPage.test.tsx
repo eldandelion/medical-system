@@ -992,7 +992,7 @@ describe('TrialHubPage', () => {
     expect(intakeApi.updateTrialSessionState).not.toHaveBeenCalled();
   });
 
-  it('uses 标准化书面练习 label for CONTROL arm practice rows', async () => {
+  it('uses 阅读材料 and single 活动后感受记录 row for CONTROL arm reading slots', async () => {
     (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
       ...randomizedTimeline,
       trialArm: 'CONTROL',
@@ -1004,11 +1004,18 @@ describe('TrialHubPage', () => {
 
     render(<TrialHubPage />);
 
+    expect(await screen.findByText('静态阅读对照组')).toBeDefined();
     const card = (await screen.findByText('第 2 天 · 课堂讨论主动加入陌生小组')).closest(
       '[data-trial-day]'
     ) as HTMLElement;
-    expect(within(card).getByText('标准化书面练习')).toBeDefined();
+    expect(within(card).getByText('阅读材料')).toBeDefined();
+    expect(within(card).getByText('待阅读')).toBeDefined();
+    expect(within(card).getByText('开始阅读')).toBeDefined();
+    expect(within(card).getByText('活动后感受记录')).toBeDefined();
     expect(within(card).queryByText('情景对话练习')).toBeNull();
+    expect(within(card).queryByText('标准化书面练习')).toBeNull();
+    expect(within(card).queryByText('练习后感受记录')).toBeNull();
+    expect(within(card).queryByText('干预后即时体验评估')).toBeNull();
   });
 
   it('keeps 重新练习 enabled and disables follow-up buttons when practice, ratings, and post-session assessment are all completed', async () => {

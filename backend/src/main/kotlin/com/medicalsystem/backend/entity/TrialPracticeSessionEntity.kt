@@ -102,6 +102,30 @@ class TrialPracticeSessionEntity(
     @Column(name = "last_client_event_at")
     var lastClientEventAt: LocalDateTime? = null,
 
+    @Column(name = "task_code", length = 32)
+    var taskCode: String? = null,
+
+    @Column(name = "material_version", length = 64)
+    var materialVersion: String? = null,
+
+    @Column(name = "viewed_pages_json", columnDefinition = "TEXT")
+    var viewedPagesJson: String? = null,
+
+    @Column(name = "current_page")
+    var currentPage: Int? = null,
+
+    @Column(name = "pause_seconds", nullable = false)
+    var pauseSeconds: Int = 0,
+
+    @Column(name = "reading_confirmed", nullable = false)
+    var readingConfirmed: Boolean = false,
+
+    @Column(name = "completed_at")
+    var completedAt: LocalDateTime? = null,
+
+    @Column(name = "active_device_token", length = 64)
+    var activeDeviceToken: String? = null,
+
     @Column(name = "created_at", nullable = false, updatable = false)
     val createdAt: LocalDateTime = LocalDateTime.now(),
 

@@ -13,9 +13,13 @@ import com.medicalsystem.backend.entity.BehavioralTaskTimepoint
 import com.medicalsystem.backend.entity.DailyShortMeasureEntity
 import com.medicalsystem.backend.entity.TrialCandidateEntity
 import com.medicalsystem.backend.entity.TrialEnrollmentEntity
+import com.medicalsystem.backend.entity.TrialPracticeSessionEntity
+import com.medicalsystem.backend.entity.TrialSessionReportEntity
+import com.medicalsystem.backend.entity.TrialSessionState
 import com.medicalsystem.backend.model.AssessmentScoringEngine
 import com.medicalsystem.backend.model.AssessmentStatus
 import com.medicalsystem.backend.model.DailyMeasureStatus
+import com.medicalsystem.backend.model.TrialArm
 import com.medicalsystem.backend.repository.AssessmentAssignmentJpaRepository
 import com.medicalsystem.backend.repository.BehavioralBlindRatingJpaRepository
 import com.medicalsystem.backend.repository.BehavioralTaskJpaRepository
@@ -29,6 +33,8 @@ import com.medicalsystem.backend.repository.SupportContactLogJpaRepository
 import com.medicalsystem.backend.repository.TrialCandidateJpaRepository
 import com.medicalsystem.backend.repository.TrialEnrollmentJpaRepository
 import com.medicalsystem.backend.repository.TrialHelpRequestJpaRepository
+import com.medicalsystem.backend.repository.TrialPracticeSessionJpaRepository
+import com.medicalsystem.backend.repository.TrialSessionReportJpaRepository
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -52,12 +58,17 @@ class TrialExportService(
     private val helpRequestRepository: TrialHelpRequestJpaRepository,
     private val mistAuditRepository: MistFeedbackAuditJpaRepository,
     private val externalRiskEventRepository: ExternalRiskEventRepository,
+    private val practiceSessionRepository: TrialPracticeSessionJpaRepository,
+    private val sessionReportRepository: TrialSessionReportJpaRepository,
     private val clock: Clock = Clock.systemDefaultZone()
 ) {
     companion object {
         private const val UTF8_BOM = "\uFEFF"
+        private const val CSV_NOT_APPLICABLE = "N/A"
         private const val SCALE_LSAS_SR = "lsas_sr"
         private const val SCALE_COMM_SELF_EFFICACY = "comm_self_efficacy"
+        private const val SCALE_BFNE_12 = "bfne_12"
+        private const val SCALE_POST_SESSION = "post_session"
         private const val SCALE_BASELINE_COVARIATES = "trial_baseline_covariates"
         private const val SCALE_ENDPOINT_FEEDBACK = "trial_endpoint_feedback"
         private const val TIMEPOINT_BASELINE = "BASELINE"
@@ -65,6 +76,8 @@ class TrialExportService(
         private val EXPORT_SCALE_CODES = listOf(
             SCALE_LSAS_SR,
             SCALE_COMM_SELF_EFFICACY,
+            SCALE_BFNE_12,
+            SCALE_POST_SESSION,
             SCALE_BASELINE_COVARIATES,
             SCALE_ENDPOINT_FEEDBACK
         )
@@ -74,6 +87,7 @@ class TrialExportService(
 
     private val objectMapper: ObjectMapper = jacksonObjectMapper()
     private val mapTypeRef = object : TypeReference<Map<String, Any>>() {}
+    private val listTypeRef = object : TypeReference<List<Any?>>() {}
 
     private data class ParticipantRef(
         val studentId: Long?,
@@ -101,6 +115,8 @@ class TrialExportService(
         val helpRequests = helpRequestRepository.findAll()
         val mistAudits = mistAuditRepository.findAll()
         val riskEvents = externalRiskEventRepository.findAll()
+        val practiceSessions = practiceSessionRepository.findAll()
+        val sessionReports = sessionReportRepository.findAll()
 
         val candidateByStudentId = candidates.associateBy { it.studentId }
         val enrollmentsByStudentId = enrollments.groupBy { it.studentId }
@@ -123,6 +139,10 @@ class TrialExportService(
         val auditsByStudyCode = mistAudits.groupBy { it.studyCode }
         val riskEventsByStudyCode = riskEvents.groupBy { it.studyCode }
         val riskEventsByStudentId = riskEvents.groupBy { it.studentId }
+        val sessionsByStudyCode = practiceSessions.groupBy { it.studyCode }
+        val sessionsByStudentId = practiceSessions.groupBy { it.studentId }
+        val reportsByStudyCode = sessionReports.groupBy { it.studyCode }
+        val reportsByStudentId = sessionReports.groupBy { it.studentId }
 
         // Assemble distinct participant refs without leaking studentId
         val participantRefs = linkedListOfParticipants(
@@ -161,6 +181,12 @@ class TrialExportService(
                     it.batteryCode.equals(SCALE_COMM_SELF_EFFICACY, ignoreCase = true) && it.trialTimepoint == null
                 }
             val endpointCse = findAssignment(studentAssignments, SCALE_COMM_SELF_EFFICACY, TIMEPOINT_ENDPOINT)
+
+            val baselineBfne = findAssignment(studentAssignments, SCALE_BFNE_12, TIMEPOINT_BASELINE)
+                ?: studentAssignments.firstOrNull {
+                    it.batteryCode.equals(SCALE_BFNE_12, ignoreCase = true) && it.trialTimepoint == null
+                }
+            val endpointBfne = findAssignment(studentAssignments, SCALE_BFNE_12, TIMEPOINT_ENDPOINT)
 
             val covariatesAssignment = findAssignment(studentAssignments, SCALE_BASELINE_COVARIATES, TIMEPOINT_BASELINE)
                 ?: studentAssignments.firstOrNull {
@@ -239,6 +265,25 @@ class TrialExportService(
                 ref.studentId != null -> riskEventsByStudentId[ref.studentId].orEmpty()
                 else -> emptyList()
             }
+            val pSessions = when {
+                studyCode != null && !sessionsByStudyCode[studyCode].isNullOrEmpty() ->
+                    sessionsByStudyCode[studyCode].orEmpty()
+                ref.studentId != null -> sessionsByStudentId[ref.studentId].orEmpty()
+                else -> emptyList()
+            }
+            val sReports = when {
+                studyCode != null && !reportsByStudyCode[studyCode].isNullOrEmpty() ->
+                    reportsByStudyCode[studyCode].orEmpty()
+                ref.studentId != null -> reportsByStudentId[ref.studentId].orEmpty()
+                else -> emptyList()
+            }
+
+            val effectiveArm = enrollment?.trialArm ?: candidate?.trialArm
+            val readingSessions = pSessions.filter { it.taskCode != null }
+            val hasLegacyTurnsOrReports =
+                pLogs.any { it.effectiveTurns != null || it.repracticeCount != null } || sReports.isNotEmpty()
+            val isControlReading =
+                effectiveArm == TrialArm.CONTROL && (readingSessions.isNotEmpty() || !hasLegacyTurnsOrReports)
 
             val totalIssueSeconds = pLogs.sumOf { it.issueSeconds }
 
@@ -246,13 +291,17 @@ class TrialExportService(
                 studyCode = studyCode,
                 aliasDisplay = aliasDisplay,
                 status = candidate?.status,
-                trialArm = enrollment?.trialArm ?: candidate?.trialArm,
+                trialArm = effectiveArm,
                 consentAccepted = candidate?.consentAccepted ?: false,
                 lsasScreenScore = candidate?.lsasTotalScore ?: baselineLsasDetails?.totalScore,
                 lsasFearScore = candidate?.lsasFearScore ?: baselineLsasDetails?.fearScore,
                 lsasAvoidanceScore = candidate?.lsasAvoidanceScore ?: baselineLsasDetails?.avoidanceScore,
                 commSelfEfficacyBaseline = baselineCse?.let { scoreCseFromAssignment(it) },
                 commSelfEfficacyEndpoint = endpointCse?.let { scoreCseFromAssignment(it) },
+                bfne12Baseline = baselineBfne?.let { scoreBfneFromAssignment(it) },
+                bfne12Endpoint = endpointBfne?.let { scoreBfneFromAssignment(it) },
+                bfne12BaselineRawAnswers = baselineBfne?.let { summarizeAnswers(it.answersJson) },
+                bfne12EndpointRawAnswers = endpointBfne?.let { summarizeAnswers(it.answersJson) },
                 lsasEndpointScore = endpointLsasDetails?.totalScore,
                 covariatesSummary = covariatesAssignment?.let { summarizeAnswers(it.answersJson) },
                 endpointFeedbackSummary = endpointFeedbackAssignment?.let { summarizeAnswers(it.answersJson) },
@@ -276,8 +325,48 @@ class TrialExportService(
                 missedDays = missedDays,
                 practicesCompleted = pLogs.size,
                 totalActiveSeconds = pLogs.sumOf { it.activeSeconds },
-                totalEffectiveTurns = pLogs.sumOf { it.effectiveTurns },
-                totalRepracticeCount = pLogs.sumOf { it.repracticeCount },
+                totalEffectiveTurns = if (isControlReading) null else pLogs.sumOf { it.effectiveTurns ?: 0 },
+                totalReportCount = if (isControlReading) null else sReports.size,
+                totalRepracticeCount = if (isControlReading) null else pLogs.sumOf { it.repracticeCount ?: 0 },
+                readingSessionsCompleted = if (isControlReading) {
+                    readingSessions.count { it.state == TrialSessionState.COMPLETED }
+                } else {
+                    null
+                },
+                readingSessionsPartial = if (isControlReading) {
+                    readingSessions.count { it.state == TrialSessionState.ABANDONED }
+                } else {
+                    null
+                },
+                readingTotalVisibleSeconds = if (isControlReading) {
+                    readingSessions.sumOf { it.activeSeconds }
+                } else {
+                    null
+                },
+                readingTotalPauseSeconds = if (isControlReading) {
+                    readingSessions.sumOf { it.pauseSeconds }
+                } else {
+                    null
+                },
+                readingTotalWaitSeconds = if (isControlReading) {
+                    readingSessions.sumOf { it.technicalIssueSeconds }
+                } else {
+                    null
+                },
+                readingDistinctPagesTotal = if (isControlReading) {
+                    readingSessions.sumOf { countDistinctPages(it.viewedPagesJson) }
+                } else {
+                    null
+                },
+                readingMaterialVersion = if (isControlReading) {
+                    readingSessions
+                        .mapNotNull { it.materialVersion?.trim()?.takeIf(String::isNotEmpty) }
+                        .distinct()
+                        .takeIf { it.isNotEmpty() }
+                        ?.joinToString(";")
+                } else {
+                    null
+                },
                 hadTechnicalIssue = totalIssueSeconds > 0 || pLogs.any { it.hadTechnicalIssue },
                 totalIssueSeconds = totalIssueSeconds,
                 supportContactCount = sLogs.size,
@@ -318,6 +407,10 @@ class TrialExportService(
                     "lsasAvoidanceScore",
                     "commSelfEfficacyBaseline",
                     "commSelfEfficacyEndpoint",
+                    "bfne12Baseline",
+                    "bfne12Endpoint",
+                    "bfne12BaselineRawAnswers",
+                    "bfne12EndpointRawAnswers",
                     "lsasEndpointScore",
                     "covariatesSummary",
                     "endpointFeedbackSummary",
@@ -352,7 +445,15 @@ class TrialExportService(
                     "practicesCompleted",
                     "totalActiveSeconds",
                     "totalEffectiveTurns",
+                    "totalReportCount",
                     "totalRepracticeCount",
+                    "readingSessionsCompleted",
+                    "readingSessionsPartial",
+                    "readingTotalVisibleSeconds",
+                    "readingTotalPauseSeconds",
+                    "readingTotalWaitSeconds",
+                    "readingDistinctPagesTotal",
+                    "readingMaterialVersion",
                     "hadTechnicalIssue",
                     "totalIssueSeconds",
                     "supportContactCount",
@@ -381,6 +482,10 @@ class TrialExportService(
                 add(formatCsvCell(row.lsasAvoidanceScore?.toString(), neutralizeFormula = false))
                 add(formatCsvCell(row.commSelfEfficacyBaseline?.toString(), neutralizeFormula = false))
                 add(formatCsvCell(row.commSelfEfficacyEndpoint?.toString(), neutralizeFormula = false))
+                add(formatCsvCell(row.bfne12Baseline?.toString(), neutralizeFormula = false))
+                add(formatCsvCell(row.bfne12Endpoint?.toString(), neutralizeFormula = false))
+                add(formatCsvCell(row.bfne12BaselineRawAnswers, neutralizeFormula = true))
+                add(formatCsvCell(row.bfne12EndpointRawAnswers, neutralizeFormula = true))
                 add(formatCsvCell(row.lsasEndpointScore?.toString(), neutralizeFormula = false))
                 add(formatCsvCell(row.covariatesSummary, neutralizeFormula = true))
                 add(formatCsvCell(row.endpointFeedbackSummary, neutralizeFormula = true))
@@ -411,10 +516,34 @@ class TrialExportService(
                     add(formatCsvCell(m?.q4TensionScore?.toString(), neutralizeFormula = false))
                 }
 
+                val isControlRow = row.trialArm == TrialArm.CONTROL
                 add(formatCsvCell(row.practicesCompleted.toString(), neutralizeFormula = false))
                 add(formatCsvCell(row.totalActiveSeconds.toString(), neutralizeFormula = false))
-                add(formatCsvCell(row.totalEffectiveTurns.toString(), neutralizeFormula = false))
-                add(formatCsvCell(row.totalRepracticeCount.toString(), neutralizeFormula = false))
+                add(
+                    formatCsvCell(
+                        row.totalEffectiveTurns?.toString() ?: if (isControlRow) CSV_NOT_APPLICABLE else null,
+                        neutralizeFormula = false
+                    )
+                )
+                add(
+                    formatCsvCell(
+                        row.totalReportCount?.toString() ?: if (isControlRow) CSV_NOT_APPLICABLE else null,
+                        neutralizeFormula = false
+                    )
+                )
+                add(
+                    formatCsvCell(
+                        row.totalRepracticeCount?.toString() ?: if (isControlRow) CSV_NOT_APPLICABLE else null,
+                        neutralizeFormula = false
+                    )
+                )
+                add(formatCsvCell(row.readingSessionsCompleted?.toString(), neutralizeFormula = false))
+                add(formatCsvCell(row.readingSessionsPartial?.toString(), neutralizeFormula = false))
+                add(formatCsvCell(row.readingTotalVisibleSeconds?.toString(), neutralizeFormula = false))
+                add(formatCsvCell(row.readingTotalPauseSeconds?.toString(), neutralizeFormula = false))
+                add(formatCsvCell(row.readingTotalWaitSeconds?.toString(), neutralizeFormula = false))
+                add(formatCsvCell(row.readingDistinctPagesTotal?.toString(), neutralizeFormula = false))
+                add(formatCsvCell(row.readingMaterialVersion, neutralizeFormula = true))
                 add(formatCsvCell(row.hadTechnicalIssue.toString(), neutralizeFormula = false))
                 add(formatCsvCell(row.totalIssueSeconds.toString(), neutralizeFormula = false))
                 add(formatCsvCell(row.supportContactCount.toString(), neutralizeFormula = false))
@@ -487,6 +616,23 @@ class TrialExportService(
     private fun scoreLsasFromAssignment(assignment: AssessmentAssignmentEntity): AssessmentScoringEngine.LsasDetails? {
         val answersMap = parseAnswersMap(assignment.answersJson) ?: return null
         return AssessmentScoringEngine.scoreLsasDetails(answersMap)
+    }
+
+    private fun scoreBfneFromAssignment(assignment: AssessmentAssignmentEntity): Int? {
+        val answersMap = parseAnswersMap(assignment.answersJson) ?: return null
+        val details = AssessmentScoringEngine.scoreBfneDetails(answersMap)
+        return if (details.isComplete) details.totalScore else null
+    }
+
+    private fun countDistinctPages(viewedPagesJson: String?): Int {
+        if (viewedPagesJson.isNullOrBlank()) return 0
+        val pages = runCatching { objectMapper.readValue(viewedPagesJson, listTypeRef) }.getOrNull() ?: return 0
+        return pages
+            .filterNotNull()
+            .map { it.toString().trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+            .size
     }
 
     private fun scoreCseFromAssignment(assignment: AssessmentAssignmentEntity): Int? {

@@ -63,8 +63,8 @@ describe('TrialProgressAndSupportView', () => {
         extraSupportLogged: false,
       },
       totalIssueSeconds: 0,
-      totalEffectiveTurns: 16,
-      totalRepracticeCount: 0,
+      totalEffectiveTurns: null,
+      totalRepracticeCount: null,
     },
   ];
 
@@ -149,6 +149,9 @@ describe('TrialProgressAndSupportView', () => {
     expect(screen.getByText('松风代号')).toBeDefined();
     expect(screen.getByText('3 次')).toBeDefined();
     expect(screen.getByText('25 分钟')).toBeDefined();
+    expect(screen.getAllByText('不适用').length).toBe(2);
+    expect(screen.queryByText('0 轮')).toBeNull();
+    expect(screen.queryByText('0 次')).toBeNull();
 
     // Help requests
     expect(screen.getByText('语音输入中途无响应，持续约45秒')).toBeDefined();

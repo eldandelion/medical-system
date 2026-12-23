@@ -110,6 +110,7 @@ class AssessmentCatalogLoaderTest {
         val standaloneCodes = listOf(
             "lsas_sr",
             "comm_self_efficacy",
+            "bfne_12",
             "trial_baseline_covariates",
             "trial_post_session_check",
             "trial_endpoint_feedback"
@@ -143,6 +144,23 @@ class AssessmentCatalogLoaderTest {
         val cseQ = cse.questions.first { it.code == "cse_01" }
         assertEquals("SEVEN_POINT_CONFIDENCE_OPTIONS", cseQ.optionGroup?.name)
         assertEquals((1..7).toList(), cseQ.effectiveOptions.map { it.value })
+
+        val bfne = catalogLoader.getScaleDetail("bfne_12")
+        assertNotNull(bfne)
+        bfne!!
+        assertEquals(1, bfne.sections.size)
+        assertEquals("bfne_12", bfne.sections.first().code)
+        assertEquals(12, bfne.totalQuestions)
+        assertTrue(bfne.noPrefill)
+        assertEquals("bfne_12", catalogLoader.lookupScaleCodeForQuestion("bfne_01"))
+        assertEquals("bfne_12", catalogLoader.lookupScaleCodeForQuestion("bfne_12"))
+        val bfneQ = bfne.questions.first { it.code == "bfne_01" }
+        assertEquals("BFNE_FIVE_POINT_CHARACTERISTIC", bfneQ.optionGroup?.name)
+        assertEquals((1..5).toList(), bfneQ.effectiveOptions.map { it.value })
+        assertEquals(
+            listOf("完全不符合我", "有一点符合我", "中等程度符合我", "非常符合我", "极其符合我"),
+            bfneQ.effectiveOptions.map { it.label }
+        )
 
         val postCheck = catalogLoader.getScaleDetail("trial_post_session_check")
         assertNotNull(postCheck)

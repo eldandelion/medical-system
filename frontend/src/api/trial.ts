@@ -78,8 +78,8 @@ export interface TrialProgressRow {
   totalSupportMinutes: number;
   flags: Record<string, boolean>;
   totalIssueSeconds: number;
-  totalEffectiveTurns: number;
-  totalRepracticeCount: number;
+  totalEffectiveTurns: number | null;
+  totalRepracticeCount: number | null;
 }
 
 export interface TrialHelpRequestDto {
@@ -318,6 +318,10 @@ export interface TrialExportRowDto {
   lsasAvoidanceScore: number | null;
   commSelfEfficacyBaseline: number | null;
   commSelfEfficacyEndpoint: number | null;
+  bfne12Baseline: number | null;
+  bfne12Endpoint: number | null;
+  bfne12BaselineRawAnswers: string | null;
+  bfne12EndpointRawAnswers: string | null;
   lsasEndpointScore: number | null;
   covariatesSummary: string | null;
   endpointFeedbackSummary: string | null;
@@ -341,8 +345,16 @@ export interface TrialExportRowDto {
   missedDays: number;
   practicesCompleted: number;
   totalActiveSeconds: number;
-  totalEffectiveTurns: number;
-  totalRepracticeCount: number;
+  totalEffectiveTurns: number | null;
+  totalReportCount: number | null;
+  totalRepracticeCount: number | null;
+  readingSessionsCompleted: number | null;
+  readingSessionsPartial: number | null;
+  readingTotalVisibleSeconds: number | null;
+  readingTotalPauseSeconds: number | null;
+  readingTotalWaitSeconds: number | null;
+  readingDistinctPagesTotal: number | null;
+  readingMaterialVersion: string | null;
   hadTechnicalIssue: boolean;
   totalIssueSeconds: number;
   supportContactCount: number;

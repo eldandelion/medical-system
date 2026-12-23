@@ -260,7 +260,9 @@ class AssessmentService(
                 else -> emptyMap()
             }
 
-            if (answersMap.isEmpty()) {
+            if (answersMap.isEmpty() &&
+                !scale.batteryCode.equals(AssessmentScoringEngine.SCALE_POST_SESSION, ignoreCase = true)
+            ) {
                 throw com.medicalsystem.backend.exception.ValidationException("answers cannot be empty")
             }
 

@@ -9,6 +9,8 @@ import com.medicalsystem.backend.dto.SubmitAssessmentRequest
 import com.medicalsystem.backend.dto.TrialEnrollRequestDto
 import com.medicalsystem.backend.dto.TrialEnrollmentDto
 import com.medicalsystem.backend.entity.AssessmentAssignmentEntity
+import com.medicalsystem.backend.entity.BehavioralTaskEntity
+import com.medicalsystem.backend.entity.BehavioralTaskTimepoint
 import com.medicalsystem.backend.entity.CollegeEntity
 import com.medicalsystem.backend.entity.MajorEntity
 import com.medicalsystem.backend.entity.StudentEntity
@@ -28,6 +30,7 @@ import com.medicalsystem.backend.model.TrialArm
 import com.medicalsystem.backend.model.User
 import com.medicalsystem.backend.model.UserRole
 import com.medicalsystem.backend.repository.AssessmentAssignmentJpaRepository
+import com.medicalsystem.backend.repository.BehavioralTaskJpaRepository
 import com.medicalsystem.backend.repository.ResearchIdentityMapRepository
 import com.medicalsystem.backend.repository.StudentJpaRepository
 import com.medicalsystem.backend.repository.TrialCandidateJpaRepository
@@ -94,6 +97,9 @@ class TrialCandidateServiceTest {
     @Mock
     private lateinit var researchIdentityMapRepository: ResearchIdentityMapRepository
 
+    @Mock
+    private lateinit var behavioralTaskRepository: BehavioralTaskJpaRepository
+
     private lateinit var service: TrialCandidateService
     private val objectMapper = jacksonObjectMapper().registerModule(JavaTimeModule())
     private val fixedInstant = Instant.parse("2025-06-10T12:00:00Z")
@@ -117,6 +123,7 @@ class TrialCandidateServiceTest {
             trialDailyPushService = trialDailyPushService,
             trialEnrollmentRepository = trialEnrollmentRepository,
             researchIdentityMapRepository = researchIdentityMapRepository,
+            behavioralTaskRepository = behavioralTaskRepository,
             transactionManager = null,
             pushZone = "Asia/Shanghai",
             clock = Clock.fixed(fixedInstant, fixedZone)
@@ -240,6 +247,20 @@ class TrialCandidateServiceTest {
         }
         assertEquals(TrialCandidateService.ERROR_DAY1_TASK_INCOMPLETE, exDay1.message)
 
+        // 5. Day 1 task met, missing BFNE-12 baseline completion
+        candidate.day1BehavioralTaskCompleted = true
+        whenever(
+            assignmentJpaRepository.findAllByStudentIdAndBatteryCodeAndTrialTimepointOrderByIdAsc(
+                100L,
+                TrialCandidateService.SCALE_BFNE_12,
+                TrialCandidateService.TIMEPOINT_BASELINE
+            )
+        ).thenReturn(emptyList())
+        val exBfne = assertThrows(ValidationException::class.java) {
+            service.randomizeEligibleStudent(100L)
+        }
+        assertEquals(TrialCandidateService.ERROR_BFNE_12_INCOMPLETE, exBfne.message)
+
         verify(researchSubjectService, never()).enroll(any(), any())
     }
 
@@ -341,6 +362,24 @@ class TrialCandidateServiceTest {
         val totalStudents = 24
         for (i in 1..totalStudents) {
             val sid = i.toLong()
+            whenever(
+                assignmentJpaRepository.findAllByStudentIdAndBatteryCodeAndTrialTimepointOrderByIdAsc(
+                    sid,
+                    TrialCandidateService.SCALE_BFNE_12,
+                    TrialCandidateService.TIMEPOINT_BASELINE
+                )
+            ).thenReturn(
+                listOf(
+                    AssessmentAssignmentEntity(
+                        id = 1000L + sid,
+                        student = makeStudent(sid),
+                        assignedByUser = makeUser(sid),
+                        batteryCode = TrialCandidateService.SCALE_BFNE_12,
+                        status = AssessmentStatus.COMPLETED,
+                        trialTimepoint = TrialCandidateService.TIMEPOINT_BASELINE
+                    )
+                )
+            )
             candidatesByStudent[sid] = TrialCandidateEntity(
                 id = sid,
                 studentId = sid,
@@ -708,5 +747,185 @@ class TrialCandidateServiceTest {
         assertFalse(serialized.contains("studentId"))
         assertFalse(serialized.contains("1001"))
         assertFalse(serialized.contains("1002"))
+    }
+
+    @Test
+    fun `getMyOnboardingState reconciles day1BehavioralTaskCompleted when BASELINE task exists`() {
+        val studentId = 42L
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        val candidate = TrialCandidateEntity(
+            id = 10L,
+            studentId = studentId,
+            status = TrialCandidateStatus.BASELINE_PENDING,
+            consentAccepted = true,
+            lsasTotalScore = 54,
+            meetsLsasThreshold = true,
+            baselineCovariatesCompleted = true,
+            day1BehavioralTaskCompleted = false
+        )
+        whenever(candidateRepository.findByStudentId(studentId)).thenReturn(candidate)
+        whenever(
+            assignmentJpaRepository.findAllByStudentIdAndBatteryCodeAndTrialTimepointOrderByIdAsc(
+                studentId,
+                TrialCandidateService.SCALE_BFNE_12,
+                TrialCandidateService.TIMEPOINT_BASELINE
+            )
+        ).thenReturn(
+            listOf(
+                AssessmentAssignmentEntity(
+                    id = 990L,
+                    student = makeStudent(studentId),
+                    assignedByUser = makeUser(studentId),
+                    batteryCode = TrialCandidateService.SCALE_BFNE_12,
+                    status = AssessmentStatus.COMPLETED,
+                    trialTimepoint = TrialCandidateService.TIMEPOINT_BASELINE
+                )
+            )
+        )
+        whenever(behavioralTaskRepository.findByStudentIdAndTimepoint(studentId, BehavioralTaskTimepoint.BASELINE))
+            .thenReturn(
+                BehavioralTaskEntity(
+                    id = 99L,
+                    studentId = studentId,
+                    timepoint = BehavioralTaskTimepoint.BASELINE,
+                    scenarioCode = "S1",
+                    blindToken = "BLIND-099",
+                    turn1UserText = "t1",
+                    turn1NpcReply = "n1",
+                    turn2UserText = "t2",
+                    turn2NpcReply = "n2",
+                    submittedAt = LocalDateTime.ofInstant(fixedInstant, fixedZone)
+                )
+            )
+
+        val state = service.getMyOnboardingState(studentId)
+
+        assertTrue(state.day1BehavioralTaskCompleted)
+        assertTrue(state.bfne12Completed)
+        assertTrue(state.eligibleForRandomization)
+    }
+
+    @Test
+    fun `getMyOnboardingState gates eligibleForRandomization on bfne12Completed with legacy exemption`() {
+        val studentId = 43L
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        val pendingCandidate = TrialCandidateEntity(
+            id = 43L,
+            studentId = studentId,
+            status = TrialCandidateStatus.BASELINE_PENDING,
+            consentAccepted = true,
+            lsasTotalScore = 54,
+            meetsLsasThreshold = true,
+            baselineCovariatesCompleted = true,
+            day1BehavioralTaskCompleted = true
+        )
+        whenever(candidateRepository.findByStudentId(studentId)).thenReturn(pendingCandidate)
+        whenever(
+            assignmentJpaRepository.findAllByStudentIdAndBatteryCodeAndTrialTimepointOrderByIdAsc(
+                studentId,
+                TrialCandidateService.SCALE_BFNE_12,
+                TrialCandidateService.TIMEPOINT_BASELINE
+            )
+        ).thenReturn(emptyList())
+
+        val pendingState = service.getMyOnboardingState(studentId)
+        assertFalse(pendingState.bfne12Completed)
+        assertFalse(pendingState.eligibleForRandomization)
+
+        // Legacy candidates already RANDOMIZED or ACTIVE are exempt from BFNE-12 gating
+        for (legacyStatus in listOf(TrialCandidateStatus.RANDOMIZED, TrialCandidateStatus.ACTIVE)) {
+            pendingCandidate.status = legacyStatus
+            val legacyState = service.getMyOnboardingState(studentId)
+            assertFalse(legacyState.bfne12Completed)
+            assertTrue(legacyState.eligibleForRandomization, "Expected $legacyStatus to be exempt from BFNE-12 gating")
+        }
+    }
+
+    @Test
+    fun `randomizeEligibleStudent succeeds and syncs flag when BASELINE task exists despite false flag`() {
+        val studentId = 42L
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        val candidate = TrialCandidateEntity(
+            id = 10L,
+            studentId = studentId,
+            status = TrialCandidateStatus.BASELINE_PENDING,
+            consentAccepted = true,
+            lsasTotalScore = 54,
+            meetsLsasThreshold = true,
+            baselineCovariatesCompleted = true,
+            day1BehavioralTaskCompleted = false
+        )
+        whenever(candidateRepository.findByStudentId(studentId)).thenReturn(candidate)
+        whenever(
+            assignmentJpaRepository.findAllByStudentIdAndBatteryCodeAndTrialTimepointOrderByIdAsc(
+                studentId,
+                TrialCandidateService.SCALE_BFNE_12,
+                TrialCandidateService.TIMEPOINT_BASELINE
+            )
+        ).thenReturn(
+            listOf(
+                AssessmentAssignmentEntity(
+                    id = 991L,
+                    student = makeStudent(studentId),
+                    assignedByUser = makeUser(studentId),
+                    batteryCode = TrialCandidateService.SCALE_BFNE_12,
+                    status = AssessmentStatus.COMPLETED,
+                    trialTimepoint = TrialCandidateService.TIMEPOINT_BASELINE
+                )
+            )
+        )
+        whenever(behavioralTaskRepository.findByStudentIdAndTimepoint(studentId, BehavioralTaskTimepoint.BASELINE))
+            .thenReturn(
+                BehavioralTaskEntity(
+                    id = 99L,
+                    studentId = studentId,
+                    timepoint = BehavioralTaskTimepoint.BASELINE,
+                    scenarioCode = "S1",
+                    blindToken = "BLIND-099",
+                    turn1UserText = "t1",
+                    turn1NpcReply = "n1",
+                    turn2UserText = "t2",
+                    turn2NpcReply = "n2",
+                    submittedAt = LocalDateTime.ofInstant(fixedInstant, fixedZone)
+                )
+            )
+        whenever(researchSubjectService.enroll(studentId)).thenReturn(
+            ResearchSubjectDto(
+                studyCode = "MIST-042",
+                aliasDisplay = "S-042",
+                active = true,
+                enrolledAt = fixedInstant,
+                note = null
+            )
+        )
+        val slot = TrialRandomizationSlotEntity(
+            id = 1L,
+            blockIndex = 1,
+            blockSize = 4,
+            slotIndex = 0,
+            trialArm = TrialArm.MIST,
+            createdAt = LocalDateTime.ofInstant(fixedInstant, fixedZone)
+        )
+        whenever(slotRepository.findFirstByAssignedCandidateIdIsNullOrderByBlockIndexAscSlotIndexAsc())
+            .thenReturn(slot)
+        whenever(slotRepository.saveAndFlush(any<TrialRandomizationSlotEntity>())).thenAnswer { it.arguments[0] }
+        whenever(trialDailyPushService.enroll(any<TrialEnrollRequestDto>())).thenReturn(
+            TrialEnrollmentDto(
+                id = 555L,
+                studentId = studentId,
+                studyCode = "MIST-042",
+                trialArm = TrialArm.MIST,
+                startDate = fixedDate.minusDays(1),
+                active = true
+            )
+        )
+        whenever(candidateRepository.saveAndFlush(any<TrialCandidateEntity>())).thenAnswer { it.arguments[0] }
+
+        val result = service.randomizeEligibleStudent(studentId)
+
+        assertTrue(result.day1BehavioralTaskCompleted)
+        assertTrue(candidate.day1BehavioralTaskCompleted)
+        assertEquals(TrialArm.MIST, result.trialArm)
+        assertEquals("MIST-042", result.studyCode)
     }
 }

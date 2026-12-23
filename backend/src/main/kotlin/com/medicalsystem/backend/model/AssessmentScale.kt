@@ -75,7 +75,8 @@ data class AssessmentScale(
     val instructions: String? = null,
     val introItems: List<ScaleIntroItem> = emptyList(),
     val orderNum: Int,
-    val sections: List<AssessmentSection> = emptyList()
+    val sections: List<AssessmentSection> = emptyList(),
+    val noPrefill: Boolean = false
 ) {
     val code: String
         @com.fasterxml.jackson.annotation.JsonProperty("code")

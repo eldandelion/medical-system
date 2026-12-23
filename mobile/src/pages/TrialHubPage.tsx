@@ -25,6 +25,7 @@ import { MistTrainingWorkspace } from '../components/trial/MistTrainingWorkspace
 import { TrialHelpModal } from '../components/trial/TrialHelpModal';
 import { TrialIntroScreen } from '../components/trial/TrialIntroScreen';
 import { TrialOnboardingWizard } from '../components/trial/TrialOnboardingWizard';
+import { TrialPostSessionSurveyScreen } from '../components/trial/TrialPostSessionFlow';
 import { TrialPostSessionRecoveryModal } from '../components/trial/TrialPostSessionRecoveryModal';
 import { useOptionalAuth } from '../contexts/AuthContext';
 import { useSnackbar } from '../contexts/SnackbarContext';
@@ -41,13 +42,15 @@ export interface TrialHubPageProps {
 const SCALE_TITLES: Record<string, string> = {
   lsas_sr: 'LSAS-SR 社交焦虑量表',
   comm_self_efficacy: '社交沟通自我效能感量表',
+  bfne_12: 'BFNE-12 简版负面评价恐惧量表',
   trial_baseline_covariates: '基线背景与既往情况问卷',
   trial_endpoint_feedback: '7 天训练体验与反馈问卷',
+  post_session: '活动后感受记录',
 };
 
 const ARM_LABELS: Record<string, string> = {
   MIST: 'MIST AI 沟通训练组',
-  CONTROL: '标准化书面练习对照组',
+  CONTROL: '静态阅读对照组',
 };
 
 type SessionState = TrialPracticeSessionDto['state'];
@@ -67,6 +70,31 @@ const PRACTICE_ROW_STATE_BY_SESSION: Partial<Record<SessionState, PracticeRowSta
   ACTIVE: { statusLabel: '进行中', actionLabel: '继续练习' },
   COMPLETED: { statusLabel: '已完成', actionLabel: '重新练习' },
   ABANDONED: { statusLabel: '已结束', actionLabel: '重新练习' },
+};
+
+const READING_ROW_STATE_BY_SESSION: Partial<Record<SessionState, PracticeRowState>> = {
+  PAUSED: { statusLabel: '已暂停', actionLabel: '继续阅读' },
+  ACTIVE: { statusLabel: '阅读中', actionLabel: '继续阅读' },
+  COMPLETED: { statusLabel: '已读完', actionLabel: '再次阅读' },
+  ABANDONED: { statusLabel: '已提前结束', actionLabel: '再次阅读' },
+};
+
+const DEFAULT_READING_ROW_STATE: PracticeRowState = {
+  statusLabel: '待阅读',
+  actionLabel: '开始阅读',
+};
+
+const getReadingRowState = (
+  state: SessionState | null | undefined,
+  isStarting: boolean
+): PracticeRowState => {
+  const base = state
+    ? READING_ROW_STATE_BY_SESSION[state] ?? DEFAULT_READING_ROW_STATE
+    : DEFAULT_READING_ROW_STATE;
+  if (isStarting) {
+    return { ...base, actionLabel: '进入中...' };
+  }
+  return base;
 };
 
 const isPracticeSessionEnded = (state: SessionState | null | undefined): boolean =>
@@ -254,6 +282,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
   const [activeBehavioralTimepoint, setActiveBehavioralTimepoint] =
     useState<BehavioralTaskTimepoint | null>(null);
   const [recoverySession, setRecoverySession] = useState<TrialPracticeSessionDto | null>(null);
+  const [activePostSessionDay, setActivePostSessionDay] = useState<number | null>(null);
   const [activeTrialScale, setActiveTrialScale] = useState<{
     scaleCode: string;
     timepoint: 'BASELINE' | 'ENDPOINT' | 'DAY_2' | 'DAY_4' | 'DAY_6';
@@ -652,9 +681,12 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
             const slotArm = session?.trialArm ?? effectiveArm;
             const isStarting = startingSlotDay === slot.dayNumber;
             const isPracticeEnded = isPracticeSessionEnded(sessionState);
+            const isReadingSlot = slotArm === 'CONTROL' || slot.readingSlot != null;
             const isRatingsDone = session?.postMood != null && session?.postBurden != null;
             const isPostCheckDone = slot.postSessionAssessment?.status === 'COMPLETED';
-            const practiceRow = getPracticeRowState(sessionState, isStarting);
+            const practiceRow = isReadingSlot
+              ? getReadingRowState(sessionState, isStarting)
+              : getPracticeRowState(sessionState, isStarting);
             const ratingsRow = getFollowUpRowState({
               unlocked: slot.unlocked,
               isPracticeEnded,
@@ -667,59 +699,92 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
             });
             const postCheckTimepoint = `DAY_${slot.dayNumber}` as 'DAY_2' | 'DAY_4' | 'DAY_6';
 
-            const slotItems: GroupedInfoItemProps[] = [
-              {
-                id: `practice-${slot.practiceNumber}`,
-                icon: slotArm === 'MIST' ? 'forum' : 'edit_note',
-                label: slotArm === 'MIST' ? '情景对话练习' : '标准化书面练习',
-                value: practiceRow.statusLabel,
-                trailing: (
-                  <SecondaryButton
-                    label={practiceRow.actionLabel}
-                    icon="play_arrow"
-                    className="h-8 min-h-[32px] px-3 text-xs rounded-full"
-                    iconSize="16px"
-                    disabled={isStarting || !slot.unlocked}
-                    onClick={() => handleLaunchSlot(slot)}
-                  />
-                ),
-              },
-              {
-                id: `post-ratings-${slot.practiceNumber}`,
-                icon: 'mood',
-                label: '练习后感受记录',
-                value: ratingsRow.statusLabel,
-                trailing: (
-                  <OutlinedButton
-                    label={ratingsRow.actionLabel}
-                    className="h-8 min-h-[32px] px-3 text-xs rounded-full"
-                    disabled={ratingsRow.disabled}
-                    onClick={() => {
-                      if (session) setRecoverySession(session);
-                    }}
-                  />
-                ),
-              },
-              {
-                id: `post-check-${slot.practiceNumber}`,
-                icon: 'fact_check',
-                label: '干预后即时体验评估',
-                value: postCheckRow.statusLabel,
-                trailing: (
-                  <OutlinedButton
-                    label={postCheckRow.actionLabel}
-                    className="h-8 min-h-[32px] px-3 text-xs rounded-full"
-                    disabled={postCheckRow.disabled}
-                    onClick={() =>
-                      setActiveTrialScale({
-                        scaleCode: 'trial_post_session_check',
-                        timepoint: postCheckTimepoint,
-                      })
-                    }
-                  />
-                ),
-              },
-            ];
+            const slotItems: GroupedInfoItemProps[] = isReadingSlot
+              ? [
+                  {
+                    id: `practice-${slot.practiceNumber}`,
+                    icon: 'menu_book',
+                    label: '阅读材料',
+                    value: practiceRow.statusLabel,
+                    trailing: (
+                      <SecondaryButton
+                        label={practiceRow.actionLabel}
+                        icon="play_arrow"
+                        className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+                        iconSize="16px"
+                        disabled={isStarting || !slot.unlocked}
+                        onClick={() => handleLaunchSlot(slot)}
+                      />
+                    ),
+                  },
+                  {
+                    id: `post-session-${slot.practiceNumber}`,
+                    icon: 'mood',
+                    label: '活动后感受记录',
+                    value: postCheckRow.statusLabel,
+                    trailing: (
+                      <OutlinedButton
+                        label={postCheckRow.actionLabel}
+                        className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+                        disabled={postCheckRow.disabled}
+                        onClick={() => setActivePostSessionDay(slot.dayNumber)}
+                      />
+                    ),
+                  },
+                ]
+              : [
+                  {
+                    id: `practice-${slot.practiceNumber}`,
+                    icon: 'forum',
+                    label: '情景对话练习',
+                    value: practiceRow.statusLabel,
+                    trailing: (
+                      <SecondaryButton
+                        label={practiceRow.actionLabel}
+                        icon="play_arrow"
+                        className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+                        iconSize="16px"
+                        disabled={isStarting || !slot.unlocked}
+                        onClick={() => handleLaunchSlot(slot)}
+                      />
+                    ),
+                  },
+                  {
+                    id: `post-ratings-${slot.practiceNumber}`,
+                    icon: 'mood',
+                    label: '练习后感受记录',
+                    value: ratingsRow.statusLabel,
+                    trailing: (
+                      <OutlinedButton
+                        label={ratingsRow.actionLabel}
+                        className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+                        disabled={ratingsRow.disabled}
+                        onClick={() => {
+                          if (session) setRecoverySession(session);
+                        }}
+                      />
+                    ),
+                  },
+                  {
+                    id: `post-check-${slot.practiceNumber}`,
+                    icon: 'fact_check',
+                    label: '干预后即时体验评估',
+                    value: postCheckRow.statusLabel,
+                    trailing: (
+                      <OutlinedButton
+                        label={postCheckRow.actionLabel}
+                        className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+                        disabled={postCheckRow.disabled}
+                        onClick={() =>
+                          setActiveTrialScale({
+                            scaleCode: 'trial_post_session_check',
+                            timepoint: postCheckTimepoint,
+                          })
+                        }
+                      />
+                    ),
+                  },
+                ];
 
             const observationDay = OBSERVATION_DAYS_BY_AFTER_PRACTICE_DAY[slot.dayNumber];
 
@@ -781,6 +846,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
         open={helpModalOpen}
         trialDay={timeline?.currentTrialDay ?? 1}
         onClose={() => onHelpModalClose?.()}
+        onWithdrawn={() => void refreshData()}
       />
 
       {/* Pre-Practice Intro Screen */}
@@ -834,6 +900,20 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
             void refreshData();
           }}
         />
+      )}
+
+      {/* Unified Post-Session Survey Overlay (for reading arm) */}
+      {activePostSessionDay !== null && (
+        <div className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex flex-col overflow-hidden">
+          <TrialPostSessionSurveyScreen
+            trialDay={activePostSessionDay}
+            onCancel={() => setActivePostSessionDay(null)}
+            onComplete={() => {
+              setActivePostSessionDay(null);
+              void refreshData();
+            }}
+          />
+        </div>
       )}
 
       {/* Behavioral Task Overlay */}

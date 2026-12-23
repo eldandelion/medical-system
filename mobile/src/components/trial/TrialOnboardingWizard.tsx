@@ -18,7 +18,7 @@ const CONSENT_ITEMS: GroupedInfoItemProps[] = [
     icon: 'flag',
     label: '1. 研究目的与流程',
     value:
-      '本研究旨在评估为期 7 天的结构化社交沟通训练对大学生社交自信与日常互动体验的支持效果。完成筛查与基线任务后，系统将为您随机分配训练方案（MIST AI 沟通训练组或标准化书面练习对照组）。',
+      '本研究旨在评估为期 7 天的结构化社交沟通训练对大学生社交自信与日常互动体验的支持效果。完成筛查与基线任务后，系统将为您随机分配训练方案（MIST AI 沟通训练组或静态阅读对照组）。',
     className: 'items-start',
     labelClassName: 'whitespace-normal font-semibold',
     valueClassName: 'whitespace-normal leading-relaxed overflow-visible text-clip',
@@ -55,10 +55,11 @@ export interface TrialOnboardingWizardProps {
 }
 
 type OnboardingStep = 1 | 2 | 3 | 4 | 5;
-type BaselineScaleCode = 'comm_self_efficacy' | 'trial_baseline_covariates';
+type BaselineScaleCode = 'comm_self_efficacy' | 'bfne_12' | 'trial_baseline_covariates';
 
 const BASELINE_SCALE_CODES: BaselineScaleCode[] = [
   'comm_self_efficacy',
+  'bfne_12',
   'trial_baseline_covariates',
 ];
 
@@ -138,11 +139,13 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
     comm_self_efficacy: Boolean(
       initialStatus?.commSelfEfficacyCompleted || initialStatus?.baselineCovariatesCompleted
     ),
+    bfne_12: Boolean(initialStatus?.bfne12Completed),
     trial_baseline_covariates: Boolean(initialStatus?.baselineCovariatesCompleted),
   });
   const [baselineHasDraft, setBaselineHasDraft] = useState<Record<BaselineScaleCode, boolean>>(
     () => ({
       comm_self_efficacy: hasLocalBaselineDraft(studentNumber, 'comm_self_efficacy'),
+      bfne_12: hasLocalBaselineDraft(studentNumber, 'bfne_12'),
       trial_baseline_covariates: hasLocalBaselineDraft(studentNumber, 'trial_baseline_covariates'),
     })
   );
@@ -174,6 +177,7 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
         comm_self_efficacy: Boolean(
           initialStatus.commSelfEfficacyCompleted || initialStatus.baselineCovariatesCompleted
         ),
+        bfne_12: Boolean(initialStatus.bfne12Completed),
         trial_baseline_covariates: Boolean(initialStatus.baselineCovariatesCompleted),
       });
       setBehavioralDone(Boolean(initialStatus.day1BehavioralTaskCompleted));
@@ -194,6 +198,7 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
           comm_self_efficacy: Boolean(
             res.commSelfEfficacyCompleted || res.baselineCovariatesCompleted
           ),
+          bfne_12: Boolean(res.bfne12Completed),
           trial_baseline_covariates: Boolean(res.baselineCovariatesCompleted),
         });
         setBehavioralDone(Boolean(res.day1BehavioralTaskCompleted));
@@ -253,6 +258,7 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
   const refreshBaselineDrafts = useCallback(() => {
     setBaselineHasDraft({
       comm_self_efficacy: hasLocalBaselineDraft(studentNumber, 'comm_self_efficacy'),
+      bfne_12: hasLocalBaselineDraft(studentNumber, 'bfne_12'),
       trial_baseline_covariates: hasLocalBaselineDraft(studentNumber, 'trial_baseline_covariates'),
     });
 
@@ -316,7 +322,11 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
         onClose();
         return;
       }
-      if (scale === 'comm_self_efficacy' || scale === 'trial_baseline_covariates') {
+      if (
+        scale === 'comm_self_efficacy' ||
+        scale === 'bfne_12' ||
+        scale === 'trial_baseline_covariates'
+      ) {
         refreshBaselineDrafts();
       }
       return;
@@ -327,10 +337,14 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
       return;
     }
 
-    if (scale === 'comm_self_efficacy' || scale === 'trial_baseline_covariates') {
+    if (
+      scale === 'comm_self_efficacy' ||
+      scale === 'bfne_12' ||
+      scale === 'trial_baseline_covariates'
+    ) {
       setBaselineDone((prev) => ({ ...prev, [scale]: true }));
       setBaselineHasDraft((prev) => ({ ...prev, [scale]: false }));
-      if (scale === 'trial_baseline_covariates') {
+      if (scale === 'trial_baseline_covariates' || scale === 'bfne_12') {
         Promise.resolve(intakeApi.getOnboardingStatus?.())
           .then((res) => {
             if (res) updateStatus(res);
@@ -349,8 +363,10 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
       .catch(() => null);
   };
 
-  const bothBaselineScalesDone =
-    baselineDone.comm_self_efficacy && baselineDone.trial_baseline_covariates;
+  const allBaselineScalesDone =
+    baselineDone.comm_self_efficacy &&
+    baselineDone.bfne_12 &&
+    baselineDone.trial_baseline_covariates;
 
   const totalSteps = skippedScreening ? 4 : 5;
   const displayStep = skippedScreening && step > 1 ? step - 1 : step;
@@ -387,6 +403,16 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
       trailing: renderBaselineAction('comm_self_efficacy'),
     },
     {
+      id: 'bfne_12',
+      icon: 'psychology',
+      label: 'BFNE-12 简版负面评价恐惧量表',
+      value: baselineDone.bfne_12
+        ? '已完成'
+        : '评估对他人负面评价的担心程度',
+      valueClassName: 'whitespace-normal leading-relaxed overflow-visible text-clip',
+      trailing: renderBaselineAction('bfne_12', !baselineDone.comm_self_efficacy),
+    },
+    {
       id: 'trial_baseline_covariates',
       icon: 'assignment',
       label: '基线协变量问卷',
@@ -396,7 +422,7 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
       valueClassName: 'whitespace-normal leading-relaxed overflow-visible text-clip',
       trailing: renderBaselineAction(
         'trial_baseline_covariates',
-        !baselineDone.comm_self_efficacy
+        !baselineDone.comm_self_efficacy || !baselineDone.bfne_12
       ),
     },
   ];
@@ -589,10 +615,10 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
               <div className="space-y-4">
                 <div className="space-y-1.5">
                   <h3 className="text-3xl font-normal tracking-tight font-[family-name:var(--md-ref-typeface-brand)] text-[var(--md-sys-color-on-surface)]">
-                    完成基线两项问卷
+                    完成基线三项问卷
                   </h3>
                   <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
-                    您的筛查已符合入组条件！请依次完成沟通自我效能量表与基线协变量问卷，完成后即可进入 Day 1 情景任务。
+                    您的筛查已符合入组条件！请依次完成沟通自我效能量表、BFNE-12 量表与基线协变量问卷，完成后即可进入 Day 1 情景任务。
                   </p>
                 </div>
 
@@ -605,7 +631,7 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
                   icon="arrow_forward"
                   trailingIcon
                   className="w-full h-12 min-h-[48px] text-base font-medium rounded-full"
-                  disabled={!bothBaselineScalesDone}
+                  disabled={!allBaselineScalesDone}
                   onClick={() => setStep(4)}
                 />
               </div>
@@ -616,6 +642,7 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
               <BehavioralTaskPlayer
                 timepoint="BASELINE"
                 onComplete={handleBehavioralComplete}
+                onAlreadySubmitted={() => setBehavioralDone(true)}
               />
 
               {behavioralDone && (
@@ -664,7 +691,7 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
                     <h3 className="text-xl font-bold text-[var(--md-sys-color-on-surface)]">
                       {status?.trialArm === 'MIST'
                         ? 'MIST AI 沟通训练组'
-                        : '标准化书面练习对照组'}
+                        : '静态阅读对照组'}
                     </h3>
                   </div>
 
@@ -680,7 +707,7 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
                   <p className="text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
                     {status?.trialArm === 'MIST'
                       ? '您将在接下来的 7 天内使用 MIST AI 进行多轮情景对话沟通训练，并完成每日短测记录。'
-                      : '您将在接下来的 7 天内使用标准化书面情景练习模块进行沟通训练，并完成每日短测记录。'}
+                      : '您将在接下来的 7 天内按日程完成静态阅读材料，并完成每日短测记录。'}
                   </p>
 
                   <PrimaryButton

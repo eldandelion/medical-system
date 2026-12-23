@@ -1,0 +1,36 @@
+{
+  "id": "bfne_12",
+  "title": "简明负面评价恐惧量表（BFNE-12）",
+  "subtitle": "Leary (1983) 12题版",
+  "estimatedMinutes": 3,
+  "duration": "3 分钟",
+  "noPrefill": true,
+  "description": "本量表用于评估个体对他人负面评价的恐惧程度，共 12 题，采用 5 级评分（1–5 分；第 2、4、7、10 题反向计分，总分 12–60 分）。",
+  "instructions": "请仔细阅读以下每句话，并根据下列评分标准选出最符合您实际情况的选项（1=完全不符合我，2=有一点符合我，3=中等程度符合我，4=非常符合我，5=极其符合我）。",
+  "introItems": [
+    {
+      "icon": "psychology",
+      "title": "作答说明",
+      "description": "请根据您通常的真实感受作答，答案没有对错之分。"
+    },
+    {
+      "icon": "check_circle",
+      "title": "评分方式",
+      "description": "共 12 题，1 表示“完全不符合我”，5 表示“极其符合我”，无默认选项。"
+    }
+  ],
+  "questions": [
+    { "id": "bfne_01", "text": "1. 即使我知道无关紧要，我也会担心别人怎么看我。", "type": "single_choice", "optionGroupName": "BFNE_FIVE_POINT_CHARACTERISTIC" },
+    { "id": "bfne_02", "text": "2. 即使我知道别人正在对我形成不好的印象，我也不在意。", "type": "single_choice", "optionGroupName": "BFNE_FIVE_POINT_CHARACTERISTIC" },
+    { "id": "bfne_03", "text": "3. 我经常害怕别人注意到我的缺点。", "type": "single_choice", "optionGroupName": "BFNE_FIVE_POINT_CHARACTERISTIC" },
+    { "id": "bfne_04", "text": "4. 我很少担心自己在别人心中留下了怎样的印象。", "type": "single_choice", "optionGroupName": "BFNE_FIVE_POINT_CHARACTERISTIC" },
+    { "id": "bfne_05", "text": "5. 我害怕别人不认可我。", "type": "single_choice", "optionGroupName": "BFNE_FIVE_POINT_CHARACTERISTIC" },
+    { "id": "bfne_06", "text": "6. 我害怕别人挑我的毛病。", "type": "single_choice", "optionGroupName": "BFNE_FIVE_POINT_CHARACTERISTIC" },
+    { "id": "bfne_07", "text": "7. 别人对我的看法不会困扰我。", "type": "single_choice", "optionGroupName": "BFNE_FIVE_POINT_CHARACTERISTIC" },
+    { "id": "bfne_08", "text": "8. 和别人交谈时，我会担心对方可能在怎么想我。", "type": "single_choice", "optionGroupName": "BFNE_FIVE_POINT_CHARACTERISTIC" },
+    { "id": "bfne_09", "text": "9. 我通常担心自己会给人留下怎样的印象。", "type": "single_choice", "optionGroupName": "BFNE_FIVE_POINT_CHARACTERISTIC" },
+    { "id": "bfne_10", "text": "10. 如果我知道有人在评判我，这对我几乎没有什么影响。", "type": "single_choice", "optionGroupName": "BFNE_FIVE_POINT_CHARACTERISTIC" },
+    { "id": "bfne_11", "text": "11. 有时我觉得自己太在意别人对我的看法了。", "type": "single_choice", "optionGroupName": "BFNE_FIVE_POINT_CHARACTERISTIC" },
+    { "id": "bfne_12", "text": "12. 我经常担心自己会说错话或做错事。", "type": "single_choice", "optionGroupName": "BFNE_FIVE_POINT_CHARACTERISTIC" }
+  ]
+}

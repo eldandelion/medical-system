@@ -330,5 +330,15 @@
       { "value": 4, "label": "较大" },
       { "value": 5, "label": "非常大" }
     ]
+  },
+  {
+    "name": "BFNE_FIVE_POINT_CHARACTERISTIC",
+    "options": [
+      { "value": 1, "label": "完全不符合我" },
+      { "value": 2, "label": "有一点符合我" },
+      { "value": 3, "label": "中等程度符合我" },
+      { "value": 4, "label": "非常符合我" },
+      { "value": 5, "label": "极其符合我" }
+    ]
   }
 ]

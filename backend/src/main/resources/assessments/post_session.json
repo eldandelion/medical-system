@@ -1,0 +1,65 @@
+{
+  "id": "post_session",
+  "title": "活动后感受记录",
+  "subtitle": "单次活动即时感受记录",
+  "estimatedMinutes": 2,
+  "duration": "2 分钟",
+  "noPrefill": true,
+  "description": "请回想刚刚结束的这次对话练习或阅读活动，根据您的实际感受填写。您可以跳过不愿回答的问题。",
+  "instructions": "请回想刚刚结束的这次对话练习或阅读活动，根据您的实际感受填写。您可以跳过不愿回答的问题。",
+  "introItems": [
+    {
+      "icon": "timelapse",
+      "title": "即时感受记录",
+      "description": "所有题目均为选填，无默认选项。"
+    }
+  ],
+  "questions": [
+    {
+      "id": "mood_now",
+      "field": "mood_now",
+      "text": "您此刻的心情怎么样？",
+      "type": "scale",
+      "required": false,
+      "min": 0,
+      "max": 10,
+      "step": 1,
+      "minLabel": "很差",
+      "maxLabel": "很好"
+    },
+    {
+      "id": "burden",
+      "field": "burden",
+      "text": "这次活动给您带来的负担有多重？",
+      "type": "scale",
+      "required": false,
+      "min": 0,
+      "max": 10,
+      "step": 1,
+      "minLabel": "没有",
+      "maxLabel": "非常重"
+    },
+    {
+      "id": "difficulty",
+      "field": "difficulty",
+      "text": "在这次活动中，您遇到了哪些困难？（可多选）",
+      "type": "multiple",
+      "required": false,
+      "options": [
+        { "value": "没有", "label": "没有" },
+        { "value": "紧张或受挫", "label": "紧张或受挫" },
+        { "value": "文字难懂", "label": "文字难懂" },
+        { "value": "等待或卡顿", "label": "等待或卡顿" },
+        { "value": "内容不合适", "label": "内容不合适" },
+        { "value": "难以坚持", "label": "难以坚持" },
+        {
+          "value": "其他",
+          "label": "其他",
+          "hasTextInput": true,
+          "textInputLabel": "其他困难说明",
+          "textInputPlaceholder": "可选填写"
+        }
+      ]
+    }
+  ]
+}

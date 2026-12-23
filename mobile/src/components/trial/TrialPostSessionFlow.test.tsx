@@ -7,9 +7,12 @@ import {
   TrialNextStepScreen,
   TrialPostBurdenScreen,
   TrialPostMoodScreen,
+  TrialPostSessionSurveyScreen,
   TrialSessionPhase,
   TrialSuccessScreen,
 } from './TrialPostSessionFlow';
+import { intakeApi } from '../../api/intakeApi';
+import { SnackbarProvider } from '../../contexts/SnackbarContext';
 
 describe('resolvePostSessionNextPhase', () => {
   it('returns post_mood when postMood is null or undefined', () => {
@@ -690,5 +693,112 @@ describe('TrialNextStepScreen', () => {
 
     const finishBtn = screen.getByText('跳过再练，进入自评').closest('md-outlined-button');
     expect(finishBtn?.hasAttribute('disabled')).toBe(false);
+  });
+});
+
+describe('TrialPostSessionSurveyScreen', () => {
+  it('renders noPrefill optional fields, enforces 没有 mutual exclusivity, shows difficulty_other only for 其他, and submits once', async () => {
+    const onComplete = vi.fn();
+    const submitSpy = vi.spyOn(intakeApi, 'submitTrialAssessment').mockResolvedValue({
+      success: true,
+      assignmentId: 42,
+      timepoint: 'DAY_2',
+      scaleCode: 'post_session',
+      status: 'COMPLETED',
+      totalQuestionsAnswered: 3,
+      completedAt: '2026-12-23T12:00:00Z',
+    });
+
+    const { container } = render(
+      <SnackbarProvider>
+        <TrialPostSessionSurveyScreen trialDay={2} onComplete={onComplete} />
+      </SnackbarProvider>
+    );
+
+    // Zero native inputs/textarea/select
+    expect(container.querySelectorAll('input, textarea, select')).toHaveLength(0);
+
+    // Heading and unselected (noPrefill) state for mood_now and burden
+    expect(screen.getByText('活动后感受记录')).toBeDefined();
+    expect(screen.getAllByText('未选择')).toHaveLength(2);
+
+    // No difficulty_other input initially
+    expect(container.querySelector('md-outlined-text-field[label="其他困难说明"]')).toBeNull();
+
+    // Select a non-"没有" option, then "其他"
+    const tenseChip = container.querySelector('md-filter-chip[label="紧张或受挫"]')!;
+    const noneChip = container.querySelector('md-filter-chip[label="没有"]')!;
+    const otherChip = container.querySelector('md-filter-chip[label="其他"]')!;
+
+    fireEvent.click(tenseChip);
+    expect(tenseChip.hasAttribute('selected')).toBe(true);
+    expect(noneChip.hasAttribute('selected')).toBe(false);
+
+    fireEvent.click(otherChip);
+    expect(otherChip.hasAttribute('selected')).toBe(true);
+    expect(container.querySelector('md-outlined-text-field[label="其他困难说明"]')).not.toBeNull();
+
+    // Selecting "没有" clears all other options and hides difficulty_other
+    fireEvent.click(noneChip);
+    expect(noneChip.hasAttribute('selected')).toBe(true);
+    expect(tenseChip.hasAttribute('selected')).toBe(false);
+    expect(otherChip.hasAttribute('selected')).toBe(false);
+    expect(container.querySelector('md-outlined-text-field[label="其他困难说明"]')).toBeNull();
+
+    // Selecting another option clears "没有"
+    fireEvent.click(otherChip);
+    expect(noneChip.hasAttribute('selected')).toBe(false);
+    expect(otherChip.hasAttribute('selected')).toBe(true);
+
+    const otherField = container.querySelector('md-outlined-text-field[label="其他困难说明"]') as HTMLInputElement;
+    otherField.value = '网络偶尔慢';
+    fireEvent(otherField, new Event('input', { bubbles: true, composed: true }));
+
+    // Interact with mood_now slider (0-10)
+    const moodSlider = container.querySelector('md-slider[aria-label="此刻心情评分"]') as unknown as { value: number } & Element;
+    moodSlider.value = 7;
+    fireEvent(moodSlider, new Event('input', { bubbles: true, composed: true }));
+
+    // Submit once
+    const submitBtn = screen.getByText('提交并完成');
+    fireEvent.click(submitBtn);
+    fireEvent.click(submitBtn);
+
+    expect(submitSpy).toHaveBeenCalledTimes(1);
+    expect(submitSpy).toHaveBeenCalledWith('DAY_2', 'post_session', {
+      mood_now: 7,
+      difficulty: ['其他'],
+      difficulty_other: '网络偶尔慢',
+    });
+
+    await screen.findByText('提交并完成');
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    submitSpy.mockRestore();
+  });
+
+  it('allows skipping all optional items and submits empty answers object', async () => {
+    const onComplete = vi.fn();
+    const submitSpy = vi.spyOn(intakeApi, 'submitTrialAssessment').mockResolvedValue({
+      success: true,
+      assignmentId: 43,
+      timepoint: 'DAY_4',
+      scaleCode: 'post_session',
+      status: 'COMPLETED',
+      totalQuestionsAnswered: 0,
+      completedAt: '2026-12-23T12:00:00Z',
+    });
+
+    render(
+      <SnackbarProvider>
+        <TrialPostSessionSurveyScreen trialDay={4} onComplete={onComplete} />
+      </SnackbarProvider>
+    );
+
+    fireEvent.click(screen.getByText('提交并完成'));
+
+    expect(submitSpy).toHaveBeenCalledWith('DAY_4', 'post_session', {});
+    await screen.findByText('提交并完成');
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    submitSpy.mockRestore();
   });
 });

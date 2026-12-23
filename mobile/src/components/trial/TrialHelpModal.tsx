@@ -12,7 +12,9 @@ import {
   TrialHelpRequestDto,
 } from '../../api/intakeApi';
 import { PrimaryButton } from '../common/Buttons';
+import { DestructiveButton } from '../common/DestructiveButton';
 import { useSnackbar } from '../../contexts/SnackbarContext';
+import { ConfirmAlertDialog } from './trialSessionShared';
 
 export interface TrialHelpModalProps {
   open: boolean;
@@ -20,6 +22,7 @@ export interface TrialHelpModalProps {
   sessionId?: number;
   onClose: () => void;
   onSubmitted?: (created: TrialHelpRequestDto) => void;
+  onWithdrawn?: () => void;
 }
 
 const HELP_CATEGORIES: ReadonlyArray<{ value: SupportCategory; label: string }> = [
@@ -34,12 +37,15 @@ export const TrialHelpModal: React.FC<TrialHelpModalProps> = ({
   sessionId,
   onClose,
   onSubmitted,
+  onWithdrawn,
 }) => {
   const { showSnackbar } = useSnackbar();
   const [category, setCategory] = useState<SupportCategory>('TECHNICAL');
   const [description, setDescription] = useState('');
   const [errorText, setErrorText] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmWithdrawOpen, setConfirmWithdrawOpen] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -80,6 +86,26 @@ export const TrialHelpModal: React.FC<TrialHelpModalProps> = ({
       showSnackbar({ message: msg, variant: 'error', icon: 'error' });
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleConfirmWithdraw = async () => {
+    if (withdrawing) return;
+    setWithdrawing(true);
+    setConfirmWithdrawOpen(false);
+    try {
+      await intakeApi.withdrawTrialConsent();
+      showSnackbar({
+        message: '已撤回知情同意并退出研究',
+        icon: 'check_circle',
+      });
+      onWithdrawn?.();
+      onClose();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : '撤回同意失败，请稍后重试';
+      showSnackbar({ message: msg, variant: 'error', icon: 'error' });
+    } finally {
+      setWithdrawing(false);
     }
   };
 
@@ -162,8 +188,36 @@ export const TrialHelpModal: React.FC<TrialHelpModalProps> = ({
                   setDescription(target?.value ?? '');
                 }}
               />
+
+              <div className="pt-4 mt-4 border-t border-[var(--md-sys-color-outline-variant)]/50 space-y-2">
+                <p className="text-[11px] leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+                  如果您不再希望继续参与本次研究，可随时撤回全部知情同意并退出研究，这不会对您的学业或常规心理服务产生任何影响。
+                </p>
+                <DestructiveButton
+                  label={withdrawing ? '处理中...' : '撤回全部同意并退出研究'}
+                  icon="logout"
+                  className="w-full h-10 min-h-[40px] text-xs rounded-full"
+                  disabled={submitting || withdrawing}
+                  onClick={() => setConfirmWithdrawOpen(true)}
+                />
+              </div>
             </div>
           </main>
+
+          <ConfirmAlertDialog
+            open={confirmWithdrawOpen}
+            ariaLabel="撤回全部同意并退出研究"
+            title="确认撤回全部同意？"
+            icon="warning"
+            iconClassName="text-[var(--md-sys-color-error)]"
+            description="撤回同意后，您将退出本次 7 天随机对照研究，后续不再推送研究任务。此操作不可自行撤销，确定要继续吗？"
+            confirmLabel="确认撤回并退出"
+            confirmIcon="logout"
+            confirmVariant="destructive"
+            disabled={withdrawing}
+            onCancel={() => setConfirmWithdrawOpen(false)}
+            onConfirm={() => void handleConfirmWithdraw()}
+          />
 
           <footer
             className="shrink-0 w-full bg-transparent px-4 sm:px-8 py-3.5 flex justify-center z-10"

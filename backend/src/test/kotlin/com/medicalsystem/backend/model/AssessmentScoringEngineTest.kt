@@ -247,11 +247,95 @@ class AssessmentScoringEngineTest {
         assertEquals(0, screening.ghq12BinaryTotal)
         assertEquals(0, screening.otherRiskFactorCount)
 
-        // Verify existing 1-based ordinal stability (1..13 unchanged, new types at 14..15)
+        // Verify existing 1-based ordinal stability (1..13 unchanged, new types at 14..16)
         assertEquals(0, PsychometricTestType.PHQ_9.ordinal)
         assertEquals(12, PsychometricTestType.ASRS.ordinal)
         assertEquals(13, PsychometricTestType.LSAS_SR.ordinal)
         assertEquals(14, PsychometricTestType.COMM_SELF_EFFICACY.ordinal)
+        assertEquals(15, PsychometricTestType.BFNE_12.ordinal)
+    }
+
+    @Test
+    fun `BFNE_12 scores forward and reverse items accurately and enforces no-proration incomplete rule`() {
+        val catalogLoader = AssessmentCatalogLoader().apply { init() }
+        val scaleRepo = AssessmentScaleRepositoryAdapter(catalogLoader).apply { init() }
+        val bfneScale = scaleRepo.findByBatteryCode("bfne_12").orElseThrow()
+        assertEquals(12, bfneScale.totalQuestions)
+        val section = bfneScale.sections.first()
+        val reverseItems = setOf("bfne_02", "bfne_04", "bfne_07", "bfne_10")
+
+        // All 1s: 8 * 1 + 4 * (6 - 1) = 8 + 20 = 28
+        val allOnes = (1..12).associate { "bfne_%02d".format(it) to 1 }
+        assertDoesNotThrow { AssessmentScoringEngine.validateAnswers(bfneScale, allOnes) }
+        val onesDetails = AssessmentScoringEngine.scoreBfneDetails(allOnes)
+        assertTrue(onesDetails.isComplete)
+        assertEquals(12, onesDetails.answeredCount)
+        assertEquals(28, onesDetails.totalScore)
+        val onesTest = AssessmentScoringEngine.scoreSectionOrNull(1L, section, allOnes, 300L)
+        assertNotNull(onesTest)
+        assertEquals(PsychometricTestType.BFNE_12, onesTest!!.testType)
+        assertEquals(28, onesTest.score.points)
+        assertEquals(60, onesTest.score.max)
+        assertEquals(300L, onesTest.sourceAssignmentId)
+
+        // Minimum possible score: reverse(2,4,7,10)=5, rest=1 -> 8*1 + 4*1 = 12
+        val minAnswers = (1..12).associate { i ->
+            val key = "bfne_%02d".format(i)
+            key to if (key in reverseItems) 5 else 1
+        }
+        assertDoesNotThrow { AssessmentScoringEngine.validateAnswers(bfneScale, minAnswers) }
+        assertEquals(12, AssessmentScoringEngine.scoreBfneDetails(minAnswers).totalScore)
+        assertEquals(12, AssessmentScoringEngine.scoreSectionOrNull(1L, section, minAnswers, 301L)!!.score.points)
+
+        // Maximum possible score: reverse(2,4,7,10)=1, rest=5 -> 8*5 + 4*5 = 60
+        val maxAnswers = (1..12).associate { i ->
+            val key = "bfne_%02d".format(i)
+            key to if (key in reverseItems) 1 else 5
+        }
+        assertDoesNotThrow { AssessmentScoringEngine.validateAnswers(bfneScale, maxAnswers) }
+        assertEquals(60, AssessmentScoringEngine.scoreBfneDetails(maxAnswers).totalScore)
+        assertEquals(60, AssessmentScoringEngine.scoreSectionOrNull(1L, section, maxAnswers, 302L)!!.score.points)
+
+        // Missing 1 item: allowed by validateAnswers, NO proration, scoreSectionOrNull returns null
+        val missingOne = (1..11).associate { "bfne_%02d".format(it) to 3 }
+        assertDoesNotThrow { AssessmentScoringEngine.validateAnswers(bfneScale, missingOne) }
+        val incompleteDetails = AssessmentScoringEngine.scoreBfneDetails(missingOne)
+        assertFalse(incompleteDetails.isComplete)
+        assertEquals(11, incompleteDetails.answeredCount)
+        assertNull(incompleteDetails.totalScore)
+        assertNull(AssessmentScoringEngine.scoreSectionOrNull(1L, section, missingOne, 303L))
+
+        // Out-of-range (0, 6), decimal (2.5), and invalid question codes are rejected
+        val invalidZero = allOnes.toMutableMap<String, Any>().apply { put("bfne_01", 0) }
+        assertThrows<AssessmentValidationException> {
+            AssessmentScoringEngine.validateAnswers(bfneScale, invalidZero)
+        }
+        val invalidSix = allOnes.toMutableMap<String, Any>().apply { put("bfne_03", 6) }
+        assertThrows<AssessmentValidationException> {
+            AssessmentScoringEngine.validateAnswers(bfneScale, invalidSix)
+        }
+        val invalidDecimal = allOnes.toMutableMap<String, Any>().apply { put("bfne_05", 2.5) }
+        assertThrows<AssessmentValidationException> {
+            AssessmentScoringEngine.validateAnswers(bfneScale, invalidDecimal)
+        }
+        val invalidDecimalStr = allOnes.toMutableMap<String, Any>().apply { put("bfne_05", "2.5") }
+        assertThrows<AssessmentValidationException> {
+            AssessmentScoringEngine.validateAnswers(bfneScale, invalidDecimalStr)
+        }
+        val invalidKey = allOnes.toMutableMap<String, Any>().apply { put("bfne_13", 3) }
+        val keyEx = assertThrows<AssessmentValidationException> {
+            AssessmentScoringEngine.validateAnswers(bfneScale, invalidKey)
+        }
+        assertEquals(listOf("bfne_13"), keyEx.invalidKeys)
+        assertTrue(keyEx.missingKeys.isEmpty())
+
+        // Zero ThreeTierScreeningEvaluator collisions
+        val evaluator = ThreeTierScreeningEvaluator()
+        val screening = evaluator.screen(allOnes, "20240099")
+        assertEquals(ThreeTierScreeningEvaluator.DangerLevel.LOW, screening.dangerLevel)
+        assertFalse(screening.layer2Positive)
+        assertEquals(0, screening.ghq12BinaryTotal)
+        assertEquals(0, screening.otherRiskFactorCount)
     }
 }
 

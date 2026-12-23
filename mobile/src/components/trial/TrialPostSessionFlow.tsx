@@ -6,9 +6,10 @@
  * 4) TrialNextStepScreen (re-practice steps, MD3 note field, re-practice / finish actions)
  */
 
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { TrialPracticeSessionDto } from '../../api/intakeApi';
+import { intakeApi, TrialAnswerValue, TrialPracticeSessionDto } from '../../api/intakeApi';
+import { useSnackbar } from '../../contexts/SnackbarContext';
 import { OutlinedButton, PrimaryButton, SecondaryButton } from '../common/Buttons';
 import { GroupedInfoList } from '../common/GroupedInfoList';
 
@@ -454,7 +455,7 @@ export interface TrialNextStepScreenProps {
   ariaLabel?: string;
   attemptNumber?: number;
   selfAssessmentCompleted?: boolean;
-  repracticeCount: number;
+  repracticeCount: number | null;
   repracticeSteps?: Array<{ step: number; instruction: string }>;
   repracticeNote: string;
   noteLabel: string;
@@ -495,7 +496,7 @@ export const TrialNextStepScreen: React.FC<TrialNextStepScreenProps> = ({
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-xl font-bold text-[var(--md-sys-color-on-surface)]">{title}</h2>
           <span className="shrink-0 px-2.5 py-0.5 rounded-full text-xs font-medium bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface-variant)]">
-            已再练 {repracticeCount} 次
+            已再练 {repracticeCount ?? 0} 次
           </span>
         </div>
 
@@ -549,5 +550,295 @@ export const TrialNextStepScreen: React.FC<TrialNextStepScreenProps> = ({
         />
       </div>
     </motion.section>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// Unified Optional Post-Session Survey (matches POST_SESSION.json)
+// ---------------------------------------------------------------------------
+
+export const POST_SESSION_DIFFICULTY_OPTIONS = [
+  '没有',
+  '紧张或受挫',
+  '文字难懂',
+  '等待或卡顿',
+  '内容不合适',
+  '难以坚持',
+  '其他',
+] as const;
+
+export interface TrialPostSessionSurveyScreenProps {
+  trialDay: number;
+  onComplete: () => void;
+  onCancel?: () => void;
+}
+
+export const TrialPostSessionSurveyScreen: React.FC<TrialPostSessionSurveyScreenProps> = ({
+  trialDay,
+  onComplete,
+  onCancel,
+}) => {
+  const { showSnackbar } = useSnackbar();
+  const [moodNow, setMoodNow] = useState<number | null>(null);
+  const [burden, setBurden] = useState<number | null>(null);
+  const [difficulty, setDifficulty] = useState<string[]>([]);
+  const [difficultyOther, setDifficultyOther] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const submittedRef = useRef(false);
+
+  const hasOtherSelected = difficulty.includes('其他');
+
+  const handleToggleDifficulty = (option: string) => {
+    setDifficulty((prev) => {
+      if (option === '没有') {
+        return prev.includes('没有') ? [] : ['没有'];
+      }
+      const withoutNone = prev.filter((item) => item !== '没有');
+      if (withoutNone.includes(option)) {
+        return withoutNone.filter((item) => item !== option);
+      }
+      return [...withoutNone, option];
+    });
+  };
+
+  const handleSubmit = async () => {
+    if (submitting || submittedRef.current) return;
+    submittedRef.current = true;
+    setSubmitting(true);
+
+    const answers: Record<string, TrialAnswerValue> = {};
+    if (moodNow !== null) {
+      answers.mood_now = moodNow;
+    }
+    if (burden !== null) {
+      answers.burden = burden;
+    }
+    if (difficulty.length > 0) {
+      answers.difficulty = difficulty;
+    }
+    if (hasOtherSelected && difficultyOther.trim()) {
+      answers.difficulty_other = difficultyOther.trim();
+    }
+
+    try {
+      await intakeApi.submitTrialAssessment(`DAY_${trialDay}`, 'post_session', answers);
+      showSnackbar({ message: '已保存本次感受记录', icon: 'check_circle' });
+      onComplete();
+    } catch (err: unknown) {
+      submittedRef.current = false;
+      const msg = err instanceof Error ? err.message : '提交失败，请重试';
+      showSnackbar({ message: msg, variant: 'error', icon: 'error' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <motion.div {...SCREEN_ENTER_MOTION} className={SCREEN_SHELL_CLASS}>
+      {onCancel && (
+        <header className="shrink-0 px-2 pt-3 flex items-center">
+          <md-icon-button
+            aria-label="返回训练中心"
+            disabled={submitting}
+            onClick={onCancel}
+          >
+            <md-icon>arrow_back</md-icon>
+          </md-icon-button>
+        </header>
+      )}
+
+      <div className="flex-1 min-h-0 overflow-y-auto px-5 py-6 space-y-6">
+        <div className="space-y-1.5">
+          <h2 className="text-xl font-bold text-[var(--md-sys-color-on-surface)]">
+            活动后感受记录
+          </h2>
+          <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+            第 {trialDay} 天 · 所有题目均为选填，无默认选项。您可以跳过不愿回答的问题。
+          </p>
+        </div>
+
+        {/* mood_now (0–10, unselected by default) */}
+        <section
+          aria-label="此刻心情评分"
+          className="rounded-3xl p-5 bg-[var(--md-sys-color-surface-container-low)] space-y-3"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="space-y-0.5">
+              <div className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                您此刻的心情怎么样？
+              </div>
+              <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                0–10 分（选填）
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <span
+                className={`text-sm font-semibold ${
+                  moodNow === null
+                    ? 'text-[var(--md-sys-color-on-surface-variant)]'
+                    : 'font-mono text-lg text-[var(--md-sys-color-tertiary)]'
+                }`}
+              >
+                {moodNow === null ? '未选择' : `${moodNow} / 10`}
+              </span>
+              {moodNow !== null && (
+                <md-text-button
+                  onClick={() => setMoodNow(null)}
+                  disabled={submitting}
+                >
+                  清除
+                </md-text-button>
+              )}
+            </div>
+          </div>
+
+          <md-slider
+            aria-label="此刻心情评分"
+            min={0}
+            max={10}
+            step={1}
+            value={moodNow ?? 5}
+            labeled
+            ticks
+            className="w-full"
+            style={{
+              ...SLIDER_TERTIARY_STYLE,
+              opacity: moodNow === null ? 0.55 : 1,
+            }}
+            onInput={(e: Event) => {
+              const val = Number((e.target as HTMLInputElement | null)?.value);
+              if (!Number.isNaN(val)) setMoodNow(val);
+            }}
+            onChange={(e: Event) => {
+              const val = Number((e.target as HTMLInputElement | null)?.value);
+              if (!Number.isNaN(val)) setMoodNow(val);
+            }}
+          />
+          <div className="flex justify-between items-center text-xs text-[var(--md-sys-color-on-surface-variant)]">
+            <span>0 = 很差</span>
+            <span>10 = 很好</span>
+          </div>
+        </section>
+
+        {/* burden (0–10, unselected by default) */}
+        <section
+          aria-label="活动负担评分"
+          className="rounded-3xl p-5 bg-[var(--md-sys-color-surface-container-low)] space-y-3"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="space-y-0.5">
+              <div className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+                这次活动给您带来的负担有多重？
+              </div>
+              <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                0–10 分（选填）
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <span
+                className={`text-sm font-semibold ${
+                  burden === null
+                    ? 'text-[var(--md-sys-color-on-surface-variant)]'
+                    : 'font-mono text-lg text-[var(--md-sys-color-tertiary)]'
+                }`}
+              >
+                {burden === null ? '未选择' : `${burden} / 10`}
+              </span>
+              {burden !== null && (
+                <md-text-button
+                  onClick={() => setBurden(null)}
+                  disabled={submitting}
+                >
+                  清除
+                </md-text-button>
+              )}
+            </div>
+          </div>
+
+          <md-slider
+            aria-label="活动负担评分"
+            min={0}
+            max={10}
+            step={1}
+            value={burden ?? 0}
+            labeled
+            ticks
+            className="w-full"
+            style={{
+              ...SLIDER_TERTIARY_STYLE,
+              opacity: burden === null ? 0.55 : 1,
+            }}
+            onInput={(e: Event) => {
+              const val = Number((e.target as HTMLInputElement | null)?.value);
+              if (!Number.isNaN(val)) setBurden(val);
+            }}
+            onChange={(e: Event) => {
+              const val = Number((e.target as HTMLInputElement | null)?.value);
+              if (!Number.isNaN(val)) setBurden(val);
+            }}
+          />
+          <div className="flex justify-between items-center text-xs text-[var(--md-sys-color-on-surface-variant)]">
+            <span>0 = 没有</span>
+            <span>10 = 非常重</span>
+          </div>
+        </section>
+
+        {/* difficulty multi-select */}
+        <section
+          aria-label="遇到的困难"
+          className="rounded-3xl p-5 bg-[var(--md-sys-color-surface-container-low)] space-y-3"
+        >
+          <div className="space-y-0.5">
+            <div className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
+              在这次活动中，您遇到了哪些困难？（可多选）
+            </div>
+            <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+              选择“没有”将取消其他选项（选填）
+            </div>
+          </div>
+
+          <md-chip-set aria-label="困难选项">
+            {POST_SESSION_DIFFICULTY_OPTIONS.map((option) => (
+              <md-filter-chip
+                key={option}
+                label={option}
+                aria-label={option}
+                selected={difficulty.includes(option)}
+                disabled={submitting}
+                onClick={() => handleToggleDifficulty(option)}
+              />
+            ))}
+          </md-chip-set>
+
+          {hasOtherSelected && (
+            <md-outlined-text-field
+              label="其他困难说明"
+              placeholder="可选填写"
+              value={difficultyOther}
+              disabled={submitting}
+              className="w-full"
+              onInput={(e: Event) => {
+                const target = e.target as HTMLInputElement | null;
+                setDifficultyOther(target?.value ?? '');
+              }}
+            />
+          )}
+        </section>
+      </div>
+
+      <div
+        className="shrink-0 px-5 pt-3 bg-[var(--md-sys-color-surface)]"
+        style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 20px)' }}
+      >
+        <PrimaryButton
+          label={submitting ? '提交中...' : '提交并完成'}
+          icon="check"
+          trailingIcon
+          className="w-full h-12 min-h-[48px] rounded-full text-sm font-semibold"
+          disabled={submitting}
+          onClick={() => void handleSubmit()}
+        />
+      </div>
+    </motion.div>
   );
 };

@@ -25,8 +25,8 @@ interface PracticeSessionLogJpaRepository : JpaRepository<PracticeSessionLogEnti
                count(p) as practicesCompleted,
                coalesce(sum(p.activeSeconds), 0) as totalActiveSeconds,
                coalesce(sum(p.issueSeconds), 0) as totalIssueSeconds,
-               coalesce(sum(p.effectiveTurns), 0) as totalEffectiveTurns,
-               coalesce(sum(p.repracticeCount), 0) as totalRepracticeCount,
+               sum(p.effectiveTurns) as totalEffectiveTurns,
+               sum(p.repracticeCount) as totalRepracticeCount,
                coalesce(sum(case when p.hadTechnicalIssue = true then 1 else 0 end), 0) as technicalIssueCount
         from PracticeSessionLogEntity p
         group by p.studyCode
@@ -40,7 +40,7 @@ interface PracticeLogAggregateRow {
     val practicesCompleted: Long
     val totalActiveSeconds: Long
     val totalIssueSeconds: Long
-    val totalEffectiveTurns: Long
-    val totalRepracticeCount: Long
+    val totalEffectiveTurns: Long?
+    val totalRepracticeCount: Long?
     val technicalIssueCount: Long
 }

@@ -101,6 +101,11 @@ data class TrialConsentRequestDto(
     val consentVersion: String? = null
 )
 
+data class TrialWithdrawConsentRequestDto(
+    @field:Size(max = 512, message = "TRIAL_DROPOUT_REASON_TOO_LONG")
+    val reason: String? = null
+)
+
 data class TrialScreeningSyncRequestDto(
     val lsasAssignmentId: Long? = null
 )
@@ -132,6 +137,7 @@ data class TrialOnboardingStatusDto(
     val meetsLsasThreshold: Boolean? = null,
     val lsasAssignmentId: Long? = null,
     val commSelfEfficacyCompleted: Boolean = false,
+    val bfne12Completed: Boolean = false,
     val baselineCovariatesCompleted: Boolean = false,
     val day1BehavioralTaskCompleted: Boolean = false,
     val eligibleForRandomization: Boolean = false,

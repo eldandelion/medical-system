@@ -8,6 +8,10 @@ import com.medicalsystem.backend.client.MistRiskSignal
 import com.medicalsystem.backend.config.TrialScriptCatalog
 import com.medicalsystem.backend.dto.TrialDailyLogDto
 import com.medicalsystem.backend.dto.TrialPracticeSessionDto
+import com.medicalsystem.backend.dto.TrialReadingEventRequestDto
+import com.medicalsystem.backend.dto.TrialReadingEventType
+import com.medicalsystem.backend.dto.TrialReadingSessionDto
+import com.medicalsystem.backend.dto.TrialReadingSlotDto
 import com.medicalsystem.backend.dto.TrialSessionAction
 import com.medicalsystem.backend.dto.TrialSessionCoachingEntryDto
 import com.medicalsystem.backend.dto.TrialSessionCoachingRequestDto
@@ -30,6 +34,7 @@ import com.medicalsystem.backend.entity.PracticeSessionLogEntity
 import com.medicalsystem.backend.entity.TrialCandidateStatus
 import com.medicalsystem.backend.entity.TrialEnrollmentEntity
 import com.medicalsystem.backend.entity.TrialPracticeSessionEntity
+import com.medicalsystem.backend.entity.TrialReadingEventEntity
 import com.medicalsystem.backend.entity.TrialSessionReportEntity
 import com.medicalsystem.backend.entity.TrialSessionState
 import com.medicalsystem.backend.exception.ConflictException
@@ -47,6 +52,7 @@ import com.medicalsystem.backend.repository.StudentJpaRepository
 import com.medicalsystem.backend.repository.TrialCandidateJpaRepository
 import com.medicalsystem.backend.repository.TrialEnrollmentJpaRepository
 import com.medicalsystem.backend.repository.TrialPracticeSessionJpaRepository
+import com.medicalsystem.backend.repository.TrialReadingEventJpaRepository
 import com.medicalsystem.backend.repository.TrialSessionReportJpaRepository
 import com.medicalsystem.backend.repository.UserJpaRepository
 import org.springframework.beans.factory.annotation.Value
@@ -88,7 +94,8 @@ class TrialSessionService(
     transactionManager: PlatformTransactionManager,
     @Value("\${trial.timeline.strict-day-lock:true}") private val strictDayLock: Boolean = true,
     @Value("\${mist.daily-push.zone:Asia/Shanghai}") private val pushZone: String = "Asia/Shanghai",
-    private val clock: Clock = Clock.systemDefaultZone()
+    private val clock: Clock = Clock.systemDefaultZone(),
+    private val readingEventRepository: TrialReadingEventJpaRepository? = null
 ) {
     private val txTemplate = TransactionTemplate(transactionManager)
     private val readOnlyTxTemplate = TransactionTemplate(transactionManager).apply { isReadOnly = true }
@@ -96,6 +103,7 @@ class TrialSessionService(
     private val transcriptListType = object : TypeReference<List<TrialSessionTranscriptTurnDto>>() {}
     private val coachingListType = object : TypeReference<List<TrialSessionCoachingEntryDto>>() {}
     private val reportMapType = object : TypeReference<Map<String, Any?>>() {}
+    private val intListType = object : TypeReference<List<Int>>() {}
     private val pushZoneId: ZoneId = ZoneId.of(pushZone)
 
     companion object {
@@ -112,6 +120,13 @@ class TrialSessionService(
         const val ERROR_INVALID_STATE_TRANSITION = "INVALID_SESSION_STATE_TRANSITION"
         const val ERROR_INVALID_POST_RATING = "INVALID_POST_RATING"
         const val ERROR_ROOT_SESSION_MISMATCH = "TRIAL_ROOT_SESSION_MISMATCH"
+        const val ERROR_ACTION_NOT_APPLICABLE_FOR_READING_ARM = "TRIAL_ACTION_NOT_APPLICABLE_FOR_READING_ARM"
+        const val ERROR_READING_ONLY_FOR_CONTROL_ARM = "TRIAL_READING_ONLY_FOR_CONTROL_ARM"
+        const val ERROR_READING_PAGE_NOT_ASSIGNED = "TRIAL_READING_PAGE_NOT_ASSIGNED"
+        const val ERROR_READING_CONFIRMATION_REQUIRED = "TRIAL_READING_CONFIRMATION_REQUIRED"
+        const val ERROR_READING_PAGES_INCOMPLETE = "TRIAL_READING_PAGES_INCOMPLETE"
+        const val ERROR_READING_SESSION_ALREADY_ENDED = "TRIAL_READING_SESSION_ALREADY_ENDED"
+        const val ERROR_INVALID_READING_EVENT = "INVALID_READING_EVENT"
 
         val PRACTICE_DAY_TO_NUMBER = mapOf(2 to 1, 4 to 2, 6 to 3)
         val PRACTICE_NUMBER_TO_DAY = mapOf(1 to 2, 2 to 4, 3 to 6)
@@ -120,10 +135,11 @@ class TrialSessionService(
             4 to TrialCandidateService.TIMEPOINT_DAY_4,
             6 to TrialCandidateService.TIMEPOINT_DAY_6
         )
-        const val SCALE_POST_SESSION_CHECK = "trial_post_session_check"
+        const val SCALE_POST_SESSION_CHECK = "post_session"
+        const val LEGACY_SCALE_POST_SESSION_CHECK = "trial_post_session_check"
 
-        val BASELINE_SCALE_CODES = listOf("lsas_sr", "comm_self_efficacy", "trial_baseline_covariates")
-        val ENDPOINT_SCALE_CODES = listOf("lsas_sr", "comm_self_efficacy", "trial_endpoint_feedback")
+        val BASELINE_SCALE_CODES = listOf("lsas_sr", "comm_self_efficacy", "bfne_12", "trial_baseline_covariates")
+        val ENDPOINT_SCALE_CODES = listOf("lsas_sr", "comm_self_efficacy", "bfne_12", "trial_endpoint_feedback")
 
         // Deterministic Chinese risk keyword fallback aligned with mist/mist_risk.py
         private val SELF_HARM_KEYWORDS = listOf(
@@ -175,10 +191,17 @@ class TrialSessionService(
             val allAssignments = assignmentJpaRepository.findByStudentId(studentId)
 
             val scriptsByPractice = scriptCatalog.getAllControlScripts().associateBy { it.practiceNumber }
+            val effectiveArm = enrollment?.trialArm ?: candidate?.trialArm
+            val readingCatalog = if (effectiveArm == TrialArm.CONTROL) scriptCatalog.getStaticReadingCatalog() else null
 
             val practiceSlots = listOf(1, 2, 3).map { practiceNumber ->
                 val dayNumber = PRACTICE_NUMBER_TO_DAY.getValue(practiceNumber)
                 val script = scriptsByPractice[practiceNumber]
+                val readingSpec = if (effectiveArm == TrialArm.CONTROL) {
+                    scriptCatalog.getStaticReadingSessionByPractice(practiceNumber)
+                } else {
+                    null
+                }
                 val unlocked = enrolled && (!strictDayLock || currentTrialDay >= dayNumber)
                 val session = sessionsByPractice[practiceNumber]
                 val sessionDto = session?.let { entity ->
@@ -195,28 +218,47 @@ class TrialSessionService(
                 }
                 val timepoint = PRACTICE_DAY_TO_TIMEPOINT[dayNumber]
                 val postSessionAssessment = timepoint?.let { tp ->
-                    allAssignments.firstOrNull {
+                    val match = allAssignments.firstOrNull {
                         it.batteryCode.equals(SCALE_POST_SESSION_CHECK, ignoreCase = true) &&
                             it.trialTimepoint == tp
-                    }?.let { match ->
+                    } ?: allAssignments.firstOrNull {
+                        it.batteryCode.equals(LEGACY_SCALE_POST_SESSION_CHECK, ignoreCase = true) &&
+                            it.trialTimepoint == tp
+                    }
+                    match?.let {
                         TrialTimelineAssessmentStatusDto(
                             timepoint = tp,
-                            scaleCode = SCALE_POST_SESSION_CHECK,
-                            assignmentId = match.id,
-                            status = match.status
+                            scaleCode = it.batteryCode.lowercase(),
+                            assignmentId = it.id,
+                            status = it.status
                         )
                     }
+                }
+                val readingSlot = readingSpec?.let { spec ->
+                    TrialReadingSlotDto(
+                        taskCode = spec.taskCode,
+                        title = spec.title,
+                        pageNumbers = spec.pageNumbers,
+                        instructions = spec.instructions,
+                        plannedMinutes = spec.plannedMinutes,
+                        materialVersion = readingCatalog?.materialVersion.orEmpty(),
+                        displayNotice = readingCatalog?.displayNotice,
+                        activeDialogue = spec.activeDialogue,
+                        postForm = spec.postForm,
+                        pages = if (unlocked) scriptCatalog.getStaticReadingPages(spec.pageNumbers) else emptyList()
+                    )
                 }
                 TrialTimelinePracticeSlotDto(
                     dayNumber = dayNumber,
                     practiceNumber = practiceNumber,
-                    theme = script?.theme ?: "Practice $practiceNumber",
-                    scenarioTitle = script?.title ?: session?.scenarioTitle ?: "Practice $practiceNumber",
-                    scenarioContext = script?.scenarioContext,
-                    fixedChecklist = script?.fixedChecklist ?: emptyList(),
+                    theme = readingSpec?.title ?: script?.theme ?: "Practice $practiceNumber",
+                    scenarioTitle = readingSpec?.title ?: script?.title ?: session?.scenarioTitle ?: "Practice $practiceNumber",
+                    scenarioContext = if (readingSpec != null) readingSpec.instructions else script?.scenarioContext,
+                    fixedChecklist = if (readingSpec != null) emptyList() else (script?.fixedChecklist ?: emptyList()),
                     unlocked = unlocked,
                     session = sessionDto,
-                    postSessionAssessment = postSessionAssessment
+                    postSessionAssessment = postSessionAssessment,
+                    readingSlot = readingSlot
                 )
             }
 
@@ -321,6 +363,54 @@ class TrialSessionService(
             }
 
             val forceNew = request.forceNew == true
+            if (enrollment.trialArm == TrialArm.CONTROL) {
+                val existingControl = sessionRepository.findByStudentIdAndPracticeNumberOrderByCreatedAtDesc(
+                    studentId,
+                    practiceNumber
+                ).firstOrNull { it.studyCode == enrollment.studyCode && it.trialArm == TrialArm.CONTROL }
+                if (existingControl != null) {
+                    val (effectivePostMood, effectivePostBurden) = resolveEffectivePostRatings(existingControl)
+                    return@execute existingControl.toDto(
+                        includeControlScript = true,
+                        postMoodOverride = effectivePostMood,
+                        postBurdenOverride = effectivePostBurden
+                    )
+                }
+
+                val spec = scriptCatalog.getStaticReadingSessionByPractice(practiceNumber)
+                    ?: throw NotFoundException("TRIAL_SCENARIO_NOT_FOUND")
+                val readingCatalog = scriptCatalog.getStaticReadingCatalog()
+                val timestamp = now()
+
+                autoPauseOtherActiveReadingSessions(studentId, excludeSessionId = null, timestamp = timestamp)
+
+                val created = sessionRepository.saveAndFlush(
+                    TrialPracticeSessionEntity(
+                        studentId = studentId,
+                        studyCode = enrollment.studyCode,
+                        trialArm = TrialArm.CONTROL,
+                        trialDay = targetDay,
+                        practiceNumber = practiceNumber,
+                        sessionDate = currentDate,
+                        scenarioTitle = spec.title,
+                        rootSessionId = null,
+                        attemptNumber = 1,
+                        state = TrialSessionState.ACTIVE,
+                        repracticeCount = 0,
+                        taskCode = spec.taskCode,
+                        materialVersion = readingCatalog?.materialVersion ?: "manual-7p-r1",
+                        viewedPagesJson = "[]",
+                        currentPage = spec.pageNumbers.firstOrNull(),
+                        pauseSeconds = 0,
+                        readingConfirmed = false,
+                        activeDeviceToken = UUID.randomUUID().toString(),
+                        createdAt = timestamp,
+                        updatedAt = timestamp
+                    )
+                )
+                return@execute created.toDto(includeControlScript = true)
+            }
+
             val existing = sessionRepository.findFirstByStudentIdAndPracticeNumberAndStateNotOrderByCreatedAtDescIdDesc(
                 studentId,
                 practiceNumber,
@@ -397,6 +487,9 @@ class TrialSessionService(
 
         val ctx = readOnlyTxTemplate.execute {
             val session = loadOwnedSession(studentId, sessionId)
+            if (session.trialArm == TrialArm.CONTROL) {
+                throw ConflictException(ERROR_ACTION_NOT_APPLICABLE_FOR_READING_ARM)
+            }
             requireActiveSession(session)
 
             val script = scriptCatalog.getControlScriptByPractice(session.practiceNumber)
@@ -537,6 +630,9 @@ class TrialSessionService(
 
         val ctx = readOnlyTxTemplate.execute {
             val session = loadOwnedSession(studentId, sessionId)
+            if (session.trialArm == TrialArm.CONTROL) {
+                throw ConflictException(ERROR_ACTION_NOT_APPLICABLE_FOR_READING_ARM)
+            }
             requireActiveSession(session)
             val turns = parseTranscript(session.transcriptJson)
             if (turns.isEmpty()) {
@@ -630,6 +726,9 @@ class TrialSessionService(
 
         val ctx = readOnlyTxTemplate.execute {
             val session = loadOwnedSession(studentId, sessionId)
+            if (session.trialArm == TrialArm.CONTROL) {
+                throw ConflictException(ERROR_ACTION_NOT_APPLICABLE_FOR_READING_ARM)
+            }
             val existingReports = reportRepository.findBySessionIdOrderByCreatedAtAscIdAsc(session.id!!)
             if (existingReports.isNotEmpty() || !session.reportJson.isNullOrBlank()) {
                 return@execute ReportReadContext(
@@ -745,6 +844,9 @@ class TrialSessionService(
     ): TrialPracticeSessionDto {
         val savedDto = txTemplate.execute {
             val session = loadOwnedSession(studentId, sessionId)
+            if (session.trialArm == TrialArm.CONTROL) {
+                throw ConflictException(ERROR_ACTION_NOT_APPLICABLE_FOR_READING_ARM)
+            }
             if (session.state == TrialSessionState.SKIPPED) {
                 throw ConflictException(ERROR_SESSION_NOT_ACTIVE)
             }
@@ -779,6 +881,211 @@ class TrialSessionService(
         return savedDto
     }
 
+    fun recordReadingEvent(
+        studentId: Long,
+        sessionId: Long,
+        request: TrialReadingEventRequestDto
+    ): TrialPracticeSessionDto {
+        val trimmedEventId = request.eventId.trim()
+        if (trimmedEventId.isEmpty()) {
+            throw ValidationException(ERROR_INVALID_READING_EVENT)
+        }
+
+        return txTemplate.execute {
+            val session = loadOwnedSession(studentId, sessionId, forUpdate = true)
+            if (session.trialArm != TrialArm.CONTROL) {
+                throw ConflictException(ERROR_READING_ONLY_FOR_CONTROL_ARM)
+            }
+
+            if (readingEventRepository?.existsBySessionIdAndEventId(session.id!!, trimmedEventId) == true) {
+                return@execute session.toDto(includeControlScript = true)
+            }
+
+            if (session.state in setOf(TrialSessionState.COMPLETED, TrialSessionState.SKIPPED, TrialSessionState.ABANDONED)) {
+                throw ConflictException(ERROR_READING_SESSION_ALREADY_ENDED)
+            }
+
+            val spec = scriptCatalog.getStaticReadingSessionByPractice(session.practiceNumber)
+                ?: throw NotFoundException("TRIAL_SCENARIO_NOT_FOUND")
+            val assignedPages = spec.pageNumbers.toSet()
+
+            if (request.pageNumber != null && request.pageNumber !in assignedPages) {
+                throw ForbiddenException(ERROR_READING_PAGE_NOT_ASSIGNED)
+            }
+
+            val timestamp = now()
+            val tokenMatches = session.activeDeviceToken.isNullOrBlank() ||
+                request.deviceSessionToken == null ||
+                request.deviceSessionToken == session.activeDeviceToken
+
+            if (!tokenMatches && request.eventType != TrialReadingEventType.RESUME) {
+                return@execute session.toDto(includeControlScript = true)
+            }
+
+            if (request.visibleSec != null) {
+                if (request.visibleSec < 0) throw ValidationException("NEGATIVE_ACTIVE_SECONDS")
+                session.activeSeconds = maxOf(session.activeSeconds, request.visibleSec)
+            }
+            if (request.pauseSec != null) {
+                if (request.pauseSec < 0) throw ValidationException("NEGATIVE_PAUSE_SECONDS")
+                session.pauseSeconds = maxOf(session.pauseSeconds, request.pauseSec)
+            }
+            if (request.waitSec != null) {
+                if (request.waitSec < 0) throw ValidationException("NEGATIVE_ISSUE_SECONDS")
+                session.technicalIssueSeconds = maxOf(session.technicalIssueSeconds, request.waitSec)
+            }
+            session.hadTechnicalIssue = session.technicalIssueSeconds > 0
+            request.clientEventAt?.let { session.lastClientEventAt = it }
+
+            val viewedPages = parseViewedPages(session.viewedPagesJson).toMutableSet()
+            if (request.pageNumber != null && request.pageNumber in assignedPages) {
+                viewedPages.add(request.pageNumber)
+                session.currentPage = request.pageNumber
+                session.viewedPagesJson = objectMapper.writeValueAsString(viewedPages.sorted())
+            }
+
+            when (request.eventType) {
+                TrialReadingEventType.PAGE_VIEW,
+                TrialReadingEventType.HEARTBEAT -> {
+                    // Never auto-complete at 30 min; state remains unchanged
+                }
+                TrialReadingEventType.PAUSE -> {
+                    session.state = TrialSessionState.PAUSED
+                }
+                TrialReadingEventType.RESUME -> {
+                    autoPauseOtherActiveReadingSessions(studentId, excludeSessionId = session.id, timestamp = timestamp)
+                    session.activeDeviceToken = UUID.randomUUID().toString()
+                    session.state = TrialSessionState.ACTIVE
+                }
+                TrialReadingEventType.SKIP -> {
+                    session.state = TrialSessionState.SKIPPED
+                }
+                TrialReadingEventType.EARLY_END -> {
+                    session.state = TrialSessionState.ABANDONED
+                    if (session.completedAt == null) {
+                        session.completedAt = timestamp
+                    }
+                }
+                TrialReadingEventType.COMPLETE -> {
+                    if (request.confirmed != true) {
+                        throw ValidationException(ERROR_READING_CONFIRMATION_REQUIRED)
+                    }
+                    if (!viewedPages.containsAll(assignedPages)) {
+                        throw ConflictException(ERROR_READING_PAGES_INCOMPLETE)
+                    }
+                    session.readingConfirmed = true
+                    session.state = TrialSessionState.COMPLETED
+                    session.completedAt = timestamp
+                }
+            }
+
+            session.updatedAt = timestamp
+            val persisted = sessionRepository.saveAndFlush(session)
+
+            readingEventRepository?.save(
+                TrialReadingEventEntity(
+                    sessionId = persisted.id!!,
+                    eventId = trimmedEventId,
+                    eventType = request.eventType.name,
+                    pageNumber = request.pageNumber,
+                    visibleSec = request.visibleSec,
+                    pauseSec = request.pauseSec,
+                    waitSec = request.waitSec,
+                    confirmed = request.confirmed,
+                    deviceSessionToken = request.deviceSessionToken,
+                    createdAt = timestamp
+                )
+            )
+
+            if (persisted.state == TrialSessionState.COMPLETED) {
+                syncReadingPracticeSessionLog(persisted)
+            }
+            persisted.toDto(includeControlScript = true)
+        }
+    }
+
+    private fun autoPauseOtherActiveReadingSessions(
+        studentId: Long,
+        excludeSessionId: Long?,
+        timestamp: LocalDateTime
+    ) {
+        sessionRepository.findByStudentIdAndTrialArmAndState(
+            studentId,
+            TrialArm.CONTROL,
+            TrialSessionState.ACTIVE
+        ).filter { it.id != excludeSessionId }
+            .forEach { other ->
+                other.state = TrialSessionState.PAUSED
+                other.updatedAt = timestamp
+                sessionRepository.save(other)
+            }
+    }
+
+    private fun syncReadingPracticeSessionLog(session: TrialPracticeSessionEntity) {
+        if (session.practiceNumber !in 1..3) return
+
+        val totalActiveSeconds = session.activeSeconds.coerceAtLeast(0)
+        val totalIssueSeconds = session.technicalIssueSeconds.coerceAtLeast(0)
+        val hadTechnicalIssue = totalIssueSeconds > 0
+
+        PracticeSessionLogEntity.validateInvariants(
+            studyCode = session.studyCode,
+            practiceNumber = session.practiceNumber,
+            activeSeconds = totalActiveSeconds,
+            effectiveTurns = null,
+            repracticeCount = null,
+            hadTechnicalIssue = hadTechnicalIssue,
+            issueSeconds = totalIssueSeconds
+        )
+
+        val existing = practiceLogRepository.findByStudyCodeAndSessionDateAndPracticeNumber(
+            studyCode = session.studyCode,
+            sessionDate = session.sessionDate,
+            practiceNumber = session.practiceNumber
+        )
+
+        if (existing != null) {
+            existing.updateFrom(
+                activeSeconds = totalActiveSeconds,
+                effectiveTurns = null,
+                repracticeCount = null,
+                hadTechnicalIssue = hadTechnicalIssue,
+                issueSeconds = totalIssueSeconds,
+                source = PracticeLogSource.READING,
+                firstResponse = null,
+                promptAdopted = null,
+                repracticeOutcome = null,
+                postMood = session.postMood,
+                postBurden = session.postBurden
+            )
+            practiceLogRepository.saveAndFlush(existing)
+        } else {
+            practiceLogRepository.saveAndFlush(
+                PracticeSessionLogEntity(
+                    studyCode = session.studyCode,
+                    sessionDate = session.sessionDate,
+                    practiceNumber = session.practiceNumber,
+                    activeSeconds = totalActiveSeconds,
+                    effectiveTurns = null,
+                    repracticeCount = null,
+                    hadTechnicalIssue = hadTechnicalIssue,
+                    issueSeconds = totalIssueSeconds,
+                    source = PracticeLogSource.READING,
+                    firstResponse = null,
+                    promptAdopted = null,
+                    repracticeOutcome = null,
+                    postMood = session.postMood,
+                    postBurden = session.postBurden
+                )
+            )
+        }
+    }
+
+    private fun parseViewedPages(json: String?): List<Int> {
+        if (json.isNullOrBlank()) return emptyList()
+        return runCatching { objectMapper.readValue(json, intListType) }.getOrDefault(emptyList())
+    }
+
     fun updateState(
         studentId: Long,
         sessionId: Long,
@@ -788,6 +1095,9 @@ class TrialSessionService(
 
         val savedDto = txTemplate.execute {
             val session = loadOwnedSession(studentId, sessionId)
+            if (session.trialArm == TrialArm.CONTROL) {
+                throw ConflictException(ERROR_ACTION_NOT_APPLICABLE_FOR_READING_ARM)
+            }
             session.state = resolveNextState(session.state, request.action)
 
             request.postMood?.let { session.postMood = it }
@@ -1220,8 +1530,32 @@ class TrialSessionService(
         postMoodOverride: Int? = postMood,
         postBurdenOverride: Int? = postBurden
     ): TrialPracticeSessionDto {
-        val script = if (includeControlScript && trialArm == TrialArm.CONTROL) {
+        val isControl = trialArm == TrialArm.CONTROL
+        val script = if (includeControlScript && isControl) {
             scriptCatalog.getControlScriptByPractice(practiceNumber)
+        } else {
+            null
+        }
+        val readingDto = if (isControl) {
+            val spec = scriptCatalog.getStaticReadingSessionByPractice(practiceNumber)
+            val readingCatalog = scriptCatalog.getStaticReadingCatalog()
+            val pageNumbers = spec?.pageNumbers ?: emptyList()
+            TrialReadingSessionDto(
+                taskCode = taskCode ?: spec?.taskCode.orEmpty(),
+                materialVersion = materialVersion ?: readingCatalog?.materialVersion.orEmpty(),
+                pageNumbers = pageNumbers,
+                viewedPages = parseViewedPages(viewedPagesJson),
+                currentPage = currentPage ?: pageNumbers.firstOrNull(),
+                visibleSeconds = activeSeconds,
+                pauseSeconds = pauseSeconds,
+                waitSeconds = technicalIssueSeconds,
+                readingConfirmed = readingConfirmed,
+                completedAt = completedAt,
+                activeDeviceToken = activeDeviceToken,
+                displayNotice = readingCatalog?.displayNotice,
+                instructions = spec?.instructions,
+                pages = scriptCatalog.getStaticReadingPages(pageNumbers)
+            )
         } else {
             null
         }
@@ -1247,7 +1581,7 @@ class TrialSessionService(
             reports = resolvedReports,
             firstResponse = firstResponse,
             promptAdopted = promptAdopted,
-            repracticeCount = repracticeCount,
+            repracticeCount = if (isControl) null else repracticeCount,
             repracticeOutcome = repracticeOutcome,
             activeSeconds = activeSeconds,
             technicalIssueSeconds = technicalIssueSeconds,
@@ -1256,6 +1590,7 @@ class TrialSessionService(
             postBurden = postBurdenOverride,
             lastClientEventAt = lastClientEventAt,
             controlScript = script,
+            readingSession = readingDto,
             createdAt = createdAt,
             updatedAt = updatedAt
         )

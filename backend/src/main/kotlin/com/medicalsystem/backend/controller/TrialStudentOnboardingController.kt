@@ -7,6 +7,7 @@ import com.medicalsystem.backend.dto.TrialConsentRequestDto
 import com.medicalsystem.backend.dto.TrialOnboardingStatusDto
 import com.medicalsystem.backend.dto.TrialRandomizeRequestDto
 import com.medicalsystem.backend.dto.TrialScreeningSyncRequestDto
+import com.medicalsystem.backend.dto.TrialWithdrawConsentRequestDto
 import com.medicalsystem.backend.exception.ForbiddenException
 import com.medicalsystem.backend.exception.UnauthorizedException
 import com.medicalsystem.backend.model.User
@@ -52,6 +53,20 @@ class TrialStudentOnboardingController(
                 studentId = currentUser.id,
                 accepted = request.accepted,
                 consentVersion = request.consentVersion
+            )
+        )
+    }
+
+    @PostMapping("/onboarding/withdraw")
+    fun withdrawConsent(
+        @Valid @RequestBody(required = false) request: TrialWithdrawConsentRequestDto?,
+        @CurrentUser user: User?
+    ): ResponseEntity<TrialOnboardingStatusDto> {
+        val currentUser = requireStudent(user)
+        return ResponseEntity.ok(
+            trialCandidateService.withdrawConsent(
+                studentId = currentUser.id,
+                reason = request?.reason
             )
         )
     }
