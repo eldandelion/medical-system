@@ -801,11 +801,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
             <p className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)] text-center">
               本次练习共记录 {session.transcript.length} 轮对话。请点击下方按钮继续记录练习后感受。
             </p>
-          ) : (
-            <p className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)] text-center">
-              本次练习复盘报告已生成，请点击下方按钮继续记录练习后感受。
-            </p>
-          )}
+          ) : null}
         </TrialSuccessScreen>
       ) : phase === 'post_mood' ? (
         <TrialPostMoodScreen

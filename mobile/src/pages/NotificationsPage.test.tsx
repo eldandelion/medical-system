@@ -72,14 +72,12 @@ describe('NotificationsPage', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders 4-item DAILY_LOG_REMINDER copy, unread indicator pill, and read state', () => {
+  it('renders shortened DAILY_LOG_REMINDER copy, unread indicator pill, and borderless card', () => {
     renderPage();
 
     expect(screen.getByText('共 1 条未读消息')).toBeDefined();
     expect(
-      screen.getByText(
-        '【试验第3天】请完成今日每日心情记录（共4道题，约30秒）：此刻总体心情（0–10）、今日是否有真人交往机会、尝试沟通或回避，以及紧张程度。'
-      )
+      screen.getByText('【试验第3天】请完成今日每日心情记录（共4道题，约30秒）')
     ).toBeDefined();
 
     // Unread pill shown for id 101, not shown for read id 102
@@ -108,9 +106,7 @@ describe('NotificationsPage', () => {
     renderPage({ markAsRead });
 
     fireEvent.click(
-      screen.getByText(
-        '【试验第3天】请完成今日每日心情记录（共4道题，约30秒）：此刻总体心情（0–10）、今日是否有真人交往机会、尝试沟通或回避，以及紧张程度。'
-      )
+      screen.getByText('【试验第3天】请完成今日每日心情记录（共4道题，约30秒）')
     );
     await waitFor(() => {
       expect(markAsRead).toHaveBeenCalledWith(101);
@@ -122,7 +118,7 @@ describe('NotificationsPage', () => {
     const onOpenDailyMeasure = vi.fn();
     renderPage({ markAsRead }, { onOpenDailyMeasure });
 
-    fireEvent.click(screen.getByText('去填写今日记录'));
+    fireEvent.click(screen.getByText('去填写'));
 
     await waitFor(() => {
       expect(markAsRead).toHaveBeenCalledWith(101);
@@ -174,7 +170,7 @@ describe('NotificationsPage', () => {
       unreadCount: 0,
     });
 
-    expect(screen.queryByText('去填写今日记录')).toBeNull();
+    expect(screen.queryByText('去填写')).toBeNull();
     expect(screen.getByText('已完成今日记录')).toBeDefined();
   });
 

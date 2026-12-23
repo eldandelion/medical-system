@@ -144,11 +144,15 @@ describe('ControlTrainingWorkspace', () => {
 
     renderWorkspace();
 
-    expect(screen.queryByText('主题：表达需要')).toBeNull();
+    expect(screen.queryByText('表达需要')).toBeNull();
     expect(screen.queryByText(/最近两天室友十一点半后仍在客厅通话/)).toBeNull();
     fireEvent.click(screen.getByLabelText('帮助'));
     const helpDialog = screen.getByRole('dialog', { name: '帮助' });
-    expect(within(helpDialog).getByText('主题：表达需要')).toBeDefined();
+    const topicHeading = within(helpDialog).getByRole('heading', { name: '表达需要' });
+    expect(topicHeading.className).toContain('text-3xl');
+    expect(topicHeading.className).toContain('font-normal');
+    expect(topicHeading.className).toContain('font-[family-name:var(--md-ref-typeface-brand)]');
+    expect(within(helpDialog).queryByText(/^主题：/)).toBeNull();
     expect(within(helpDialog).getByText(/最近两天室友十一点半后仍在客厅通话/)).toBeDefined();
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => {
@@ -286,10 +290,11 @@ describe('ControlTrainingWorkspace', () => {
     // Dirty checkedItems via help dialog and sync checklist
     fireEvent.click(screen.getByLabelText('帮助'));
     const helpDialog = screen.getByRole('dialog', { name: '帮助' });
-    expect(within(helpDialog).getByText('0 / 2')).toBeDefined();
+    expect(within(helpDialog).queryByText('0 / 2')).toBeNull();
     const firstCheckbox = helpDialog.querySelectorAll('md-checkbox')[0];
     fireEvent.click(firstCheckbox.closest('div')!);
-    expect(within(helpDialog).getByText('1 / 2')).toBeDefined();
+    expect(firstCheckbox.hasAttribute('checked')).toBe(true);
+    expect(within(helpDialog).queryByText('1 / 2')).toBeNull();
 
     fireEvent.click(within(helpDialog).getByText('同步核对记录'));
     await waitFor(() => {
@@ -319,7 +324,7 @@ describe('ControlTrainingWorkspace', () => {
     expect(stateSpy).not.toHaveBeenCalled();
 
     // Success screen: chat header, composer & 返回训练中心 hidden, attempt # visible
-    expect(screen.getByText('第 1 次尝试')).toBeDefined();
+    expect(screen.queryByText('第 1 次尝试')).toBeNull();
     expect(document.querySelector('header')).toBeNull();
     expect(document.querySelector('footer[aria-label="消息输入"]')).toBeNull();
     expect(screen.queryByText('返回训练中心')).toBeNull();
@@ -371,7 +376,8 @@ describe('ControlTrainingWorkspace', () => {
     // Verify checkedItems cleared
     fireEvent.click(screen.getByLabelText('帮助'));
     const resetHelpDialog = screen.getByRole('dialog', { name: '帮助' });
-    expect(within(resetHelpDialog).getByText('0 / 2')).toBeDefined();
+    expect(within(resetHelpDialog).queryByText('0 / 2')).toBeNull();
+    expect(resetHelpDialog.querySelectorAll('md-checkbox')[0].hasAttribute('checked')).toBe(false);
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: '帮助' })).toBeNull();
@@ -403,7 +409,7 @@ describe('ControlTrainingWorkspace', () => {
       expect(reportSpy).toHaveBeenCalledTimes(2);
       expect(screen.getByText('继续')).toBeDefined();
     });
-    expect(screen.getByText('第 2 次尝试')).toBeDefined();
+    expect(screen.queryByText('第 2 次尝试')).toBeNull();
 
     fireEvent.click(screen.getByText('继续'));
     await waitFor(() => {
@@ -740,9 +746,10 @@ describe('ControlTrainingWorkspace', () => {
     expect(dialog.className).toContain('fixed');
     expect(dialog.className).toContain('bottom-0');
     expect(dialog.className).toContain('rounded-t-[28px]');
-    expect(within(dialog).getByText('主题：表达需要')).toBeDefined();
+    expect(within(dialog).getByRole('heading', { name: '表达需要' })).toBeDefined();
+    expect(within(dialog).queryByText(/^主题：/)).toBeNull();
     expect(within(dialog).getByText('固定自我核对清单')).toBeDefined();
-    expect(within(dialog).getByText('0 / 2')).toBeDefined();
+    expect(within(dialog).queryByText('0 / 2')).toBeNull();
 
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => {

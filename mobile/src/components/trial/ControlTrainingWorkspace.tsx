@@ -136,7 +136,6 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
     return lastCoaching?.checklist ?? [];
   }, [script, session.coachingHistory]);
 
-  const checkedCount = checklistItems.filter((_, idx) => Boolean(checkedItems[idx])).length;
 
   const handleSelectPreset = (opt: ControlPresetOptionDto) => {
     if (!isActive || sendingTurn) return;
@@ -400,11 +399,11 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
       aria-label="情境脚本说明"
       className="rounded-2xl p-3 bg-[var(--md-sys-color-surface-container-low)] space-y-2.5"
     >
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
-          主题：{script.theme}
+      <div className="flex items-start justify-between gap-2">
+        <h3 className="text-3xl font-normal tracking-tight font-[family-name:var(--md-ref-typeface-brand)] text-[var(--md-sys-color-on-surface)]">
+          {script.theme}
         </h3>
-        <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] shrink-0">
+        <span className="text-[11px] text-[var(--md-sys-color-on-surface-variant)] shrink-0 mt-1">
           第 {session.transcript.length} / {script.npcTurns.length || 3} 轮
         </span>
       </div>
@@ -428,14 +427,9 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
       aria-label="自我核对清单"
       className="rounded-2xl p-3 bg-[var(--md-sys-color-surface-container-low)] space-y-3"
     >
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
-          固定自我核对清单
-        </h3>
-        <span className="text-xs font-mono font-semibold text-[var(--md-sys-color-primary)]">
-          {checkedCount} / {checklistItems.length}
-        </span>
-      </div>
+      <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+        固定自我核对清单
+      </h3>
 
       <GroupedInfoList
         fallbackText=""

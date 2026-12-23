@@ -293,16 +293,16 @@ describe('TrialSuccessScreen', () => {
     expect(onContinue).toHaveBeenCalledTimes(1);
   });
 
-  it('renders subtle attempt label when attemptNumber is provided and omits it when absent', () => {
+  it('does not render attempt label even when attemptNumber is provided', () => {
     const { rerender } = render(
       <TrialSuccessScreen title="练习已完成！" attemptNumber={2} onContinue={vi.fn()} />
     );
-    expect(screen.getByText('第 2 次尝试')).toBeDefined();
+    expect(screen.queryByText(/第 .* 次尝试/)).toBeNull();
 
     rerender(
       <TrialSuccessScreen title="练习已完成！" attemptNumber={1} onContinue={vi.fn()} />
     );
-    expect(screen.getByText('第 1 次尝试')).toBeDefined();
+    expect(screen.queryByText(/第 .* 次尝试/)).toBeNull();
 
     rerender(
       <TrialSuccessScreen title="练习已完成！" onContinue={vi.fn()} />

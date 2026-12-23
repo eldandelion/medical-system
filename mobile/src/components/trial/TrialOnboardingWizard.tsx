@@ -131,6 +131,7 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
   // Step 2 & 3 questionnaire player state
   const [activePlayerScale, setActivePlayerScale] = useState<string | null>(null);
   const [syncingScreening, setSyncingScreening] = useState<boolean>(false);
+  const [lsasSyncError, setLsasSyncError] = useState<boolean>(false);
 
   // Step 3 sub-scale tracking
   const [baselineDone, setBaselineDone] = useState<Record<BaselineScaleCode, boolean>>({
@@ -273,12 +274,48 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
     refreshBaselineDrafts();
   }, [open, step, refreshBaselineDrafts]);
 
+  const ineligible = isScreeningIneligible(status);
+  const effectivePlayerScale =
+    activePlayerScale ?? (step === 2 && !ineligible && !syncingScreening && !lsasSyncError ? 'lsas_sr' : null);
+
+  const syncLsasScreeningResult = async () => {
+    setSyncingScreening(true);
+    setLsasSyncError(false);
+    try {
+      const synced = await intakeApi.syncTrialScreening();
+      updateStatus(synced);
+      if (isScreeningEligible(synced) && !isScreeningIneligible(synced)) {
+        setStep(3);
+      } else if (!isScreeningIneligible(synced)) {
+        setLsasSyncError(true);
+        showSnackbar({
+          message: '暂未获取到有效的筛查结果，请重试同步',
+          variant: 'error',
+          icon: 'error',
+        });
+      }
+    } catch (err: any) {
+      setLsasSyncError(true);
+      showSnackbar({
+        message: err?.message || '同步筛查结果失败，请重试',
+        variant: 'error',
+        icon: 'error',
+      });
+    } finally {
+      setSyncingScreening(false);
+    }
+  };
+
   const handlePlayerClose = async (completed: boolean) => {
-    const scale = activePlayerScale;
+    const scale = effectivePlayerScale;
     setActivePlayerScale(null);
     if (!scale) return;
 
     if (!completed) {
+      if (scale === 'lsas_sr') {
+        onClose();
+        return;
+      }
       if (scale === 'comm_self_efficacy' || scale === 'trial_baseline_covariates') {
         refreshBaselineDrafts();
       }
@@ -286,22 +323,7 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
     }
 
     if (scale === 'lsas_sr') {
-      setSyncingScreening(true);
-      try {
-        const synced = await intakeApi.syncTrialScreening();
-        updateStatus(synced);
-        if (isScreeningEligible(synced) && !isScreeningIneligible(synced)) {
-          setStep(3);
-        }
-      } catch (err: any) {
-        showSnackbar({
-          message: err?.message || '同步筛查结果失败，请重试',
-          variant: 'error',
-          icon: 'error',
-        });
-      } finally {
-        setSyncingScreening(false);
-      }
+      await syncLsasScreeningResult();
       return;
     }
 
@@ -378,8 +400,6 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
       ),
     },
   ];
-
-  const ineligible = isScreeningIneligible(status);
 
   const wizardContent = (
     <AnimatePresence>
@@ -540,40 +560,26 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
                   onClick={onClose}
                 />
               </section>
-            ) : (
-              <section className="rounded-[24px] p-6 bg-[var(--md-sys-color-surface-container-low)] space-y-4">
-                <div className="w-12 h-12 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center">
-                  <md-icon style={{ '--md-icon-size': '26px' } as React.CSSProperties}>
-                    fact_check
-                  </md-icon>
-                </div>
-
-                <div className="space-y-1.5">
-                  <h3 className="text-lg font-bold text-[var(--md-sys-color-on-surface)]">
-                    第二步：社交焦虑筛查 (LSAS-SR)
-                  </h3>
-                  <p className="text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
-                    请完成 Liebowitz 社交焦虑量表自评版（LSAS-SR，基线时间点），用于评估您的入组适配度（入组参考阈值为 38 分及以上）。
-                  </p>
-                </div>
-
-                {syncingScreening ? (
-                  <div className="py-4 flex items-center justify-center gap-3">
-                    <md-circular-progress indeterminate></md-circular-progress>
-                    <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
-                      正在同步筛查评分...
-                    </span>
-                  </div>
-                ) : (
-                  <PrimaryButton
-                    label="开始 LSAS-SR 筛查"
-                    icon="play_arrow"
-                    className="w-full h-12 min-h-[48px] text-base font-medium rounded-full"
-                    onClick={() => setActivePlayerScale('lsas_sr')}
-                  />
-                )}
-              </section>
-            )
+            ) : syncingScreening ? (
+              <div className="py-12 flex items-center justify-center gap-3">
+                <md-circular-progress indeterminate></md-circular-progress>
+                <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                  正在同步筛查评分...
+                </span>
+              </div>
+            ) : lsasSyncError ? (
+              <div className="py-12 flex flex-col items-center justify-center gap-4">
+                <p className="text-sm text-[var(--md-sys-color-on-surface-variant)]">
+                  同步筛查结果失败，请重试。
+                </p>
+                <PrimaryButton
+                  label="重试同步筛查结果"
+                  icon="refresh"
+                  className="w-full h-12 min-h-[48px] text-base font-medium rounded-full"
+                  onClick={() => void syncLsasScreeningResult()}
+                />
+              </div>
+            ) : null
           ) : step === 3 ? (
             /* Step 3: Baseline Covariates & Communication Self-Efficacy */
             <div
@@ -695,10 +701,10 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
 
       {/* Nested Questionnaire Player for LSAS-SR / Baseline Scales */}
       <AnimatePresence>
-        {activePlayerScale && (
+        {effectivePlayerScale && (
           <QuestionnairePlayerPage
-            key={`${activePlayerScale}_BASELINE`}
-            scaleCode={activePlayerScale}
+            key={`${effectivePlayerScale}_BASELINE`}
+            scaleCode={effectivePlayerScale}
             studentNumber={studentNumber}
             trialTimepoint="BASELINE"
             onClose={handlePlayerClose}

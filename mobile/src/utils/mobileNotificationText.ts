@@ -108,7 +108,7 @@ export function getMobileNotificationText(notification?: Pick<NotificationDto, '
     case 'DAILY_LOG_REMINDER': {
       const dayNumber = payload.dayNumber;
       const prefix = dayNumber != null && dayNumber !== '' ? `【试验第${dayNumber}天】` : '';
-      return `${prefix}请完成今日每日心情记录（共4道题，约30秒）：此刻总体心情（0–10）、今日是否有真人交往机会、尝试沟通或回避，以及紧张程度。`;
+      return `${prefix}请完成今日每日心情记录（共4道题，约30秒）`;
     }
     case 'TRIAL_HELP_REQUEST':
       return '您的试验协助请求状态已更新，请前往自主训练页面查看处理进展。';

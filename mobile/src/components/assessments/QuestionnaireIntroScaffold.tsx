@@ -84,7 +84,7 @@ export const QuestionnaireIntroScaffold: React.FC<QuestionnaireIntroScaffoldProp
         <div className="w-full max-w-md p-5 sm:p-6 flex flex-col justify-start space-y-6">
           {/* Title and Subtitle */}
           <div className="pt-2">
-            <h1 className="text-2xl sm:text-3xl font-bold text-[var(--md-sys-color-on-surface)] leading-tight tracking-tight">
+            <h1 className="text-3xl font-normal tracking-tight font-[family-name:var(--md-ref-typeface-brand)] text-[var(--md-sys-color-on-surface)] leading-tight">
               {scale.title}
             </h1>
             {scale.subtitle && (

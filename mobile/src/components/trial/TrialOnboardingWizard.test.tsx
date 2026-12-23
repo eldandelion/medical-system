@@ -138,8 +138,9 @@ describe('TrialOnboardingWizard', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText('第二步：社交焦虑筛查 (LSAS-SR)')).toBeDefined();
+      expect(intakeApi.prepareTrialAssessment).toHaveBeenCalledWith('BASELINE', 'lsas_sr');
     });
+    expect(screen.queryByText('第二步：社交焦虑筛查 (LSAS-SR)')).toBeNull();
   });
 
   it('shows supportive ineligibility card with campus support info when LSAS-SR score < 38', async () => {
@@ -163,15 +164,18 @@ describe('TrialOnboardingWizard', () => {
 
     renderWizard({ initialStatus });
 
-    fireEvent.click(screen.getByText('开始 LSAS-SR 筛查'));
-
     await waitFor(() => {
       expect(intakeApi.prepareTrialAssessment).toHaveBeenCalledWith('BASELINE', 'lsas_sr');
     });
+    expect(screen.queryByText('第二步：社交焦虑筛查 (LSAS-SR)')).toBeNull();
 
     await waitFor(() => {
       expect(screen.getByText('开始作答')).toBeDefined();
     });
+    const lsasHeading = screen.getByRole('heading', { name: 'LSAS-SR 社交焦虑量表' });
+    expect(lsasHeading.className).toContain('text-3xl');
+    expect(lsasHeading.className).toContain('font-normal');
+    expect(lsasHeading.className).toContain('font-[family-name:var(--md-ref-typeface-brand)]');
     fireEvent.click(screen.getByText('开始作答'));
 
     await waitFor(() => {
@@ -304,8 +308,7 @@ describe('TrialOnboardingWizard', () => {
       fireEvent.click(screen.getByText('完成并继续'));
     };
 
-    // Step 2: LSAS-SR
-    fireEvent.click(screen.getByText('开始 LSAS-SR 筛查'));
+    // Step 2: LSAS-SR opens directly without intermediate step card
     await completeScaleInPlayer('经常');
 
     // Step 3: Baseline covariates & comm_self_efficacy
@@ -589,5 +592,81 @@ describe('TrialOnboardingWizard', () => {
     await waitFor(() => {
       expect(screen.queryByLabelText('返回测评列表')).toBeNull();
     });
+  });
+
+  it('closes wizard when user backs out of directly launched LSAS-SR overview', async () => {
+    vi.spyOn(intakeApi, 'getScaleDetail').mockResolvedValue(
+      makeScaleDetail('lsas_sr', 'LSAS-SR 社交焦虑量表', 'lsas_1')
+    );
+    const onClose = vi.fn();
+
+    renderWizard({
+      onClose,
+      initialStatus: {
+        status: 'CONSENTED',
+        consentAccepted: true,
+        baselineCovariatesCompleted: false,
+        day1BehavioralTaskCompleted: false,
+        eligibleForRandomization: false,
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('开始作答')).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByLabelText('返回测评列表'));
+    await waitFor(() => {
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('shows retry button instead of re-opening LSAS-SR when syncTrialScreening fails', async () => {
+    const initialStatus: TrialOnboardingStatusDto = {
+      status: 'CONSENTED',
+      consentAccepted: true,
+      baselineCovariatesCompleted: false,
+      day1BehavioralTaskCompleted: false,
+      eligibleForRandomization: false,
+    };
+    vi.spyOn(intakeApi, 'getScaleDetail').mockResolvedValue(
+      makeScaleDetail('lsas_sr', 'LSAS-SR 社交焦虑量表', 'lsas_1')
+    );
+    const syncSpy = vi
+      .spyOn(intakeApi, 'syncTrialScreening')
+      .mockRejectedValueOnce(new Error('network error'))
+      .mockResolvedValueOnce({
+        ...initialStatus,
+        status: 'BASELINE_PENDING',
+        lsasTotalScore: 52,
+        meetsLsasThreshold: true,
+      });
+
+    renderWizard({ initialStatus });
+
+    await waitFor(() => {
+      expect(screen.getByText('开始作答')).toBeDefined();
+    });
+    fireEvent.click(screen.getByText('开始作答'));
+    await waitFor(() => {
+      expect(screen.getByText('经常')).toBeDefined();
+    });
+    fireEvent.click(screen.getByText('经常'));
+    fireEvent.click(screen.getByText('完成并提交'));
+    await waitFor(() => {
+      expect(screen.getByText('完成并继续')).toBeDefined();
+    });
+    fireEvent.click(screen.getByText('完成并继续'));
+
+    await waitFor(() => {
+      expect(screen.getByText('重试同步筛查结果')).toBeDefined();
+    });
+    expect(syncSpy).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByText('重试同步筛查结果'));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: '完成基线两项问卷' })).toBeDefined();
+    });
+    expect(syncSpy).toHaveBeenCalledTimes(2);
   });
 });

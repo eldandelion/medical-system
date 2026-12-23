@@ -11,7 +11,7 @@ import {
   SupportCategory,
   TrialHelpRequestDto,
 } from '../../api/intakeApi';
-import { OutlinedButton, PrimaryButton } from '../common/Buttons';
+import { PrimaryButton } from '../common/Buttons';
 import { useSnackbar } from '../../contexts/SnackbarContext';
 
 export interface TrialHelpModalProps {
@@ -169,17 +169,12 @@ export const TrialHelpModal: React.FC<TrialHelpModalProps> = ({
             className="shrink-0 w-full bg-transparent px-4 sm:px-8 py-3.5 flex justify-center z-10"
             style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.875rem)' }}
           >
-            <div className="w-full max-w-md flex items-center justify-end gap-3">
-              <OutlinedButton
-                label="取消"
-                className="h-10 min-h-[40px] px-5 text-sm"
-                disabled={submitting}
-                onClick={handleCancel}
-              />
+            <div className="w-full max-w-md">
               <PrimaryButton
                 label={submitting ? '提交中...' : '提交求助'}
                 icon="send"
-                className="h-10 min-h-[40px] px-5 text-sm"
+                trailingIcon
+                className="w-full h-12 min-h-[48px] text-base font-medium rounded-full"
                 disabled={submitting}
                 onClick={() => void handleSubmit()}
               />

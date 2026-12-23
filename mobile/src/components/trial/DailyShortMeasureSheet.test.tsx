@@ -136,7 +136,13 @@ describe('DailyShortMeasureSheet', () => {
     expect(screen.queryByText('3. 尝试或回避')).toBeNull();
     expect(screen.queryByText('4. 该次机会紧张程度')).toBeNull();
 
-    fireEvent.click(screen.getByText('提交记录'));
+    expect(screen.queryByText('取消')).toBeNull();
+    const submitBtn = screen.getByText('提交记录');
+    const submitHost = submitBtn.closest('md-filled-button');
+    expect(submitHost?.className).toContain('w-full');
+    expect(submitHost?.className).toContain('h-12');
+    expect(submitHost?.hasAttribute('trailing-icon')).toBe(true);
+    fireEvent.click(submitBtn);
 
     await waitFor(() => {
       expect(submitSpy).toHaveBeenCalledWith({
@@ -190,7 +196,13 @@ describe('DailyShortMeasureSheet', () => {
     tensionSlider.value = 7;
     fireEvent(tensionSlider, new Event('input', { bubbles: true, composed: true }));
 
-    fireEvent.click(screen.getByText('提交记录'));
+    expect(screen.queryByText('取消')).toBeNull();
+    const submitBtn = screen.getByText('提交记录');
+    const submitHost = submitBtn.closest('md-filled-button');
+    expect(submitHost?.className).toContain('w-full');
+    expect(submitHost?.className).toContain('h-12');
+    expect(submitHost?.hasAttribute('trailing-icon')).toBe(true);
+    fireEvent.click(submitBtn);
 
     await waitFor(() => {
       expect(submitSpy).toHaveBeenCalledWith({
@@ -237,7 +249,13 @@ describe('DailyShortMeasureSheet', () => {
     expect(screen.queryByText('4. 该次机会紧张程度')).toBeNull();
 
     // Submit and verify q3Avoided and q4TensionScore are cleared to null
-    fireEvent.click(screen.getByText('提交记录'));
+    expect(screen.queryByText('取消')).toBeNull();
+    const submitBtn = screen.getByText('提交记录');
+    const submitHost = submitBtn.closest('md-filled-button');
+    expect(submitHost?.className).toContain('w-full');
+    expect(submitHost?.className).toContain('h-12');
+    expect(submitHost?.hasAttribute('trailing-icon')).toBe(true);
+    fireEvent.click(submitBtn);
 
     await waitFor(() => {
       expect(submitSpy).toHaveBeenCalledWith(

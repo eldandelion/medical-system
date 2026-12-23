@@ -146,22 +146,22 @@ export const NotificationsPage: React.FC<NotificationsPageProps> = ({
                     void handleCardClick(item);
                   }
                 }}
-                className={`relative rounded-[20px] p-4 transition-colors cursor-pointer border ${
+                className={`relative rounded-[20px] p-4 transition-colors cursor-pointer ${
                   item.isRead
-                    ? 'bg-[var(--md-sys-color-surface-container-low)] border-[var(--md-sys-color-outline-variant)]/50'
-                    : 'bg-[var(--md-sys-color-secondary-container)]/40 border-[var(--md-sys-color-primary)]/30'
+                    ? 'bg-[var(--md-sys-color-surface-container-low)]'
+                    : 'bg-[var(--md-sys-color-secondary-container)]/40'
                 }`}
               >
                 <md-ripple></md-ripple>
                 <div className="flex items-start gap-3">
                   <div
-                    className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
+                    className={`flex items-center justify-center shrink-0 pt-0.5 ${
                       item.isRead
-                        ? 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]'
-                        : 'bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)]'
+                        ? 'text-[var(--md-sys-color-on-surface-variant)]'
+                        : 'text-[var(--md-sys-color-primary)]'
                     }`}
                   >
-                    <md-icon style={{ '--md-icon-size': '20px' } as React.CSSProperties}>
+                    <md-icon style={{ '--md-icon-size': '22px' } as React.CSSProperties}>
                       {category.icon}
                     </md-icon>
                   </div>
@@ -197,7 +197,7 @@ export const NotificationsPage: React.FC<NotificationsPageProps> = ({
                       >
                         {item.isActionAvailable !== false ? (
                           <PrimaryButton
-                            label="去填写今日记录"
+                            label="去填写"
                             icon="edit_note"
                             className="h-9 min-h-[36px] px-4 text-xs font-medium rounded-full"
                             iconSize="18px"

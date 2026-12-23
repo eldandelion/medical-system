@@ -565,11 +565,11 @@ describe('MistTrainingWorkspace', () => {
     expect(reportSpy.mock.calls[0][1]?.postMood).toBeUndefined();
     expect(reportSpy.mock.calls[0][1]?.postBurden).toBeUndefined();
 
-    // Phase: success (header, composer & 返回训练中心 hidden, MistReportCard + attempt # + 继续 visible)
+    // Phase: success (header, composer & 返回训练中心 hidden, MistReportCard + 继续 visible, attempt badge removed)
     await waitFor(() => {
       expect(screen.getByText('开场礼貌自然')).toBeDefined();
     });
-    expect(screen.getByText('第 1 次尝试')).toBeDefined();
+    expect(screen.queryByText('第 1 次尝试')).toBeNull();
     expect(document.querySelector('header')).toBeNull();
     expect(screen.queryByLabelText('发送')).toBeNull();
     expect(screen.queryByText('返回训练中心')).toBeNull();
@@ -638,7 +638,7 @@ describe('MistTrainingWorkspace', () => {
       );
     });
 
-    // End attempt 2 -> success (第 2 次尝试) -> next_step (完成练习，进入自评) -> post_mood -> post_burden -> post_check -> onBack
+    // End attempt 2 -> success -> next_step (完成练习，进入自评) -> post_mood -> post_burden -> post_check -> onBack
     fireEvent.click(screen.getByLabelText('结束'));
     fireEvent.click(
       within(screen.getByRole('alertdialog', { name: '结束本次练习' })).getByText('确认结束')
@@ -646,7 +646,7 @@ describe('MistTrainingWorkspace', () => {
     await waitFor(() => {
       expect(screen.getByText('再次表现出色')).toBeDefined();
     });
-    expect(screen.getByText('第 2 次尝试')).toBeDefined();
+    expect(screen.queryByText('第 2 次尝试')).toBeNull();
 
     fireEvent.click(screen.getByText('继续'));
     await waitFor(() => {

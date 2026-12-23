@@ -220,7 +220,6 @@ export const TrialSuccessScreen: React.FC<TrialSuccessScreenProps> = ({
   title,
   subtitle,
   description,
-  attemptNumber,
   continueLabel,
   onContinue,
   children,
@@ -231,11 +230,6 @@ export const TrialSuccessScreen: React.FC<TrialSuccessScreenProps> = ({
         <div className="w-20 h-20 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center mb-6 shadow-md animate-bounce shrink-0">
           <md-icon style={HERO_ICON_STYLE}>task_alt</md-icon>
         </div>
-        {attemptNumber != null && (
-          <span className="mb-2 px-2.5 py-0.5 rounded-full text-xs font-medium bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface-variant)]">
-            第 {attemptNumber} 次尝试
-          </span>
-        )}
         <h2 className="text-2xl font-bold text-[var(--md-sys-color-on-surface)] text-center">
           {title}
         </h2>
