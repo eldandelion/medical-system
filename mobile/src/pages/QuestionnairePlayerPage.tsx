@@ -138,6 +138,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
   const [currentIndex, setCurrentIndex] = useState<number>(0);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [isCompleted, setIsCompleted] = useState<boolean>(false);
+  const [isAlreadyCompleted, setIsAlreadyCompleted] = useState<boolean>(false);
   const [isQuestionSheetOpen, setIsQuestionSheetOpen] = useState<boolean>(false);
   const [showIntro, setShowIntro] = useState<boolean>(false);
 
@@ -267,10 +268,24 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
   useEffect(() => {
     let isMounted = true;
     setError(null);
+    setIsAlreadyCompleted(false);
 
     const loadScale = async () => {
+      let alreadyCompleted = false;
       if (trialTimepoint) {
-        await prepareTrialAssessmentOnce(studentNumber, trialTimepoint, scaleCode);
+        try {
+          await prepareTrialAssessmentOnce(studentNumber, trialTimepoint, scaleCode);
+        } catch (err: any) {
+          const msg = err?.message || '';
+          if (!disableExit && msg.includes(ERROR_SCALE_ALREADY_COMPLETED)) {
+            alreadyCompleted = true;
+          } else {
+            throw err;
+          }
+        }
+      }
+      if (alreadyCompleted && isMounted) {
+        setIsAlreadyCompleted(true);
       }
       return intakeApi.getScaleDetail(scaleCode);
     };
@@ -308,12 +323,12 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
           setCurrentIndex(firstUnanswered);
         }
       }
-      if (alwaysShowIntro || !hasAnswers) {
+      if (isAlreadyCompleted || alwaysShowIntro || !hasAnswers) {
         setShowIntro(true);
       }
       setIsReady(true);
     }
-  }, [scale, isInitialized, isReady, answers, alwaysShowIntro]);
+  }, [scale, isInitialized, isReady, answers, alwaysShowIntro, isAlreadyCompleted]);
 
   const loading = !isReady;
 
@@ -738,10 +753,13 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
               hasExistingDraft={answeredCount > 0}
               answeredCount={answeredCount}
               hideBackButton={disableExit}
-              onStart={() => setShowIntro(false)}
+              isAlreadyCompleted={isAlreadyCompleted}
+              onStart={() => (isAlreadyCompleted ? onClose(true) : setShowIntro(false))}
               onClose={() => {
                 if (disableExit) return;
-                if (answeredCount > 0) {
+                if (isAlreadyCompleted) {
+                  onClose(false);
+                } else if (answeredCount > 0) {
                   setShowIntro(false);
                 } else {
                   onClose(false);

@@ -9,6 +9,7 @@ export interface QuestionnaireIntroScaffoldProps {
   hasExistingDraft?: boolean;
   answeredCount?: number;
   hideBackButton?: boolean;
+  isAlreadyCompleted?: boolean;
   onStart: () => void;
   onClose: () => void;
 }
@@ -19,6 +20,7 @@ export const QuestionnaireIntroScaffold: React.FC<QuestionnaireIntroScaffoldProp
   hasExistingDraft = false,
   answeredCount = 0,
   hideBackButton = false,
+  isAlreadyCompleted = false,
   onStart,
   onClose,
 }) => {
@@ -56,8 +58,9 @@ export const QuestionnaireIntroScaffold: React.FC<QuestionnaireIntroScaffoldProp
     valueClassName: 'whitespace-normal leading-relaxed overflow-visible text-clip',
   }));
 
-  const actionLabel =
-    hasExistingDraft && answeredCount > 0
+  const actionLabel = isAlreadyCompleted
+    ? '继续下一步'
+    : hasExistingDraft && answeredCount > 0
       ? `继续作答 (已完成 ${answeredCount}/${totalQuestions} 题)`
       : '开始作答';
 
@@ -95,6 +98,12 @@ export const QuestionnaireIntroScaffold: React.FC<QuestionnaireIntroScaffoldProp
 
             {/* Quick Metrics Text Line */}
             <div className="flex items-center gap-2 text-xs text-[var(--md-sys-color-on-surface-variant)] mt-2.5 flex-wrap">
+              {isAlreadyCompleted && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] font-semibold">
+                  <md-icon style={{ '--md-icon-size': '14px', fontSize: '14px', width: '14px', height: '14px' } as React.CSSProperties}>task_alt</md-icon>
+                  <span>已完成</span>
+                </span>
+              )}
               <span className="inline-flex items-center gap-1">
                 <md-icon style={{ '--md-icon-size': '14px', fontSize: '14px', width: '14px', height: '14px' } as React.CSSProperties}>schedule</md-icon>
                 <span>约 {scale.estimatedMinutes || 3} 分钟</span>
@@ -106,6 +115,18 @@ export const QuestionnaireIntroScaffold: React.FC<QuestionnaireIntroScaffoldProp
               </span>
             </div>
           </div>
+
+          {isAlreadyCompleted && (
+            <div className="p-4 rounded-2xl bg-[var(--md-sys-color-primary-container)]/40 text-sm leading-relaxed text-[var(--md-sys-color-on-surface)] flex items-start gap-2.5">
+              <md-icon
+                className="shrink-0 mt-0.5 text-[var(--md-sys-color-primary)]"
+                style={{ '--md-icon-size': '20px', fontSize: '20px', width: '20px', height: '20px' } as React.CSSProperties}
+              >
+                check_circle
+              </md-icon>
+              <span>您已完成本测评，无需重复作答，点击下方按钮即可继续下一步。</span>
+            </div>
+          )}
 
           {/* Notice list styled identically to training consent screen */}
           <GroupedInfoList items={groupedIntroItems} />
@@ -120,6 +141,8 @@ export const QuestionnaireIntroScaffold: React.FC<QuestionnaireIntroScaffoldProp
         <div className="w-full max-w-md">
           <PrimaryButton
             label={actionLabel}
+            icon={isAlreadyCompleted ? 'arrow_forward' : undefined}
+            trailingIcon={isAlreadyCompleted}
             className="w-full h-12 text-base font-medium shadow-sm"
             onClick={onStart}
           />

@@ -1475,6 +1475,43 @@ describe('QuestionnairePlayerPage', () => {
     expect(handleClose).toHaveBeenCalledWith(true);
   });
 
+  it('shows completed overview page and lets user proceed when trial assessment returns SCALE_ALREADY_COMPLETED', async () => {
+    vi.spyOn(intakeApi, 'prepareTrialAssessment').mockRejectedValue(
+      new Error('SCALE_ALREADY_COMPLETED')
+    );
+    const detailSpy = vi.spyOn(intakeApi, 'getScaleDetail').mockResolvedValue({
+      ...mockScaleDetail,
+      code: 'lsas_sr',
+      title: 'LSAS-SR 社交焦虑量表',
+    });
+
+    const handleClose = vi.fn();
+    render(
+      <QuestionnairePlayerPage
+        scaleCode="lsas_sr"
+        studentNumber="8209220532"
+        trialTimepoint="BASELINE"
+        onClose={handleClose}
+      />
+    );
+
+    await waitFor(() => {
+      expect(detailSpy).toHaveBeenCalledWith('lsas_sr');
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'LSAS-SR 社交焦虑量表' })).toBeDefined();
+    });
+
+    expect(screen.queryByText('问卷加载失败')).toBeNull();
+    expect(screen.queryByText('SCALE_ALREADY_COMPLETED')).toBeNull();
+    expect(screen.getByText('已完成')).toBeDefined();
+
+    const continueBtn = screen.getByText('继续下一步');
+    fireEvent.click(continueBtn);
+    expect(handleClose).toHaveBeenCalledWith(true);
+  });
+
   it('deduplicates concurrent in-flight prepareTrialAssessment calls across StrictMode double-mount and allows a fresh call after settlement', async () => {
     let resolveFirst!: () => void;
     const firstPromise = new Promise<void>((resolve) => {

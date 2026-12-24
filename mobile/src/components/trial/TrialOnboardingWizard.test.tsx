@@ -752,4 +752,46 @@ describe('TrialOnboardingWizard', () => {
     });
     expect(syncSpy).toHaveBeenCalledTimes(2);
   });
+
+  it('shows completed LSAS-SR overview instead of SCALE_ALREADY_COMPLETED error and advances to Step 3', async () => {
+    const initialStatus: TrialOnboardingStatusDto = {
+      status: 'CONSENTED',
+      consentAccepted: true,
+      baselineCovariatesCompleted: false,
+      day1BehavioralTaskCompleted: false,
+      eligibleForRandomization: false,
+    };
+
+    vi.spyOn(intakeApi, 'prepareTrialAssessment').mockRejectedValue(
+      new Error('SCALE_ALREADY_COMPLETED')
+    );
+    vi.spyOn(intakeApi, 'getScaleDetail').mockResolvedValue(
+      makeScaleDetail('lsas_sr', 'LSAS-SR 社交焦虑量表', 'lsas_1')
+    );
+    const syncSpy = vi.spyOn(intakeApi, 'syncTrialScreening').mockResolvedValue({
+      ...initialStatus,
+      status: 'BASELINE_PENDING',
+      lsasTotalScore: 54,
+      meetsLsasThreshold: true,
+    });
+
+    renderWizard({ initialStatus });
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'LSAS-SR 社交焦虑量表' })).toBeDefined();
+    });
+
+    expect(screen.queryByText('问卷加载失败')).toBeNull();
+    expect(screen.queryByText('SCALE_ALREADY_COMPLETED')).toBeNull();
+    expect(screen.getByText('已完成')).toBeDefined();
+
+    fireEvent.click(screen.getByText('继续下一步'));
+
+    await waitFor(() => {
+      expect(syncSpy).toHaveBeenCalledTimes(1);
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: '完成基线三项问卷' })).toBeDefined();
+    });
+  });
 });
