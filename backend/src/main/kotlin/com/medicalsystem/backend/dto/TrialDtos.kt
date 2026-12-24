@@ -2,11 +2,13 @@ package com.medicalsystem.backend.dto
 
 import com.medicalsystem.backend.entity.TrialCandidateStatus
 import com.medicalsystem.backend.model.AssessmentStatus
+import com.medicalsystem.backend.model.DailyAvoidanceReason
 import com.medicalsystem.backend.model.DailyMeasureStatus
 import com.medicalsystem.backend.model.TrialArm
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Positive
 import jakarta.validation.constraints.Size
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -44,7 +46,15 @@ data class TrialDailyLogDto(
     val q2HadOpportunity: Boolean?,
     val q3Avoided: Boolean?,
     val q4TensionScore: Int?,
-    val answeredAt: LocalDateTime?
+    val answeredAt: LocalDateTime?,
+    val moodNow: Int? = q1MoodScore,
+    val interestLow: Int? = null,
+    val moodLow: Int? = null,
+    val participated: Int? = null,
+    val avoided: Int? = null,
+    val symptomScore: Int? = null,
+    val avoidancePercent: BigDecimal? = null,
+    val avoidanceReason: DailyAvoidanceReason = DailyAvoidanceReason.MISSING
 )
 
 data class TrialStudentResultsDto(
@@ -68,12 +78,18 @@ data class TrialResultsDto(
     val students: List<TrialStudentResultsDto>
 )
 
-/** Student submit payload for the daily 4-item short measure (PROTOCOL_20261207_v1). */
+/**
+ * Student submit payload for DAILY5.
+ * Numeric inputs are typed as [Any?] so Jackson (v2 or v3 in Spring Boot 4.1) never silently
+ * truncates decimals (e.g. `1.5` -> `1`) or coerces strings/booleans into integers.
+ */
 data class TrialDailyLogSubmitDto(
-    val q1MoodScore: Int? = null,
-    val q2HadOpportunity: Boolean? = null,
-    val q3Avoided: Boolean? = null,
-    val q4TensionScore: Int? = null
+    val moodNow: Any? = null,
+    val q1MoodScore: Any? = null,
+    val interestLow: Any? = null,
+    val moodLow: Any? = null,
+    val participated: Any? = null,
+    val avoided: Any? = null
 )
 
 /** Measure definition served to the client (verbatim content + guidance). */
@@ -89,9 +105,13 @@ data class TrialDailyMeasureItemDto(
     val scope: String,
     val prompt: String,
     val type: String,
-    val min: Int,
-    val max: Int,
-    val anchors: List<String>,
+    val required: Boolean = false,
+    val min: Int? = null,
+    val max: Int? = null,
+    val step: Int = 1,
+    val anchors: List<String> = emptyList(),
+    val options: List<String>? = null,
+    val values: List<Int>? = null,
     val conditionalOn: String? = null
 )
 
@@ -173,6 +193,7 @@ data class TrialCandidateSummaryDto(
     val meetsLsasThreshold: Boolean?,
     val baselineCovariatesCompleted: Boolean,
     val day1BehavioralTaskCompleted: Boolean,
+    val base7NeedsTherapyReview: Boolean = false,
     val deferralReason: String?,
     val dropoutReason: String?,
     val dropoutStage: String?,

@@ -10,6 +10,7 @@ import com.medicalsystem.backend.client.MistHealthResult
 import com.medicalsystem.backend.client.MistRiskSignal
 import com.medicalsystem.backend.client.MistScenarioInfo
 import com.medicalsystem.backend.dto.BehavioralTaskSubmitRequestDto
+import com.medicalsystem.backend.dto.BehavioralTaskTurn1SubmitRequestDto
 import com.medicalsystem.backend.dto.BlindRatingSubmitRequestDto
 import com.medicalsystem.backend.dto.MistFeedbackAuditCreateDto
 import com.medicalsystem.backend.dto.TrialHelpRequestCreateDto
@@ -631,7 +632,8 @@ class TrialSessionAndBlindRatingIntegrationTest {
 
         // Strict blinding invariants
         listOf(
-            "studentId", "studyCode", "aliasDisplay", "trialArm", "timepoint", "submittedAt",
+            "taskId",
+            "studentId", "studyCode", "aliasDisplay", "trialArm", "timepoint", "transferOrder", "submittedAt",
             "SUB-MIST-001", "MIST", "CONTROL", "BASELINE", "ENDPOINT",
             deferredStudentUser.name, mistStudentUser.name
         ).forEach { forbiddenSnippet ->
@@ -686,6 +688,158 @@ class TrialSessionAndBlindRatingIntegrationTest {
         )
             .andExpect(status().isConflict)
             .andExpect(jsonPath("$.error").value("MAX_RATERS_REACHED"))
+    }
+
+    @Test
+    fun `TRANSFER_AB enforces Turn 1 reveal gate, excludes TURN1_SUBMITTED from blind queue and Day 1 gate, and supports partial rubric scores`() {
+        // 1. Before Turn 1 submit: reveal fields MUST be null/absent, and GET MUST NOT insert a candidate row
+        candidateRepository.findByStudentId(deferredStudent.id)?.let { candidateRepository.delete(it) }
+        mockMvc.perform(
+            get("/api/trial/behavioral-tasks/BASELINE")
+                .header("Authorization", auth(deferredStudentUser))
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.submitted").value(false))
+            .andExpect(jsonPath("$.turn1Submitted").value(false))
+            .andExpect(jsonPath("$.turn1FixedNpcReply").doesNotExist())
+            .andExpect(jsonPath("$.secondPrompt").doesNotExist())
+            .andExpect(jsonPath("$.turn2ClosingNpcReply").doesNotExist())
+            .andExpect(jsonPath("$.rubric").doesNotExist())
+        org.junit.jupiter.api.Assertions.assertNull(candidateRepository.findByStudentId(deferredStudent.id))
+
+        // Overlong Turn 1 (>2000 chars) rejected with 400
+        mockMvc.perform(
+            post("/api/trial/behavioral-tasks/BASELINE/turn1")
+                .header("Authorization", auth(deferredStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    objectMapper.writeValueAsString(
+                        BehavioralTaskTurn1SubmitRequestDto(turn1UserText = "a".repeat(2001))
+                    )
+                )
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error").value("BEHAVIORAL_TASK_RESPONSE_TOO_LONG"))
+
+        // 2. Submit Turn 1 -> status TURN1_SUBMITTED, Turn 2 prompt revealed, rubric & closing reply withheld
+        val turn1Res = mockMvc.perform(
+            post("/api/trial/behavioral-tasks/BASELINE/turn1")
+                .header("Authorization", auth(deferredStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    objectMapper.writeValueAsString(
+                        BehavioralTaskTurn1SubmitRequestDto(
+                            turn1UserText = "您好，周五下午我们社团想借一下展示架，请问方便吗？"
+                        )
+                    )
+                )
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.turn1Submitted").value(true))
+            .andExpect(jsonPath("$.submitted").value(false))
+            .andExpect(jsonPath("$.turn1FixedNpcReply").isNotEmpty)
+            .andExpect(jsonPath("$.secondPrompt").value("看到这条回复后，你会怎么接着说？"))
+            .andExpect(jsonPath("$.turn2ClosingNpcReply").doesNotExist())
+            .andExpect(jsonPath("$.rubric").doesNotExist())
+            .andReturn()
+        val blindToken = objectMapper.readTree(turn1Res.response.contentAsString)
+            .get("submission").get("blindToken").asText()
+
+        // Day 1 candidate flag MUST still be false after Turn 1 only
+        val candidateAfterTurn1 = candidateRepository.findByStudentId(deferredStudent.id)
+        assertNotNull(candidateAfterTurn1)
+        assertFalse(candidateAfterTurn1!!.day1BehavioralTaskCompleted)
+
+        // Blind queue MUST exclude TURN1_SUBMITTED tasks
+        mockMvc.perform(
+            get("/api/research/trial/ratings/queue")
+                .header("Authorization", auth(doctor))
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.length()").value(0))
+
+        // Overlong Turn 2 (>2000 chars) rejected with 400
+        mockMvc.perform(
+            post("/api/trial/behavioral-tasks/BASELINE")
+                .header("Authorization", auth(deferredStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    objectMapper.writeValueAsString(
+                        BehavioralTaskSubmitRequestDto(turn2UserText = "b".repeat(2001))
+                    )
+                )
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error").value("BEHAVIORAL_TASK_RESPONSE_TOO_LONG"))
+
+        // 3. Submit Turn 2 -> completes task as SUBMITTED, unlocks Day 1 flag and blind queue
+        mockMvc.perform(
+            post("/api/trial/behavioral-tasks/BASELINE")
+                .header("Authorization", auth(deferredStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    objectMapper.writeValueAsString(
+                        BehavioralTaskSubmitRequestDto(
+                            turn2UserText = "明白，那我们三点以后再来借可以吗？"
+                        )
+                    )
+                )
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.status").value("SUBMITTED"))
+            .andExpect(jsonPath("$.blindToken").value(blindToken))
+
+        // After SUBMITTED, closing reply is revealed to student while rubric remains hidden
+        mockMvc.perform(
+            get("/api/trial/behavioral-tasks/BASELINE")
+                .header("Authorization", auth(deferredStudentUser))
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.submitted").value(true))
+            .andExpect(jsonPath("$.turn2ClosingNpcReply").exists())
+            .andExpect(jsonPath("$.rubric").doesNotExist())
+
+        assertTrue(candidateRepository.findByStudentId(deferredStudent.id)!!.day1BehavioralTaskCompleted)
+
+        // Blind queue now contains the task with secondPrompt and rubric
+        mockMvc.perform(
+            get("/api/research/trial/ratings/queue")
+                .header("Authorization", auth(doctor))
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].blindToken").value(blindToken))
+            .andExpect(jsonPath("$[0].secondPrompt").value("看到这条回复后，你会怎么接着说？"))
+            .andExpect(jsonPath("$[0].rubric.criteria[0].id").value("request"))
+            .andExpect(jsonPath("$[0].rubric.criteria[1].id").value("response"))
+
+        // 4. Partial rubric rating: c1=2, c2=null -> totalScore=null
+        mockMvc.perform(
+            post("/api/research/trial/ratings/$blindToken")
+                .header("Authorization", auth(doctor))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(BlindRatingSubmitRequestDto(2, null, "partial")))
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.criterion1Score").value(2))
+            .andExpect(jsonPath("$.criterion2Score").doesNotExist())
+            .andExpect(jsonPath("$.totalScore").doesNotExist())
+
+        // Second rater submits complete rating c1=2, c2=1 -> totalScore=3, agreement metrics remain null because rater 1 is partial
+        mockMvc.perform(
+            post("/api/research/trial/ratings/$blindToken")
+                .header("Authorization", auth(headCounsellor))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(BlindRatingSubmitRequestDto(2, 1, "complete")))
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.criterion1Score").value(2))
+            .andExpect(jsonPath("$.criterion2Score").value(1))
+            .andExpect(jsonPath("$.totalScore").value(3))
+            .andExpect(jsonPath("$.ratingsCount").value(2))
+            .andExpect(jsonPath("$.exactMatch").doesNotExist())
+            .andExpect(jsonPath("$.withinOnePoint").doesNotExist())
+            .andExpect(jsonPath("$.meanScore").doesNotExist())
     }
 
     @Test

@@ -363,4 +363,245 @@ describe('MistFeedbackAuditAndExportView', () => {
     expect(createObjectUrlSpy).toHaveBeenCalledTimes(2);
     expect(revokeObjectUrlSpy).toHaveBeenCalledTimes(2);
   });
+
+  it('renders DAILY5 card with 5 items, symptomScore, percentage, NO_OPPORTUNITY, and MISSING states', async () => {
+    const daily5Response = {
+      studyCode: 'SUB-DAILY5-001',
+      students: [
+        {
+          studentId: 9,
+          studyCode: 'SUB-DAILY5-001',
+          trialArm: 'MIST',
+          startDate: '2026-12-10',
+          active: true,
+          assignedCount: 3,
+          completedCount: 2,
+          avoidanceRate: 0.3333,
+          avoidedOpportunityDays: 1,
+          opportunityAnsweredDays: 3,
+          noOpportunityDays: 1,
+          missedDays: 1,
+          logs: [
+            {
+              id: 11,
+              studentId: 9,
+              trialDay: 1,
+              logDate: '2026-12-10',
+              trialArm: 'MIST',
+              status: 'COMPLETED',
+              measureVersion: 'DAILY5',
+              q1MoodScore: 6,
+              q2HadOpportunity: null,
+              q3Avoided: null,
+              q4TensionScore: null,
+              moodNow: 6,
+              interestLow: 2,
+              moodLow: 3,
+              participated: 2,
+              avoided: 1,
+              symptomScore: 5,
+              avoidancePercent: 33.33,
+              avoidanceReason: 'COMPUTED',
+              answeredAt: '2026-12-10T21:00:00',
+            },
+            {
+              id: 12,
+              studentId: 9,
+              trialDay: 2,
+              logDate: '2026-12-11',
+              trialArm: 'MIST',
+              status: 'COMPLETED',
+              measureVersion: 'DAILY5',
+              q1MoodScore: 5,
+              q2HadOpportunity: null,
+              q3Avoided: null,
+              q4TensionScore: null,
+              moodNow: 5,
+              interestLow: 1,
+              moodLow: 1,
+              participated: 0,
+              avoided: 0,
+              symptomScore: 2,
+              avoidancePercent: null,
+              avoidanceReason: 'NO_OPPORTUNITY',
+              answeredAt: '2026-12-11T21:00:00',
+            },
+            {
+              id: 13,
+              studentId: 9,
+              trialDay: 3,
+              logDate: '2026-12-12',
+              trialArm: 'MIST',
+              status: 'ASSIGNED',
+              measureVersion: 'DAILY5',
+              q1MoodScore: null,
+              q2HadOpportunity: null,
+              q3Avoided: null,
+              q4TensionScore: null,
+              moodNow: null,
+              interestLow: null,
+              moodLow: null,
+              participated: null,
+              avoided: null,
+              symptomScore: null,
+              avoidancePercent: null,
+              avoidanceReason: 'MISSING',
+              answeredAt: null,
+            },
+          ],
+        },
+      ],
+    };
+
+    global.fetch = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/api/research/trial/feedback-audits/sessions')) {
+        return new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/research/trial/results')) {
+        return new Response(JSON.stringify(daily5Response), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({}), { status: 404 });
+    });
+
+    const { container } = renderView();
+
+    const lookupField = container.querySelector('[data-testid="study-code-lookup-input"]') as HTMLElement & {
+      value?: string;
+    };
+    lookupField.value = 'SUB-DAILY5-001';
+    fireEvent(lookupField, new Event('input', { bubbles: true }));
+    fireEvent.click(screen.getByText('查询纵向记录'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('daily-grid-day-1').textContent).toContain('DAILY5');
+    });
+
+    const day1 = screen.getByTestId('daily-grid-day-1').textContent ?? '';
+    expect(day1).toContain('mood_now');
+    expect(day1).toContain('interest_low');
+    expect(day1).toContain('mood_low');
+    expect(day1).toContain('participated');
+    expect(day1).toContain('avoided');
+    expect(day1).toContain('5');
+    expect(day1).toContain('33.33%');
+
+    const day2 = screen.getByTestId('daily-grid-day-2').textContent ?? '';
+    expect(day2).toContain('不适用');
+    expect(day2).not.toContain('0.00%');
+
+    const day3 = screen.getByTestId('daily-grid-day-3').textContent ?? '';
+    expect(day3).toContain('缺失');
+    // Must not coerce missing symptomScore or avoidancePercent to 0
+    expect(day3).not.toContain('0.00%');
+  });
+
+  it('renders BASE7/EXIT/TRANSFER_AB export summary safely without phantom postSessionFeedback card', async () => {
+    const createObjectUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-url');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const originalCreateElement = document.createElement.bind(document);
+    vi.spyOn(document, 'createElement').mockImplementation((tagName: string) => {
+      const el = originalCreateElement(tagName);
+      if (tagName.toLowerCase() === 'a') {
+        vi.spyOn(el as HTMLAnchorElement, 'click').mockImplementation(() => {});
+      }
+      return el;
+    });
+
+    global.fetch = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/api/research/trial/feedback-audits/sessions')) {
+        return new Response(JSON.stringify(mockSessions), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/research/trial/export?format=json')) {
+        return new Response(
+          JSON.stringify({
+            generatedAt: '2026-12-15T10:00:00Z',
+            totalRows: 1,
+            cohortRaterAgreementRate: 1.0,
+            rows: [
+              {
+                studyCode: 'SUB-MIST-001',
+                aliasDisplay: '受试者 M01',
+                status: 'ACTIVE',
+                trialArm: 'MIST',
+                consentAccepted: true,
+                base7NeedsTherapyReview: true,
+                exitAcceptability: 5,
+                exitOtherTool: '无',
+                exitSupportChangeCounsel: false,
+                exitSupportChangeTherapy: false,
+                exitSupportChangeMedicine: false,
+                exitComment: '整体有帮助',
+                transferOrder: 'AB',
+                baselineScenarioCode: 'A',
+                endpointScenarioCode: 'B',
+                postSessionRecords: [
+                  {
+                    timepoint: 'DAY_3',
+                    recordedAt: '2026-12-08T09:30:00Z',
+                    moodNow: 7,
+                    burden: 2,
+                    difficulty: '无',
+                    difficultyOther: null,
+                  },
+                ],
+                postSessionCount: 1,
+                baselineMean: 4.5,
+                endpointMean: null,
+                dailyMeasures: {},
+                dailyAssignedCount: 0,
+                dailyCompletedCount: 0,
+                avoidedOpportunityDays: 0,
+                opportunityAnsweredDays: 0,
+                noOpportunityDays: 0,
+                missedDays: 0,
+                practicesCompleted: 0,
+                totalActiveSeconds: 0,
+                hadTechnicalIssue: false,
+                totalIssueSeconds: 0,
+                supportContactCount: 0,
+                totalSupportMinutes: 0,
+                helpRequestCount: 0,
+                mistAuditCount: 0,
+                externalRiskEventCount: 0,
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 404 });
+    });
+
+    renderView();
+
+    await waitFor(() => {
+      expect(screen.getAllByText('向任课老师请教课后问题').length).toBeGreaterThan(0);
+    });
+    expect(screen.queryByTestId('post-session-feedback-card')).toBeNull();
+
+    fireEvent.click(screen.getByText('导出匿名 JSON'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('export-protocol-summary')).toBeDefined();
+    });
+    const summaryText = screen.getByTestId('export-protocol-summary').textContent ?? '';
+    expect(summaryText).toContain('SUB-MIST-001');
+    expect(summaryText).toContain('AB');
+    expect(summaryText).toContain('4.50');
+    expect(summaryText).toContain('--');
+    expect(summaryText).toContain('心理治疗待核实');
+    expect(summaryText).toContain('整体有帮助');
+    expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
+  });
 });

@@ -2,10 +2,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
+  DailyAvoidanceReason,
   intakeApi,
   TrialDailyLogDto,
   TrialDailyLogSubmitDto,
   TrialDailyMeasureDefinitionDto,
+  TrialDailyMeasureItemDto,
 } from '../../api/intakeApi';
 import { PrimaryButton } from '../common/Buttons';
 import { useSnackbar } from '../../contexts/SnackbarContext';
@@ -17,6 +19,14 @@ export interface DailyShortMeasureSheetProps {
   onClose: () => void;
   onSubmitted?: (saved: TrialDailyLogDto) => void;
 }
+
+const TOTAL_STEPS = 5;
+
+const DAILY5_DEFAULT_INSTRUCTIONS =
+  '请回想今天截至填答时的感受，以及和他人面对面、通过电话、语音或文字交流的情况。一次连续交流只算一次。即使开始时紧张，只要最终参与了交流，就只计入参与次数。只有因焦虑完全放弃的交流才计入回避次数。模拟对话、阅读和填写问卷不计入。没有发生请填 0，记不清时可以留空。';
+
+const DEFAULT_FREQ_OPTIONS = ['从不', '很少', '有时', '经常', '总是'];
+const DEFAULT_FREQ_VALUES = [0, 1, 2, 3, 4];
 
 const SLIDER_TERTIARY_STYLE = {
   width: '100%',
@@ -41,30 +51,153 @@ const STEP_TRANSITION = {
   transition: { duration: 0.2, ease: [0.2, 0, 0, 1] as const },
 };
 
-interface DailyMetricStepProps {
-  title: string;
-  prompt: string;
-  metricLabel: string;
-  ariaLabel: string;
-  value: number;
-  minLabel: string;
-  maxLabel: string;
-  onValueChange: (val: number) => void;
+const NON_NEGATIVE_INT_REGEX = /^\d+$/;
+
+interface ParsedCount {
+  value: number | null;
+  error: string | null;
 }
 
-const DailyMetricStep: React.FC<DailyMetricStepProps> = ({
+function parseNonNegativeInteger(raw: string): ParsedCount {
+  const trimmed = raw.trim();
+  if (trimmed === '') {
+    return { value: null, error: null };
+  }
+  if (!NON_NEGATIVE_INT_REGEX.test(trimmed)) {
+    return { value: null, error: '请输入非负整数（0、1、2…），或留空' };
+  }
+  const num = Number(trimmed);
+  if (!Number.isSafeInteger(num) || num < 0) {
+    return { value: null, error: '请输入非负整数（0、1、2…），或留空' };
+  }
+  return { value: num, error: null };
+}
+
+interface DerivedMetrics {
+  symptomScore: number | null;
+  avoidancePercent: number | null;
+  avoidanceReason: DailyAvoidanceReason;
+}
+
+function computeDerivedMetrics(
+  interestLow: number | null,
+  moodLow: number | null,
+  participated: number | null,
+  avoided: number | null
+): DerivedMetrics {
+  const symptomScore =
+    interestLow !== null && moodLow !== null ? interestLow + moodLow : null;
+
+  if (participated === null || avoided === null) {
+    return { symptomScore, avoidancePercent: null, avoidanceReason: 'MISSING' };
+  }
+  const total = participated + avoided;
+  if (total === 0) {
+    return { symptomScore, avoidancePercent: null, avoidanceReason: 'NO_OPPORTUNITY' };
+  }
+  const avoidancePercent = Math.round((10000 * avoided) / total) / 100;
+  return { symptomScore, avoidancePercent, avoidanceReason: 'COMPUTED' };
+}
+
+function formatAvoidanceDisplay(
+  percent: number | null,
+  reason: DailyAvoidanceReason
+): string {
+  if (reason === 'NO_OPPORTUNITY') return '不适用';
+  if (reason === 'MISSING' || percent === null) return '缺失';
+  return `${percent.toFixed(2)}%`;
+}
+
+function formatInitialCount(value: number | null | undefined): string {
+  return value === null || value === undefined ? '' : String(value);
+}
+
+function findItem(
+  definition: TrialDailyMeasureDefinitionDto | null,
+  id: string
+): TrialDailyMeasureItemDto | undefined {
+  return definition?.items?.find((i) => i.id === id);
+}
+
+interface FrequencyChipStepProps {
+  title: string;
+  prompt: string;
+  options: string[];
+  values: number[];
+  selectedValue: number | null;
+  onSelect: (value: number | null) => void;
+}
+
+const FrequencyChipStep: React.FC<FrequencyChipStepProps> = ({
   title,
   prompt,
-  metricLabel,
-  ariaLabel,
-  value,
-  minLabel,
-  maxLabel,
-  onValueChange,
+  options,
+  values,
+  selectedValue,
+  onSelect,
+}) => (
+  <div className="space-y-6">
+    <div className="space-y-2">
+      <h3 className="text-3xl font-normal tracking-tight font-[family-name:var(--md-ref-typeface-brand)] text-[var(--md-sys-color-on-surface)] leading-tight">
+        {title}
+      </h3>
+      <p className="text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+        {prompt}
+      </p>
+    </div>
+
+    <md-chip-set className="flex flex-wrap gap-2.5">
+      {options.map((label, idx) => {
+        const optionValue = values[idx] ?? idx;
+        const isSelected = selectedValue === optionValue;
+        return (
+          <md-filter-chip
+            key={label}
+            label={label}
+            selected={isSelected}
+            onClick={(e: React.MouseEvent<HTMLElement>) => {
+              const nextValue = isSelected ? null : optionValue;
+              (e.currentTarget as HTMLElement & { selected?: boolean }).selected =
+                nextValue !== null;
+              onSelect(nextValue);
+            }}
+          />
+        );
+      })}
+    </md-chip-set>
+
+    <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+      当前选择：{selectedValue === null ? '未选择（可留空）' : options[values.indexOf(selectedValue)] ?? String(selectedValue)}
+    </p>
+  </div>
+);
+
+interface CountInputStepProps {
+  title: string;
+  prompt: string;
+  field: 'participated' | 'avoided';
+  label: string;
+  rawValue: string;
+  error: string | null;
+  instructions: string;
+  onChange: (value: string) => void;
+  preview?: DerivedMetrics;
+}
+
+const CountInputStep: React.FC<CountInputStepProps> = ({
+  title,
+  prompt,
+  field,
+  label,
+  rawValue,
+  error,
+  instructions,
+  onChange,
+  preview,
 }) => {
-  const handleSliderEvent = (e: Event) => {
-    const val = Number((e.target as HTMLInputElement | null)?.value);
-    if (!Number.isNaN(val)) onValueChange(val);
+  const handleFieldEvent = (e: Event) => {
+    const val = (e.target as (HTMLElement & { value?: string }) | null)?.value ?? '';
+    onChange(val);
   };
 
   return (
@@ -78,39 +211,55 @@ const DailyMetricStep: React.FC<DailyMetricStepProps> = ({
         </p>
       </div>
 
-      <div className="flex flex-col items-center justify-center p-6 bg-[var(--md-sys-color-surface-container-low)] rounded-3xl">
-        <div className="flex items-baseline gap-1.5 my-1">
-          <span className="text-5xl font-extrabold font-mono text-[var(--md-sys-color-tertiary)]">
-            {value}
-          </span>
-          <span className="text-base font-semibold text-[var(--md-sys-color-on-surface-variant)]">
-            / 10 分
-          </span>
-        </div>
-        <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] mt-1">
-          {metricLabel}
-        </span>
+      <div className="space-y-2">
+        <md-outlined-text-field
+          data-field={field}
+          label={label}
+          type="number"
+          min="0"
+          step="1"
+          inputMode="numeric"
+          placeholder="请输入非负整数，或留空"
+          value={rawValue}
+          error={Boolean(error)}
+          error-text={error ?? undefined}
+          className="w-full"
+          onInput={handleFieldEvent}
+          onChange={handleFieldEvent}
+        />
+        {error && (
+          <p role="alert" className="text-xs text-[var(--md-sys-color-error)]">
+            {error}
+          </p>
+        )}
       </div>
 
-      <div className="px-2 py-2 bg-transparent flex flex-col gap-3">
-        <md-slider
-          aria-label={ariaLabel}
-          min={0}
-          max={10}
-          step={1}
-          value={value}
-          labeled
-          ticks
-          className="w-full"
-          style={SLIDER_TERTIARY_STYLE}
-          onInput={handleSliderEvent}
-          onChange={handleSliderEvent}
-        ></md-slider>
-        <div className="flex justify-between items-center px-1 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
-          <span className="max-w-[45%] truncate">{minLabel}</span>
-          <span className="max-w-[45%] truncate text-right">{maxLabel}</span>
+      <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)] bg-[var(--md-sys-color-surface-container-low)] rounded-2xl p-4">
+        {instructions}
+      </p>
+
+      {preview && (
+        <div className="rounded-2xl p-4 bg-[var(--md-sys-color-surface-container-low)] space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-[var(--md-sys-color-on-surface-variant)]">情绪和分（0–8）</span>
+            <span
+              data-testid="daily-preview-symptom"
+              className="font-mono font-semibold text-[var(--md-sys-color-on-surface)]"
+            >
+              {preview.symptomScore === null ? '缺失' : preview.symptomScore}
+            </span>
+          </div>
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-[var(--md-sys-color-on-surface-variant)]">回避比例</span>
+            <span
+              data-testid="daily-preview-avoidance"
+              className="font-mono font-semibold text-[var(--md-sys-color-on-surface)]"
+            >
+              {formatAvoidanceDisplay(preview.avoidancePercent, preview.avoidanceReason)}
+            </span>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };
@@ -125,10 +274,12 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
   const [definition, setDefinition] = useState<TrialDailyMeasureDefinitionDto | null>(null);
   const [step, setStep] = useState<number>(1);
   const [completed, setCompleted] = useState<boolean>(false);
-  const [q1MoodScore, setQ1MoodScore] = useState<number>(5);
-  const [q2HadOpportunity, setQ2HadOpportunity] = useState<boolean | null>(null);
-  const [q3Avoided, setQ3Avoided] = useState<boolean | null>(null);
-  const [q4TensionScore, setQ4TensionScore] = useState<number | null>(null);
+  const [moodNow, setMoodNow] = useState<number | null>(null);
+  const [interestLow, setInterestLow] = useState<number | null>(null);
+  const [moodLow, setMoodLow] = useState<number | null>(null);
+  const [participatedRaw, setParticipatedRaw] = useState<string>('');
+  const [avoidedRaw, setAvoidedRaw] = useState<string>('');
+  const [savedSummary, setSavedSummary] = useState<DerivedMetrics | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const wasOpenRef = useRef<boolean>(false);
 
@@ -141,19 +292,14 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
 
     setStep(1);
     setCompleted(false);
-    setQ1MoodScore(measure?.q1MoodScore ?? 5);
-    const hadOpp = measure?.q2HadOpportunity ?? null;
-    setQ2HadOpportunity(hadOpp);
-    if (hadOpp === true) {
-      setQ3Avoided(measure?.q3Avoided ?? null);
-      setQ4TensionScore(measure?.q4TensionScore ?? 5);
-    } else {
-      setQ3Avoided(null);
-      setQ4TensionScore(null);
-    }
+    setSavedSummary(null);
+    setMoodNow(measure?.moodNow ?? measure?.q1MoodScore ?? null);
+    setInterestLow(measure?.interestLow ?? null);
+    setMoodLow(measure?.moodLow ?? null);
+    setParticipatedRaw(formatInitialCount(measure?.participated));
+    setAvoidedRaw(formatInitialCount(measure?.avoided));
   }, [open, measure]);
 
-  // Fetch daily measure definition when sheet opens
   useEffect(() => {
     if (!open) return;
     let isMounted = true;
@@ -170,21 +316,22 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
     };
   }, [open]);
 
-  const handleSelectOpportunity = (hadOpportunity: boolean) => {
-    setQ2HadOpportunity(hadOpportunity);
-    if (!hadOpportunity) {
-      setQ3Avoided(null);
-      setQ4TensionScore(null);
-    } else if (q4TensionScore === null) {
-      setQ4TensionScore(measure?.q4TensionScore ?? 5);
+  const participatedParsed = parseNonNegativeInteger(participatedRaw);
+  const avoidedParsed = parseNonNegativeInteger(avoidedRaw);
+
+  const derivedPreview = computeDerivedMetrics(
+    interestLow,
+    moodLow,
+    participatedParsed.error ? null : participatedParsed.value,
+    avoidedParsed.error ? null : avoidedParsed.value
+  );
+
+  const handleMoodSliderEvent = (e: Event) => {
+    const val = Number((e.target as (HTMLElement & { value?: string | number }) | null)?.value);
+    if (!Number.isNaN(val)) {
+      setMoodNow(Math.min(10, Math.max(0, Math.round(val))));
     }
   };
-
-  const totalSteps = q2HadOpportunity === true ? 4 : 2;
-  const canSubmit =
-    q2HadOpportunity !== null &&
-    (q2HadOpportunity === false || q3Avoided !== null) &&
-    !submitting;
 
   const handleBack = () => {
     if (step > 1) {
@@ -194,14 +341,25 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
     }
   };
 
+  const isSubmitStep = step === TOTAL_STEPS;
+  const isStepDisabled =
+    submitting ||
+    (step === 4 && Boolean(participatedParsed.error)) ||
+    (step === 5 && Boolean(avoidedParsed.error));
+
+  const canSubmit =
+    !submitting && !participatedParsed.error && !avoidedParsed.error;
+
   const handleSubmit = async () => {
     if (!canSubmit) return;
 
     const payload: TrialDailyLogSubmitDto = {
-      q1MoodScore,
-      q2HadOpportunity,
-      q3Avoided: q2HadOpportunity === true ? q3Avoided : null,
-      q4TensionScore: q2HadOpportunity === true ? q4TensionScore : null,
+      q1MoodScore: moodNow,
+      moodNow,
+      interestLow,
+      moodLow,
+      participated: participatedParsed.value,
+      avoided: avoidedParsed.value,
     };
 
     setSubmitting(true);
@@ -209,11 +367,17 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
       const saved = measure?.logDate
         ? await intakeApi.submitDailyMeasureLog(payload, measure.logDate)
         : await intakeApi.submitDailyMeasureLog(payload);
+      setSavedSummary({
+        symptomScore: saved.symptomScore ?? derivedPreview.symptomScore,
+        avoidancePercent: saved.avoidancePercent ?? derivedPreview.avoidancePercent,
+        avoidanceReason: saved.avoidanceReason ?? derivedPreview.avoidanceReason,
+      });
       onSubmitted?.(saved);
       setCompleted(true);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : '提交每日短测失败，请重试';
       showSnackbar({
-        message: err?.message || '提交每日短测失败，请重试',
+        message: message || '提交每日短测失败，请重试',
         variant: 'error',
         icon: 'error',
       });
@@ -222,26 +386,24 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
     }
   };
 
-  const isSubmitStep = (step === 2 && q2HadOpportunity === false) || step === 4;
-  const isNextDisabled =
-    (step === 2 && q2HadOpportunity === null) ||
-    (step === 3 && q3Avoided === null) ||
-    submitting;
-
   const handlePrimaryAction = () => {
     if (isSubmitStep) {
       void handleSubmit();
       return;
     }
-    if (!isNextDisabled) {
-      setStep((prev) => Math.min(totalSteps, prev + 1));
+    if (!isStepDisabled) {
+      setStep((prev) => Math.min(TOTAL_STEPS, prev + 1));
     }
   };
 
-  const q1Item = definition?.items?.find((i) => i.id === 'q1');
-  const q2Item = definition?.items?.find((i) => i.id === 'q2');
-  const q3Item = definition?.items?.find((i) => i.id === 'q3');
-  const q4Item = definition?.items?.find((i) => i.id === 'q4');
+  const instructions = definition?.countingGuidance || DAILY5_DEFAULT_INSTRUCTIONS;
+  const moodItem = findItem(definition, 'mood_now') ?? findItem(definition, 'q1');
+  const interestItem = findItem(definition, 'interest_low');
+  const moodLowItem = findItem(definition, 'mood_low');
+  const participatedItem = findItem(definition, 'participated');
+  const avoidedItem = findItem(definition, 'avoided');
+
+  const summary = savedSummary ?? derivedPreview;
 
   if (typeof document === 'undefined') return null;
 
@@ -262,7 +424,12 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
           {completed ? (
             <TrialSuccessScreen
               title="今日记录已完成"
-              description="感谢你的记录，数据已保存。"
+              description={`情绪和分：${
+                summary.symptomScore === null ? '缺失' : summary.symptomScore
+              } ｜ 回避比例：${formatAvoidanceDisplay(
+                summary.avoidancePercent,
+                summary.avoidanceReason
+              )}`}
               continueLabel="返回首页"
               onContinue={onClose}
             />
@@ -271,7 +438,7 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
               <header className="shrink-0 w-full bg-[var(--md-sys-color-surface)]">
                 <md-linear-progress
                   value={step}
-                  max={totalSteps}
+                  max={TOTAL_STEPS}
                   style={{
                     width: '100%',
                     '--md-linear-progress-track-height': '4px',
@@ -284,10 +451,12 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
                   </md-icon-button>
                   <div className="flex flex-col min-w-0">
                     <h2 className="text-sm sm:text-base font-bold text-[var(--md-sys-color-on-surface)] truncate leading-tight">
-                      每日心情与沟通记录
+                      今日心情与沟通记录
                     </h2>
-                    <span className="text-[11px] sm:text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] truncate mt-0.5 leading-tight block">
-                      步骤 {step} / {totalSteps}
+                    <span className="text-[11px] sm:text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] truncate mt-0.5 leading-tight flex items-center gap-1.5">
+                      <span>步骤 {step} / {TOTAL_STEPS}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>共5道题，约1分钟</span>
                     </span>
                   </div>
                 </div>
@@ -297,113 +466,129 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
                 <div className="w-full max-w-md px-5 py-6">
                   <AnimatePresence mode="wait">
                     {step === 1 && (
-                      <motion.div key="daily-step-1" {...STEP_TRANSITION}>
-                        <DailyMetricStep
-                          title="总体心情"
-                          prompt={
-                            q1Item?.prompt || '今天此时此刻，你的总体心情怎么样？请从 0–10 中选择一个数字。'
-                          }
-                          metricLabel="此刻总体心情（0–10）"
-                          ariaLabel="总体心情"
-                          value={q1MoodScore}
-                          minLabel={q1Item?.anchors?.[0] || '0=很差'}
-                          maxLabel={q1Item?.anchors?.[1] || '10=很好'}
-                          onValueChange={setQ1MoodScore}
-                        />
+                      <motion.div key="daily-step-1" {...STEP_TRANSITION} className="space-y-6">
+                        <div className="space-y-2">
+                          <h3 className="text-3xl font-normal tracking-tight font-[family-name:var(--md-ref-typeface-brand)] text-[var(--md-sys-color-on-surface)] leading-tight">
+                            此时此刻的心情
+                          </h3>
+                          <p className="text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+                            {moodItem?.prompt || '此时此刻，你的心情怎么样？'}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-col items-center justify-center p-6 bg-[var(--md-sys-color-surface-container-low)] rounded-3xl">
+                          {moodNow === null ? (
+                            <span className="text-3xl font-semibold text-[var(--md-sys-color-on-surface-variant)] my-2">
+                              未选择
+                            </span>
+                          ) : (
+                            <div className="flex items-baseline gap-1.5 my-1">
+                              <span className="text-5xl font-extrabold font-mono text-[var(--md-sys-color-tertiary)]">
+                                {moodNow}
+                              </span>
+                              <span className="text-base font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                                / 10 分
+                              </span>
+                            </div>
+                          )}
+                          <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] mt-1">
+                            拖动滑块即可选择，不选将保持为空
+                          </span>
+                          {moodNow !== null && (
+                            <md-text-button
+                              className="mt-2"
+                              onClick={() => setMoodNow(null)}
+                            >
+                              清除
+                            </md-text-button>
+                          )}
+                        </div>
+
+                        <div className="px-2 py-2 bg-transparent flex flex-col gap-3">
+                          <md-slider
+                            aria-label="此时此刻的心情"
+                            min={moodItem?.min ?? 0}
+                            max={moodItem?.max ?? 10}
+                            step={moodItem?.step ?? 1}
+                            value={moodNow ?? 5}
+                            labeled={moodNow !== null}
+                            ticks
+                            className="w-full"
+                            style={SLIDER_TERTIARY_STYLE}
+                            onInput={handleMoodSliderEvent}
+                            onChange={handleMoodSliderEvent}
+                          ></md-slider>
+                          <div className="flex justify-between items-center px-1 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                            <span>{moodItem?.anchors?.[0] || '很差'}</span>
+                            <span className="text-right">{moodItem?.anchors?.[1] || '很好'}</span>
+                          </div>
+                        </div>
                       </motion.div>
                     )}
 
                     {step === 2 && (
-                      <motion.div key="daily-step-2" {...STEP_TRANSITION} className="space-y-6">
-                        <div className="space-y-2">
-                          <h3 className="text-3xl font-normal tracking-tight font-[family-name:var(--md-ref-typeface-brand)] text-[var(--md-sys-color-on-surface)] leading-tight">
-                            当日有无交往机会
-                          </h3>
-                          <p className="text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
-                            {q2Item?.prompt || '今天你是否有与真人交往或开口沟通的机会？'}
-                          </p>
-                        </div>
-
-                        <md-chip-set className="flex flex-wrap gap-2.5">
-                          <md-filter-chip
-                            label="无机会"
-                            selected={q2HadOpportunity === false}
-                            onClick={(e: any) => {
-                              if (e?.currentTarget) e.currentTarget.selected = true;
-                              handleSelectOpportunity(false);
-                            }}
-                          >
-                            <md-icon slot="icon">event_busy</md-icon>
-                          </md-filter-chip>
-                          <md-filter-chip
-                            label="有机会"
-                            selected={q2HadOpportunity === true}
-                            onClick={(e: any) => {
-                              if (e?.currentTarget) e.currentTarget.selected = true;
-                              handleSelectOpportunity(true);
-                            }}
-                          >
-                            <md-icon slot="icon">groups</md-icon>
-                          </md-filter-chip>
-                        </md-chip-set>
-
-                        {definition?.countingGuidance && (
-                          <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)] bg-[var(--md-sys-color-surface-container-low)] rounded-2xl p-4">
-                            {definition.countingGuidance}
-                          </p>
-                        )}
+                      <motion.div key="daily-step-2" {...STEP_TRANSITION}>
+                        <FrequencyChipStep
+                          title="提不起劲或没兴趣"
+                          prompt={
+                            interestItem?.prompt || '今天做事情时，你是否感到提不起劲或没有兴趣？'
+                          }
+                          options={interestItem?.options ?? DEFAULT_FREQ_OPTIONS}
+                          values={interestItem?.values ?? DEFAULT_FREQ_VALUES}
+                          selectedValue={interestLow}
+                          onSelect={setInterestLow}
+                        />
                       </motion.div>
                     )}
 
                     {step === 3 && (
-                      <motion.div key="daily-step-3" {...STEP_TRANSITION} className="space-y-6">
-                        <div className="space-y-2">
-                          <h3 className="text-3xl font-normal tracking-tight font-[family-name:var(--md-ref-typeface-brand)] text-[var(--md-sys-color-on-surface)] leading-tight">
-                            尝试或回避
-                          </h3>
-                          <p className="text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
-                            {q3Item?.prompt || '若有交往机会，你当时最终选择了尝试沟通还是回避？'}
-                          </p>
-                        </div>
-
-                        <md-chip-set className="flex flex-wrap gap-2.5">
-                          <md-filter-chip
-                            label="尝试沟通"
-                            selected={q3Avoided === false}
-                            onClick={(e: any) => {
-                              if (e?.currentTarget) e.currentTarget.selected = true;
-                              setQ3Avoided(false);
-                            }}
-                          >
-                            <md-icon slot="icon">chat</md-icon>
-                          </md-filter-chip>
-                          <md-filter-chip
-                            label="选择了回避"
-                            selected={q3Avoided === true}
-                            onClick={(e: any) => {
-                              if (e?.currentTarget) e.currentTarget.selected = true;
-                              setQ3Avoided(true);
-                            }}
-                          >
-                            <md-icon slot="icon">do_not_disturb_on</md-icon>
-                          </md-filter-chip>
-                        </md-chip-set>
+                      <motion.div key="daily-step-3" {...STEP_TRANSITION}>
+                        <FrequencyChipStep
+                          title="低落、沮丧或绝望"
+                          prompt={
+                            moodLowItem?.prompt || '今天你是否感到心情低落、沮丧或绝望？'
+                          }
+                          options={moodLowItem?.options ?? DEFAULT_FREQ_OPTIONS}
+                          values={moodLowItem?.values ?? DEFAULT_FREQ_VALUES}
+                          selectedValue={moodLow}
+                          onSelect={setMoodLow}
+                        />
                       </motion.div>
                     )}
 
                     {step === 4 && (
                       <motion.div key="daily-step-4" {...STEP_TRANSITION}>
-                        <DailyMetricStep
-                          title="该次机会紧张程度"
+                        <CountInputStep
+                          title="实际参与交流次数"
                           prompt={
-                            q4Item?.prompt || '面对该次交往机会时，你的紧张程度是多少（0–10）？'
+                            participatedItem?.prompt ||
+                            '今天你实际参与了多少次与他人的社交互动？'
                           }
-                          metricLabel="紧张程度（0–10）"
-                          ariaLabel="该次机会紧张程度"
-                          value={q4TensionScore ?? 5}
-                          minLabel={q4Item?.anchors?.[0] || '0=无'}
-                          maxLabel={q4Item?.anchors?.[1] || '10=极强'}
-                          onValueChange={setQ4TensionScore}
+                          field="participated"
+                          label="参与次数（非负整数，可留空）"
+                          rawValue={participatedRaw}
+                          error={participatedParsed.error}
+                          instructions={instructions}
+                          onChange={setParticipatedRaw}
+                        />
+                      </motion.div>
+                    )}
+
+                    {step === 5 && (
+                      <motion.div key="daily-step-5" {...STEP_TRANSITION}>
+                        <CountInputStep
+                          title="因焦虑放弃交流次数"
+                          prompt={
+                            avoidedItem?.prompt ||
+                            '今天有多少次你原本想要或需要与他人交流，却因为紧张、害怕或担心他人评价而放弃了交流？'
+                          }
+                          field="avoided"
+                          label="回避次数（非负整数，可留空）"
+                          rawValue={avoidedRaw}
+                          error={avoidedParsed.error}
+                          instructions={instructions}
+                          onChange={setAvoidedRaw}
+                          preview={derivedPreview}
                         />
                       </motion.div>
                     )}
@@ -427,7 +612,7 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
                     icon={isSubmitStep ? 'check' : 'arrow_forward'}
                     trailingIcon
                     className="w-full h-12 min-h-[48px] text-base font-medium rounded-full"
-                    disabled={isSubmitStep ? !canSubmit : isNextDisabled}
+                    disabled={isSubmitStep ? !canSubmit : isStepDisabled}
                     onClick={handlePrimaryAction}
                   />
                 </div>

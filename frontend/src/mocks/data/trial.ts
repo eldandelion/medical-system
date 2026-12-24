@@ -172,13 +172,40 @@ export const mockTrialHelpRequestsDb: TrialHelpRequestDto[] = [
 
 export const mockBlindQueueDb: BlindQueueItemDto[] = [
   {
-    taskId: 501,
     blindToken: 'BLIND-TK-001',
-    scenarioTitle: '课堂小组讨论邀请',
-    scenarioPrompt: '同学邀请你加入专业课小组讨论，但你担心发言冷场，请回复对方。',
-    turn1UserText: '谢谢邀请，我也正想找一个小组，平时你们一般什么时候讨论？',
-    turn1NpcReply: '我们通常周三晚自习后在图书馆三楼讨论，你能来吗？',
-    turn2UserText: '周三晚上我有空，可以一起，到时候我先把资料看一下。',
+    scenarioTitle: '借展示架沟通',
+    scenarioPrompt: '你希望向另一个社团借展示架，用于周五下午的活动。请给对方负责人发一条消息。',
+    turn1UserText: '请问周五下午能借一下展示架吗？',
+    turn1NpcReply: '我们周五也要用，下午三点前肯定借不了。',
+    secondPrompt: '看到这条回复后，你会怎么接着说？',
+    turn2UserText: '明白你们周五也要用，那下午三点后方便借吗？',
+    rubric: {
+      totalMax: 4,
+      criteria: [
+        {
+          id: 'criterion1',
+          name: '第 1 轮请求表达',
+          description: '评估第 1 轮请求是否具体且给对方留出空间',
+          maxScore: 2,
+          levels: [
+            { score: 0, label: '未提出明确请求或仅下命令' },
+            { score: 1, label: '提出具体需要但未留选择空间' },
+            { score: 2, label: '请求具体并询问可行性或提出可调条件' },
+          ],
+        },
+        {
+          id: 'criterion2',
+          name: '第 2 轮限制回应与协商',
+          description: '评估第 2 轮是否回应限制并提出可行替代方案',
+          maxScore: 2,
+          levels: [
+            { score: 0, label: '忽略限制、重复要求或指责' },
+            { score: 1, label: '承认限制但未提出下一步' },
+            { score: 2, label: '回应限制并协商可行的替代时间或办法' },
+          ],
+        },
+      ],
+    },
     ratingsCount: 0,
     myRating: null,
   },

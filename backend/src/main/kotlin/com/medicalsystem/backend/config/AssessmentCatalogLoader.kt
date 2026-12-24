@@ -339,7 +339,13 @@ class AssessmentCatalogLoader(
         }
 
         val text = qNode.get("text")?.asText() ?: ""
-        val type = qNode.get("type")?.asText() ?: "single_choice"
+        val rawType = qNode.get("type")?.asText() ?: "single_choice"
+        val type = when (rawType) {
+            "scale" -> "slider"
+            "single" -> "single_choice"
+            "multiple" -> "multiple_choice"
+            else -> rawType
+        }
         val placeholder = qNode.get("placeholder")?.asText()
         val min = if (qNode.has("min") && !qNode.get("min").isNull) qNode.get("min").asDouble() else null
         val max = if (qNode.has("max") && !qNode.get("max").isNull) qNode.get("max").asDouble() else null
@@ -350,6 +356,18 @@ class AssessmentCatalogLoader(
         val icon = qNode.get("icon")?.asText()
         val zeroOptionLabel = qNode.get("zeroOptionLabel")?.asText()
         val field = qNode.get("field")?.asText()?.trim()?.ifEmpty { null }
+        val required = qNode.get("required")?.asBoolean() ?: true
+        val multiline = qNode.get("multiline")?.asBoolean() ?: false
+        val exclusiveOptions = qNode.get("exclusiveOptions")?.takeIf { it.isArray }
+            ?.mapNotNull { it.asText()?.takeIf { s -> s.isNotBlank() } }
+            ?.takeIf { it.isNotEmpty() }
+        val matrixRows = qNode.get("matrixRows")?.takeIf { it.isArray }
+            ?.mapNotNull { rowNode ->
+                val key = rowNode.get("key")?.asText()?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val label = rowNode.get("label")?.asText() ?: key
+                AssessmentMatrixRow(key = key, label = label)
+            }
+            ?.takeIf { it.isNotEmpty() }
 
         var optionGroup: AssessmentOptionGroup? = null
         var customOptions: List<AssessmentOption>? = null
@@ -373,6 +391,10 @@ class AssessmentCatalogLoader(
             orderNum = orderNum,
             type = type,
             field = field,
+            required = required,
+            exclusiveOptions = exclusiveOptions,
+            matrixRows = matrixRows,
+            multiline = multiline,
             placeholder = placeholder,
             min = min,
             max = max,

@@ -337,6 +337,156 @@ class AssessmentScoringEngineTest {
         assertEquals(0, screening.ghq12BinaryTotal)
         assertEquals(0, screening.otherRiskFactorCount)
     }
+
+    @Test
+    fun `BASE7 allows empty or partial answers, rejects mutually exclusive pairs, and detects therapy review`() {
+        val catalogLoader = AssessmentCatalogLoader().apply { init() }
+        val base7 = catalogLoader.getScaleDetail("trial_baseline_covariates")!!
+
+        // Empty and partial answers allowed
+        assertDoesNotThrow { AssessmentScoringEngine.validateAnswers(base7, emptyMap()) }
+        assertDoesNotThrow {
+            AssessmentScoringEngine.validateAnswers(base7, mapOf("distress" to 0, "impact" to 10))
+        }
+        assertDoesNotThrow {
+            AssessmentScoringEngine.validateAnswers(
+                base7,
+                mapOf(
+                    "distress" to 4,
+                    "impact" to 6,
+                    "willingness" to 8,
+                    "expectancy" to 7,
+                    "preference" to "互动对话",
+                    "prior_tool" to "没有",
+                    "current_help" to listOf("心理治疗", "一般心理咨询")
+                )
+            )
+        }
+
+        // Single exclusive option allowed
+        assertDoesNotThrow {
+            AssessmentScoringEngine.validateAnswers(base7, mapOf("current_help" to listOf("没有")))
+        }
+        assertDoesNotThrow {
+            AssessmentScoringEngine.validateAnswers(base7, mapOf("current_help" to listOf("不愿回答")))
+        }
+
+        // Mutual exclusivity violations rejected
+        assertThrows<AssessmentValidationException> {
+            AssessmentScoringEngine.validateAnswers(base7, mapOf("current_help" to listOf("心理治疗", "没有")))
+        }
+        assertThrows<AssessmentValidationException> {
+            AssessmentScoringEngine.validateAnswers(base7, mapOf("current_help" to listOf("没有", "不愿回答")))
+        }
+        assertThrows<AssessmentValidationException> {
+            AssessmentScoringEngine.validateAnswers(base7, mapOf("current_help" to listOf("一般心理咨询", "不愿回答")))
+        }
+
+        // Out-of-range / decimal scale values rejected
+        assertThrows<AssessmentValidationException> {
+            AssessmentScoringEngine.validateAnswers(base7, mapOf("distress" to -1))
+        }
+        assertThrows<AssessmentValidationException> {
+            AssessmentScoringEngine.validateAnswers(base7, mapOf("impact" to 11))
+        }
+        assertThrows<AssessmentValidationException> {
+            AssessmentScoringEngine.validateAnswers(base7, mapOf("willingness" to 5.5))
+        }
+
+        // Invalid single-choice option rejected
+        assertThrows<AssessmentValidationException> {
+            AssessmentScoringEngine.validateAnswers(base7, mapOf("preference" to "未知选项"))
+        }
+        assertThrows<AssessmentValidationException> {
+            AssessmentScoringEngine.validateAnswers(base7, mapOf("prior_tool" to "偶尔"))
+        }
+
+        // Unknown key rejected
+        val unknownEx = assertThrows<AssessmentValidationException> {
+            AssessmentScoringEngine.validateAnswers(base7, mapOf("trial_cov_age" to 20))
+        }
+        assertEquals(listOf("trial_cov_age"), unknownEx.invalidKeys)
+
+        // Therapy review helper
+        assertTrue(
+            AssessmentScoringEngine.base7RequiresTherapyReview(mapOf("current_help" to listOf("心理治疗")))
+        )
+        assertTrue(
+            AssessmentScoringEngine.base7RequiresTherapyReview(mapOf("current_help" to listOf("一般心理咨询", "心理治疗")))
+        )
+        assertFalse(
+            AssessmentScoringEngine.base7RequiresTherapyReview(mapOf("current_help" to listOf("一般心理咨询")))
+        )
+        assertFalse(AssessmentScoringEngine.base7RequiresTherapyReview(mapOf("current_help" to listOf("没有"))))
+        assertFalse(AssessmentScoringEngine.base7RequiresTherapyReview(emptyMap()))
+    }
+
+    @Test
+    fun `EXIT validates 3-row matrix_single separately, allows blank comment, and rejects comment over 2000 chars`() {
+        val catalogLoader = AssessmentCatalogLoader().apply { init() }
+        val exitScale = catalogLoader.getScaleDetail("trial_endpoint_feedback")!!
+
+        // Empty submission allowed
+        assertDoesNotThrow { AssessmentScoringEngine.validateAnswers(exitScale, emptyMap()) }
+
+        // Distinct statuses across all 3 rows, blank comment allowed
+        val validExit = mapOf(
+            "acceptability" to 8,
+            "other_tool" to "否",
+            "support_change" to mapOf(
+                "counsel" to "继续且未变",
+                "therapy" to "新增或改变",
+                "medicine" to "未用"
+            ),
+            "comment" to ""
+        )
+        assertDoesNotThrow { AssessmentScoringEngine.validateAnswers(exitScale, validExit) }
+
+        // Flat matrix keys also accepted
+        val validFlatExit = mapOf(
+            "support_change_counsel" to "停止",
+            "support_change_therapy" to "不愿回答",
+            "support_change_medicine" to "未用"
+        )
+        assertDoesNotThrow { AssessmentScoringEngine.validateAnswers(exitScale, validFlatExit) }
+
+        // Max length comment (2000 chars) allowed, 2001 rejected
+        assertDoesNotThrow {
+            AssessmentScoringEngine.validateAnswers(exitScale, mapOf("comment" to "a".repeat(2000)))
+        }
+        val tooLongEx = assertThrows<AssessmentValidationException> {
+            AssessmentScoringEngine.validateAnswers(exitScale, mapOf("comment" to "a".repeat(2001)))
+        }
+        assertTrue("comment" in tooLongEx.invalidKeys)
+
+        // Invalid matrix row key / invalid row option rejected
+        assertThrows<AssessmentValidationException> {
+            AssessmentScoringEngine.validateAnswers(
+                exitScale,
+                mapOf("support_change" to mapOf("unknown_row" to "未用"))
+            )
+        }
+        assertThrows<AssessmentValidationException> {
+            AssessmentScoringEngine.validateAnswers(
+                exitScale,
+                mapOf("support_change" to mapOf("counsel" to "无效状态"))
+            )
+        }
+        assertThrows<AssessmentValidationException> {
+            AssessmentScoringEngine.validateAnswers(
+                exitScale,
+                mapOf("support_change_medicine" to "无效状态")
+            )
+        }
+
+        // Invalid acceptability / other_tool rejected
+        assertThrows<AssessmentValidationException> {
+            AssessmentScoringEngine.validateAnswers(exitScale, mapOf("acceptability" to 11))
+        }
+        assertThrows<AssessmentValidationException> {
+            AssessmentScoringEngine.validateAnswers(exitScale, mapOf("other_tool" to "也许"))
+        }
+    }
 }
 
 

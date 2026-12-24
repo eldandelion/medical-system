@@ -11,6 +11,7 @@ enum class BehavioralTaskTimepoint {
 }
 
 enum class BehavioralTaskStatus {
+    TURN1_SUBMITTED,
     SUBMITTED
 }
 
@@ -56,18 +57,18 @@ class BehavioralTaskEntity(
     @Column(name = "turn1_npc_reply", nullable = false, columnDefinition = "TEXT")
     val turn1NpcReply: String,
 
-    @Column(name = "turn2_user_text", nullable = false, columnDefinition = "TEXT")
-    val turn2UserText: String,
+    @Column(name = "turn2_user_text", columnDefinition = "TEXT")
+    var turn2UserText: String? = null,
 
-    @Column(name = "turn2_npc_reply", nullable = false, columnDefinition = "TEXT")
-    val turn2NpcReply: String,
+    @Column(name = "turn2_npc_reply", columnDefinition = "TEXT")
+    var turn2NpcReply: String? = null,
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 24)
     var status: BehavioralTaskStatus = BehavioralTaskStatus.SUBMITTED,
 
     @Column(name = "submitted_at", nullable = false)
-    val submittedAt: LocalDateTime = LocalDateTime.now()
+    var submittedAt: LocalDateTime = LocalDateTime.now()
 ) {
     init {
         if (!blindToken.startsWith("BLIND-") || blindToken.length > 32) {

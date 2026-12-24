@@ -1,72 +1,70 @@
 {
   "id": "trial_endpoint_feedback",
-  "title": "试验终点反馈与满意度评估",
-  "subtitle": "试验周期结束综合体验与建议反馈",
+  "title": "第7天学习体验与同期帮助",
+  "subtitle": "研究结束体验反馈与同期帮助变化",
   "estimatedMinutes": 3,
   "duration": "3 分钟",
-  "description": "感谢您参与本次项目！本问卷用于收集您在试验结束时对整体干预流程、实用性与改进建议的反馈。",
-  "instructions": "请根据整个参与周期的真实体验如实作答。",
+  "noPrefill": true,
+  "description": "请回顾过去七天的学习经历。第 3 题请分别说明您接受咨询、心理治疗和使用相关药物的情况。第 4 题可以留空。",
+  "instructions": "请回顾过去七天的学习经历。第 3 题请分别说明您接受咨询、心理治疗和使用相关药物的情况。第 4 题可以留空。",
   "introItems": [
     {
       "icon": "rate_review",
-      "title": "综合满意度评估",
-      "description": "您的真实反馈将直接用于优化后续校园沟通支持项目。"
+      "title": "学习体验与同期帮助",
+      "description": "所有题目均为选填，无默认选项。第 4 题可以留空，请勿填写姓名。"
     }
   ],
   "questions": [
     {
-      "id": "trial_end_helpfulness",
-      "text": "1. 总体而言，您认为本次干预项目对您应对社交与沟通情境有多大帮助？",
-      "type": "single_choice",
+      "id": "acceptability",
+      "field": "acceptability",
+      "text": "您觉得这种学习方式可接受吗？",
+      "type": "scale",
+      "required": false,
+      "min": 0,
+      "max": 10,
+      "step": 1,
+      "minLabel": "完全不能接受",
+      "maxLabel": "完全能接受"
+    },
+    {
+      "id": "other_tool",
+      "field": "other_tool",
+      "text": "在参加本研究的这一周里，您是否还使用过其他类似的沟通学习工具？",
+      "type": "single",
+      "required": false,
       "options": [
-        { "value": 1, "label": "完全没有帮助" },
-        { "value": 2, "label": "帮助很小" },
-        { "value": 3, "label": "一般" },
-        { "value": 4, "label": "比较有帮助" },
-        { "value": 5, "label": "非常有帮助" }
+        { "value": "是", "label": "是" },
+        { "value": "否", "label": "否" },
+        { "value": "不确定", "label": "不确定" }
       ]
     },
     {
-      "id": "trial_end_comm_change",
-      "text": "2. 与入组前相比，您现在在日常人际沟通中的主动性与自信度变化如何？",
-      "type": "single_choice",
+      "id": "support_change",
+      "field": "support_change",
+      "text": "与研究开始时相比，以下帮助或治疗有何变化？请分别选择。",
+      "type": "matrix_single",
+      "required": false,
+      "matrixRows": [
+        { "key": "counsel", "label": "一般心理咨询" },
+        { "key": "therapy", "label": "心理治疗" },
+        { "key": "medicine", "label": "相关用药" }
+      ],
       "options": [
-        { "value": 1, "label": "明显下降" },
-        { "value": 2, "label": "略微下降" },
-        { "value": 3, "label": "无明显变化" },
-        { "value": 4, "label": "有所提升" },
-        { "value": 5, "label": "明显提升" }
+        { "value": "未用", "label": "未用" },
+        { "value": "继续且未变", "label": "继续且未变" },
+        { "value": "新增或改变", "label": "新增或改变" },
+        { "value": "停止", "label": "停止" },
+        { "value": "不愿回答", "label": "不愿回答" }
       ]
     },
     {
-      "id": "trial_end_satisfaction",
-      "text": "3. 您对本次训练任务节奏、界面体验与时间安排的整体满意度如何？",
-      "type": "single_choice",
-      "options": [
-        { "value": 1, "label": "非常不满意" },
-        { "value": 2, "label": "不太满意" },
-        { "value": 3, "label": "一般" },
-        { "value": 4, "label": "比较满意" },
-        { "value": 5, "label": "非常满意" }
-      ]
-    },
-    {
-      "id": "trial_end_recommend",
-      "text": "4. 您是否愿意将此类沟通训练项目推荐给有相似困扰的同学？",
-      "type": "single_choice",
-      "options": [
-        { "value": 1, "label": "非常不愿意" },
-        { "value": 2, "label": "不太愿意" },
-        { "value": 3, "label": "不确定" },
-        { "value": 4, "label": "比较愿意" },
-        { "value": 5, "label": "非常愿意" }
-      ]
-    },
-    {
-      "id": "trial_end_suggestions",
-      "text": "5. 对本次项目的内容设计、交互体验或后续支持，您还有哪些具体的建议或感受？",
+      "id": "comment",
+      "field": "comment",
+      "text": "这次学习中，哪些环节对您有帮助，哪些环节让您感到不适？您希望我们怎样改进？（选填，请勿填写姓名）",
       "type": "text",
-      "placeholder": "请自由填写您的意见或建议（如无请填“无”）"
+      "required": false,
+      "multiline": true
     }
   ]
 }

@@ -166,8 +166,6 @@ class AssessmentCatalogLoaderTest {
         assertNotNull(postCheck)
         assertEquals("TRIAL_POST_BURDEN_OPTIONS", postCheck!!.questions.first { it.code == "trial_post_burden" }.optionGroup?.name)
         assertEquals("trial_post_session_check", catalogLoader.lookupScaleCodeForQuestion("trial_post_burden"))
-        assertEquals("trial_baseline_covariates", catalogLoader.lookupScaleCodeForQuestion("trial_cov_age"))
-        assertEquals("trial_endpoint_feedback", catalogLoader.lookupScaleCodeForQuestion("trial_end_helpfulness"))
 
         val reservedPattern = Regex("^(ghq_|phq9_|gad7_|nssi_|adhd_).*|^G31$")
         for (scale in catalogStandalone) {
@@ -178,5 +176,62 @@ class AssessmentCatalogLoaderTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun testBase7AndExitCatalogDefinitions() {
+        assertEquals("trial_baseline_covariates", catalogLoader.lookupScaleCodeForQuestion("distress"))
+        assertEquals("trial_baseline_covariates", catalogLoader.lookupScaleCodeForQuestion("current_help"))
+        assertEquals("trial_endpoint_feedback", catalogLoader.lookupScaleCodeForQuestion("acceptability"))
+        assertEquals("trial_endpoint_feedback", catalogLoader.lookupScaleCodeForQuestion("support_change"))
+
+        val base7 = catalogLoader.getScaleDetail("trial_baseline_covariates")
+        assertNotNull(base7)
+        base7!!
+        assertTrue(base7.noPrefill)
+        assertEquals(7, base7.totalQuestions)
+        assertEquals(
+            listOf("distress", "impact", "willingness", "expectancy", "preference", "prior_tool", "current_help"),
+            base7.questions.map { it.code }
+        )
+        assertEquals(
+            listOf("slider", "slider", "slider", "slider", "single_choice", "single_choice", "multiple_choice"),
+            base7.questions.map { it.type }
+        )
+        assertTrue(base7.questions.all { !it.required })
+        val currentHelpQ = base7.questions.first { it.code == "current_help" }
+        assertEquals(listOf("没有", "不愿回答"), currentHelpQ.exclusiveOptions)
+        assertEquals(
+            listOf("一般心理咨询", "心理治疗", "相关药物治疗", "其他", "没有", "不愿回答"),
+            currentHelpQ.effectiveOptions.map { it.label }
+        )
+
+        val exitScale = catalogLoader.getScaleDetail("trial_endpoint_feedback")
+        assertNotNull(exitScale)
+        exitScale!!
+        assertTrue(exitScale.noPrefill)
+        assertEquals(4, exitScale.totalQuestions)
+        assertEquals(
+            listOf("acceptability", "other_tool", "support_change", "comment"),
+            exitScale.questions.map { it.code }
+        )
+        assertEquals(
+            listOf("slider", "single_choice", "matrix_single", "text"),
+            exitScale.questions.map { it.type }
+        )
+        assertTrue(exitScale.questions.all { !it.required })
+        val supportChangeQ = exitScale.questions.first { it.code == "support_change" }
+        assertEquals("matrix_single", supportChangeQ.type)
+        assertEquals(
+            listOf("counsel", "therapy", "medicine"),
+            supportChangeQ.matrixRows?.map { it.key }
+        )
+        assertEquals(
+            listOf("未用", "继续且未变", "新增或改变", "停止", "不愿回答"),
+            supportChangeQ.effectiveOptions.map { it.label }
+        )
+        val commentQ = exitScale.questions.first { it.code == "comment" }
+        assertEquals("text", commentQ.type)
+        assertTrue(commentQ.multiline)
     }
 }

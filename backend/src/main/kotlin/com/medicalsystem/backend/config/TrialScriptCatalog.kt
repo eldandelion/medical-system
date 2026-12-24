@@ -58,12 +58,15 @@ data class BehavioralRubric(
 
 data class BehavioralTaskDefinition(
     val timepoint: String = "",
+    val taskKey: String? = null,
     val dayNumber: Int = 1,
     val scenarioCode: String = "",
     val title: String = "",
     val prompt: String = "",
     val turn1FixedNpcReply: String = "",
+    val secondPrompt: String? = null,
     val turn2ClosingNpcReply: String = "",
+    val legacy: Boolean = false,
     val rubric: BehavioralRubric = BehavioralRubric()
 )
 
@@ -111,6 +114,9 @@ class TrialScriptCatalog {
     private var controlScriptsByDay: Map<Int, ControlScriptScenario> = emptyMap()
     private var controlScriptsByPractice: Map<Int, ControlScriptScenario> = emptyMap()
     private var behavioralTasksByTimepoint: Map<String, BehavioralTaskDefinition> = emptyMap()
+    private var behavioralTasksByKey: Map<String, BehavioralTaskDefinition> = emptyMap()
+    private var behavioralTasksByScenarioCode: Map<String, BehavioralTaskDefinition> = emptyMap()
+    private var allBehavioralTasksList: List<BehavioralTaskDefinition> = emptyList()
     private var staticReadingCatalog: StaticReadingCatalogData? = null
     private var staticReadingSessionsByDay: Map<Int, StaticReadingSessionSpec> = emptyMap()
     private var staticReadingSessionsByPractice: Map<Int, StaticReadingSessionSpec> = emptyMap()
@@ -142,7 +148,13 @@ class TrialScriptCatalog {
                     input,
                     object : TypeReference<List<BehavioralTaskDefinition>>() {}
                 )
-                behavioralTasksByTimepoint = list.associateBy { it.timepoint.trim().uppercase() }
+                allBehavioralTasksList = list
+                val active = list.filter { !it.legacy }
+                behavioralTasksByTimepoint = active.associateBy { it.timepoint.trim().uppercase() }
+                behavioralTasksByKey = active
+                    .filter { !it.taskKey.isNullOrBlank() }
+                    .associateBy { it.taskKey!!.trim().uppercase() }
+                behavioralTasksByScenarioCode = list.associateBy { it.scenarioCode.trim().uppercase() }
             }
         }
 
@@ -207,8 +219,18 @@ class TrialScriptCatalog {
         return behavioralTasksByTimepoint[timepoint.trim().uppercase()]
     }
 
+    fun getBehavioralTaskByKey(taskKey: String): BehavioralTaskDefinition? {
+        if (behavioralTasksByKey.isEmpty()) load()
+        return behavioralTasksByKey[taskKey.trim().uppercase()]
+    }
+
+    fun getBehavioralTaskByScenarioCode(scenarioCode: String): BehavioralTaskDefinition? {
+        if (behavioralTasksByScenarioCode.isEmpty()) load()
+        return behavioralTasksByScenarioCode[scenarioCode.trim().uppercase()]
+    }
+
     fun getAllBehavioralTasks(): List<BehavioralTaskDefinition> {
-        if (behavioralTasksByTimepoint.isEmpty()) load()
-        return behavioralTasksByTimepoint.values.sortedBy { it.dayNumber }
+        if (allBehavioralTasksList.isEmpty()) load()
+        return allBehavioralTasksList.sortedBy { it.dayNumber }
     }
 }

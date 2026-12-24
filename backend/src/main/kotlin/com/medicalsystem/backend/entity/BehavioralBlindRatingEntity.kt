@@ -32,14 +32,14 @@ class BehavioralBlindRatingEntity(
     @Column(name = "rater_slot", nullable = false)
     val raterSlot: Int,
 
-    @Column(name = "criterion1_score", nullable = false)
-    var criterion1Score: Int,
+    @Column(name = "criterion1_score")
+    var criterion1Score: Int? = null,
 
-    @Column(name = "criterion2_score", nullable = false)
-    var criterion2Score: Int,
+    @Column(name = "criterion2_score")
+    var criterion2Score: Int? = null,
 
-    @Column(name = "total_score", nullable = false)
-    var totalScore: Int,
+    @Column(name = "total_score")
+    var totalScore: Int? = null,
 
     @Column(name = "note", length = 1024)
     var note: String? = null,
@@ -52,10 +52,17 @@ class BehavioralBlindRatingEntity(
     }
 
     companion object {
-        fun validateScores(raterSlot: Int, c1: Int, c2: Int, total: Int) {
+        fun validateScores(raterSlot: Int, c1: Int?, c2: Int?, total: Int?) {
             if (raterSlot !in 1..2) throw ValidationException("INVALID_RATER_SLOT")
-            if (c1 !in 0..2 || c2 !in 0..2) throw ValidationException("INVALID_RUBRIC_SCORE")
-            if (total !in 0..4 || total != c1 + c2) throw ValidationException("INVALID_TOTAL_SCORE")
+            if (c1 != null && c1 !in 0..2) throw ValidationException("INVALID_RUBRIC_SCORE")
+            if (c2 != null && c2 !in 0..2) throw ValidationException("INVALID_RUBRIC_SCORE")
+            if (c1 != null && c2 != null) {
+                if (total == null || total !in 0..4 || total != c1 + c2) {
+                    throw ValidationException("INVALID_TOTAL_SCORE")
+                }
+            } else if (total != null) {
+                throw ValidationException("INVALID_TOTAL_SCORE")
+            }
         }
     }
 }

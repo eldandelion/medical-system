@@ -44,6 +44,9 @@ class TrialRandomizationSlotEntity(
     @Column(name = "trial_arm", nullable = false, length = 16)
     val trialArm: TrialArm,
 
+    @Column(name = "transfer_order", length = 8)
+    val transferOrder: String? = null,
+
     @Column(name = "assigned_candidate_id")
     var assignedCandidateId: Long? = null,
 

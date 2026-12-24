@@ -3,6 +3,7 @@ package com.medicalsystem.backend.controller
 import com.medicalsystem.backend.dto.BehavioralTaskDefinitionResponseDto
 import com.medicalsystem.backend.dto.BehavioralTaskSubmissionDto
 import com.medicalsystem.backend.dto.BehavioralTaskSubmitRequestDto
+import com.medicalsystem.backend.dto.BehavioralTaskTurn1SubmitRequestDto
 import com.medicalsystem.backend.dto.TrialHelpRequestCreateDto
 import com.medicalsystem.backend.dto.TrialHelpRequestDto
 import com.medicalsystem.backend.exception.ForbiddenException
@@ -42,6 +43,22 @@ class TrialStudentBehavioralAndHelpController(
     ): ResponseEntity<BehavioralTaskDefinitionResponseDto> {
         val currentUser = requireStudent(user)
         return ResponseEntity.ok(behavioralTaskService.getDefinitionForStudent(currentUser.id, timepoint))
+    }
+
+    @PostMapping("/behavioral-tasks/{timepoint}/turn1")
+    fun submitBehavioralTaskTurn1(
+        @PathVariable timepoint: String,
+        @RequestBody request: BehavioralTaskTurn1SubmitRequestDto,
+        @CurrentUser user: User?
+    ): ResponseEntity<BehavioralTaskDefinitionResponseDto> {
+        val currentUser = requireStudent(user)
+        return ResponseEntity.ok(
+            behavioralTaskService.submitTurn1(
+                studentId = currentUser.id,
+                timepoint = timepoint,
+                turn1UserText = request.turn1UserText
+            )
+        )
     }
 
     @PostMapping("/behavioral-tasks/{timepoint}")

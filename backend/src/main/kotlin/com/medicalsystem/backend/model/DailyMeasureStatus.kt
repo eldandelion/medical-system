@@ -5,3 +5,10 @@ enum class DailyMeasureStatus {
     ASSIGNED,
     COMPLETED
 }
+
+/** Reason / state for the DAILY5 derived avoidance percentage. */
+enum class DailyAvoidanceReason {
+    COMPUTED,
+    NO_OPPORTUNITY,
+    MISSING
+}

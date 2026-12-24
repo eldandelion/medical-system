@@ -14,12 +14,21 @@ data class AssessmentOptionDto(
     val textInputLabel: String? = null
 )
 
+data class AssessmentMatrixRowDto(
+    val key: String,
+    val label: String
+)
+
 data class AssessmentQuestionDto(
     val id: String,
     val text: String,
     val orderNum: Int? = null,
     val type: String = "single_choice",
     val field: String? = null,
+    val required: Boolean = true,
+    val exclusiveOptions: List<String>? = null,
+    val matrixRows: List<AssessmentMatrixRowDto>? = null,
+    val multiline: Boolean = false,
     val placeholder: String? = null,
     val min: Double? = null,
     val max: Double? = null,
@@ -86,7 +95,8 @@ data class AssessmentDetailsDto(
     val sections: List<AssessmentSectionDto>,
     val requiredQuestionIds: List<String>,
     val savedAnswers: Map<String, Any>? = null,
-    val questions: List<AssessmentQuestionDto>? = null
+    val questions: List<AssessmentQuestionDto>? = null,
+    val noPrefill: Boolean = false
 )
 
 data class AssignAssessmentRequest(

@@ -53,6 +53,10 @@ object AssessmentMapper {
                         orderNum = q.orderNum,
                         type = q.type,
                         field = q.field,
+                        required = q.required,
+                        exclusiveOptions = q.exclusiveOptions,
+                        matrixRows = q.matrixRows?.map { AssessmentMatrixRowDto(key = it.key, label = it.label) },
+                        multiline = q.multiline,
                         placeholder = q.placeholder,
                         min = q.min,
                         max = q.max,
@@ -90,9 +94,10 @@ object AssessmentMapper {
             duration = this.duration,
             status = assignment.status,
             sections = sectionDtos,
-            requiredQuestionIds = this.allQuestionCodes.toList(),
+            requiredQuestionIds = this.questions.filter { it.required }.map { it.code },
             savedAnswers = assignment.answers,
-            questions = sectionDtos.flatMap { it.questions }
+            questions = sectionDtos.flatMap { it.questions },
+            noPrefill = this.noPrefill
         )
     }
 
@@ -119,6 +124,10 @@ object AssessmentMapper {
                             orderNum = q.orderNum,
                             type = q.type,
                             field = q.field,
+                            required = q.required,
+                            exclusiveOptions = q.exclusiveOptions,
+                            matrixRows = q.matrixRows?.map { AssessmentMatrixRowDto(key = it.key, label = it.label) },
+                            multiline = q.multiline,
                             placeholder = q.placeholder,
                             min = q.min,
                             max = q.max,

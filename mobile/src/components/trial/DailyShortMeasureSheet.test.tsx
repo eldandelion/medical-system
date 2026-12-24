@@ -4,49 +4,64 @@ import { DailyShortMeasureSheet } from './DailyShortMeasureSheet';
 import { SnackbarProvider } from '../../contexts/SnackbarContext';
 import { intakeApi, TrialDailyLogDto, TrialDailyMeasureDefinitionDto } from '../../api/intakeApi';
 
-describe('DailyShortMeasureSheet', () => {
+const DAILY5_INSTRUCTIONS =
+  '请回想今天截至填答时的感受，以及和他人面对面、通过电话、语音或文字交流的情况。一次连续交流只算一次。即使开始时紧张，只要最终参与了交流，就只计入参与次数。只有因焦虑完全放弃的交流才计入回避次数。模拟对话、阅读和填写问卷不计入。没有发生请填 0，记不清时可以留空。';
+
+describe('DailyShortMeasureSheet (DAILY5)', () => {
   const mockDefinition: TrialDailyMeasureDefinitionDto = {
-    measureVersion: 'PROTOCOL_20261207_v1',
-    guidance: '共4道题，约30秒',
-    countingGuidance: '只算今天截至填答时与真人面对面、电话、语音或文字沟通的交往机会。',
+    measureVersion: 'DAILY5_1.6.3-review',
+    guidance: '共5道题，约1分钟',
+    countingGuidance: DAILY5_INSTRUCTIONS,
     items: [
       {
-        id: 'q1',
+        id: 'mood_now',
         scope: '此刻',
-        prompt: '今天此时此刻，你的总体心情怎么样？请从 0–10 中选择一个数字。',
-        type: 'NRS_0_10',
+        prompt: '此时此刻，你的心情怎么样？',
+        type: 'scale',
         min: 0,
         max: 10,
-        anchors: ['0=很差', '10=很好'],
+        step: 1,
+        anchors: ['很差', '很好'],
       },
       {
-        id: 'q2',
+        id: 'interest_low',
         scope: '今天',
-        prompt: '今天你是否有与真人交往或开口沟通的机会？',
-        type: 'BOOLEAN_CHOICE',
+        prompt: '今天做事情时，你是否感到提不起劲或没有兴趣？',
+        type: 'single',
         min: 0,
-        max: 1,
-        anchors: ['0=无机会', '1=有机会'],
+        max: 4,
+        anchors: ['从不', '总是'],
+        options: ['从不', '很少', '有时', '经常', '总是'],
+        values: [0, 1, 2, 3, 4],
       },
       {
-        id: 'q3',
-        scope: '今天 · 若有机会',
-        prompt: '若有交往机会，你当时最终选择了尝试沟通还是回避？',
-        type: 'BOOLEAN_CHOICE',
+        id: 'mood_low',
+        scope: '今天',
+        prompt: '今天你是否感到心情低落、沮丧或绝望？',
+        type: 'single',
         min: 0,
-        max: 1,
-        anchors: ['0=尝试', '1=回避'],
-        conditionalOn: 'q2 == true',
+        max: 4,
+        anchors: ['从不', '总是'],
+        options: ['从不', '很少', '有时', '经常', '总是'],
+        values: [0, 1, 2, 3, 4],
       },
       {
-        id: 'q4',
-        scope: '今天 · 若有机会',
-        prompt: '面对该次交往机会时，你的紧张程度是多少（0–10）？',
-        type: 'NRS_0_10',
+        id: 'participated',
+        scope: '今天',
+        prompt: '今天你实际参与了多少次与他人的社交互动？',
+        type: 'integer',
         min: 0,
-        max: 10,
-        anchors: ['0=无', '10=极强'],
-        conditionalOn: 'q2 == true',
+        step: 1,
+        anchors: [],
+      },
+      {
+        id: 'avoided',
+        scope: '今天',
+        prompt: '今天有多少次你原本想要或需要与他人交流，却因为紧张、害怕或担心他人评价而放弃了交流？',
+        type: 'integer',
+        min: 0,
+        step: 1,
+        anchors: [],
       },
     ],
   };
@@ -58,11 +73,16 @@ describe('DailyShortMeasureSheet', () => {
     logDate: '2026-12-15',
     trialArm: 'MIST',
     status: 'COMPLETED',
-    measureVersion: 'PROTOCOL_20261207_v1',
-    q1MoodScore: 6,
-    q2HadOpportunity: false,
-    q3Avoided: null,
-    q4TensionScore: null,
+    measureVersion: 'DAILY5_1.6.3-review',
+    q1MoodScore: null,
+    moodNow: null,
+    interestLow: 0,
+    moodLow: 2,
+    participated: 2,
+    avoided: 1,
+    symptomScore: 2,
+    avoidancePercent: 33.33,
+    avoidanceReason: 'COMPUTED',
     answeredAt: new Date().toISOString(),
     ...overrides,
   });
@@ -86,43 +106,64 @@ describe('DailyShortMeasureSheet', () => {
       </SnackbarProvider>
     );
 
-  const expectFullWidthTrailingButton = (label: string) => {
+  const clickPrimary = (label: string) => {
     const btn = screen.getByText(label);
     const host = btn.closest('md-filled-button');
     expect(host?.className).toContain('w-full');
     expect(host?.className).toContain('h-12');
     expect(host?.hasAttribute('trailing-icon')).toBe(true);
-    return btn;
+    fireEvent.click(btn);
   };
 
-  it('renders as a fullscreen takeover with top progress bar and closes via back arrow on step 1', async () => {
+  const setTextFieldValue = (selector: string, value: string) => {
+    const field = document.querySelector(selector) as (HTMLElement & { value: string }) | null;
+    expect(field).not.toBeNull();
+    field!.value = value;
+    fireEvent(field!, new Event('input', { bubbles: true, composed: true }));
+    fireEvent(field!, new Event('change', { bubbles: true, composed: true }));
+    return field!;
+  };
+
+  it('renders fixed 5-step fullscreen MD3 flow with zero native form controls and copy 共5道题，约1分钟', async () => {
     const onClose = vi.fn();
     renderSheet({ onClose });
 
     const page = await screen.findByRole('dialog', { name: '每日短测记录' });
     expect(page.tagName.toLowerCase()).toBe('div');
-    expect(page.className).toContain('fixed');
-    expect(page.className).toContain('inset-0');
-    expect(page.className).toContain('z-50');
     expect(document.querySelector('md-dialog')).toBeNull();
+    expect(page.querySelector('input, textarea, select')).toBeNull();
 
     const progress = page.querySelector('md-linear-progress');
     expect(progress).not.toBeNull();
     expect(progress?.getAttribute('value')).toBe('1');
-    expect(progress?.getAttribute('max')).toBe('2');
+    expect(progress?.getAttribute('max')).toBe('5');
 
-    const backButton = within(page).getByLabelText('返回');
-    expect(backButton.tagName.toLowerCase()).toBe('md-icon-button');
-    expect(backButton.querySelector('md-icon')?.textContent).toBe('arrow_back');
+    expect(within(page).getByText('步骤 1 / 5')).toBeDefined();
+    expect(within(page).getByText(/共5道题，约1分钟/)).toBeDefined();
+    expect(within(page).getByText('未选择')).toBeDefined();
+    expect(within(page).getByText('很差')).toBeDefined();
+    expect(within(page).getByText('很好')).toBeDefined();
 
-    fireEvent.click(backButton);
+    fireEvent.click(within(page).getByLabelText('返回'));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('walks the 2-step flow when 无机会 is selected, renders chip icons, submits nulls, and shows completion screen', async () => {
+  it('submits null for untouched mood slider (never coercing to 5) and computes sum=2, avoidance=33.33% for 0,2,2,1', async () => {
     const submitSpy = vi
       .spyOn(intakeApi, 'submitDailyMeasureLog')
-      .mockResolvedValue(makeSavedLog({ q1MoodScore: 8, q2HadOpportunity: false }));
+      .mockResolvedValue(
+        makeSavedLog({
+          q1MoodScore: null,
+          moodNow: null,
+          interestLow: 0,
+          moodLow: 2,
+          participated: 2,
+          avoided: 1,
+          symptomScore: 2,
+          avoidancePercent: 33.33,
+          avoidanceReason: 'COMPUTED',
+        })
+      );
     const onSubmitted = vi.fn();
     const onClose = vi.fn();
 
@@ -132,267 +173,299 @@ describe('DailyShortMeasureSheet', () => {
       expect(intakeApi.getDailyMeasureDefinition).toHaveBeenCalled();
     });
 
-    // Step 1: Overall mood hero card & slider
-    expect(screen.getByText('步骤 1 / 2')).toBeDefined();
-    expect(screen.queryByText('2. 当日有无交往机会')).toBeNull();
-    const moodSlider = document.querySelector('md-slider[aria-label="总体心情"]') as any;
-    expect(moodSlider).not.toBeNull();
-    moodSlider.value = 8;
-    fireEvent(moodSlider, new Event('input', { bubbles: true, composed: true }));
-    expect(screen.getByText('8')).toBeDefined();
+    // Step 1: mood_now untouched -> displays 未选择
+    expect(screen.getByText('未选择')).toBeDefined();
+    clickPrimary('下一步');
 
-    fireEvent.click(expectFullWidthTrailingButton('下一步'));
+    // Step 2: interest_low = 0 (从不)
+    await waitFor(() => expect(screen.getByText('步骤 2 / 5')).toBeDefined());
+    fireEvent.click(document.querySelector('md-filter-chip[label="从不"]') as HTMLElement);
+    clickPrimary('下一步');
 
-    // Step 2: Opportunity chips with icons
+    // Step 3: mood_low = 2 (有时)
+    await waitFor(() => expect(screen.getByText('步骤 3 / 5')).toBeDefined());
+    fireEvent.click(document.querySelector('md-filter-chip[label="有时"]') as HTMLElement);
+    clickPrimary('下一步');
+
+    // Step 4: participated = 2, shows verbatim instruction
+    await waitFor(() => expect(screen.getByText('步骤 4 / 5')).toBeDefined());
+    expect(screen.getByText(DAILY5_INSTRUCTIONS)).toBeDefined();
+    expect(document.querySelector('input, textarea, select')).toBeNull();
+    setTextFieldValue('md-outlined-text-field[data-field="participated"]', '2');
+    clickPrimary('下一步');
+
+    // Step 5: avoided = 1, derived preview shows 2 and 33.33%
+    await waitFor(() => expect(screen.getByText('步骤 5 / 5')).toBeDefined());
+    expect(screen.getByText(DAILY5_INSTRUCTIONS)).toBeDefined();
+    setTextFieldValue('md-outlined-text-field[data-field="avoided"]', '1');
+
     await waitFor(() => {
-      expect(screen.getByText('步骤 2 / 2')).toBeDefined();
-    });
-    const noOppChip = document.querySelector('md-filter-chip[label="无机会"]') as HTMLElement;
-    const hasOppChip = document.querySelector('md-filter-chip[label="有机会"]') as HTMLElement;
-    expect(noOppChip.querySelector('md-icon[slot="icon"]')?.textContent).toBe('event_busy');
-    expect(hasOppChip.querySelector('md-icon[slot="icon"]')?.textContent).toBe('groups');
-
-    // Back arrow on step 2 returns to step 1 without closing
-    fireEvent.click(screen.getByLabelText('返回'));
-    await waitFor(() => {
-      expect(screen.getByText('步骤 1 / 2')).toBeDefined();
-    });
-    expect(onClose).not.toHaveBeenCalled();
-
-    fireEvent.click(expectFullWidthTrailingButton('下一步'));
-    await waitFor(() => {
-      expect(screen.getByText('步骤 2 / 2')).toBeDefined();
+      expect(screen.getByTestId('daily-preview-symptom').textContent).toContain('2');
+      expect(screen.getByTestId('daily-preview-avoidance').textContent).toContain('33.33%');
     });
 
-    fireEvent.click(document.querySelector('md-filter-chip[label="无机会"]') as HTMLElement);
-    expect(screen.queryByText('取消')).toBeNull();
-    fireEvent.click(expectFullWidthTrailingButton('提交记录'));
+    clickPrimary('提交记录');
 
     await waitFor(() => {
       expect(submitSpy).toHaveBeenCalledWith({
-        q1MoodScore: 8,
-        q2HadOpportunity: false,
-        q3Avoided: null,
-        q4TensionScore: null,
+        q1MoodScore: null,
+        moodNow: null,
+        interestLow: 0,
+        moodLow: 2,
+        participated: 2,
+        avoided: 1,
       });
     });
     expect(onSubmitted).toHaveBeenCalledTimes(1);
-    expect(onClose).not.toHaveBeenCalled();
-
-    // Completion screen hides header/progress bar and returns to main screen on CTA click
-    await waitFor(() => {
-      expect(screen.getByText('今日记录已完成')).toBeDefined();
-    });
-    expect(document.querySelector('md-linear-progress')).toBeNull();
-    fireEvent.click(expectFullWidthTrailingButton('返回首页'));
-    expect(onClose).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByText('今日记录已完成')).toBeDefined());
   });
 
-  it('walks the 4-step flow when 有机会 is selected, renders q3 chip icons, submits all 4 items, and shows completion screen', async () => {
+  it('shows 缺失 for sum and 不适用 for avoidance when input is null,0,0,0', async () => {
     const submitSpy = vi
       .spyOn(intakeApi, 'submitDailyMeasureLog')
       .mockResolvedValue(
         makeSavedLog({
-          q1MoodScore: 6,
-          q2HadOpportunity: true,
-          q3Avoided: true,
-          q4TensionScore: 7,
+          q1MoodScore: null,
+          moodNow: null,
+          interestLow: null,
+          moodLow: 0,
+          participated: 0,
+          avoided: 0,
+          symptomScore: null,
+          avoidancePercent: null,
+          avoidanceReason: 'NO_OPPORTUNITY',
         })
       );
-    const onClose = vi.fn();
 
-    renderSheet({ onClose });
+    renderSheet();
+    await waitFor(() => expect(screen.getByText('步骤 1 / 5')).toBeDefined());
+    clickPrimary('下一步');
+
+    // Step 2: leave interest_low blank (null)
+    await waitFor(() => expect(screen.getByText('步骤 2 / 5')).toBeDefined());
+    clickPrimary('下一步');
+
+    // Step 3: mood_low = 0 (从不)
+    await waitFor(() => expect(screen.getByText('步骤 3 / 5')).toBeDefined());
+    fireEvent.click(document.querySelector('md-filter-chip[label="从不"]') as HTMLElement);
+    clickPrimary('下一步');
+
+    // Step 4: participated = 0
+    await waitFor(() => expect(screen.getByText('步骤 4 / 5')).toBeDefined());
+    setTextFieldValue('md-outlined-text-field[data-field="participated"]', '0');
+    clickPrimary('下一步');
+
+    // Step 5: avoided = 0
+    await waitFor(() => expect(screen.getByText('步骤 5 / 5')).toBeDefined());
+    setTextFieldValue('md-outlined-text-field[data-field="avoided"]', '0');
 
     await waitFor(() => {
-      expect(screen.getByText('步骤 1 / 2')).toBeDefined();
+      expect(screen.getByTestId('daily-preview-symptom').textContent).toContain('缺失');
+      expect(screen.getByTestId('daily-preview-avoidance').textContent).toContain('不适用');
     });
 
-    const moodSlider = document.querySelector('md-slider[aria-label="总体心情"]') as any;
-    moodSlider.value = 6;
-    fireEvent(moodSlider, new Event('change', { bubbles: true, composed: true }));
-    fireEvent.click(expectFullWidthTrailingButton('下一步'));
-
-    await waitFor(() => {
-      expect(screen.getByText('步骤 2 / 2')).toBeDefined();
-    });
-
-    // Selecting 有机会 expands progress bar to 4 steps
-    fireEvent.click(document.querySelector('md-filter-chip[label="有机会"]') as HTMLElement);
-    await waitFor(() => {
-      expect(screen.getByText('步骤 2 / 4')).toBeDefined();
-    });
-    expect(document.querySelector('md-linear-progress')?.getAttribute('max')).toBe('4');
-
-    fireEvent.click(expectFullWidthTrailingButton('下一步'));
-
-    // Step 3: Tried vs avoided chips with icons
-    await waitFor(() => {
-      expect(screen.getByText('步骤 3 / 4')).toBeDefined();
-    });
-    const triedChip = document.querySelector('md-filter-chip[label="尝试沟通"]') as HTMLElement;
-    const avoidedChip = document.querySelector('md-filter-chip[label="选择了回避"]') as HTMLElement;
-    expect(triedChip.querySelector('md-icon[slot="icon"]')?.textContent).toBe('chat');
-    expect(avoidedChip.querySelector('md-icon[slot="icon"]')?.textContent).toBe('do_not_disturb_on');
-
-    fireEvent.click(avoidedChip);
-    fireEvent.click(expectFullWidthTrailingButton('下一步'));
-
-    // Step 4: Tension slider
-    await waitFor(() => {
-      expect(screen.getByText('步骤 4 / 4')).toBeDefined();
-    });
-    expect(screen.getByText('0=无')).toBeDefined();
-    expect(screen.getByText('10=极强')).toBeDefined();
-    const tensionSlider = document.querySelector('md-slider[aria-label="该次机会紧张程度"]') as any;
-    tensionSlider.value = 7;
-    fireEvent(tensionSlider, new Event('input', { bubbles: true, composed: true }));
-
-    expect(screen.queryByText('取消')).toBeNull();
-    fireEvent.click(expectFullWidthTrailingButton('提交记录'));
-
+    clickPrimary('提交记录');
     await waitFor(() => {
       expect(submitSpy).toHaveBeenCalledWith({
-        q1MoodScore: 6,
-        q2HadOpportunity: true,
-        q3Avoided: true,
-        q4TensionScore: 7,
+        q1MoodScore: null,
+        moodNow: null,
+        interestLow: null,
+        moodLow: 0,
+        participated: 0,
+        avoided: 0,
       });
     });
-
-    await waitFor(() => {
-      expect(screen.getByText('今日记录已完成')).toBeDefined();
-    });
-    fireEvent.click(expectFullWidthTrailingButton('返回首页'));
-    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('clears q3Avoided and q4TensionScore to null when toggling Q2 from 有机会 back to 无机会', async () => {
-    const prefilledMeasure = makeSavedLog({
+  it('shows sum=8 and 缺失 for avoidance when input is 4,4,null,1', async () => {
+    const submitSpy = vi
+      .spyOn(intakeApi, 'submitDailyMeasureLog')
+      .mockResolvedValue(
+        makeSavedLog({
+          interestLow: 4,
+          moodLow: 4,
+          participated: null,
+          avoided: 1,
+          symptomScore: 8,
+          avoidancePercent: null,
+          avoidanceReason: 'MISSING',
+        })
+      );
+
+    renderSheet();
+    await waitFor(() => expect(screen.getByText('步骤 1 / 5')).toBeDefined());
+    clickPrimary('下一步');
+
+    // Step 2: interest_low = 4 (总是)
+    await waitFor(() => expect(screen.getByText('步骤 2 / 5')).toBeDefined());
+    fireEvent.click(document.querySelector('md-filter-chip[label="总是"]') as HTMLElement);
+    clickPrimary('下一步');
+
+    // Step 3: mood_low = 4 (总是)
+    await waitFor(() => expect(screen.getByText('步骤 3 / 5')).toBeDefined());
+    fireEvent.click(document.querySelector('md-filter-chip[label="总是"]') as HTMLElement);
+    clickPrimary('下一步');
+
+    // Step 4: participated blank (null)
+    await waitFor(() => expect(screen.getByText('步骤 4 / 5')).toBeDefined());
+    clickPrimary('下一步');
+
+    // Step 5: avoided = 1
+    await waitFor(() => expect(screen.getByText('步骤 5 / 5')).toBeDefined());
+    setTextFieldValue('md-outlined-text-field[data-field="avoided"]', '1');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('daily-preview-symptom').textContent).toContain('8');
+      expect(screen.getByTestId('daily-preview-avoidance').textContent).toContain('缺失');
+    });
+
+    clickPrimary('提交记录');
+    await waitFor(() => {
+      expect(submitSpy).toHaveBeenCalledWith({
+        q1MoodScore: null,
+        moodNow: null,
+        interestLow: 4,
+        moodLow: 4,
+        participated: null,
+        avoided: 1,
+      });
+    });
+  });
+
+  it('rejects negative (-1) and decimal (1.5) counts client-side with inline error', async () => {
+    renderSheet();
+    await waitFor(() => expect(screen.getByText('步骤 1 / 5')).toBeDefined());
+    clickPrimary('下一步');
+    await waitFor(() => expect(screen.getByText('步骤 2 / 5')).toBeDefined());
+    clickPrimary('下一步');
+    await waitFor(() => expect(screen.getByText('步骤 3 / 5')).toBeDefined());
+    clickPrimary('下一步');
+
+    // Step 4: participated validation
+    await waitFor(() => expect(screen.getByText('步骤 4 / 5')).toBeDefined());
+    setTextFieldValue('md-outlined-text-field[data-field="participated"]', '-1');
+    await waitFor(() => {
+      expect(screen.getByText(/请输入非负整数/)).toBeDefined();
+    });
+    expect(screen.getByText('下一步').closest('md-filled-button')?.hasAttribute('disabled')).toBe(true);
+
+    setTextFieldValue('md-outlined-text-field[data-field="participated"]', '1.5');
+    await waitFor(() => {
+      expect(screen.getByText(/请输入非负整数/)).toBeDefined();
+    });
+    expect(screen.getByText('下一步').closest('md-filled-button')?.hasAttribute('disabled')).toBe(true);
+
+    // Clearing to blank makes it valid again
+    setTextFieldValue('md-outlined-text-field[data-field="participated"]', '');
+    await waitFor(() => {
+      expect(screen.queryByText(/请输入非负整数/)).toBeNull();
+    });
+    expect(screen.getByText('下一步').closest('md-filled-button')?.hasAttribute('disabled')).toBe(false);
+    clickPrimary('下一步');
+
+    // Step 5: avoided validation
+    await waitFor(() => expect(screen.getByText('步骤 5 / 5')).toBeDefined());
+    setTextFieldValue('md-outlined-text-field[data-field="avoided"]', '-1');
+    await waitFor(() => {
+      expect(screen.getByText(/请输入非负整数/)).toBeDefined();
+    });
+    expect(screen.getByText('提交记录').closest('md-filled-button')?.hasAttribute('disabled')).toBe(true);
+
+    setTextFieldValue('md-outlined-text-field[data-field="avoided"]', '1.5');
+    await waitFor(() => {
+      expect(screen.getByText(/请输入非负整数/)).toBeDefined();
+    });
+    expect(screen.getByText('提交记录').closest('md-filled-button')?.hasAttribute('disabled')).toBe(true);
+  });
+
+  it('sends null when clearing previously saved mood, chip, and count values', async () => {
+    const saved = makeSavedLog({
       q1MoodScore: 7,
-      q2HadOpportunity: true,
-      q3Avoided: true,
-      q4TensionScore: 9,
+      moodNow: 7,
+      interestLow: 3,
+      moodLow: 2,
+      participated: 4,
+      avoided: 1,
     });
     const submitSpy = vi
       .spyOn(intakeApi, 'submitDailyMeasureLog')
       .mockResolvedValue(
         makeSavedLog({
-          q1MoodScore: 7,
-          q2HadOpportunity: false,
-          q3Avoided: null,
-          q4TensionScore: null,
+          q1MoodScore: null,
+          moodNow: null,
+          interestLow: null,
+          moodLow: null,
+          participated: null,
+          avoided: null,
+          symptomScore: null,
+          avoidancePercent: null,
+          avoidanceReason: 'MISSING',
         })
       );
 
-    renderSheet({ measure: prefilledMeasure });
+    renderSheet({ measure: saved });
+    await waitFor(() => expect(screen.getByText('步骤 1 / 5')).toBeDefined());
+    expect(screen.getByText('7')).toBeDefined();
 
-    await waitFor(() => {
-      expect(screen.getByText('步骤 1 / 4')).toBeDefined();
-    });
+    // Clear mood slider via 清除 button
+    fireEvent.click(screen.getByText('清除'));
+    await waitFor(() => expect(screen.getByText('未选择')).toBeDefined());
+    clickPrimary('下一步');
 
-    fireEvent.click(expectFullWidthTrailingButton('下一步'));
-    await waitFor(() => {
-      expect(screen.getByText('步骤 2 / 4')).toBeDefined();
-    });
+    // Step 2: deselect previously selected chip (经常 = 3)
+    await waitFor(() => expect(screen.getByText('步骤 2 / 5')).toBeDefined());
+    fireEvent.click(document.querySelector('md-filter-chip[label="经常"]') as HTMLElement);
+    clickPrimary('下一步');
 
-    // Toggle Q2 back to 无机会 -> shrinks back to 2 steps and submits cleared nulls
-    fireEvent.click(document.querySelector('md-filter-chip[label="无机会"]') as HTMLElement);
-    await waitFor(() => {
-      expect(screen.getByText('步骤 2 / 2')).toBeDefined();
-    });
+    // Step 3: deselect previously selected chip (有时 = 2)
+    await waitFor(() => expect(screen.getByText('步骤 3 / 5')).toBeDefined());
+    fireEvent.click(document.querySelector('md-filter-chip[label="有时"]') as HTMLElement);
+    clickPrimary('下一步');
 
-    fireEvent.click(expectFullWidthTrailingButton('提交记录'));
+    // Step 4: clear participated
+    await waitFor(() => expect(screen.getByText('步骤 4 / 5')).toBeDefined());
+    setTextFieldValue('md-outlined-text-field[data-field="participated"]', '');
+    clickPrimary('下一步');
+
+    // Step 5: clear avoided
+    await waitFor(() => expect(screen.getByText('步骤 5 / 5')).toBeDefined());
+    setTextFieldValue('md-outlined-text-field[data-field="avoided"]', '');
+    clickPrimary('提交记录');
 
     await waitFor(() => {
       expect(submitSpy).toHaveBeenCalledWith(
         {
-          q1MoodScore: 7,
-          q2HadOpportunity: false,
-          q3Avoided: null,
-          q4TensionScore: null,
+          q1MoodScore: null,
+          moodNow: null,
+          interestLow: null,
+          moodLow: null,
+          participated: null,
+          avoided: null,
         },
         '2026-12-15'
       );
     });
   });
 
-  it('keeps completion screen visible when parent updates measure inside onSubmitted, and resets on reopen', async () => {
-    const saved = makeSavedLog({ q1MoodScore: 8, q2HadOpportunity: false });
-    vi.spyOn(intakeApi, 'submitDailyMeasureLog').mockResolvedValue(saved);
-    const onClose = vi.fn();
-
-    const { rerender } = render(
-      <SnackbarProvider>
-        <DailyShortMeasureSheet
-          open={true}
-          measure={null}
-          onClose={onClose}
-          onSubmitted={(next) => {
-            rerender(
-              <SnackbarProvider>
-                <DailyShortMeasureSheet
-                  open={true}
-                  measure={next}
-                  onClose={onClose}
-                />
-              </SnackbarProvider>
-            );
-          }}
-        />
-      </SnackbarProvider>
-    );
-
-    await waitFor(() => {
-      expect(screen.getByText('步骤 1 / 2')).toBeDefined();
-    });
-    fireEvent.click(expectFullWidthTrailingButton('下一步'));
-    await waitFor(() => {
-      expect(screen.getByText('步骤 2 / 2')).toBeDefined();
-    });
-    fireEvent.click(document.querySelector('md-filter-chip[label="无机会"]') as HTMLElement);
-    fireEvent.click(expectFullWidthTrailingButton('提交记录'));
-
-    await waitFor(() => {
-      expect(screen.getByText('今日记录已完成')).toBeDefined();
-    });
-
-    // Reopen sheet (true -> false -> true) resets back to step 1
-    rerender(
-      <SnackbarProvider>
-        <DailyShortMeasureSheet open={false} measure={saved} onClose={onClose} />
-      </SnackbarProvider>
-    );
-    rerender(
-      <SnackbarProvider>
-        <DailyShortMeasureSheet open={true} measure={saved} onClose={onClose} />
-      </SnackbarProvider>
-    );
-
-    await waitFor(() => {
-      expect(screen.getByText('步骤 1 / 2')).toBeDefined();
-    });
-    expect(screen.queryByText('今日记录已完成')).toBeNull();
-  });
-
   it('shows error snackbar and stays on submit step when submission fails', async () => {
     vi.spyOn(intakeApi, 'submitDailyMeasureLog').mockRejectedValue(new Error('保存失败'));
 
     renderSheet();
-
-    await waitFor(() => {
-      expect(screen.getByText('步骤 1 / 2')).toBeDefined();
-    });
-    fireEvent.click(expectFullWidthTrailingButton('下一步'));
-    await waitFor(() => {
-      expect(screen.getByText('步骤 2 / 2')).toBeDefined();
-    });
-    fireEvent.click(document.querySelector('md-filter-chip[label="无机会"]') as HTMLElement);
-    fireEvent.click(expectFullWidthTrailingButton('提交记录'));
+    await waitFor(() => expect(screen.getByText('步骤 1 / 5')).toBeDefined());
+    clickPrimary('下一步');
+    await waitFor(() => expect(screen.getByText('步骤 2 / 5')).toBeDefined());
+    clickPrimary('下一步');
+    await waitFor(() => expect(screen.getByText('步骤 3 / 5')).toBeDefined());
+    clickPrimary('下一步');
+    await waitFor(() => expect(screen.getByText('步骤 4 / 5')).toBeDefined());
+    clickPrimary('下一步');
+    await waitFor(() => expect(screen.getByText('步骤 5 / 5')).toBeDefined());
+    clickPrimary('提交记录');
 
     await waitFor(() => {
       expect(screen.getByText('保存失败')).toBeDefined();
     });
     expect(screen.queryByText('今日记录已完成')).toBeNull();
-    expect(expectFullWidthTrailingButton('提交记录').closest('md-filled-button')?.hasAttribute('disabled')).toBe(false);
+    expect(screen.getByText('提交记录').closest('md-filled-button')?.hasAttribute('disabled')).toBe(false);
   });
 });

@@ -218,4 +218,108 @@ describe('AssessmentFlow Validation', () => {
     fireEvent.click(screen.getByText('完成'));
     expect(await screen.findByText('感谢您的参与')).toBeDefined();
   });
+
+  it('supports optional noPrefill slider, exclusive multi-select, matrix_single, and multiline comment', async () => {
+    const optionalSections: any[] = [
+      {
+        id: 'trial_exit_sec',
+        title: '第7天学习体验与同期帮助',
+        subtitle: 'EXIT',
+        description: '可跳过不愿回答的问题',
+        questions: [
+          {
+            id: 'acceptability',
+            text: '您觉得这种学习方式可接受吗？',
+            type: 'slider',
+            min: 0,
+            max: 10,
+            step: 1,
+            minLabel: '完全不能接受',
+            maxLabel: '完全能接受',
+            required: false,
+          },
+          {
+            id: 'current_help',
+            text: '您目前正在接受哪些帮助？（可多选）',
+            type: 'multiple_choice',
+            required: false,
+            exclusiveOptions: ['没有', '不愿回答'],
+            options: [
+              { value: '一般心理咨询', label: '一般心理咨询' },
+              { value: '心理治疗', label: '心理治疗' },
+              { value: '没有', label: '没有' },
+              { value: '不愿回答', label: '不愿回答' },
+            ],
+          },
+          {
+            id: 'support_change',
+            text: '与研究开始时相比，以下帮助或治疗有何变化？请分别选择。',
+            type: 'matrix_single',
+            required: false,
+            matrixRows: [
+              { key: 'counsel', label: '一般心理咨询' },
+              { key: 'therapy', label: '心理治疗' },
+              { key: 'medicine', label: '相关用药' },
+            ],
+            options: [
+              { value: '未用', label: '未用' },
+              { value: '继续且未变', label: '继续且未变' },
+              { value: '新增或改变', label: '新增或改变' },
+              { value: '停止', label: '停止' },
+              { value: '不愿回答', label: '不愿回答' },
+            ],
+          },
+          {
+            id: 'comment',
+            text: '补充说明（选填）',
+            type: 'text',
+            multiline: true,
+            required: false,
+          },
+        ],
+      },
+    ];
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AssessmentFlow
+          isOpen={true}
+          onClose={vi.fn()}
+          assessmentTitle="EXIT"
+          sections={optionalSections}
+          noPrefill={true}
+        />
+      </QueryClientProvider>
+    );
+
+    fireEvent.click(screen.getByText('开始评估'));
+    expect(screen.getByText('未选择')).toBeDefined();
+
+    // Advance without answering optional slider
+    const clickNext = () => {
+      const nextButtons = screen.getAllByText('下一题');
+      fireEvent.click(nextButtons[nextButtons.length - 1]);
+    };
+    clickNext();
+
+    // Exclusive multi-select toggling
+    fireEvent.click(screen.getByText('一般心理咨询'));
+    fireEvent.click(screen.getByText('没有'));
+    fireEvent.click(screen.getByText('心理治疗'));
+    clickNext();
+
+    // Matrix single 3 rows
+    expect(screen.getByTestId('matrix-row-counsel')).toBeDefined();
+    expect(screen.getByTestId('matrix-row-therapy')).toBeDefined();
+    expect(screen.getByTestId('matrix-row-medicine')).toBeDefined();
+    clickNext();
+
+    // Optional multiline textarea
+    const textarea = screen.getByTestId('text-input-comment');
+    expect(textarea.getAttribute('type')).toBe('textarea');
+
+    // Submit with partial/omitted optional answers
+    fireEvent.click(screen.getByText('完成'));
+    expect(await screen.findByText('感谢您的参与')).toBeDefined();
+  });
 });

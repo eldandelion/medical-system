@@ -12,6 +12,7 @@ import com.medicalsystem.backend.dto.TrialEnrollRequestDto
 import com.medicalsystem.backend.dto.TrialFunnelSummaryDto
 import com.medicalsystem.backend.dto.TrialOnboardingStatusDto
 import com.medicalsystem.backend.entity.AssessmentAssignmentEntity
+import com.medicalsystem.backend.entity.BehavioralTaskStatus
 import com.medicalsystem.backend.entity.BehavioralTaskTimepoint
 import com.medicalsystem.backend.entity.TrialCandidateEntity
 import com.medicalsystem.backend.entity.TrialCandidateStatus
@@ -168,7 +169,7 @@ class TrialCandidateService(
         return taskRepo.findByStudentIdAndTimepoint(
             candidate.studentId,
             BehavioralTaskTimepoint.BASELINE
-        ) != null
+        )?.status == BehavioralTaskStatus.SUBMITTED
     }
 
     private fun hasCompletedBaselineScale(studentId: Long, batteryCode: String): Boolean {
@@ -362,7 +363,8 @@ class TrialCandidateService(
                 validateEligibilityForRandomization(lockedCandidate)
 
                 val candidatePk = lockedCandidate.id ?: studentId
-                val slot = allocateNextSlotLocked(candidatePk)
+                val transferOrder = resolveOrAssignTransferOrder(lockedCandidate)
+                val slot = allocateNextSlotLocked(candidatePk, transferOrder)
 
                 val enrollment = trialDailyPushService.enroll(
                     TrialEnrollRequestDto(
@@ -422,7 +424,18 @@ class TrialCandidateService(
 
     @Transactional(readOnly = true)
     fun listCandidates(): List<TrialCandidateSummaryDto> {
-        return candidateRepository.findAllByOrderByCreatedAtDesc().map { it.toSummaryDto() }
+        val candidates = candidateRepository.findAllByOrderByCreatedAtDesc()
+        val therapyReviewStudentIds = assignmentJpaRepository
+            .findByStatusAndBatteryCodeIn(AssessmentStatus.COMPLETED, listOf(SCALE_BASELINE_COVARIATES))
+            .filter { assignment ->
+                val answers = parseBase7Answers(assignment.answersJson) ?: return@filter false
+                AssessmentScoringEngine.base7RequiresTherapyReview(answers)
+            }
+            .map { it.student.id }
+            .toSet()
+        return candidates.map { candidate ->
+            candidate.toSummaryDto(base7NeedsTherapyReview = candidate.studentId in therapyReviewStudentIds)
+        }
     }
 
     @Transactional
@@ -664,8 +677,24 @@ class TrialCandidateService(
         }
     }
 
-    private fun allocateNextSlotLocked(candidateId: Long): TrialRandomizationSlotEntity {
-        var nextSlot = slotRepository.findFirstByAssignedCandidateIdIsNullOrderByBlockIndexAscSlotIndexAsc()
+    private fun resolveOrAssignTransferOrder(candidate: TrialCandidateEntity): String {
+        val existing = candidate.transferOrder?.trim()?.uppercase()
+        if (existing == "AB" || existing == "BA") return existing
+
+        val pool = candidateRepository.findAll()
+        val abCount = pool.count { it.transferOrder == "AB" }
+        val baCount = pool.count { it.transferOrder == "BA" }
+        val chosen = if (abCount <= baCount) "AB" else "BA"
+        candidate.transferOrder = chosen
+        return chosen
+    }
+
+    private fun allocateNextSlotLocked(candidateId: Long, transferOrder: String): TrialRandomizationSlotEntity {
+        var nextSlot = slotRepository.findFirstByTransferOrderAndAssignedCandidateIdIsNullOrderByBlockIndexAscSlotIndexAsc(
+            transferOrder
+        ) ?: slotRepository.findFirstByAssignedCandidateIdIsNullOrderByBlockIndexAscSlotIndexAsc()
+            ?.takeIf { it.transferOrder == null }
+
         if (nextSlot == null) {
             val nextBlockIndex = (slotRepository.findTopByOrderByBlockIndexDesc()?.blockIndex ?: 0) + 1
             val blockSize = BLOCK_SIZES[random.nextInt(BLOCK_SIZES.size)]
@@ -678,12 +707,15 @@ class TrialCandidateService(
                     blockSize = blockSize,
                     slotIndex = idx,
                     trialArm = arm,
+                    transferOrder = transferOrder,
                     createdAt = createdAt
                 )
             }
             val savedSlots = slotRepository.saveAll(slotsToCreate)
             nextSlot = savedSlots.firstOrNull()
-                ?: slotRepository.findFirstByAssignedCandidateIdIsNullOrderByBlockIndexAscSlotIndexAsc()!!
+                ?: slotRepository.findFirstByTransferOrderAndAssignedCandidateIdIsNullOrderByBlockIndexAscSlotIndexAsc(
+                    transferOrder
+                )!!
         }
 
         nextSlot.assignedCandidateId = candidateId
@@ -750,7 +782,12 @@ class TrialCandidateService(
         droppedAt = droppedAt
     )
 
-    private fun TrialCandidateEntity.toSummaryDto() = TrialCandidateSummaryDto(
+    private fun parseBase7Answers(json: String?): Map<String, Any?>? {
+        if (json.isNullOrBlank()) return null
+        return runCatching { objectMapper.readValue(json, mapTypeRef) }.getOrNull()
+    }
+
+    private fun TrialCandidateEntity.toSummaryDto(base7NeedsTherapyReview: Boolean = false) = TrialCandidateSummaryDto(
         studyCode = studyCode,
         aliasDisplay = aliasDisplay,
         status = status,
@@ -759,6 +796,7 @@ class TrialCandidateService(
         meetsLsasThreshold = meetsLsasThreshold,
         baselineCovariatesCompleted = baselineCovariatesCompleted,
         day1BehavioralTaskCompleted = day1BehavioralTaskCompleted,
+        base7NeedsTherapyReview = base7NeedsTherapyReview,
         deferralReason = deferralReason,
         dropoutReason = dropoutReason,
         dropoutStage = dropoutStage,

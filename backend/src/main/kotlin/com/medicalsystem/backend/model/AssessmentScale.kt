@@ -8,6 +8,11 @@ data class AssessmentOption(
     val textInputLabel: String? = null
 )
 
+data class AssessmentMatrixRow(
+    val key: String,
+    val label: String
+)
+
 data class AssessmentOptionGroup(
     val name: String,
     val options: List<AssessmentOption> = emptyList()
@@ -19,6 +24,10 @@ data class AssessmentQuestion(
     val orderNum: Int,
     val type: String = "single_choice",
     val field: String? = null,
+    val required: Boolean = true,
+    val exclusiveOptions: List<String>? = null,
+    val matrixRows: List<AssessmentMatrixRow>? = null,
+    val multiline: Boolean = false,
     val placeholder: String? = null,
     val min: Double? = null,
     val max: Double? = null,

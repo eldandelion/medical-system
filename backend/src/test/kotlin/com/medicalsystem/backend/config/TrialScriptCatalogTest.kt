@@ -62,4 +62,50 @@ class TrialScriptCatalogTest {
         val correctCount = Regex("社交对话").findAll(allText).count()
         assertEquals(2, correctCount, "Expected both occurrences fixed to '社交对话'")
     }
+
+    @Test
+    fun `loads TRANSFER_AB active definitions with verbatim prompts, secondPrompt, and rubric`() {
+        val catalog = TrialScriptCatalog()
+        catalog.load()
+
+        val taskA = catalog.getBehavioralTaskByKey("A")
+        val taskB = catalog.getBehavioralTaskByKey("B")
+        assertNotNull(taskA)
+        assertNotNull(taskB)
+        assertEquals("TRANSFER_A_BORROW_STAND", taskA!!.scenarioCode)
+        assertEquals("你希望向另一个社团借展示架，用于周五下午的活动。请给对方负责人发一条消息。", taskA.prompt)
+        assertEquals("我们周五也要用，下午三点前肯定借不了。", taskA.turn1FixedNpcReply)
+        assertEquals("看到这条回复后，你会怎么接着说？", taskA.secondPrompt)
+
+        assertEquals("TRANSFER_B_VOLUNTEER_SWAP", taskB!!.scenarioCode)
+        assertEquals("你周六上午需要参加考试，想请另一位志愿者和你换班。请给对方发一条消息。", taskB.prompt)
+        assertEquals("我上午前半段有课，十点以后才有空。", taskB.turn1FixedNpcReply)
+        assertEquals("看到这条回复后，你会怎么接着说？", taskB.secondPrompt)
+
+        val requestCriterion = taskA.rubric.criteria.first { it.id == "request" }
+        val responseCriterion = taskA.rubric.criteria.first { it.id == "response" }
+        assertEquals(
+            listOf("未提出明确请求或仅下命令", "提出具体需要但未留选择空间", "请求具体并询问可行性或提出可调条件"),
+            requestCriterion.levels.sortedBy { it.score }.map { it.label }
+        )
+        assertEquals(
+            listOf("忽略限制、重复要求或指责", "承认限制但未提出下一步", "回应限制并协商可行的替代时间或办法"),
+            responseCriterion.levels.sortedBy { it.score }.map { it.label }
+        )
+    }
+
+    @Test
+    fun `retains legacy behavioral task scenarioCode lookup`() {
+        val catalog = TrialScriptCatalog()
+        catalog.load()
+
+        val legacyBase = catalog.getBehavioralTaskByScenarioCode("TRANSFER_BASELINE_CLUB_INQUIRY")
+        val legacyEnd = catalog.getBehavioralTaskByScenarioCode("TRANSFER_ENDPOINT_CROSS_TEAM_BOUNDARY")
+        assertNotNull(legacyBase)
+        assertNotNull(legacyEnd)
+        assertTrue(legacyBase!!.legacy)
+        assertTrue(legacyEnd!!.legacy)
+        assertEquals("社团招新现场主动沟通", legacyBase.title)
+        assertEquals("跨组协作临时加活协商", legacyEnd.title)
+    }
 }

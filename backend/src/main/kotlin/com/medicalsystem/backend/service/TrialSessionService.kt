@@ -265,27 +265,38 @@ class TrialSessionService(
             val tasksByTimepoint = behavioralTaskRepository.findByStudentIdOrderBySubmittedAtAsc(studentId)
                 .associateBy { it.timepoint }
 
-            val baselineDef = scriptCatalog.getBehavioralTask("BASELINE")
-            val endpointDef = scriptCatalog.getBehavioralTask("ENDPOINT")
+            val transferOrder = candidate?.transferOrder?.trim()?.uppercase()
+            val baselineTask = tasksByTimepoint[BehavioralTaskTimepoint.BASELINE]
+            val endpointTask = tasksByTimepoint[BehavioralTaskTimepoint.ENDPOINT]
+
+            val baselineKey = if (transferOrder == "BA") "B" else "A"
+            val endpointKey = if (transferOrder == "BA") "A" else "B"
+
+            val baselineDef = baselineTask?.let { scriptCatalog.getBehavioralTaskByScenarioCode(it.scenarioCode) }
+                ?: scriptCatalog.getBehavioralTaskByKey(baselineKey)
+                ?: scriptCatalog.getBehavioralTask("BASELINE")
+            val endpointDef = endpointTask?.let { scriptCatalog.getBehavioralTaskByScenarioCode(it.scenarioCode) }
+                ?: scriptCatalog.getBehavioralTaskByKey(endpointKey)
+                ?: scriptCatalog.getBehavioralTask("ENDPOINT")
 
             val behavioralTasks = listOf(
                 TrialTimelineBehavioralTaskSlotDto(
                     timepoint = BehavioralTaskTimepoint.BASELINE.name,
                     dayNumber = 1,
-                    scenarioCode = baselineDef?.scenarioCode ?: "TRANSFER_BASELINE",
+                    scenarioCode = baselineTask?.scenarioCode ?: baselineDef?.scenarioCode ?: "TRANSFER_A_BORROW_STAND",
                     title = baselineDef?.title ?: "第 1 天基线行为迁移任务",
                     unlocked = true,
-                    status = tasksByTimepoint[BehavioralTaskTimepoint.BASELINE]?.status,
-                    blindToken = tasksByTimepoint[BehavioralTaskTimepoint.BASELINE]?.blindToken
+                    status = baselineTask?.status,
+                    blindToken = baselineTask?.blindToken
                 ),
                 TrialTimelineBehavioralTaskSlotDto(
                     timepoint = BehavioralTaskTimepoint.ENDPOINT.name,
                     dayNumber = 7,
-                    scenarioCode = endpointDef?.scenarioCode ?: "TRANSFER_ENDPOINT",
+                    scenarioCode = endpointTask?.scenarioCode ?: endpointDef?.scenarioCode ?: "TRANSFER_B_VOLUNTEER_SWAP",
                     title = endpointDef?.title ?: "第 7 天终点行为迁移任务",
                     unlocked = endpointUnlocked,
-                    status = tasksByTimepoint[BehavioralTaskTimepoint.ENDPOINT]?.status,
-                    blindToken = tasksByTimepoint[BehavioralTaskTimepoint.ENDPOINT]?.blindToken
+                    status = endpointTask?.status,
+                    blindToken = endpointTask?.blindToken
                 )
             )
 
@@ -1596,18 +1607,5 @@ class TrialSessionService(
         )
     }
 
-    private fun DailyShortMeasureEntity.toDailyDto() = TrialDailyLogDto(
-        id = id!!,
-        studentId = studentId,
-        trialDay = trialDay,
-        logDate = logDate,
-        trialArm = trialArm,
-        status = status,
-        measureVersion = measureVersion,
-        q1MoodScore = q1MoodScore,
-        q2HadOpportunity = q2HadOpportunity,
-        q3Avoided = q3Avoided,
-        q4TensionScore = q4TensionScore,
-        answeredAt = answeredAt
-    )
+    private fun DailyShortMeasureEntity.toDailyDto() = TrialDailyPushService.toDailyLogDto(this)
 }

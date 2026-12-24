@@ -1,78 +1,146 @@
 package com.medicalsystem.backend.model
 
+import java.math.BigDecimal
+import java.math.RoundingMode
+
 /**
- * Official MIST daily-monitoring questionnaire content (4 items, PROTOCOL_20261207_v1).
+ * Official MIST daily-monitoring questionnaire content (5 items, DAILY5).
  *
- * Item wording is VERBATIM from the source protocol document and MUST NOT be reworded.
- * Version marker [MEASURE_VERSION] traces this exact content set; bump it when the
- * protocol changes.
+ * Item wording is VERBATIM from `DAILY5.json` and MUST NOT be reworded.
+ * Legacy version marker [LEGACY_MEASURE_VERSION] is retained for reading historical rows.
  */
 object DailyShortMeasureContent {
 
-    /** Version marker for the 2026-12-07 4-item protocol content set. */
-    const val MEASURE_VERSION = "PROTOCOL_20261207_v1"
+    /** Version marker for the active 5-item DAILY5 content set. */
+    const val MEASURE_VERSION = "DAILY5"
 
-    enum class DailyMeasureItemType { NRS_0_10, BOOLEAN_CHOICE }
+    /** Legacy version marker for the previous 4-item protocol content set. */
+    const val LEGACY_MEASURE_VERSION = "PROTOCOL_20261207_v1"
+
+    const val ITEM_MOOD_NOW = "mood_now"
+    const val ITEM_INTEREST_LOW = "interest_low"
+    const val ITEM_MOOD_LOW = "mood_low"
+    const val ITEM_PARTICIPATED = "participated"
+    const val ITEM_AVOIDED = "avoided"
+
+    enum class DailyMeasureItemType { SCALE, SINGLE, INTEGER }
 
     data class DailyMeasureItem(
         val id: String,
-        /** Scope prefix of the item stem (此刻 / 今天 / 今天 · 若有机会). */
+        /** Scope prefix of the item stem (此刻 / 今天). */
         val scope: String,
-        /** Verbatim item stem. */
+        /** Verbatim item stem from DAILY5.json. */
         val prompt: String,
         val type: DailyMeasureItemType,
-        val min: Int,
-        val max: Int,
-        /** Display options/anchors, ordered by value. */
-        val anchors: List<String>,
-        /** Optional client-side display condition (e.g. "q2 == true"). */
+        val required: Boolean = false,
+        val min: Int? = null,
+        val max: Int? = null,
+        val step: Int = 1,
+        /** Display anchors for scale items (ordered low to high). */
+        val anchors: List<String> = emptyList(),
+        /** Display options for single-choice items. */
+        val options: List<String>? = null,
+        /** Numeric values mapped 1:1 with [options]. */
+        val values: List<Int>? = null,
+        /** Always null for DAILY5 (no opportunity-gating). */
         val conditionalOn: String? = null
     )
 
+    private val FREQUENCY_OPTIONS = listOf("从不", "很少", "有时", "经常", "总是")
+    private val FREQUENCY_VALUES = listOf(0, 1, 2, 3, 4)
+
     val ITEMS: List<DailyMeasureItem> = listOf(
         DailyMeasureItem(
-            id = "q1",
+            id = ITEM_MOOD_NOW,
             scope = "此刻",
-            prompt = "今天此时此刻，你的总体心情怎么样？请从 0–10 中选择一个数字。",
-            type = DailyMeasureItemType.NRS_0_10,
+            prompt = "此时此刻，你的心情怎么样？",
+            type = DailyMeasureItemType.SCALE,
+            required = false,
             min = 0,
             max = 10,
-            anchors = listOf("0=很差", "10=很好")
+            step = 1,
+            anchors = listOf("很差", "很好")
         ),
         DailyMeasureItem(
-            id = "q2",
+            id = ITEM_INTEREST_LOW,
             scope = "今天",
-            prompt = "今天你是否有与真人交往或开口沟通的机会？",
-            type = DailyMeasureItemType.BOOLEAN_CHOICE,
+            prompt = "今天做事情时，你是否感到提不起劲或没有兴趣？",
+            type = DailyMeasureItemType.SINGLE,
+            required = false,
             min = 0,
-            max = 1,
-            anchors = listOf("0=无机会", "1=有机会")
+            max = 4,
+            step = 1,
+            options = FREQUENCY_OPTIONS,
+            values = FREQUENCY_VALUES
         ),
         DailyMeasureItem(
-            id = "q3",
-            scope = "今天 · 若有机会",
-            prompt = "若有交往机会，你当时最终选择了尝试沟通还是回避？",
-            type = DailyMeasureItemType.BOOLEAN_CHOICE,
+            id = ITEM_MOOD_LOW,
+            scope = "今天",
+            prompt = "今天你是否感到心情低落、沮丧或绝望？",
+            type = DailyMeasureItemType.SINGLE,
+            required = false,
             min = 0,
-            max = 1,
-            anchors = listOf("0=尝试", "1=回避"),
-            conditionalOn = "q2 == true"
+            max = 4,
+            step = 1,
+            options = FREQUENCY_OPTIONS,
+            values = FREQUENCY_VALUES
         ),
         DailyMeasureItem(
-            id = "q4",
-            scope = "今天 · 若有机会",
-            prompt = "面对该次交往机会时，你的紧张程度是多少（0–10）？",
-            type = DailyMeasureItemType.NRS_0_10,
+            id = ITEM_PARTICIPATED,
+            scope = "今天",
+            prompt = "今天你实际参与了多少次与他人的社交互动？",
+            type = DailyMeasureItemType.INTEGER,
+            required = false,
             min = 0,
-            max = 10,
-            anchors = listOf("0=无", "10=极强"),
-            conditionalOn = "q2 == true"
+            max = null,
+            step = 1
+        ),
+        DailyMeasureItem(
+            id = ITEM_AVOIDED,
+            scope = "今天",
+            prompt = "今天有多少次你原本想要或需要与他人交流，却因为紧张、害怕或担心他人评价而放弃了交流？",
+            type = DailyMeasureItemType.INTEGER,
+            required = false,
+            min = 0,
+            max = null,
+            step = 1
         )
     )
 
-    /** Counting-rule guidance for Q2–Q4. */
+    /** Verbatim instructions from DAILY5.json. */
     const val COUNTING_GUIDANCE =
-        "只算今天截至填答时与真人面对面、电话、语音或文字沟通的交往机会。模拟练习、填问卷和浏览信息都不算。若今天没有相关交往机会，第2题选择“0=无机会”即可，第3、4题无需填写。"
+        "请回想今天截至填答时的感受，以及和他人面对面、通过电话、语音或文字交流的情况。一次连续交流只算一次。即使开始时紧张，只要最终参与了交流，就只计入参与次数。只有因焦虑完全放弃的交流才计入回避次数。模拟对话、阅读和填写问卷不计入。没有发生请填 0，记不清时可以留空。"
 
-    const val PUSH_GUIDANCE = "共4道题，约30秒"
+    const val PUSH_GUIDANCE = "共5道题，约1分钟"
+
+    /**
+     * Computes `interest_low + mood_low` (range 0..8) only when both values are present.
+     */
+    fun computeSymptomScore(interestLow: Int?, moodLow: Int?): Int? {
+        return if (interestLow != null && moodLow != null) {
+            interestLow + moodLow
+        } else {
+            null
+        }
+    }
+
+    /**
+     * Computes avoidance percentage `100 * avoided / (participated + avoided)` rounded to 2 decimals (HALF_UP).
+     * - Either missing -> (null, MISSING)
+     * - Both 0 -> (null, NO_OPPORTUNITY)
+     * - Otherwise -> (percent, COMPUTED)
+     */
+    fun computeAvoidance(participated: Int?, avoided: Int?): Pair<BigDecimal?, DailyAvoidanceReason> {
+        if (participated == null || avoided == null) {
+            return null to DailyAvoidanceReason.MISSING
+        }
+        val total = participated.toLong() + avoided.toLong()
+        if (total == 0L) {
+            return null to DailyAvoidanceReason.NO_OPPORTUNITY
+        }
+        val percent = BigDecimal(avoided)
+            .multiply(BigDecimal(100))
+            .divide(BigDecimal(total), 2, RoundingMode.HALF_UP)
+        return percent to DailyAvoidanceReason.COMPUTED
+    }
 }

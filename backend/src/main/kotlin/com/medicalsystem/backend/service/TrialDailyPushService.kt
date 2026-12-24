@@ -1,6 +1,7 @@
 package com.medicalsystem.backend.service
 
 import com.medicalsystem.backend.dto.TrialDailyLogDto
+import java.math.BigInteger
 import com.medicalsystem.backend.dto.TrialDailyLogSubmitDto
 import com.medicalsystem.backend.dto.TrialDailyMeasureDefinitionDto
 import com.medicalsystem.backend.dto.TrialDailyMeasureItemDto
@@ -70,10 +71,8 @@ class TrialDailyPushService(
         const val ERROR_MEASURE_NOT_FOUND = "DAILY_MEASURE_NOT_FOUND"
         const val ERROR_EMPTY_ANSWERS = "DAILY_LOG_EMPTY_ANSWERS"
         const val ERROR_ANSWER_OUT_OF_RANGE = "DAILY_LOG_ANSWER_OUT_OF_RANGE"
+        const val ERROR_ANSWER_INVALID_INTEGER = "DAILY_LOG_INVALID_INTEGER"
         const val ERROR_CONDITIONAL_ANSWERS_FORBIDDEN = "CONDITIONAL_ANSWERS_FORBIDDEN_WITHOUT_OPPORTUNITY"
-
-        private const val ITEM_Q1 = "q1"
-        private const val ITEM_Q4 = "q4"
 
         private const val PAYLOAD_DAY_NUMBER = "dayNumber"
         private const val PAYLOAD_MEASURE_ID = "measureId"
@@ -81,6 +80,36 @@ class TrialDailyPushService(
         private const val PAYLOAD_MEASURE_VERSION = "measureVersion"
 
         private val ITEMS_BY_ID = DailyShortMeasureContent.ITEMS.associateBy { it.id }
+
+        /** Shared DTO mapper used by both push/list and hub/session endpoints. */
+        fun toDailyLogDto(entity: DailyShortMeasureEntity): TrialDailyLogDto {
+            val (avoidancePercent, avoidanceReason) = DailyShortMeasureContent.computeAvoidance(
+                entity.participated,
+                entity.avoided
+            )
+            return TrialDailyLogDto(
+                id = entity.id!!,
+                studentId = entity.studentId,
+                trialDay = entity.trialDay,
+                logDate = entity.logDate,
+                trialArm = entity.trialArm,
+                status = entity.status,
+                measureVersion = entity.measureVersion,
+                q1MoodScore = entity.q1MoodScore,
+                q2HadOpportunity = entity.q2HadOpportunity,
+                q3Avoided = entity.q3Avoided,
+                q4TensionScore = entity.q4TensionScore,
+                answeredAt = entity.answeredAt,
+                moodNow = entity.q1MoodScore,
+                interestLow = entity.interestLow,
+                moodLow = entity.moodLow,
+                participated = entity.participated,
+                avoided = entity.avoided,
+                symptomScore = DailyShortMeasureContent.computeSymptomScore(entity.interestLow, entity.moodLow),
+                avoidancePercent = avoidancePercent,
+                avoidanceReason = avoidanceReason
+            )
+        }
     }
 
     // ---------- cohort management ----------
@@ -232,14 +261,23 @@ class TrialDailyPushService(
         logger.info("Trial short measure dispatched: student={} day={} date={}", enrollment.studentId, trialDay, logDate)
     }
 
-    // ---------- measure definition (PROTOCOL_20261207_v1) ----------
+    // ---------- measure definition (DAILY5) ----------
 
     fun getDailyMeasureDefinition(): TrialDailyMeasureDefinitionDto = TrialDailyMeasureDefinitionDto(
         measureVersion = DailyShortMeasureContent.MEASURE_VERSION,
         items = DailyShortMeasureContent.ITEMS.map {
             TrialDailyMeasureItemDto(
-                id = it.id, scope = it.scope, prompt = it.prompt, type = it.type.name,
-                min = it.min, max = it.max, anchors = it.anchors,
+                id = it.id,
+                scope = it.scope,
+                prompt = it.prompt,
+                type = it.type.name,
+                required = it.required,
+                min = it.min,
+                max = it.max,
+                step = it.step,
+                anchors = it.anchors,
+                options = it.options,
+                values = it.values,
                 conditionalOn = it.conditionalOn
             )
         },
@@ -252,20 +290,20 @@ class TrialDailyPushService(
     @Transactional(readOnly = true)
     fun getTodayMeasure(studentId: Long): TrialDailyLogDto? {
         val today = LocalDate.now(clock.withZone(pushZoneId))
-        return dailyShortMeasureRepository.findByStudentIdAndLogDate(studentId, today)?.toDto()
+        return dailyShortMeasureRepository.findByStudentIdAndLogDate(studentId, today)?.let(::toDailyLogDto)
     }
 
     @Transactional(readOnly = true)
     fun getHistory(studentId: Long): List<TrialDailyLogDto> {
-        return dailyShortMeasureRepository.findByStudentIdOrderByLogDateDesc(studentId).map { it.toDto() }
+        return dailyShortMeasureRepository.findByStudentIdOrderByLogDateDesc(studentId).map(::toDailyLogDto)
     }
 
     /**
-     * Validates and stores answers for the target date's daily short measure (4-item protocol).
-     * Requires at least q1MoodScore or q2HadOpportunity.
-     * Conditional answers (q3Avoided / q4TensionScore) are forbidden when q2HadOpportunity == false.
-     * Idempotent merge on (student_id, log_date): omitted (null) fields preserve prior answers,
-     * unless q2HadOpportunity is set to false, which clears q3Avoided and q4TensionScore.
+     * Validates and atomically replaces the target date's DAILY5 answers.
+     * - Strict integer parsing on [Any?] inputs (no float truncation, no negative counts, no string numbers).
+     * - Blank / null / omitted fields remain `null` (never coerced to 0 or midpoint 5).
+     * - Always-open upsert: auto-creates the day row if the student has an active enrollment in trialDay 1..7.
+     * - Atomic replace: clears all 5 DAILY5 fields to the incoming values and clears legacy q2/q3/q4 columns.
      */
     @Transactional
     fun submitDailyLog(
@@ -274,45 +312,81 @@ class TrialDailyPushService(
         request: TrialDailyLogSubmitDto
     ): TrialDailyLogDto {
         val effectiveLogDate = logDate ?: LocalDate.now(clock.withZone(pushZoneId))
-        if (request.q1MoodScore == null && request.q2HadOpportunity == null) {
-            throw ValidationException(ERROR_EMPTY_ANSWERS)
-        }
-        validateRange(ITEM_Q1, request.q1MoodScore)
-        validateRange(ITEM_Q4, request.q4TensionScore)
-        if (request.q2HadOpportunity == false && (request.q3Avoided != null || request.q4TensionScore != null)) {
-            throw ValidationException(ERROR_CONDITIONAL_ANSWERS_FORBIDDEN)
-        }
+
+        val moodNowRaw = request.moodNow ?: request.q1MoodScore
+        val moodNow = parseStrictOptionalInt(DailyShortMeasureContent.ITEM_MOOD_NOW, moodNowRaw)
+        val interestLow = parseStrictOptionalInt(DailyShortMeasureContent.ITEM_INTEREST_LOW, request.interestLow)
+        val moodLow = parseStrictOptionalInt(DailyShortMeasureContent.ITEM_MOOD_LOW, request.moodLow)
+        val participated = parseStrictOptionalInt(DailyShortMeasureContent.ITEM_PARTICIPATED, request.participated)
+        val avoided = parseStrictOptionalInt(DailyShortMeasureContent.ITEM_AVOIDED, request.avoided)
 
         val measure = dailyShortMeasureRepository.findByStudentIdAndLogDate(studentId, effectiveLogDate)
+            ?: createMeasureForActiveEnrollment(studentId, effectiveLogDate)
             ?: throw NotFoundException(ERROR_MEASURE_NOT_FOUND)
 
-        if (request.q2HadOpportunity == null && measure.q2HadOpportunity == false &&
-            (request.q3Avoided != null || request.q4TensionScore != null)
-        ) {
-            throw ValidationException(ERROR_CONDITIONAL_ANSWERS_FORBIDDEN)
-        }
-
-        request.q1MoodScore?.let { measure.q1MoodScore = it }
-        request.q2HadOpportunity?.let { measure.q2HadOpportunity = it }
-        if (measure.q2HadOpportunity == false) {
-            measure.q3Avoided = null
-            measure.q4TensionScore = null
-        } else {
-            request.q3Avoided?.let { measure.q3Avoided = it }
-            request.q4TensionScore?.let { measure.q4TensionScore = it }
-        }
+        measure.q1MoodScore = moodNow
+        measure.interestLow = interestLow
+        measure.moodLow = moodLow
+        measure.participated = participated
+        measure.avoided = avoided
+        measure.q2HadOpportunity = null
+        measure.q3Avoided = null
+        measure.q4TensionScore = null
         measure.measureVersion = DailyShortMeasureContent.MEASURE_VERSION
         measure.status = DailyMeasureStatus.COMPLETED
         measure.answeredAt = LocalDateTime.now(clock.withZone(pushZoneId))
-        return dailyShortMeasureRepository.save(measure).toDto()
+        return toDailyLogDto(dailyShortMeasureRepository.save(measure))
     }
 
-    private fun validateRange(itemId: String, value: Int?) {
-        if (value == null) return
+    private fun createMeasureForActiveEnrollment(studentId: Long, logDate: LocalDate): DailyShortMeasureEntity? {
+        val enrollment = trialEnrollmentRepository.findByStudentIdAndActiveTrue(studentId) ?: return null
+        val trialDay = ChronoUnit.DAYS.between(enrollment.startDate, logDate)
+        if (trialDay < FIRST_TRIAL_DAY || trialDay > LAST_TRIAL_DAY) {
+            return null
+        }
+        return DailyShortMeasureEntity(
+            measureVersion = DailyShortMeasureContent.MEASURE_VERSION,
+            studentId = enrollment.studentId,
+            enrollmentId = enrollment.id!!,
+            logDate = logDate,
+            trialDay = trialDay.toInt(),
+            trialArm = enrollment.trialArm,
+            studyCode = enrollment.studyCode
+        )
+    }
+
+    private fun parseStrictOptionalInt(itemId: String, raw: Any?): Int? {
+        if (raw == null) return null
+        val value: Int = when (raw) {
+            is Int -> raw
+            is Long -> {
+                if (raw < Int.MIN_VALUE || raw > Int.MAX_VALUE) {
+                    throw ValidationException(ERROR_ANSWER_OUT_OF_RANGE)
+                }
+                raw.toInt()
+            }
+            is Short -> raw.toInt()
+            is Byte -> raw.toInt()
+            is BigInteger -> {
+                try {
+                    raw.intValueExact()
+                } catch (_: ArithmeticException) {
+                    throw ValidationException(ERROR_ANSWER_OUT_OF_RANGE)
+                }
+            }
+            is String -> {
+                if (raw.isBlank()) return null
+                throw ValidationException(ERROR_ANSWER_INVALID_INTEGER)
+            }
+            else -> throw ValidationException(ERROR_ANSWER_INVALID_INTEGER)
+        }
         val item = ITEMS_BY_ID.getValue(itemId)
-        if (value < item.min || value > item.max) {
+        val min = item.min
+        val max = item.max
+        if ((min != null && value < min) || (max != null && value > max)) {
             throw ValidationException(ERROR_ANSWER_OUT_OF_RANGE)
         }
+        return value
     }
 
     // ---------- researcher results ----------
@@ -364,18 +438,5 @@ class TrialDailyPushService(
         trialArm = trialArm, startDate = startDate, active = active
     )
 
-    private fun DailyShortMeasureEntity.toDto() = TrialDailyLogDto(
-        id = id!!,
-        studentId = studentId,
-        trialDay = trialDay,
-        logDate = logDate,
-        trialArm = trialArm,
-        status = status,
-        measureVersion = measureVersion,
-        q1MoodScore = q1MoodScore,
-        q2HadOpportunity = q2HadOpportunity,
-        q3Avoided = q3Avoided,
-        q4TensionScore = q4TensionScore,
-        answeredAt = answeredAt
-    )
+    private fun DailyShortMeasureEntity.toDto() = toDailyLogDto(this)
 }

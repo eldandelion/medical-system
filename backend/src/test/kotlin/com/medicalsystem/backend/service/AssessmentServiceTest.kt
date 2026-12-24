@@ -545,4 +545,124 @@ class AssessmentServiceTest {
         assertTrue(response.success)
         org.mockito.kotlin.verify(transactionManager).commit(txStatus)
     }
+
+    @Test
+    fun `submitAssessment allows empty and partial submission for all-optional BASE7 and EXIT scales`() {
+        val base7Scale = AssessmentScale(
+            batteryCode = "trial_baseline_covariates",
+            title = "基线背景与协变量",
+            duration = "3 分钟",
+            orderNum = 1,
+            noPrefill = true,
+            sections = listOf(
+                AssessmentSection(
+                    code = "trial_baseline_covariates",
+                    title = "基线背景与协变量",
+                    orderNum = 1,
+                    questions = listOf(
+                        AssessmentQuestion(code = "distress", text = "distress", orderNum = 1, type = "scale", required = false, min = 0.0, max = 10.0),
+                        AssessmentQuestion(code = "impact", text = "impact", orderNum = 2, type = "scale", required = false, min = 0.0, max = 10.0),
+                        AssessmentQuestion(code = "willingness", text = "willingness", orderNum = 3, type = "scale", required = false, min = 0.0, max = 10.0),
+                        AssessmentQuestion(code = "expectancy", text = "expectancy", orderNum = 4, type = "scale", required = false, min = 0.0, max = 10.0),
+                        AssessmentQuestion(code = "preference", text = "preference", orderNum = 5, type = "single", required = false),
+                        AssessmentQuestion(code = "prior_tool", text = "prior_tool", orderNum = 6, type = "single", required = false),
+                        AssessmentQuestion(code = "current_help", text = "current_help", orderNum = 7, type = "multiple", required = false, exclusiveOptions = listOf("没有", "不愿回答"))
+                    )
+                )
+            )
+        )
+        val assignment = AssessmentAssignment(
+            id = 50L,
+            studentId = 10L,
+            assignedByUserId = 101L,
+            batteryCode = BatteryId("trial_baseline_covariates"),
+            status = AssessmentStatus.PENDING
+        )
+        `when`(assignmentRepository.findById(50L)).thenReturn(Optional.of(assignment))
+        `when`(scaleRepository.findByBatteryCode("trial_baseline_covariates")).thenReturn(Optional.of(base7Scale))
+        `when`(assignmentRepository.save(any())).thenAnswer { it.arguments[0] as AssessmentAssignment }
+
+        val emptyResponse = assessmentService.submitAssessment(50L, SubmitAssessmentRequest(answers = emptyMap<String, Any>()), studentUser)
+        assertTrue(emptyResponse.success)
+        assertEquals(0, emptyResponse.totalQuestionsAnswered)
+        assertEquals(AssessmentStatus.COMPLETED, assignment.status)
+        assertNull(assignment.answers?.get("distress"))
+        assertNull(assignment.answers?.get("current_help"))
+
+        // EXIT with 3 distinct matrix_single rows and omitted comment
+        val exitScale = AssessmentScale(
+            batteryCode = "trial_endpoint_feedback",
+            title = "第7天学习体验与同期帮助",
+            duration = "3 分钟",
+            orderNum = 2,
+            noPrefill = true,
+            sections = listOf(
+                AssessmentSection(
+                    code = "trial_endpoint_feedback",
+                    title = "第7天学习体验与同期帮助",
+                    orderNum = 1,
+                    questions = listOf(
+                        AssessmentQuestion(code = "acceptability", text = "acceptability", orderNum = 1, type = "scale", required = false, min = 0.0, max = 10.0),
+                        AssessmentQuestion(code = "other_tool", text = "other_tool", orderNum = 2, type = "single", required = false),
+                        AssessmentQuestion(
+                            code = "support_change",
+                            text = "support_change",
+                            orderNum = 3,
+                            type = "matrix_single",
+                            required = false,
+                            matrixRows = listOf(
+                                AssessmentMatrixRow("counsel", "一般心理咨询"),
+                                AssessmentMatrixRow("therapy", "心理治疗"),
+                                AssessmentMatrixRow("medicine", "相关用药")
+                            )
+                        ),
+                        AssessmentQuestion(code = "comment", text = "comment", orderNum = 4, type = "text", required = false, multiline = true)
+                    )
+                )
+            )
+        )
+        val exitAssignment = AssessmentAssignment(
+            id = 51L,
+            studentId = 10L,
+            assignedByUserId = 101L,
+            batteryCode = BatteryId("trial_endpoint_feedback"),
+            status = AssessmentStatus.PENDING
+        )
+        `when`(assignmentRepository.findById(51L)).thenReturn(Optional.of(exitAssignment))
+        `when`(scaleRepository.findByBatteryCode("trial_endpoint_feedback")).thenReturn(Optional.of(exitScale))
+
+        val matrixAnswers = mapOf(
+            "support_change" to mapOf(
+                "counsel" to "继续且未变",
+                "therapy" to "新增或改变",
+                "medicine" to "未用"
+            )
+        )
+        val exitResponse = assessmentService.submitAssessment(51L, SubmitAssessmentRequest(answers = matrixAnswers), studentUser)
+        assertTrue(exitResponse.success)
+        assertEquals(AssessmentStatus.COMPLETED, exitAssignment.status)
+        @Suppress("UNCHECKED_CAST")
+        val savedMatrix = exitAssignment.answers?.get("support_change") as Map<String, String>
+        assertEquals("继续且未变", savedMatrix["counsel"])
+        assertEquals("新增或改变", savedMatrix["therapy"])
+        assertEquals("未用", savedMatrix["medicine"])
+        assertNull(exitAssignment.answers?.get("comment"))
+    }
+
+    @Test
+    fun `submitAssessment still rejects empty answers for required scales`() {
+        val assignment = AssessmentAssignment(
+            id = 60L,
+            studentId = 10L,
+            assignedByUserId = 101L,
+            batteryCode = BatteryId("MENTAL_HEALTH_ASSESSMENT"),
+            status = AssessmentStatus.PENDING
+        )
+        `when`(assignmentRepository.findById(60L)).thenReturn(Optional.of(assignment))
+        `when`(scaleRepository.findByBatteryCode("MENTAL_HEALTH_ASSESSMENT")).thenReturn(Optional.of(sampleScale))
+
+        assertThrows<com.medicalsystem.backend.exception.ValidationException> {
+            assessmentService.submitAssessment(60L, SubmitAssessmentRequest(answers = emptyMap<String, Any>()), studentUser)
+        }
+    }
 }

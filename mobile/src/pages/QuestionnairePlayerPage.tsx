@@ -3,14 +3,14 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { intakeApi, ScaleDetail, ScaleQuestion, ScaleOption } from '../api/intakeApi';
 import { PrimaryButton, OutlinedButton, TertiaryButton } from '../components/common/Buttons';
-import { QuestionGridSheet } from '../components/assessments/QuestionGridSheet';
+import { QuestionGridSheet, isQuestionAnswered } from '../components/assessments/QuestionGridSheet';
 import { QuestionnaireIntroScaffold } from '../components/assessments/QuestionnaireIntroScaffold';
 import { DateQuestionField } from '../components/assessments/DateQuestionField';
 import { setCenteredDialogAnimation } from '../utils/dialogAnimation';
 import { useAssessmentDraft } from '../hooks/useAssessmentDraft';
 import { useSnackbar } from '../contexts/SnackbarContext';
 import { useOptionalAuth } from '../contexts/AuthContext';
-import { validateQuestionAnswer } from '../domain/validators';
+import { normalizeQuestionType, validateQuestionAnswer } from '../domain/validators';
 import type { MdDialog } from '@material/web/dialog/dialog';
 import type { MdMenu } from '@material/web/menu/menu';
 
@@ -320,12 +320,13 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
   const questions: ScaleQuestion[] = scale?.questions || [];
   const totalQuestions = questions.length;
   const currentQuestion: ScaleQuestion | undefined = questions[currentIndex];
+  const currentQuestionType = currentQuestion ? normalizeQuestionType(currentQuestion.type) : 'single_choice';
   const currentAnswer = currentQuestion ? answers[currentQuestion.id] : undefined;
   const currentCategory = currentQuestion?.sectionTitle || scale?.subtitle;
 
-  // Calculate answered & valid count
+  // Calculate actually answered count (unanswered optional items should not appear completed)
   const answeredCount = questions.filter((q) =>
-    validateQuestionAnswer(q, answers[q.id]).isValid
+    isQuestionAnswered(answers[q.id], q)
   ).length;
 
   const currentValidation = currentQuestion
@@ -395,14 +396,45 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
 
     if (existingIdx >= 0) {
       currentList.splice(existingIdx, 1);
-    } else {
-      if (opt.hasTextInput) {
-        currentList.push({ value: opt.value, text: '' });
-      } else {
-        currentList.push(opt.value);
-      }
+      recordAnswer(currentQuestion.id, currentList);
+      return;
     }
-    recordAnswer(currentQuestion.id, currentList);
+
+    const exclusiveSet = new Set((currentQuestion.exclusiveOptions || []).map(String));
+    const isOptExclusive = exclusiveSet.has(String(opt.value));
+    const nextItem = opt.hasTextInput ? { value: opt.value, text: '' } : opt.value;
+
+    if (isOptExclusive) {
+      recordAnswer(currentQuestion.id, [nextItem]);
+    } else {
+      const filtered = currentList.filter((item) => {
+        const val = item && typeof item === 'object' ? item.value : item;
+        return !exclusiveSet.has(String(val));
+      });
+      recordAnswer(currentQuestion.id, [...filtered, nextItem]);
+    }
+  };
+
+  const handleClearCurrentAnswer = () => {
+    if (!currentQuestion) return;
+    if (autoAdvanceTimerRef.current) {
+      clearTimeout(autoAdvanceTimerRef.current);
+    }
+    recordAnswer(currentQuestion.id, undefined);
+  };
+
+  const handleMatrixRowSelect = (rowKey: string, optionValue: string) => {
+    if (!currentQuestion) return;
+    const currentMap: Record<string, string> =
+      currentAnswer && typeof currentAnswer === 'object' && !Array.isArray(currentAnswer)
+        ? { ...currentAnswer }
+        : {};
+    if (currentMap[rowKey] === optionValue && currentQuestion.required === false) {
+      delete currentMap[rowKey];
+    } else {
+      currentMap[rowKey] = optionValue;
+    }
+    recordAnswer(currentQuestion.id, Object.keys(currentMap).length > 0 ? currentMap : undefined);
   };
 
   const handleMultiOptionTextInput = (opt: ScaleOption, text: string) => {
@@ -501,10 +533,16 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
 
     setSubmitting(true);
     try {
+      const sanitizedAnswers: Record<string, any> = {};
+      for (const [k, v] of Object.entries(answers)) {
+        if (v !== undefined) {
+          sanitizedAnswers[k] = v;
+        }
+      }
       if (trialTimepoint) {
-        await intakeApi.submitTrialAssessment(trialTimepoint, scaleCode, answers);
+        await intakeApi.submitTrialAssessment(trialTimepoint, scaleCode, sanitizedAnswers);
       } else {
-        await intakeApi.submitScale(scaleCode, answers);
+        await intakeApi.submitScale(scaleCode, sanitizedAnswers);
       }
       // Clear draft on successful submission
       clearDraft();
@@ -832,10 +870,15 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
                   <h3 className="text-lg sm:text-xl font-semibold text-[var(--md-sys-color-on-surface)] leading-relaxed">
                     {currentQuestion.text}
                   </h3>
+                  {currentQuestion.required === false && (
+                    <span className="inline-block mt-2 px-2.5 py-0.5 rounded-full text-xs font-medium bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]">
+                      选填，可跳过
+                    </span>
+                  )}
                 </div>
 
                 {/* Option / Input list */}
-                {currentQuestion.type === 'single_choice' && (
+                {currentQuestionType === 'single_choice' && (
                   <div className="flex flex-col gap-[2px]">
                     {currentQuestion.options.map((opt, optIndex) => {
                       const selectedVal =
@@ -902,10 +945,23 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
                         </div>
                       );
                     })}
+                    {currentQuestion.required === false &&
+                      currentAnswer !== undefined &&
+                      currentAnswer !== null &&
+                      currentAnswer !== '' && (
+                        <div className="pt-3 flex justify-end">
+                          <TertiaryButton
+                            label="清除选择"
+                            icon="close"
+                            className="h-9 px-3 text-xs"
+                            onClick={handleClearCurrentAnswer}
+                          />
+                        </div>
+                      )}
                   </div>
                 )}
 
-                {currentQuestion.type === 'multiple_choice' && (
+                {currentQuestionType === 'multiple_choice' && (
                   <div className="flex flex-col gap-[2px]">
                     <div className="mb-2 px-1 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] flex items-center gap-1.5">
                       <md-icon style={{ fontSize: '16px', width: '16px', height: '16px' } as any}>check_box</md-icon>
@@ -968,72 +1024,155 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
                   </div>
                 )}
 
-                {currentQuestion.type === 'slider' && (
-                  <div className="space-y-6 pt-2">
-                    {/* Score display card */}
-                    <div className="flex flex-col items-center justify-center p-6 bg-[var(--md-sys-color-surface-container-low)] rounded-3xl">
-                      <div className="flex items-baseline gap-1.5 my-1">
-                        <span className="text-5xl font-extrabold text-[var(--md-sys-color-tertiary)] font-mono">
-                          {typeof currentAnswer === 'number' ? currentAnswer : (currentQuestion.min ?? 0)}
-                        </span>
-                        <span className="text-base font-semibold text-[var(--md-sys-color-on-surface-variant)]">
-                          / {currentQuestion.max ?? 10} 分
-                        </span>
-                      </div>
-                      <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] mt-1">
-                        当前选择分值
-                      </span>
-                    </div>
+                {currentQuestionType === 'slider' && (() => {
+                  const hasSliderValue = typeof currentAnswer === 'number' && !Number.isNaN(currentAnswer);
+                  const isNoPrefill = Boolean(scale.noPrefill || currentQuestion.required === false);
+                  const displayValue = hasSliderValue
+                    ? String(currentAnswer)
+                    : isNoPrefill
+                    ? '未选择'
+                    : String(currentQuestion.min ?? 0);
 
-                    {/* Seek bar control */}
-                    <div className="px-2 py-2 bg-transparent flex flex-col gap-3">
-                      <md-slider
-                        min={currentQuestion.min ?? 0}
-                        max={currentQuestion.max ?? 10}
-                        step={currentQuestion.step ?? 1}
-                        value={typeof currentAnswer === 'number' ? currentAnswer : (currentQuestion.min ?? 0)}
-                        labeled
-                        ticks
-                        className="w-full"
-                        style={{
-                          width: '100%',
-                          '--md-sys-color-primary': 'var(--md-sys-color-tertiary)',
-                          '--md-sys-color-on-primary': 'var(--md-sys-color-on-tertiary)',
-                          '--md-slider-active-track-color': 'var(--md-sys-color-tertiary)',
-                          '--md-slider-handle-color': 'var(--md-sys-color-tertiary)',
-                          '--md-slider-focus-handle-color': 'var(--md-sys-color-tertiary)',
-                          '--md-slider-hover-handle-color': 'var(--md-sys-color-tertiary)',
-                          '--md-slider-pressed-handle-color': 'var(--md-sys-color-tertiary)',
-                          '--md-slider-hover-state-layer-color': 'var(--md-sys-color-tertiary)',
-                          '--md-slider-pressed-state-layer-color': 'var(--md-sys-color-tertiary)',
-                          '--md-slider-label-container-color': 'var(--md-sys-color-tertiary)',
-                          '--md-slider-label-text-color': 'var(--md-sys-color-on-tertiary)',
-                          '--md-slider-with-tick-marks-active-container-color': 'var(--md-sys-color-on-tertiary)',
-                        } as React.CSSProperties}
-                        onInput={(e: any) => {
-                          const val = Number(e.target.value);
-                          if (!isNaN(val)) {
-                            handleSliderChange(val);
-                          }
-                        }}
-                        onChange={(e: any) => {
-                          const val = Number(e.target.value);
-                          if (!isNaN(val)) {
-                            handleSliderChange(val);
-                          }
-                        }}
-                      ></md-slider>
+                  return (
+                    <div className="space-y-6 pt-2">
+                      {/* Score display card */}
+                      <div className="flex flex-col items-center justify-center p-6 bg-[var(--md-sys-color-surface-container-low)] rounded-3xl">
+                        <div className="flex items-baseline gap-1.5 my-1">
+                          <span
+                            className={`font-extrabold ${
+                              hasSliderValue || !isNoPrefill
+                                ? 'text-5xl text-[var(--md-sys-color-tertiary)] font-mono'
+                                : 'text-2xl text-[var(--md-sys-color-on-surface-variant)]'
+                            }`}
+                          >
+                            {displayValue}
+                          </span>
+                          {(hasSliderValue || !isNoPrefill) && (
+                            <span className="text-base font-semibold text-[var(--md-sys-color-on-surface-variant)]">
+                              / {currentQuestion.max ?? 10} 分
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] mt-1">
+                          {hasSliderValue || !isNoPrefill ? '当前选择分值' : '拖动滑块以选择分值'}
+                        </span>
+                        {isNoPrefill && hasSliderValue && (
+                          <div className="mt-3">
+                            <TertiaryButton
+                              label="清除"
+                              icon="close"
+                              className="h-9 px-3 text-xs"
+                              onClick={handleClearCurrentAnswer}
+                            />
+                          </div>
+                        )}
+                      </div>
 
-                      {/* Boundary labels */}
-                      <div className="flex justify-between items-center px-1 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
-                        <span className="max-w-[45%] truncate">{currentQuestion.minLabel || `${currentQuestion.min ?? 0} 分`}</span>
-                        <span className="max-w-[45%] truncate text-right">{currentQuestion.maxLabel || `${currentQuestion.max ?? 10} 分`}</span>
+                      {/* Seek bar control */}
+                      <div className="px-2 py-2 bg-transparent flex flex-col gap-3">
+                        <md-slider
+                          min={currentQuestion.min ?? 0}
+                          max={currentQuestion.max ?? 10}
+                          step={currentQuestion.step ?? 1}
+                          value={hasSliderValue ? currentAnswer : (currentQuestion.min ?? 0)}
+                          labeled
+                          ticks
+                          className={`w-full ${!hasSliderValue && isNoPrefill ? 'opacity-65' : ''}`}
+                          style={{
+                            width: '100%',
+                            '--md-sys-color-primary': 'var(--md-sys-color-tertiary)',
+                            '--md-sys-color-on-primary': 'var(--md-sys-color-on-tertiary)',
+                            '--md-slider-active-track-color': 'var(--md-sys-color-tertiary)',
+                            '--md-slider-handle-color': 'var(--md-sys-color-tertiary)',
+                            '--md-slider-focus-handle-color': 'var(--md-sys-color-tertiary)',
+                            '--md-slider-hover-handle-color': 'var(--md-sys-color-tertiary)',
+                            '--md-slider-pressed-handle-color': 'var(--md-sys-color-tertiary)',
+                            '--md-slider-hover-state-layer-color': 'var(--md-sys-color-tertiary)',
+                            '--md-slider-pressed-state-layer-color': 'var(--md-sys-color-tertiary)',
+                            '--md-slider-label-container-color': 'var(--md-sys-color-tertiary)',
+                            '--md-slider-label-text-color': 'var(--md-sys-color-on-tertiary)',
+                            '--md-slider-with-tick-marks-active-container-color': 'var(--md-sys-color-on-tertiary)',
+                          } as React.CSSProperties}
+                          onInput={(e: any) => {
+                            const val = Number(e.target.value);
+                            if (!isNaN(val)) {
+                              handleSliderChange(val);
+                            }
+                          }}
+                          onChange={(e: any) => {
+                            const val = Number(e.target.value);
+                            if (!isNaN(val)) {
+                              handleSliderChange(val);
+                            }
+                          }}
+                        ></md-slider>
+
+                        {/* Boundary labels */}
+                        <div className="flex justify-between items-center px-1 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                          <span className="max-w-[45%] truncate">{currentQuestion.minLabel || `${currentQuestion.min ?? 0} 分`}</span>
+                          <span className="max-w-[45%] truncate text-right">{currentQuestion.maxLabel || `${currentQuestion.max ?? 10} 分`}</span>
+                        </div>
                       </div>
                     </div>
+                  );
+                })()}
+
+                {currentQuestionType === 'matrix_single' && (
+                  <div className="flex flex-col gap-3">
+                    {(currentQuestion.matrixRows || []).map((row) => {
+                      const selectedMap: Record<string, string> =
+                        currentAnswer && typeof currentAnswer === 'object' && !Array.isArray(currentAnswer)
+                          ? currentAnswer
+                          : {};
+                      const rowValue = selectedMap[row.key];
+                      return (
+                        <div
+                          key={row.key}
+                          data-testid={`matrix-row-${row.key}`}
+                          className="rounded-2xl bg-[var(--md-sys-color-surface-container-low)] p-4 flex flex-col gap-3"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
+                              {row.label}
+                            </span>
+                            {rowValue && currentQuestion.required === false && (
+                              <button
+                                type="button"
+                                onClick={() => handleMatrixRowSelect(row.key, rowValue)}
+                                className="text-xs text-[var(--md-sys-color-primary)] font-medium px-2 py-0.5 rounded-full hover:bg-[var(--md-sys-color-surface-container)] cursor-pointer"
+                              >
+                                清除
+                              </button>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {currentQuestion.options.map((opt) => {
+                              const isSelected = String(rowValue ?? '') === String(opt.value);
+                              return (
+                                <button
+                                  key={String(opt.value)}
+                                  type="button"
+                                  data-option={String(opt.value)}
+                                  aria-pressed={isSelected}
+                                  onClick={() => handleMatrixRowSelect(row.key, String(opt.value))}
+                                  className={`px-3.5 py-2 rounded-full text-sm font-medium transition-all cursor-pointer select-none border ${
+                                    isSelected
+                                      ? 'bg-[var(--md-sys-color-secondary-container)] border-[var(--md-sys-color-secondary)] text-[var(--md-sys-color-on-secondary-container)] font-semibold'
+                                      : 'bg-[var(--md-sys-color-surface)] border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container)]'
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
 
-                {currentQuestion.type === 'number' && (() => {
+                {currentQuestionType === 'number' && (() => {
                   const zeroOptionLabel = currentQuestion.zeroOptionLabel || (currentQuestion.id === 'G17a' ? '从未喝过酒' : undefined);
                   const isZeroSelected = Boolean(zeroOptionLabel && (currentAnswer === 0 || currentAnswer === '0'));
 
@@ -1128,7 +1267,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
                 })()}
 
                 {/* Date Question (Option B: Month dropdown, Day input, Year input) */}
-                {currentQuestion.type === 'date' && (
+                {currentQuestionType === 'date' && (
                   <DateQuestionField
                     question={currentQuestion}
                     value={typeof currentAnswer === 'string' ? currentAnswer : ''}
@@ -1145,30 +1284,47 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
                 )}
 
                 {/* Text Question (Fallback for text and any other types) */}
-                {currentQuestion.type !== 'single_choice' &&
-                  currentQuestion.type !== 'multiple_choice' &&
-                  currentQuestion.type !== 'slider' &&
-                  currentQuestion.type !== 'number' &&
-                  currentQuestion.type !== 'date' && (
+                {currentQuestionType !== 'single_choice' &&
+                  currentQuestionType !== 'multiple_choice' &&
+                  currentQuestionType !== 'slider' &&
+                  currentQuestionType !== 'number' &&
+                  currentQuestionType !== 'date' &&
+                  currentQuestionType !== 'matrix_single' && (
                     <div className="space-y-4 pt-2">
-                      <md-outlined-text-field
-                        type="text"
-                        label="填写回答"
-                        value={currentAnswer || ''}
-                        placeholder={currentQuestion.placeholder || '请输入...'}
-                        className="w-full"
-                        error={Boolean(currentAnswer !== undefined && currentAnswer !== '' && !isCurrentValid)}
-                        error-text={currentValidation.error}
-                        supporting-text="输入完成后点击下方“下一题”即可继续作答"
-                        onInput={(e: any) => handleTextInput(e.target.value)}
-                        onKeyDown={(e: any) => {
-                          if (e.key === 'Enter' && isCurrentAnswered) {
-                            handleNext();
-                          }
-                        }}
-                      >
-                        <md-icon slot="leading-icon">{getFieldLeadingIcon(currentQuestion)}</md-icon>
-                      </md-outlined-text-field>
+                      {currentQuestion.multiline ? (
+                        <md-outlined-text-field
+                          type="textarea"
+                          rows={5}
+                          maxlength={2000}
+                          label={currentQuestion.required === false ? '填写回答（选填）' : '填写回答'}
+                          value={typeof currentAnswer === 'string' ? currentAnswer : ''}
+                          placeholder={currentQuestion.placeholder || '请输入（选填，最多 2000 字）...'}
+                          className="w-full"
+                          error={Boolean(currentAnswer !== undefined && currentAnswer !== '' && !isCurrentValid)}
+                          error-text={currentValidation.error}
+                          supporting-text={`${typeof currentAnswer === 'string' ? currentAnswer.length : 0} / 2000 字`}
+                          onInput={(e: any) => handleTextInput(e.target.value)}
+                        ></md-outlined-text-field>
+                      ) : (
+                        <md-outlined-text-field
+                          type="text"
+                          label="填写回答"
+                          value={currentAnswer || ''}
+                          placeholder={currentQuestion.placeholder || '请输入...'}
+                          className="w-full"
+                          error={Boolean(currentAnswer !== undefined && currentAnswer !== '' && !isCurrentValid)}
+                          error-text={currentValidation.error}
+                          supporting-text="输入完成后点击下方“下一题”即可继续作答"
+                          onInput={(e: any) => handleTextInput(e.target.value)}
+                          onKeyDown={(e: any) => {
+                            if (e.key === 'Enter' && isCurrentAnswered) {
+                              handleNext();
+                            }
+                          }}
+                        >
+                          <md-icon slot="leading-icon">{getFieldLeadingIcon(currentQuestion)}</md-icon>
+                        </md-outlined-text-field>
+                      )}
                     </div>
                   )}
               </motion.div>

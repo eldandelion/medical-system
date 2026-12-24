@@ -1,6 +1,10 @@
 package com.medicalsystem.backend.service
 
 import com.medicalsystem.backend.entity.AssessmentAssignmentEntity
+import com.medicalsystem.backend.entity.BehavioralBlindRatingEntity
+import com.medicalsystem.backend.entity.BehavioralTaskEntity
+import com.medicalsystem.backend.entity.BehavioralTaskTimepoint
+import com.medicalsystem.backend.entity.DailyShortMeasureEntity
 import com.medicalsystem.backend.entity.PracticeLogSource
 import com.medicalsystem.backend.entity.PracticeSessionLogEntity
 import com.medicalsystem.backend.entity.StudentEntity
@@ -12,6 +16,8 @@ import com.medicalsystem.backend.entity.TrialSessionReportEntity
 import com.medicalsystem.backend.entity.TrialSessionState
 import com.medicalsystem.backend.entity.UserEntity
 import com.medicalsystem.backend.model.AssessmentStatus
+import com.medicalsystem.backend.model.DailyAvoidanceReason
+import com.medicalsystem.backend.model.DailyMeasureStatus
 import com.medicalsystem.backend.model.TrialArm
 import com.medicalsystem.backend.repository.AssessmentAssignmentJpaRepository
 import com.medicalsystem.backend.repository.BehavioralBlindRatingJpaRepository
@@ -29,9 +35,11 @@ import com.medicalsystem.backend.repository.TrialHelpRequestJpaRepository
 import com.medicalsystem.backend.repository.TrialPracticeSessionJpaRepository
 import com.medicalsystem.backend.repository.TrialSessionReportJpaRepository
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import java.math.BigDecimal
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -138,6 +146,31 @@ class TrialExportServiceTest {
         val student = mock<StudentEntity>()
         whenever(student.id).thenReturn(id)
         return student
+    }
+
+    private fun parseCsvLine(line: String): List<String> {
+        val result = mutableListOf<String>()
+        val current = StringBuilder()
+        var inQuotes = false
+        var i = 0
+        while (i < line.length) {
+            val ch = line[i]
+            when {
+                inQuotes && ch == '"' && i + 1 < line.length && line[i + 1] == '"' -> {
+                    current.append('"')
+                    i++
+                }
+                ch == '"' -> inQuotes = !inQuotes
+                ch == ',' && !inQuotes -> {
+                    result.add(current.toString())
+                    current.setLength(0)
+                }
+                else -> current.append(ch)
+            }
+            i++
+        }
+        result.add(current.toString())
+        return result
     }
 
     private fun assignment(
@@ -442,5 +475,518 @@ class TrialExportServiceTest {
         assertEquals("2", mistCols[headerIdx.getValue("totalReportCount")])
         assertEquals("2", mistCols[headerIdx.getValue("totalRepracticeCount")])
         assertEquals("", mistCols[headerIdx.getValue("readingSessionsCompleted")])
+    }
+
+    @Test
+    fun `exportJson and exportCsv include BASE7 flat columns and base7NeedsTherapyReview flag`() {
+        val therapyStudent = stubStudent(30L)
+        val noTherapyStudent = stubStudent(31L)
+
+        whenever(candidateRepository.findAll()).thenReturn(
+            listOf(
+                TrialCandidateEntity(
+                    studentId = 30L,
+                    status = TrialCandidateStatus.ACTIVE,
+                    consentAccepted = true,
+                    studyCode = "SUB-B7-01",
+                    aliasDisplay = "B01"
+                ),
+                TrialCandidateEntity(
+                    studentId = 31L,
+                    status = TrialCandidateStatus.ACTIVE,
+                    consentAccepted = true,
+                    studyCode = "SUB-B7-02",
+                    aliasDisplay = "B02"
+                )
+            )
+        )
+        whenever(trialEnrollmentRepository.findAll()).thenReturn(emptyList())
+        whenever(practiceLogRepository.findAll()).thenReturn(emptyList())
+        whenever(practiceSessionRepository.findAll()).thenReturn(emptyList())
+        whenever(sessionReportRepository.findAll()).thenReturn(emptyList())
+
+        val base7WithTherapy = """{"distress":8,"impact":7,"willingness":9,"expectancy":6,"preference":"互动对话","prior_tool":"用过","current_help":["一般心理咨询","心理治疗"]}"""
+        val base7NoTherapy = """{"distress":5,"impact":4,"willingness":7,"expectancy":5,"preference":"阅读材料","prior_tool":"没有","current_help":["没有"]}"""
+
+        whenever(assignmentJpaRepository.findByStatusAndBatteryCodeIn(eq(AssessmentStatus.COMPLETED), any()))
+            .thenReturn(
+                listOf(
+                    assignment(therapyStudent, "trial_baseline_covariates", "BASELINE", base7WithTherapy),
+                    assignment(noTherapyStudent, "trial_baseline_covariates", "BASELINE", base7NoTherapy)
+                )
+            )
+
+        val payload = service.exportJson()
+        val rowsByCode = payload.rows.associateBy { it.studyCode }
+
+        val row1 = rowsByCode.getValue("SUB-B7-01")
+        assertEquals(8, row1.base7Distress)
+        assertEquals(7, row1.base7Impact)
+        assertEquals(9, row1.base7Willingness)
+        assertEquals(6, row1.base7Expectancy)
+        assertEquals("互动对话", row1.base7Preference)
+        assertEquals("用过", row1.base7PriorTool)
+        assertEquals("一般心理咨询;心理治疗", row1.base7CurrentHelp)
+        assertTrue(row1.base7NeedsTherapyReview)
+
+        val row2 = rowsByCode.getValue("SUB-B7-02")
+        assertEquals(5, row2.base7Distress)
+        assertEquals(4, row2.base7Impact)
+        assertEquals(7, row2.base7Willingness)
+        assertEquals(5, row2.base7Expectancy)
+        assertEquals("阅读材料", row2.base7Preference)
+        assertEquals("没有", row2.base7PriorTool)
+        assertEquals("没有", row2.base7CurrentHelp)
+        assertFalse(row2.base7NeedsTherapyReview)
+
+        val csv = service.exportCsv().removePrefix("\uFEFF")
+        val lines = csv.trim().split("\r\n")
+        val headers = parseCsvLine(lines[0])
+        val headerIdx = headers.withIndex().associate { (i, h) -> h to i }
+        assertTrue(headerIdx.containsKey("base7Distress"))
+        assertTrue(headerIdx.containsKey("base7NeedsTherapyReview"))
+        val cols1 = parseCsvLine(lines[1])
+        assertEquals("8", cols1[headerIdx.getValue("base7Distress")])
+        assertEquals("true", cols1[headerIdx.getValue("base7NeedsTherapyReview")])
+        val cols2 = parseCsvLine(lines[2])
+        assertEquals("false", cols2[headerIdx.getValue("base7NeedsTherapyReview")])
+    }
+
+    @Test
+    fun `exportJson and exportCsv export EXIT columns with nested and flat support_change and neutralize CSV formulas`() {
+        val nestedStudent = stubStudent(40L)
+        val flatStudent = stubStudent(41L)
+
+        whenever(candidateRepository.findAll()).thenReturn(
+            listOf(
+                TrialCandidateEntity(
+                    studentId = 40L,
+                    status = TrialCandidateStatus.COMPLETED,
+                    consentAccepted = true,
+                    studyCode = "SUB-EX-01",
+                    aliasDisplay = "E01"
+                ),
+                TrialCandidateEntity(
+                    studentId = 41L,
+                    status = TrialCandidateStatus.COMPLETED,
+                    consentAccepted = true,
+                    studyCode = "SUB-EX-02",
+                    aliasDisplay = "E02"
+                )
+            )
+        )
+        whenever(trialEnrollmentRepository.findAll()).thenReturn(emptyList())
+        whenever(practiceLogRepository.findAll()).thenReturn(emptyList())
+        whenever(practiceSessionRepository.findAll()).thenReturn(emptyList())
+        whenever(sessionReportRepository.findAll()).thenReturn(emptyList())
+
+        val exitNestedJson = """{"acceptability":9,"other_tool":"否","support_change":{"counsel":"继续且未变","therapy":"新增或改变","medicine":"未用"},"comment":"=SUM(A1)"}"""
+        val exitFlatJson = """{"acceptability":6,"other_tool":"是","support_change_counsel":"未用","support_change_therapy":"停止","support_change_medicine":"不愿回答","comment":"+cmd|' /C calc'!A0"}"""
+
+        whenever(assignmentJpaRepository.findByStatusAndBatteryCodeIn(eq(AssessmentStatus.COMPLETED), any()))
+            .thenReturn(
+                listOf(
+                    assignment(nestedStudent, "trial_endpoint_feedback", "ENDPOINT", exitNestedJson),
+                    assignment(flatStudent, "trial_endpoint_feedback", "ENDPOINT", exitFlatJson)
+                )
+            )
+
+        val payload = service.exportJson()
+        val rowsByCode = payload.rows.associateBy { it.studyCode }
+
+        val row1 = rowsByCode.getValue("SUB-EX-01")
+        assertEquals(9, row1.exitAcceptability)
+        assertEquals("否", row1.exitOtherTool)
+        assertEquals("继续且未变", row1.exitSupportChangeCounsel)
+        assertEquals("新增或改变", row1.exitSupportChangeTherapy)
+        assertEquals("未用", row1.exitSupportChangeMedicine)
+        assertEquals("=SUM(A1)", row1.exitComment)
+
+        val row2 = rowsByCode.getValue("SUB-EX-02")
+        assertEquals(6, row2.exitAcceptability)
+        assertEquals("是", row2.exitOtherTool)
+        assertEquals("未用", row2.exitSupportChangeCounsel)
+        assertEquals("停止", row2.exitSupportChangeTherapy)
+        assertEquals("不愿回答", row2.exitSupportChangeMedicine)
+        assertEquals("+cmd|' /C calc'!A0", row2.exitComment)
+
+        val csv = service.exportCsv().removePrefix("\uFEFF")
+        val lines = csv.trim().split("\r\n")
+        val headers = parseCsvLine(lines[0])
+        val headerIdx = headers.withIndex().associate { (i, h) -> h to i }
+
+        val cols1 = parseCsvLine(lines[1])
+        assertEquals("继续且未变", cols1[headerIdx.getValue("exitSupportChangeCounsel")])
+        assertEquals("新增或改变", cols1[headerIdx.getValue("exitSupportChangeTherapy")])
+        assertEquals("未用", cols1[headerIdx.getValue("exitSupportChangeMedicine")])
+        assertEquals("'=SUM(A1)", cols1[headerIdx.getValue("exitComment")])
+
+        val cols2 = parseCsvLine(lines[2])
+        assertEquals("未用", cols2[headerIdx.getValue("exitSupportChangeCounsel")])
+        assertEquals("停止", cols2[headerIdx.getValue("exitSupportChangeTherapy")])
+        assertEquals("不愿回答", cols2[headerIdx.getValue("exitSupportChangeMedicine")])
+        assertEquals("'+cmd|' /C calc'!A0", cols2[headerIdx.getValue("exitComment")])
+    }
+
+    @Test
+    fun `exportJson and exportCsv export DAILY5 avoidance NA for NO_OPPORTUNITY, blank for MISSING, and numeric for COMPUTED`() {
+        whenever(candidateRepository.findAll()).thenReturn(
+            listOf(
+                TrialCandidateEntity(
+                    studentId = 50L,
+                    status = TrialCandidateStatus.ACTIVE,
+                    consentAccepted = true,
+                    studyCode = "SUB-D5-01",
+                    aliasDisplay = "D01"
+                )
+            )
+        )
+        whenever(trialEnrollmentRepository.findAll()).thenReturn(
+            listOf(
+                TrialEnrollmentEntity(
+                    id = 500L,
+                    studentId = 50L,
+                    studyCode = "SUB-D5-01",
+                    trialArm = TrialArm.MIST,
+                    startDate = LocalDate.of(2026, 12, 1)
+                )
+            )
+        )
+        whenever(assignmentJpaRepository.findByStatusAndBatteryCodeIn(eq(AssessmentStatus.COMPLETED), any()))
+            .thenReturn(emptyList())
+        whenever(practiceLogRepository.findAll()).thenReturn(emptyList())
+        whenever(practiceSessionRepository.findAll()).thenReturn(emptyList())
+        whenever(sessionReportRepository.findAll()).thenReturn(emptyList())
+
+        whenever(dailyShortMeasureRepository.findAll()).thenReturn(
+            listOf(
+                DailyShortMeasureEntity(
+                    studentId = 50L,
+                    enrollmentId = 500L,
+                    logDate = LocalDate.of(2026, 12, 1),
+                    trialDay = 1,
+                    trialArm = TrialArm.MIST,
+                    studyCode = "SUB-D5-01",
+                    status = DailyMeasureStatus.COMPLETED,
+                    measureVersion = "DAILY5",
+                    q1MoodScore = 7,
+                    interestLow = 2,
+                    moodLow = 1,
+                    participated = 2,
+                    avoided = 1
+                ),
+                DailyShortMeasureEntity(
+                    studentId = 50L,
+                    enrollmentId = 500L,
+                    logDate = LocalDate.of(2026, 12, 2),
+                    trialDay = 2,
+                    trialArm = TrialArm.MIST,
+                    studyCode = "SUB-D5-01",
+                    status = DailyMeasureStatus.COMPLETED,
+                    measureVersion = "DAILY5",
+                    q1MoodScore = 6,
+                    interestLow = 1,
+                    moodLow = 1,
+                    participated = 0,
+                    avoided = 0
+                ),
+                DailyShortMeasureEntity(
+                    studentId = 50L,
+                    enrollmentId = 500L,
+                    logDate = LocalDate.of(2026, 12, 3),
+                    trialDay = 3,
+                    trialArm = TrialArm.MIST,
+                    studyCode = "SUB-D5-01",
+                    status = DailyMeasureStatus.ASSIGNED,
+                    measureVersion = "DAILY5",
+                    q1MoodScore = null,
+                    interestLow = null,
+                    moodLow = null,
+                    participated = null,
+                    avoided = null
+                )
+            )
+        )
+
+        val payload = service.exportJson()
+        val row = payload.rows.single()
+        val day1 = row.dailyMeasures.getValue("day1")
+        assertEquals("DAILY5", day1.measureVersion)
+        assertEquals(7, day1.moodNow)
+        assertEquals(2, day1.interestLow)
+        assertEquals(1, day1.moodLow)
+        assertEquals(2, day1.participated)
+        assertEquals(1, day1.avoided)
+        assertEquals(3, day1.symptomScore)
+        assertEquals(BigDecimal("33.33"), day1.avoidancePercent)
+        assertEquals(DailyAvoidanceReason.COMPUTED, day1.avoidanceReason)
+
+        val day2 = row.dailyMeasures.getValue("day2")
+        assertNull(day2.avoidancePercent)
+        assertEquals(DailyAvoidanceReason.NO_OPPORTUNITY, day2.avoidanceReason)
+
+        val day3 = row.dailyMeasures.getValue("day3")
+        assertNull(day3.avoidancePercent)
+        assertEquals(DailyAvoidanceReason.MISSING, day3.avoidanceReason)
+
+        val csv = service.exportCsv().removePrefix("\uFEFF")
+        val lines = csv.trim().split("\r\n")
+        val headers = parseCsvLine(lines[0])
+        val headerIdx = headers.withIndex().associate { (i, h) -> h to i }
+        val cols = parseCsvLine(lines[1])
+
+        assertEquals("33.33", cols[headerIdx.getValue("day1_avoidance_percent")])
+        assertEquals("COMPUTED", cols[headerIdx.getValue("day1_avoidance_reason")])
+        assertEquals("3", cols[headerIdx.getValue("day1_symptom_score")])
+        assertEquals("N/A", cols[headerIdx.getValue("day2_avoidance_percent")])
+        assertEquals("NO_OPPORTUNITY", cols[headerIdx.getValue("day2_avoidance_reason")])
+        assertEquals("", cols[headerIdx.getValue("day3_avoidance_percent")])
+        assertEquals("MISSING", cols[headerIdx.getValue("day3_avoidance_reason")])
+    }
+
+    @Test
+    fun `exportJson and exportCsv keep same-day POST_SESSION mood 3 separate from DAILY5 mood 7`() {
+        val student = stubStudent(60L)
+
+        whenever(candidateRepository.findAll()).thenReturn(
+            listOf(
+                TrialCandidateEntity(
+                    studentId = 60L,
+                    status = TrialCandidateStatus.ACTIVE,
+                    consentAccepted = true,
+                    studyCode = "SUB-ISO-01",
+                    aliasDisplay = "I01"
+                )
+            )
+        )
+        whenever(trialEnrollmentRepository.findAll()).thenReturn(
+            listOf(
+                TrialEnrollmentEntity(
+                    id = 600L,
+                    studentId = 60L,
+                    studyCode = "SUB-ISO-01",
+                    trialArm = TrialArm.MIST,
+                    startDate = LocalDate.of(2026, 12, 1)
+                )
+            )
+        )
+        whenever(practiceLogRepository.findAll()).thenReturn(emptyList())
+        whenever(practiceSessionRepository.findAll()).thenReturn(emptyList())
+        whenever(sessionReportRepository.findAll()).thenReturn(emptyList())
+
+        whenever(dailyShortMeasureRepository.findAll()).thenReturn(
+            listOf(
+                DailyShortMeasureEntity(
+                    studentId = 60L,
+                    enrollmentId = 600L,
+                    logDate = LocalDate.of(2026, 12, 2),
+                    trialDay = 2,
+                    trialArm = TrialArm.MIST,
+                    studyCode = "SUB-ISO-01",
+                    status = DailyMeasureStatus.COMPLETED,
+                    measureVersion = "DAILY5",
+                    q1MoodScore = 7,
+                    interestLow = 1,
+                    moodLow = 1,
+                    participated = 1,
+                    avoided = 0
+                )
+            )
+        )
+        whenever(assignmentJpaRepository.findByStatusAndBatteryCodeIn(eq(AssessmentStatus.COMPLETED), any()))
+            .thenReturn(
+                listOf(
+                    assignment(
+                        student,
+                        "post_session",
+                        "DAY_2",
+                        """{"mood_now":3,"burden":6,"difficulty":["紧张或受挫"]}"""
+                    )
+                )
+            )
+
+        val payload = service.exportJson()
+        val row = payload.rows.single()
+        assertEquals(7, row.dailyMeasures.getValue("day2").moodNow)
+        assertEquals(1, row.postSessionCount)
+        assertEquals(1, row.postSessionRecords.size)
+        val ps = row.postSessionRecords.single()
+        assertEquals("DAY_2", ps.timepoint)
+        assertEquals(3, ps.moodNow)
+        assertEquals(6, ps.burden)
+        assertEquals("紧张或受挫", ps.difficulty)
+
+        val csv = service.exportCsv().removePrefix("\uFEFF")
+        val lines = csv.trim().split("\r\n")
+        val headers = parseCsvLine(lines[0])
+        val headerIdx = headers.withIndex().associate { (i, h) -> h to i }
+        val cols = parseCsvLine(lines[1])
+        assertEquals("7", cols[headerIdx.getValue("day2_mood_now")])
+        assertEquals("1", cols[headerIdx.getValue("postSessionCount")])
+        assertTrue(cols[headerIdx.getValue("postSessionSummary")].contains("\"moodNow\":3"))
+    }
+
+    @Test
+    fun `exportJson and exportCsv include TRANSFER_AB order scenario codes and nullable-safe dual-rater means`() {
+        whenever(candidateRepository.findAll()).thenReturn(
+            listOf(
+                TrialCandidateEntity(
+                    studentId = 70L,
+                    status = TrialCandidateStatus.COMPLETED,
+                    consentAccepted = true,
+                    studyCode = "SUB-TR-01",
+                    aliasDisplay = "T01",
+                    transferOrder = "BA"
+                )
+            )
+        )
+        whenever(trialEnrollmentRepository.findAll()).thenReturn(emptyList())
+        whenever(assignmentJpaRepository.findByStatusAndBatteryCodeIn(eq(AssessmentStatus.COMPLETED), any()))
+            .thenReturn(emptyList())
+        whenever(practiceLogRepository.findAll()).thenReturn(emptyList())
+        whenever(practiceSessionRepository.findAll()).thenReturn(emptyList())
+        whenever(sessionReportRepository.findAll()).thenReturn(emptyList())
+
+        whenever(behavioralTaskRepository.findAll()).thenReturn(
+            listOf(
+                BehavioralTaskEntity(
+                    id = 701L,
+                    blindToken = "BLIND-BASE-70",
+                    studentId = 70L,
+                    studyCode = "SUB-TR-01",
+                    trialArm = TrialArm.MIST,
+                    timepoint = BehavioralTaskTimepoint.BASELINE,
+                    scenarioCode = "TRANSFER_B",
+                    turn1UserText = "u1",
+                    turn1NpcReply = "n1"
+                ),
+                BehavioralTaskEntity(
+                    id = 702L,
+                    blindToken = "BLIND-END-70",
+                    studentId = 70L,
+                    studyCode = "SUB-TR-01",
+                    trialArm = TrialArm.MIST,
+                    timepoint = BehavioralTaskTimepoint.ENDPOINT,
+                    scenarioCode = "TRANSFER_A",
+                    turn1UserText = "u2",
+                    turn1NpcReply = "n2"
+                )
+            )
+        )
+        whenever(blindRatingRepository.findAll()).thenReturn(
+            listOf(
+                BehavioralBlindRatingEntity(
+                    id = 1L,
+                    taskId = 701L,
+                    blindToken = "BLIND-BASE-70",
+                    raterUserId = 1001L,
+                    raterSlot = 1,
+                    criterion1Score = null,
+                    criterion2Score = null,
+                    totalScore = null
+                ),
+                BehavioralBlindRatingEntity(
+                    id = 2L,
+                    taskId = 701L,
+                    blindToken = "BLIND-BASE-70",
+                    raterUserId = 1002L,
+                    raterSlot = 2,
+                    criterion1Score = 1,
+                    criterion2Score = 2,
+                    totalScore = 3
+                ),
+                BehavioralBlindRatingEntity(
+                    id = 3L,
+                    taskId = 702L,
+                    blindToken = "BLIND-END-70",
+                    raterUserId = 1001L,
+                    raterSlot = 1,
+                    criterion1Score = null,
+                    criterion2Score = null,
+                    totalScore = null
+                ),
+                BehavioralBlindRatingEntity(
+                    id = 4L,
+                    taskId = 702L,
+                    blindToken = "BLIND-END-70",
+                    raterUserId = 1002L,
+                    raterSlot = 2,
+                    criterion1Score = null,
+                    criterion2Score = null,
+                    totalScore = null
+                )
+            )
+        )
+
+        val payload = service.exportJson()
+        val row = payload.rows.single()
+        assertEquals("BA", row.transferOrder)
+        assertEquals("TRANSFER_B", row.baselineScenarioCode)
+        assertEquals("TRANSFER_A", row.endpointScenarioCode)
+        assertNull(row.baselineRater1)
+        assertEquals(3, row.baselineRater2)
+        assertEquals(3.0, row.baselineMean)
+        assertNull(row.endpointRater1)
+        assertNull(row.endpointRater2)
+        assertNull(row.endpointMean)
+
+        val csv = service.exportCsv().removePrefix("\uFEFF")
+        val lines = csv.trim().split("\r\n")
+        val headers = parseCsvLine(lines[0])
+        val headerIdx = headers.withIndex().associate { (i, h) -> h to i }
+        val cols = parseCsvLine(lines[1])
+        assertEquals("BA", cols[headerIdx.getValue("transferOrder")])
+        assertEquals("TRANSFER_B", cols[headerIdx.getValue("baselineScenarioCode")])
+        assertEquals("TRANSFER_A", cols[headerIdx.getValue("endpointScenarioCode")])
+        assertEquals("3.0", cols[headerIdx.getValue("baselineMean")])
+        assertEquals("", cols[headerIdx.getValue("endpointMean")])
+    }
+
+    @Test
+    fun `exportCsv neutralizes pipe newline and leading-whitespace formula prefixes and deduplicates current_help`() {
+        val student = stubStudent(80L)
+        whenever(candidateRepository.findAll()).thenReturn(
+            listOf(
+                TrialCandidateEntity(
+                    studentId = 80L,
+                    status = TrialCandidateStatus.COMPLETED,
+                    consentAccepted = true,
+                    studyCode = "SUB-SEC-01",
+                    aliasDisplay = "  =SUM(A1:A2)",
+                    deferralReason = "|cmd /c calc",
+                    dropoutReason = "\n=1+1"
+                )
+            )
+        )
+        whenever(trialEnrollmentRepository.findAll()).thenReturn(emptyList())
+        whenever(behavioralTaskRepository.findAll()).thenReturn(emptyList())
+        whenever(blindRatingRepository.findAll()).thenReturn(emptyList())
+        whenever(practiceLogRepository.findAll()).thenReturn(emptyList())
+        whenever(practiceSessionRepository.findAll()).thenReturn(emptyList())
+        whenever(sessionReportRepository.findAll()).thenReturn(emptyList())
+        whenever(assignmentJpaRepository.findByStatusAndBatteryCodeIn(eq(AssessmentStatus.COMPLETED), any()))
+            .thenReturn(
+                listOf(
+                    assignment(
+                        student,
+                        "trial_baseline_covariates",
+                        "BASELINE",
+                        """{"current_help":["一般心理咨询","心理治疗","一般心理咨询","  心理治疗  "]}"""
+                    )
+                )
+            )
+
+        val payload = service.exportJson()
+        assertEquals("一般心理咨询;心理治疗", payload.rows.single().base7CurrentHelp)
+
+        val csv = service.exportCsv().removePrefix("\uFEFF")
+        val lines = csv.trim().split("\r\n")
+        val headers = parseCsvLine(lines[0])
+        val headerIdx = headers.withIndex().associate { (i, h) -> h to i }
+        val cols = parseCsvLine(lines[1])
+        assertEquals("'  =SUM(A1:A2)", cols[headerIdx.getValue("aliasDisplay")])
+        assertEquals("'|cmd /c calc", cols[headerIdx.getValue("deferralReason")])
+        assertEquals("'\n=1+1", cols[headerIdx.getValue("dropoutReason")])
+        assertEquals("一般心理咨询;心理治疗", cols[headerIdx.getValue("base7CurrentHelp")])
     }
 }

@@ -137,4 +137,51 @@ describe('QuestionGridSheet', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(handleClose).toHaveBeenCalledTimes(2);
   });
+
+  it('shows optional status and does not mark unanswered optional items as incomplete blockers', () => {
+    const optionalQuestions: ScaleQuestion[] = [
+      {
+        id: 'distress',
+        text: '困扰程度',
+        orderNum: 1,
+        type: 'slider',
+        min: 0,
+        max: 10,
+        step: 1,
+        required: false,
+        options: [],
+      },
+      {
+        id: 'support_change',
+        text: '支持变化',
+        orderNum: 2,
+        type: 'matrix_single',
+        required: false,
+        matrixRows: [
+          { key: 'counsel', label: '一般心理咨询' },
+          { key: 'therapy', label: '心理治疗' },
+          { key: 'medicine', label: '相关用药' },
+        ],
+        options: [
+          { value: '未用', label: '未用' },
+          { value: '继续且未变', label: '继续且未变' },
+        ],
+      },
+    ];
+
+    render(
+      <QuestionGridSheet
+        isOpen={true}
+        totalQuestions={2}
+        currentIndex={0}
+        answers={{ support_change: { counsel: '未用' } }}
+        questions={optionalQuestions}
+        onSelectQuestion={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(screen.getByLabelText(/跳转至第 1 题.*选填/)).toBeDefined();
+    expect(screen.getByLabelText(/跳转至第 2 题（已作答）/)).toBeDefined();
+  });
 });

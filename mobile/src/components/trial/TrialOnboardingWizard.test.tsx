@@ -253,11 +253,33 @@ describe('TrialOnboardingWizard', () => {
       scenarioCode: 'bt_day1',
       title: '社团招新自我介绍',
       prompt: '你来到感兴趣的社团摊位前，学长正在忙碌。',
-      turn1FixedNpcReply: '你好呀，请问对我们社团哪个部门感兴趣？',
-      turn2ClosingNpcReply: '太好了，欢迎周五晚上来参加我们的招新宣讲会！',
-      rubric: { totalMax: 10, criteria: [] },
       submitted: false,
       submission: null,
+    });
+
+    vi.spyOn(intakeApi, 'submitBehavioralTaskTurn1').mockResolvedValue({
+      timepoint: 'BASELINE',
+      dayNumber: 1,
+      scenarioCode: 'bt_day1',
+      title: '社团招新自我介绍',
+      prompt: '你来到感兴趣的社团摊位前，学长正在忙碌。',
+      turn1Submitted: true,
+      turn1FixedNpcReply: '你好呀，请问对我们社团哪个部门感兴趣？',
+      secondPrompt: '看到这条回复后，你会怎么接着说？',
+      turn2ClosingNpcReply: '太好了，欢迎周五晚上来参加我们的招新宣讲会！',
+      submitted: false,
+      submission: {
+        taskId: 88,
+        blindToken: 'BLIND-1234',
+        timepoint: 'BASELINE',
+        scenarioCode: 'bt_day1',
+        turn1UserText: '学长你好，我想了解一下活动策划部。',
+        turn1NpcReply: '你好呀，请问对我们社团哪个部门感兴趣？',
+        turn2UserText: '',
+        turn2NpcReply: '',
+        status: 'TURN1_SUBMITTED',
+        submittedAt: '',
+      },
     });
 
     const submitBtSpy = vi.spyOn(intakeApi, 'submitBehavioralTask').mockResolvedValue({

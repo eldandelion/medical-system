@@ -12,6 +12,7 @@ vi.mock('../../api/intakeApi', async () => {
     intakeApi: {
       ...actual.intakeApi,
       getBehavioralTaskDefinition: vi.fn(),
+      submitBehavioralTaskTurn1: vi.fn(),
       submitBehavioralTask: vi.fn(),
     },
   };
@@ -20,20 +21,19 @@ vi.mock('../../api/intakeApi', async () => {
 const baseDefinition: BehavioralTaskDefinitionResponseDto = {
   timepoint: 'BASELINE',
   dayNumber: 1,
-  scenarioCode: 'TRANSFER_BASELINE_CLUB_INQUIRY',
+  scenarioCode: 'TRANSFER_AB_A',
   title: '社团招新现场主动沟通',
-  prompt: '在热闹的社团招新现场，你想了解活动时间并表达报名意愿。',
-  turn1FixedNpcReply: '你好！我们每周三晚上七点有见面会，你最感兴趣哪类活动呢？',
-  turn2ClosingNpcReply: '太好了，那我先把你的联系方式记下来，周三见！',
-  rubric: {
-    totalMax: 4,
-    criteria: [
-      { id: 'c1', name: '主动清晰表达来意与自身需要', description: 'desc', maxScore: 2, levels: [] },
-      { id: 'c2', name: '平等从容语气与正向互动推进', description: 'desc', maxScore: 2, levels: [] },
-    ],
-  },
+  prompt: '你希望向另一个社团借展示架，用于周五下午的活动。请给对方负责人发一条消息。',
   submitted: false,
   submission: null,
+};
+
+const revealedTurn1Response: BehavioralTaskDefinitionResponseDto = {
+  ...baseDefinition,
+  turn1Submitted: true,
+  turn1FixedNpcReply: '我们周五也要用，下午三点前肯定借不了。',
+  secondPrompt: '看到这条回复后，你会怎么接着说？',
+  turn2ClosingNpcReply: '好，那我们按这个时间衔接。',
 };
 
 function renderPlayer(props?: Partial<React.ComponentProps<typeof BehavioralTaskPlayer>>) {
@@ -48,15 +48,30 @@ describe('BehavioralTaskPlayer', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(intakeApi.getBehavioralTaskDefinition).mockResolvedValue(baseDefinition);
+    vi.mocked(intakeApi.submitBehavioralTaskTurn1).mockResolvedValue({
+      ...revealedTurn1Response,
+      submission: {
+        taskId: 101,
+        blindToken: 'BLIND-001',
+        timepoint: 'BASELINE',
+        scenarioCode: baseDefinition.scenarioCode,
+        turn1UserText: '你好，我们周五下午活动想借展示架，方便借吗？',
+        turn1NpcReply: revealedTurn1Response.turn1FixedNpcReply ?? '',
+        turn2UserText: '',
+        turn2NpcReply: '',
+        status: 'TURN1_SUBMITTED',
+        submittedAt: '',
+      },
+    });
     vi.mocked(intakeApi.submitBehavioralTask).mockResolvedValue({
       taskId: 101,
       blindToken: 'BLIND-001',
       timepoint: 'BASELINE',
       scenarioCode: baseDefinition.scenarioCode,
-      turn1UserText: '你好，我想了解一下这个社团平时什么时候活动。',
-      turn1NpcReply: baseDefinition.turn1FixedNpcReply,
-      turn2UserText: '我对口语交流小组很感兴趣，方便加我报名吗？',
-      turn2NpcReply: baseDefinition.turn2ClosingNpcReply,
+      turn1UserText: '你好，我们周五下午活动想借展示架，方便借吗？',
+      turn1NpcReply: revealedTurn1Response.turn1FixedNpcReply ?? '',
+      turn2UserText: '那我们三点后去借可以吗？',
+      turn2NpcReply: revealedTurn1Response.turn2ClosingNpcReply ?? '',
       status: 'SUBMITTED',
       submittedAt: '2026-12-21T12:00:00Z',
     });
@@ -94,7 +109,8 @@ describe('BehavioralTaskPlayer', () => {
     expect(footer).not.toBeNull();
     expect(within(footer as HTMLElement).getByRole('button', { name: /开始任务/ })).toBeDefined();
     expect(screen.queryByRole('textbox')).toBeNull();
-    expect(screen.queryByText(baseDefinition.turn1FixedNpcReply)).toBeNull();
+    expect(screen.queryByText(revealedTurn1Response.turn1FixedNpcReply!)).toBeNull();
+    expect(screen.queryByText(revealedTurn1Response.secondPrompt!)).toBeNull();
   });
 
   it('pins the CTA to the bottom with flex-1 justify-between when embedded without onBack', async () => {
@@ -142,7 +158,7 @@ describe('BehavioralTaskPlayer', () => {
     });
   });
 
-  it('completes the 2-turn chat, shows closing NPC reply and callout, then fires onComplete on 完成任务', async () => {
+  it('submits turn 1 to server before revealing NPC reply and secondPrompt, then submits turn 2 with no feedback/hints', async () => {
     const onComplete = vi.fn();
     renderPlayer({ onComplete });
 
@@ -151,10 +167,14 @@ describe('BehavioralTaskPlayer', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /开始任务/ }));
 
+    // Before Turn 1 submit: NPC reply and secondPrompt are hidden
+    expect(screen.queryByText(revealedTurn1Response.turn1FixedNpcReply!)).toBeNull();
+    expect(screen.queryByText(revealedTurn1Response.secondPrompt!)).toBeNull();
+
     // Turn 1
     const turn1Input = screen.getByRole('textbox', { name: '第一轮回复' });
     fireEvent.change(turn1Input, {
-      target: { value: '你好，我想了解一下这个社团平时什么时候活动。' },
+      target: { value: '你好，我们周五下午活动想借展示架，方便借吗？' },
     });
     const sendTurn1Btn = document.querySelector(
       'md-filled-icon-button[aria-label="发送第一轮回复"]'
@@ -163,14 +183,27 @@ describe('BehavioralTaskPlayer', () => {
     fireEvent.click(sendTurn1Btn);
 
     await waitFor(() => {
-      expect(screen.getByText(baseDefinition.turn1FixedNpcReply)).toBeDefined();
+      expect(intakeApi.submitBehavioralTaskTurn1).toHaveBeenCalledWith('BASELINE', {
+        turn1UserText: '你好，我们周五下午活动想借展示架，方便借吗？',
+      });
     });
-    expect(screen.getByText('你好，我想了解一下这个社团平时什么时候活动。')).toBeDefined();
+
+    // Server reply and secondPrompt are revealed ONLY after Turn 1 submit
+    await waitFor(() => {
+      expect(screen.getByText(revealedTurn1Response.turn1FixedNpcReply!)).toBeDefined();
+      expect(screen.getByText(revealedTurn1Response.secondPrompt!)).toBeDefined();
+    });
+    expect(screen.getByText('你好，我们周五下午活动想借展示架，方便借吗？')).toBeDefined();
+
+    // No hints, examples, or evaluation text shown during Turn 2
+    expect(screen.queryByText(/示范/)).toBeNull();
+    expect(screen.queryByText(/得分/)).toBeNull();
+    expect(screen.queryByText(/评分/)).toBeNull();
 
     // Turn 2
     const turn2Input = screen.getByRole('textbox', { name: '第二轮回复' });
     fireEvent.change(turn2Input, {
-      target: { value: '我对口语交流小组很感兴趣，方便加我报名吗？' },
+      target: { value: '那我们三点后去借可以吗？' },
     });
     const submitBtn = document.querySelector(
       'md-filled-icon-button[aria-label="提交任务"]'
@@ -181,13 +214,13 @@ describe('BehavioralTaskPlayer', () => {
     await waitFor(() => {
       expect(intakeApi.submitBehavioralTask).toHaveBeenCalledWith(
         'BASELINE',
-        '你好，我想了解一下这个社团平时什么时候活动。',
-        '我对口语交流小组很感兴趣，方便加我报名吗？'
+        '你好，我们周五下午活动想借展示架，方便借吗？',
+        '那我们三点后去借可以吗？'
       );
     });
 
     // Closing reply and completion callout remain visible; onComplete waits for button
-    expect(screen.getByText(baseDefinition.turn2ClosingNpcReply)).toBeDefined();
+    expect(screen.getByText(revealedTurn1Response.turn2ClosingNpcReply!)).toBeDefined();
     expect(screen.getByText('情景沟通任务已提交')).toBeDefined();
     expect(onComplete).not.toHaveBeenCalled();
 
@@ -199,9 +232,47 @@ describe('BehavioralTaskPlayer', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('shows 查看记录 on overview and read-only transcript in chat when already submitted', async () => {
+  it('recovers mid-task state when loaded task has turn1Submitted true', async () => {
     vi.mocked(intakeApi.getBehavioralTaskDefinition).mockResolvedValue({
-      ...baseDefinition,
+      ...revealedTurn1Response,
+      turn1Submitted: true,
+      submitted: false,
+      submission: {
+        taskId: 88,
+        blindToken: 'BLIND-088',
+        timepoint: 'BASELINE',
+        scenarioCode: baseDefinition.scenarioCode,
+        turn1UserText: '已保存的第一轮消息',
+        turn1NpcReply: revealedTurn1Response.turn1FixedNpcReply ?? '',
+        turn2UserText: '',
+        turn2NpcReply: '',
+        status: 'TURN1_SUBMITTED',
+        submittedAt: '',
+      },
+    });
+
+    renderPlayer();
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /继续任务/ })).toBeDefined();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /继续任务/ }));
+
+    await waitFor(() => {
+      expect(screen.getByText('已保存的第一轮消息')).toBeDefined();
+      expect(screen.getByText(revealedTurn1Response.turn1FixedNpcReply!)).toBeDefined();
+      expect(screen.getByText(revealedTurn1Response.secondPrompt!)).toBeDefined();
+      expect(screen.getByRole('textbox', { name: '第二轮回复' })).toBeDefined();
+    });
+    expect(screen.queryByRole('textbox', { name: '第一轮回复' })).toBeNull();
+  });
+
+  it('shows 查看记录 on overview and read-only transcript in chat when already submitted', async () => {
+    const onComplete = vi.fn();
+    const onAlreadySubmitted = vi.fn();
+    vi.mocked(intakeApi.getBehavioralTaskDefinition).mockResolvedValue({
+      ...revealedTurn1Response,
+      turn1Submitted: true,
       submitted: true,
       submission: {
         taskId: 55,
@@ -209,25 +280,27 @@ describe('BehavioralTaskPlayer', () => {
         timepoint: 'BASELINE',
         scenarioCode: baseDefinition.scenarioCode,
         turn1UserText: '第一轮已提交内容',
-        turn1NpcReply: baseDefinition.turn1FixedNpcReply,
+        turn1NpcReply: revealedTurn1Response.turn1FixedNpcReply ?? '',
         turn2UserText: '第二轮已提交内容',
-        turn2NpcReply: baseDefinition.turn2ClosingNpcReply,
+        turn2NpcReply: revealedTurn1Response.turn2ClosingNpcReply ?? '',
         status: 'SUBMITTED',
         submittedAt: '2026-12-21T10:00:00Z',
       },
     });
 
-    renderPlayer();
+    renderPlayer({ onComplete, onAlreadySubmitted });
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /查看记录/ })).toBeDefined();
     });
+    expect(onAlreadySubmitted).toHaveBeenCalledTimes(1);
+    expect(onComplete).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: /查看记录/ }));
 
     await waitFor(() => {
       expect(screen.getByText('第一轮已提交内容')).toBeDefined();
       expect(screen.getByText('第二轮已提交内容')).toBeDefined();
-      expect(screen.getByText(baseDefinition.turn2ClosingNpcReply)).toBeDefined();
+      expect(screen.getByText(revealedTurn1Response.turn2ClosingNpcReply!)).toBeDefined();
     });
     expect(screen.queryByRole('textbox')).toBeNull();
   });

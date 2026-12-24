@@ -77,7 +77,7 @@ describe('NotificationsPage', () => {
 
     expect(screen.getByText('共 1 条未读消息')).toBeDefined();
     expect(
-      screen.getByText('【试验第3天】请完成今日每日心情记录（共4道题，约30秒）')
+      screen.getByText('【试验第3天】请完成今日每日心情记录（共5道题，约1分钟）')
     ).toBeDefined();
 
     // Unread pill shown for id 101, not shown for read id 102
@@ -106,7 +106,7 @@ describe('NotificationsPage', () => {
     renderPage({ markAsRead });
 
     fireEvent.click(
-      screen.getByText('【试验第3天】请完成今日每日心情记录（共4道题，约30秒）')
+      screen.getByText('【试验第3天】请完成今日每日心情记录（共5道题，约1分钟）')
     );
     await waitFor(() => {
       expect(markAsRead).toHaveBeenCalledWith(101);

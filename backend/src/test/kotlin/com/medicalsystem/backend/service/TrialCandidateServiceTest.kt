@@ -10,6 +10,7 @@ import com.medicalsystem.backend.dto.TrialEnrollRequestDto
 import com.medicalsystem.backend.dto.TrialEnrollmentDto
 import com.medicalsystem.backend.entity.AssessmentAssignmentEntity
 import com.medicalsystem.backend.entity.BehavioralTaskEntity
+import com.medicalsystem.backend.entity.BehavioralTaskStatus
 import com.medicalsystem.backend.entity.BehavioralTaskTimepoint
 import com.medicalsystem.backend.entity.CollegeEntity
 import com.medicalsystem.backend.entity.MajorEntity
@@ -542,7 +543,7 @@ class TrialCandidateServiceTest {
             studentId = studentId,
             timepoint = "baseline",
             code = "trial_baseline_covariates",
-            answers = mapOf("trial_cov_age" to 20)
+            answers = mapOf("distress" to 5)
         )
         assertTrue(submitted.success)
         assertEquals("COMPLETED", submitted.status)
@@ -927,5 +928,185 @@ class TrialCandidateServiceTest {
         assertTrue(candidate.day1BehavioralTaskCompleted)
         assertEquals(TrialArm.MIST, result.trialArm)
         assertEquals("MIST-042", result.studyCode)
+    }
+
+    @Test
+    fun `TURN1_SUBMITTED baseline task does not satisfy Day 1 behavioral task gate`() {
+        val studentId = 43L
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        val candidate = TrialCandidateEntity(
+            id = 11L,
+            studentId = studentId,
+            status = TrialCandidateStatus.BASELINE_PENDING,
+            consentAccepted = true,
+            lsasTotalScore = 54,
+            meetsLsasThreshold = true,
+            baselineCovariatesCompleted = true,
+            day1BehavioralTaskCompleted = false,
+            transferOrder = "AB"
+        )
+        whenever(candidateRepository.findByStudentId(studentId)).thenReturn(candidate)
+        whenever(
+            assignmentJpaRepository.findAllByStudentIdAndBatteryCodeAndTrialTimepointOrderByIdAsc(
+                studentId,
+                TrialCandidateService.SCALE_BFNE_12,
+                TrialCandidateService.TIMEPOINT_BASELINE
+            )
+        ).thenReturn(
+            listOf(
+                AssessmentAssignmentEntity(
+                    id = 992L,
+                    student = makeStudent(studentId),
+                    assignedByUser = makeUser(studentId),
+                    batteryCode = TrialCandidateService.SCALE_BFNE_12,
+                    status = AssessmentStatus.COMPLETED,
+                    trialTimepoint = TrialCandidateService.TIMEPOINT_BASELINE
+                )
+            )
+        )
+        whenever(behavioralTaskRepository.findByStudentIdAndTimepoint(studentId, BehavioralTaskTimepoint.BASELINE))
+            .thenReturn(
+                BehavioralTaskEntity(
+                    id = 100L,
+                    studentId = studentId,
+                    timepoint = BehavioralTaskTimepoint.BASELINE,
+                    scenarioCode = "TRANSFER_A_BORROW_STAND",
+                    blindToken = "BLIND-100",
+                    turn1UserText = "t1",
+                    turn1NpcReply = "n1",
+                    turn2UserText = null,
+                    turn2NpcReply = null,
+                    status = BehavioralTaskStatus.TURN1_SUBMITTED,
+                    submittedAt = LocalDateTime.ofInstant(fixedInstant, fixedZone)
+                )
+            )
+
+        val status = service.getMyOnboardingState(studentId)
+        assertFalse(status.day1BehavioralTaskCompleted)
+        assertFalse(status.eligibleForRandomization)
+
+        val ex = assertThrows(ValidationException::class.java) {
+            service.randomizeEligibleStudent(studentId)
+        }
+        assertEquals(TrialCandidateService.ERROR_DAY1_TASK_INCOMPLETE, ex.message)
+    }
+
+    @Test
+    fun `stratified randomization balances AB and BA within MIST and CONTROL with globally monotonic blockIndex`() {
+        val slotsStore = mutableListOf<TrialRandomizationSlotEntity>()
+        val slotIdSeq = AtomicLong(1L)
+        val blockSlotKeys = mutableSetOf<Pair<Int, Int>>()
+
+        whenever(slotRepository.findFirstByTransferOrderAndAssignedCandidateIdIsNullOrderByBlockIndexAscSlotIndexAsc(any()))
+            .thenAnswer { inv ->
+                val order = inv.getArgument<String>(0)
+                slotsStore
+                    .filter { it.transferOrder == order && it.assignedCandidateId == null }
+                    .minWithOrNull(compareBy({ it.blockIndex }, { it.slotIndex }))
+            }
+        whenever(slotRepository.findTopByOrderByBlockIndexDesc())
+            .thenAnswer { slotsStore.maxByOrNull { it.blockIndex } }
+        whenever(slotRepository.saveAll(any<Iterable<TrialRandomizationSlotEntity>>()))
+            .thenAnswer { inv ->
+                val list = inv.getArgument<Iterable<TrialRandomizationSlotEntity>>(0).toList()
+                list.forEach { slot ->
+                    val key = slot.blockIndex to slot.slotIndex
+                    assertTrue(blockSlotKeys.add(key), "Duplicate (block_index, slot_index): $key")
+                    slotsStore.add(slot)
+                }
+                list
+            }
+        whenever(slotRepository.saveAndFlush(any<TrialRandomizationSlotEntity>()))
+            .thenAnswer { inv -> inv.getArgument<TrialRandomizationSlotEntity>(0) }
+
+        service.random = Random(7)
+
+        val candidatesByOrder = mapOf(
+            "AB" to (1..12).map { it.toLong() },
+            "BA" to (13..24).map { it.toLong() }
+        )
+
+        val assignments = mutableListOf<Pair<String, TrialArm>>()
+
+        for (i in 0 until 12) {
+            for (order in listOf("AB", "BA")) {
+                val sid = candidatesByOrder.getValue(order)[i]
+                val candidate = TrialCandidateEntity(
+                    id = sid,
+                    studentId = sid,
+                    status = TrialCandidateStatus.BASELINE_PENDING,
+                    consentAccepted = true,
+                    lsasTotalScore = 50,
+                    meetsLsasThreshold = true,
+                    baselineCovariatesCompleted = true,
+                    day1BehavioralTaskCompleted = true,
+                    transferOrder = order
+                )
+                whenever(studentRepository.existsById(sid)).thenReturn(true)
+                whenever(candidateRepository.findByStudentId(sid)).thenReturn(candidate)
+                whenever(
+                    assignmentJpaRepository.findAllByStudentIdAndBatteryCodeAndTrialTimepointOrderByIdAsc(
+                        sid,
+                        TrialCandidateService.SCALE_BFNE_12,
+                        TrialCandidateService.TIMEPOINT_BASELINE
+                    )
+                ).thenReturn(
+                    listOf(
+                        AssessmentAssignmentEntity(
+                            id = 1000L + sid,
+                            student = makeStudent(sid),
+                            assignedByUser = makeUser(sid),
+                            batteryCode = TrialCandidateService.SCALE_BFNE_12,
+                            status = AssessmentStatus.COMPLETED,
+                            trialTimepoint = TrialCandidateService.TIMEPOINT_BASELINE
+                        )
+                    )
+                )
+                whenever(researchSubjectService.enroll(sid)).thenReturn(
+                    ResearchSubjectDto(
+                        studyCode = "MIST-%03d".format(sid),
+                        aliasDisplay = "S-%03d".format(sid),
+                        active = true,
+                        enrolledAt = fixedInstant,
+                        note = null
+                    )
+                )
+                whenever(trialDailyPushService.enroll(any<TrialEnrollRequestDto>())).thenAnswer { inv ->
+                    val req = inv.getArgument<TrialEnrollRequestDto>(0)
+                    TrialEnrollmentDto(
+                        id = 2000L + sid,
+                        studentId = req.studentId,
+                        studyCode = req.studyCode,
+                        trialArm = req.trialArm,
+                        startDate = req.startDate,
+                        active = true
+                    )
+                }
+                whenever(candidateRepository.saveAndFlush(any<TrialCandidateEntity>()))
+                    .thenAnswer { inv -> inv.getArgument<TrialCandidateEntity>(0) }
+
+                val dto = service.randomizeEligibleStudent(sid)
+                assignments.add(order to dto.trialArm!!)
+            }
+        }
+
+        // Globally monotonic unique (block_index, slot_index) already enforced on saveAll.
+        val blockIndices = slotsStore.map { it.blockIndex }.distinct().sorted()
+        assertEquals((1..blockIndices.size).toList(), blockIndices)
+
+        // Every block has strictly one transferOrder and balanced MIST/CONTROL
+        slotsStore.groupBy { it.blockIndex }.forEach { (_, blockSlots) ->
+            assertEquals(1, blockSlots.map { it.transferOrder }.distinct().size)
+            val mistCount = blockSlots.count { it.trialArm == TrialArm.MIST }
+            val controlCount = blockSlots.count { it.trialArm == TrialArm.CONTROL }
+            assertEquals(mistCount, controlCount)
+        }
+
+        // Across assigned candidates, AB and BA are balanced inside both MIST and CONTROL
+        for (arm in listOf(TrialArm.MIST, TrialArm.CONTROL)) {
+            val abCount = assignments.count { it.second == arm && it.first == "AB" }
+            val baCount = assignments.count { it.second == arm && it.first == "BA" }
+            assertEquals(abCount, baCount, "Expected AB==BA inside arm $arm, got AB=$abCount BA=$baCount")
+        }
     }
 }

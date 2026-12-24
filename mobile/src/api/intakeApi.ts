@@ -193,11 +193,16 @@ export interface ReferralTrackingDto {
   steps?: ReferralStepDto[] | null;
 }
 
+export interface AssessmentMatrixRow {
+  key: string;
+  label: string;
+}
+
 export interface ScaleQuestion {
   id: string;
   text: string;
   orderNum: number;
-  type: string; // 'single_choice' | 'multiple_choice' | 'number' | 'slider' | 'text' | 'select' | 'date'
+  type: string; // 'single_choice' | 'multiple_choice' | 'number' | 'slider' | 'text' | 'select' | 'date' | 'matrix_single'
   field?: string;
   placeholder?: string;
   min?: number;
@@ -211,6 +216,10 @@ export interface ScaleQuestion {
   sectionTitle?: string;
   icon?: string;
   zeroOptionLabel?: string;
+  required?: boolean;
+  exclusiveOptions?: string[];
+  matrixRows?: AssessmentMatrixRow[];
+  multiline?: boolean;
 }
 
 export interface BatterySection {
@@ -236,6 +245,7 @@ export interface ScaleDetail {
   introItems?: ScaleIntroItem[];
   questions: ScaleQuestion[];
   sections?: BatterySection[];
+  noPrefill?: boolean;
 }
 
 export interface StudentDemographicsDto {
@@ -331,6 +341,8 @@ export type TrialArm = 'MIST' | 'CONTROL';
 
 export type DailyMeasureStatus = 'ASSIGNED' | 'COMPLETED';
 
+export type DailyAvoidanceReason = 'COMPUTED' | 'NO_OPPORTUNITY' | 'MISSING';
+
 export type AssessmentStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED';
 
 export type TrialSessionAction = 'PAUSE' | 'RESUME' | 'SKIP' | 'ABANDON' | 'COMPLETE';
@@ -339,13 +351,13 @@ export type TrialSessionState = 'ACTIVE' | 'PAUSED' | 'SKIPPED' | 'ABANDONED' | 
 
 export type BehavioralTaskTimepoint = 'BASELINE' | 'ENDPOINT';
 
-export type BehavioralTaskStatus = 'SUBMITTED';
+export type BehavioralTaskStatus = 'TURN1_SUBMITTED' | 'SUBMITTED';
 
 export type SupportCategory = 'TECHNICAL' | 'PROFESSIONAL' | 'OTHER';
 
 export type TrialHelpRequestStatus = 'OPEN' | 'IN_PROGRESS' | 'RESOLVED';
 
-export type TrialAnswerValue = string | number | boolean | string[] | null;
+export type TrialAnswerValue = string | number | boolean | string[] | Record<string, string | null> | null;
 
 export interface TrialOnboardingStatusDto {
   status?: TrialCandidateStatus | null;
@@ -400,6 +412,10 @@ export interface TrialAssessmentQuestionDto {
   sectionCode?: string | null;
   sectionTitle?: string | null;
   options?: TrialAssessmentOptionDto[] | null;
+  required?: boolean;
+  exclusiveOptions?: string[];
+  matrixRows?: AssessmentMatrixRow[];
+  multiline?: boolean;
 }
 
 export interface TrialAssessmentSectionDto {
@@ -429,6 +445,7 @@ export interface AssessmentDetailsDto {
   requiredQuestionIds: string[];
   savedAnswers?: Record<string, TrialAnswerValue> | null;
   questions?: TrialAssessmentQuestionDto[] | null;
+  noPrefill?: boolean;
 }
 
 export interface TrialAssessmentPrepareResponseDto {
@@ -705,6 +722,14 @@ export interface TrialDailyLogDto {
   status: DailyMeasureStatus;
   measureVersion: string;
   q1MoodScore?: number | null;
+  moodNow?: number | null;
+  interestLow?: number | null;
+  moodLow?: number | null;
+  participated?: number | null;
+  avoided?: number | null;
+  symptomScore?: number | null;
+  avoidancePercent?: number | null;
+  avoidanceReason?: DailyAvoidanceReason | null;
   q2HadOpportunity?: boolean | null;
   q3Avoided?: boolean | null;
   q4TensionScore?: number | null;
@@ -737,8 +762,11 @@ export interface TrialDailyMeasureItemDto {
   prompt: string;
   type: string;
   min: number;
-  max: number;
+  max?: number;
+  step?: number;
   anchors: string[];
+  options?: string[];
+  values?: number[];
   conditionalOn?: string | null;
 }
 
@@ -750,10 +778,12 @@ export interface TrialDailyMeasureDefinitionDto {
 }
 
 export interface TrialDailyLogSubmitDto {
-  q1MoodScore?: number | null;
-  q2HadOpportunity?: boolean | null;
-  q3Avoided?: boolean | null;
-  q4TensionScore?: number | null;
+  q1MoodScore: number | null;
+  moodNow?: number | null;
+  interestLow: number | null;
+  moodLow: number | null;
+  participated: number | null;
+  avoided: number | null;
 }
 
 export interface BehavioralRubricLevelDto {
@@ -774,6 +804,10 @@ export interface BehavioralRubricDto {
   criteria: BehavioralRubricCriterionDto[];
 }
 
+export interface BehavioralTaskTurn1SubmitRequestDto {
+  turn1UserText: string;
+}
+
 export interface BehavioralTaskSubmissionDto {
   taskId: number;
   blindToken: string;
@@ -781,6 +815,7 @@ export interface BehavioralTaskSubmissionDto {
   scenarioCode: string;
   turn1UserText: string;
   turn1NpcReply: string;
+  secondPrompt?: string | null;
   turn2UserText: string;
   turn2NpcReply: string;
   status: BehavioralTaskStatus;
@@ -793,9 +828,11 @@ export interface BehavioralTaskDefinitionResponseDto {
   scenarioCode: string;
   title: string;
   prompt: string;
-  turn1FixedNpcReply: string;
-  turn2ClosingNpcReply: string;
-  rubric: BehavioralRubricDto;
+  turn1FixedNpcReply?: string | null;
+  secondPrompt?: string | null;
+  turn2ClosingNpcReply?: string | null;
+  rubric?: BehavioralRubricDto | null;
+  turn1Submitted?: boolean;
   submitted: boolean;
   submission?: BehavioralTaskSubmissionDto | null;
 }
@@ -1154,6 +1191,18 @@ export const intakeApi = {
   getBehavioralTaskDefinition: (timepoint: string) =>
     request<BehavioralTaskDefinitionResponseDto>(
       `/api/trial/behavioral-tasks/${encodeURIComponent(timepoint)}`
+    ),
+
+  submitBehavioralTaskTurn1: (
+    timepoint: string,
+    payload: BehavioralTaskTurn1SubmitRequestDto
+  ) =>
+    request<BehavioralTaskDefinitionResponseDto>(
+      `/api/trial/behavioral-tasks/${encodeURIComponent(timepoint)}/turn1`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
     ),
 
   submitBehavioralTask: (timepoint: string, turn1UserText: string, turn2UserText: string) =>

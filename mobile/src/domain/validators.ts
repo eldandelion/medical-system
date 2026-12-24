@@ -229,26 +229,111 @@ export interface QuestionValidationContext {
   readonly unit?: string | null;
   readonly options?: Array<{ value: any; label?: string; hasTextInput?: boolean }>;
   readonly zeroOptionLabel?: string | null;
+  readonly required?: boolean;
+  readonly exclusiveOptions?: string[];
+  readonly matrixRows?: Array<{ key: string; label: string }>;
+  readonly multiline?: boolean;
 }
+
+export function normalizeQuestionType(rawType?: string | null): string {
+  switch (rawType) {
+    case 'scale':
+      return 'slider';
+    case 'single':
+      return 'single_choice';
+    case 'multiple':
+      return 'multiple_choice';
+    default:
+      return rawType || 'single_choice';
+  }
+}
+
+const isEmptyAnswer = (q: QuestionValidationContext, value: unknown): boolean => {
+  const qType = normalizeQuestionType(q.type);
+  if (value === undefined || value === null || value === '') return true;
+  if (qType === 'text' && typeof value === 'string' && !value.trim()) return true;
+  if (qType === 'multiple_choice' && Array.isArray(value) && value.length === 0) return true;
+  if (qType === 'matrix_single' && typeof value === 'object' && !Array.isArray(value)) {
+    const entries = Object.values(value as Record<string, unknown>);
+    return entries.length === 0 || entries.every((v) => v === undefined || v === null || v === '');
+  }
+  return false;
+};
+
+const extractOptionValue = (item: unknown): string => {
+  if (item && typeof item === 'object' && 'value' in item) {
+    return String((item as { value: unknown }).value);
+  }
+  return String(item);
+};
 
 export function validateQuestionAnswer(
   q: QuestionValidationContext,
   value: unknown
 ): ValidationResult<unknown> {
-  // 1. Empty check
-  if (value === undefined || value === null || value === '') {
+  const qType = normalizeQuestionType(q.type);
+
+  // 1. Optional empty check (never weakens required questions where required is true or omitted)
+  if (isEmptyAnswer(q, value)) {
+    if (q.required === false) {
+      return { isValid: true, normalized: value };
+    }
+    if (qType === 'multiple_choice' && Array.isArray(value) && value.length === 0) {
+      return { isValid: false, error: '多选题至少选择一项' };
+    }
     return { isValid: false, error: '请完成本道题目作答' };
   }
 
   // 2. Date Question validation
-  if (q.type === 'date') {
+  if (qType === 'date') {
     return validateBirthDate(String(value));
   }
 
-  // 3. Multiple Choice validation
-  if (q.type === 'multiple_choice') {
+  // 3. Matrix Single Choice validation
+  if (qType === 'matrix_single') {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+      return { isValid: false, error: '请为每一项选择有效选项' };
+    }
+    const record = value as Record<string, unknown>;
+    const validRowKeys = q.matrixRows ? new Set(q.matrixRows.map((r) => r.key)) : null;
+    const validOptionValues = q.options ? new Set(q.options.map((o) => String(o.value))) : null;
+
+    for (const [rowKey, selected] of Object.entries(record)) {
+      if (selected === undefined || selected === null || selected === '') continue;
+      if (validRowKeys && !validRowKeys.has(rowKey)) {
+        return { isValid: false, error: `未知的行标识: ${rowKey}` };
+      }
+      if (validOptionValues && !validOptionValues.has(String(selected))) {
+        return { isValid: false, error: '请选择有效的选项' };
+      }
+    }
+
+    if (q.required !== false && q.matrixRows && q.matrixRows.length > 0) {
+      const missingRow = q.matrixRows.find((r) => {
+        const val = record[r.key];
+        return val === undefined || val === null || val === '';
+      });
+      if (missingRow) {
+        return { isValid: false, error: `请完成“${missingRow.label}”的选择` };
+      }
+    }
+    return { isValid: true, normalized: record };
+  }
+
+  // 4. Multiple Choice validation
+  if (qType === 'multiple_choice') {
     if (!Array.isArray(value) || value.length === 0) {
+      if (q.required === false) {
+        return { isValid: true, normalized: value };
+      }
       return { isValid: false, error: '多选题至少选择一项' };
+    }
+    if (q.exclusiveOptions && q.exclusiveOptions.length > 0) {
+      const exclusiveSet = new Set(q.exclusiveOptions.map((opt) => String(opt)));
+      const hasExclusive = value.some((item) => exclusiveSet.has(extractOptionValue(item)));
+      if (hasExclusive && value.length > 1) {
+        return { isValid: false, error: '互斥选项不能与其他选项同时选择' };
+      }
     }
     // Verify any selected option requiring text input
     for (const item of value) {
@@ -264,8 +349,8 @@ export function validateQuestionAnswer(
     return { isValid: true, normalized: value };
   }
 
-  // 3. Number / Slider validation
-  if (q.type === 'number' || q.type === 'slider' || q.min != null || q.max != null) {
+  // 5. Number / Slider validation
+  if (qType === 'number' || qType === 'slider' || q.min != null || q.max != null) {
     if ((q.zeroOptionLabel || q.id === 'G17a') && (value === 0 || value === '0')) {
       return { isValid: true, normalized: 0 };
     }
@@ -282,7 +367,7 @@ export function validateQuestionAnswer(
     return { isValid: true, normalized: num };
   }
 
-  // 4. Single choice with text input
+  // 6. Single choice with text input
   if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
     const valObj = value as { value: any; text?: string };
     const matchedOpt = q.options?.find((o) => String(o.value) === String(valObj.value));
@@ -292,10 +377,13 @@ export function validateQuestionAnswer(
     return { isValid: true, normalized: valObj };
   }
 
-  // 5. Text inputs mapped to demographic domain concepts
-  if (q.type === 'text') {
+  // 7. Text inputs mapped to demographic domain concepts
+  if (qType === 'text') {
     const textVal = String(value).trim();
     if (!textVal) {
+      if (q.required === false) {
+        return { isValid: true, normalized: '' };
+      }
       return { isValid: false, error: '内容不能为空' };
     }
 
@@ -319,8 +407,9 @@ export function validateQuestionAnswer(
       return validatePersonName(textVal);
     }
 
-    if (textVal.length > 200) {
-      return { isValid: false, error: '输入内容超出最大字数限制' };
+    const maxLen = q.multiline ? 2000 : 200;
+    if (textVal.length > maxLen) {
+      return { isValid: false, error: `输入内容超出最大字数限制（最多 ${maxLen} 字）` };
     }
     return { isValid: true, normalized: textVal };
   }

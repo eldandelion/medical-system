@@ -544,11 +544,21 @@ export function TrialCohortView() {
                         {candidate.aliasDisplay ?? '待生成代号'}
                       </td>
                       <td className="py-3 px-4">
-                        <StatusBadge
-                          label={statusInfo.label}
-                          dotColorClass={statusInfo.dotColorClass}
-                          containerClassName={statusInfo.containerClassName}
-                        />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <StatusBadge
+                            label={statusInfo.label}
+                            dotColorClass={statusInfo.dotColorClass}
+                            containerClassName={statusInfo.containerClassName}
+                          />
+                          {candidate.base7NeedsTherapyReview === true && (
+                            <span
+                              data-testid="therapy-review-badge"
+                              className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/25"
+                            >
+                              心理治疗待核实
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3 px-4">
                         <span
@@ -707,7 +717,7 @@ export function TrialCohortView() {
                 <div className="text-[12px] text-[var(--md-sys-color-on-surface-variant)]">
                   当前状态
                 </div>
-                <div className="mt-1">
+                <div className="mt-1 flex flex-wrap items-center gap-1.5">
                   <StatusBadge
                     label={STATUS_META[activeDetailCandidate.status].label}
                     dotColorClass={STATUS_META[activeDetailCandidate.status].dotColorClass}
@@ -715,6 +725,11 @@ export function TrialCohortView() {
                       STATUS_META[activeDetailCandidate.status].containerClassName
                     }
                   />
+                  {activeDetailCandidate.base7NeedsTherapyReview === true && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/25">
+                      心理治疗待核实
+                    </span>
+                  )}
                 </div>
               </div>
               <div>

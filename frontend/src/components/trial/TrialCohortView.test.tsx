@@ -385,4 +385,31 @@ describe('TrialCohortView', () => {
     });
     expect(screen.queryByText('解析真实身份')).toBeNull();
   });
+
+  it('renders subtle 心理治疗待核实 badge only when base7NeedsTherapyReview is true', async () => {
+    const candidatesWithReview: TrialCandidateDto[] = [
+      {
+        ...mockCandidates[0],
+        base7NeedsTherapyReview: true,
+      },
+      {
+        ...mockCandidates[1],
+        base7NeedsTherapyReview: false,
+      },
+      {
+        ...mockCandidates[2],
+      },
+    ];
+    vi.mocked(trialApi.getTrialCandidates).mockResolvedValue(candidatesWithReview);
+
+    renderView();
+
+    await waitFor(() => {
+      expect(screen.getByText('TRIAL-001')).toBeDefined();
+    });
+
+    const badges = screen.getAllByTestId('therapy-review-badge');
+    expect(badges.length).toBe(1);
+    expect(badges[0].textContent).toContain('心理治疗待核实');
+  });
 });

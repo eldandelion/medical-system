@@ -7,12 +7,18 @@ import com.medicalsystem.backend.entity.SupportCategory
 import com.medicalsystem.backend.entity.TrialCandidateStatus
 import com.medicalsystem.backend.entity.TrialHelpRequestStatus
 import com.medicalsystem.backend.entity.TrialSessionState
+import com.medicalsystem.backend.model.DailyAvoidanceReason
 import com.medicalsystem.backend.model.DailyMeasureStatus
 import com.medicalsystem.backend.model.TrialArm
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.LocalDateTime
 
 // ---------- Behavioral Task & Blind Rating (Task 3.3) ----------
+
+data class BehavioralTaskTurn1SubmitRequestDto(
+    val turn1UserText: String = ""
+)
 
 data class BehavioralTaskSubmitRequestDto(
     val turn1UserText: String = "",
@@ -26,8 +32,8 @@ data class BehavioralTaskSubmissionDto(
     val scenarioCode: String,
     val turn1UserText: String,
     val turn1NpcReply: String,
-    val turn2UserText: String,
-    val turn2NpcReply: String,
+    val turn2UserText: String? = null,
+    val turn2NpcReply: String? = null,
     val status: BehavioralTaskStatus,
     val submittedAt: LocalDateTime
 )
@@ -38,38 +44,41 @@ data class BehavioralTaskDefinitionResponseDto(
     val scenarioCode: String,
     val title: String,
     val prompt: String,
-    val turn1FixedNpcReply: String,
-    val turn2ClosingNpcReply: String,
-    val rubric: BehavioralRubric,
+    val turn1FixedNpcReply: String? = null,
+    val secondPrompt: String? = null,
+    val turn2ClosingNpcReply: String? = null,
+    val rubric: BehavioralRubric? = null,
+    val turn1Submitted: Boolean = false,
     val submitted: Boolean = false,
     val submission: BehavioralTaskSubmissionDto? = null
 )
 
 data class BlindRatingSubmitRequestDto(
-    val criterion1Score: Int,
-    val criterion2Score: Int,
+    val criterion1Score: Int? = null,
+    val criterion2Score: Int? = null,
     val note: String? = null
 )
 
 data class BlindRatingSummaryDto(
     val ratingId: Long,
     val raterSlot: Int,
-    val criterion1Score: Int,
-    val criterion2Score: Int,
-    val totalScore: Int,
+    val criterion1Score: Int? = null,
+    val criterion2Score: Int? = null,
+    val totalScore: Int? = null,
     val note: String? = null,
     val ratedAt: LocalDateTime
 )
 
 /**
  * Blinded rater queue item.
- * SECURITY INVARIANT: Must NEVER expose studentId, studyCode, aliasDisplay, trialArm, timepoint, or submittedAt.
+ * SECURITY INVARIANT: Must NEVER expose studentId, studyCode, aliasDisplay, trialArm, timepoint, transferOrder, or submittedAt.
  */
 data class BlindQueueItemDto(
-    val taskId: Long,
     val blindToken: String,
     val scenarioTitle: String,
     val scenarioPrompt: String,
+    val secondPrompt: String? = null,
+    val rubric: BehavioralRubric? = null,
     val turn1UserText: String,
     val turn1NpcReply: String,
     val turn2UserText: String,
@@ -81,9 +90,9 @@ data class BlindRatingResultDto(
     val ratingId: Long,
     val blindToken: String,
     val raterSlot: Int,
-    val criterion1Score: Int,
-    val criterion2Score: Int,
-    val totalScore: Int,
+    val criterion1Score: Int? = null,
+    val criterion2Score: Int? = null,
+    val totalScore: Int? = null,
     val note: String? = null,
     val ratedAt: LocalDateTime,
     val ratingsCount: Int,
@@ -183,10 +192,28 @@ data class MistAuditSessionDto(
 data class TrialExportDailyMeasureDto(
     val trialDay: Int,
     val status: DailyMeasureStatus,
+    val measureVersion: String? = null,
     val q1MoodScore: Int? = null,
     val q2HadOpportunity: Boolean? = null,
     val q3Avoided: Boolean? = null,
-    val q4TensionScore: Int? = null
+    val q4TensionScore: Int? = null,
+    val moodNow: Int? = null,
+    val interestLow: Int? = null,
+    val moodLow: Int? = null,
+    val participated: Int? = null,
+    val avoided: Int? = null,
+    val symptomScore: Int? = null,
+    val avoidancePercent: BigDecimal? = null,
+    val avoidanceReason: DailyAvoidanceReason = DailyAvoidanceReason.MISSING
+)
+
+data class TrialExportPostSessionDto(
+    val timepoint: String? = null,
+    val recordedAt: LocalDateTime? = null,
+    val moodNow: Int? = null,
+    val burden: Int? = null,
+    val difficulty: String? = null,
+    val difficultyOther: String? = null
 )
 
 /**
@@ -211,6 +238,25 @@ data class TrialExportRowDto(
     val lsasEndpointScore: Int? = null,
     val covariatesSummary: String? = null,
     val endpointFeedbackSummary: String? = null,
+    val base7Distress: Int? = null,
+    val base7Impact: Int? = null,
+    val base7Willingness: Int? = null,
+    val base7Expectancy: Int? = null,
+    val base7Preference: String? = null,
+    val base7PriorTool: String? = null,
+    val base7CurrentHelp: String? = null,
+    val base7NeedsTherapyReview: Boolean = false,
+    val exitAcceptability: Int? = null,
+    val exitOtherTool: String? = null,
+    val exitSupportChangeCounsel: String? = null,
+    val exitSupportChangeTherapy: String? = null,
+    val exitSupportChangeMedicine: String? = null,
+    val exitComment: String? = null,
+    val transferOrder: String? = null,
+    val baselineScenarioCode: String? = null,
+    val endpointScenarioCode: String? = null,
+    val postSessionRecords: List<TrialExportPostSessionDto> = emptyList(),
+    val postSessionCount: Int = 0,
     val deferralReason: String? = null,
     val dropoutReason: String? = null,
     val dropoutStage: String? = null,

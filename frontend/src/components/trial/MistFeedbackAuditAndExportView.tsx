@@ -13,6 +13,7 @@ import {
   MistFeedbackAuditSessionDto,
   submitMistFeedbackAudit,
   TrialDailyLogDto,
+  TrialExportBundleDto,
   TrialResultsDto,
 } from '../../api/trial';
 
@@ -52,6 +53,43 @@ function formatPercent(rate: number | null | undefined): string {
 function formatBooleanCell(val: boolean | null | undefined): string {
   if (val === null || val === undefined) return '--';
   return val ? '是' : '否';
+}
+
+function formatDaily5Score(val: number | null | undefined): string {
+  if (val === null || val === undefined || Number.isNaN(val)) {
+    return '缺失';
+  }
+  return String(val);
+}
+
+function formatDaily5AvoidancePercent(log: TrialDailyLogDto): string {
+  if (log.avoidanceReason === 'NO_OPPORTUNITY') {
+    return '不适用';
+  }
+  if (log.avoidanceReason === 'MISSING') {
+    return '缺失';
+  }
+  if (
+    log.avoidancePercent === null ||
+    log.avoidancePercent === undefined ||
+    Number.isNaN(Number(log.avoidancePercent))
+  ) {
+    return '缺失';
+  }
+  return `${Number(log.avoidancePercent).toFixed(2)}%`;
+}
+
+function formatNullableMean(val: number | null | undefined): string {
+  if (val === null || val === undefined || Number.isNaN(val)) {
+    return '--';
+  }
+  return val.toFixed(2);
+}
+
+function formatSupportChange(val: boolean | string | null | undefined): string {
+  if (val === null || val === undefined || val === '') return '--';
+  if (typeof val === 'boolean') return val ? '有变化' : '无变化';
+  return val;
 }
 
 function renderJsonReport(report: JsonValue | null): React.ReactNode {
@@ -119,6 +157,8 @@ export function MistFeedbackAuditAndExportView() {
   const [searchedStudyCode, setSearchedStudyCode] = React.useState<string>('');
 
   const [exportingFormat, setExportingFormat] = React.useState<'json' | 'csv' | null>(null);
+  const [exportPreviewBundle, setExportPreviewBundle] =
+    React.useState<TrialExportBundleDto | null>(null);
 
   const sessionsQuery = useQuery<MistFeedbackAuditSessionDto[]>({
     queryKey: ['/api/research/trial/feedback-audits/sessions', session.token],
@@ -200,6 +240,7 @@ export function MistFeedbackAuditAndExportView() {
     setExportingFormat('json');
     try {
       const bundle = await exportTrialJson(session.token);
+      setExportPreviewBundle(bundle);
       const blob = new Blob([JSON.stringify(bundle, null, 2)], {
         type: 'application/json;charset=utf-8',
       });
@@ -239,7 +280,7 @@ export function MistFeedbackAuditAndExportView() {
             MIST 反馈质量审核与匿名数据导出
           </h2>
           <p className="text-sm text-[var(--md-sys-color-on-surface-variant)]">
-            审核 MIST 会话辅导建议与终末报告，查询 PROTOCOL_20261207_v1 每日记录，并导出脱敏试验数据包。
+            审核 MIST 会话辅导建议与终末报告，按量表版本（DAILY5 / PROTOCOL_20261207_v1）查询每日记录，并导出脱敏试验数据包。
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -257,6 +298,78 @@ export function MistFeedbackAuditAndExportView() {
           </md-outlined-button>
         </div>
       </section>
+
+      {/* BASE7 / EXIT / TRANSFER_AB Export Summary Preview */}
+      {exportPreviewBundle && (
+        <section
+          data-testid="export-protocol-summary"
+          className="rounded-2xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] p-5 flex flex-col gap-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
+              导出快照摘要（BASE7 / EXIT / TRANSFER_AB）
+            </h3>
+            <span className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+              共 {exportPreviewBundle.totalRows} 行 · 生成时间：{exportPreviewBundle.generatedAt}
+            </span>
+          </div>
+          {(exportPreviewBundle.rows ?? []).length === 0 ? (
+            <div className="text-sm text-[var(--md-sys-color-on-surface-variant)]">
+              导出包暂无受试者行数据。
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs min-w-[780px]">
+                <thead>
+                  <tr className="border-b border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface-variant)]">
+                    <th className="py-2 px-3">studyCode</th>
+                    <th className="py-2 px-3">BASE7 核实</th>
+                    <th className="py-2 px-3">TRANSFER_AB 顺序/场景</th>
+                    <th className="py-2 px-3">基线/终点双评均值</th>
+                    <th className="py-2 px-3">EXIT 接受度 / 支持变化</th>
+                    <th className="py-2 px-3">EXIT 备注</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--md-sys-color-outline-variant)]">
+                  {(exportPreviewBundle.rows ?? []).map((row, idx) => (
+                    <tr key={`${row.studyCode ?? 'anon'}-${idx}`}>
+                      <td className="py-2 px-3 font-mono font-medium text-[var(--md-sys-color-on-surface)]">
+                        {row.studyCode ?? '--'}
+                      </td>
+                      <td className="py-2 px-3">
+                        {row.base7NeedsTherapyReview === true ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/25">
+                            心理治疗待核实
+                          </span>
+                        ) : (
+                          '--'
+                        )}
+                      </td>
+                      <td className="py-2 px-3 text-[var(--md-sys-color-on-surface)]">
+                        {row.transferOrder ?? '--'}
+                        {(row.baselineScenarioCode || row.endpointScenarioCode) && (
+                          <span className="ml-1 text-[var(--md-sys-color-on-surface-variant)]">
+                            ({row.baselineScenarioCode ?? '--'}→{row.endpointScenarioCode ?? '--'})
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2 px-3 font-mono text-[var(--md-sys-color-on-surface)]">
+                        {formatNullableMean(row.baselineMean)} / {formatNullableMean(row.endpointMean)}
+                      </td>
+                      <td className="py-2 px-3 text-[var(--md-sys-color-on-surface)]">
+                        {row.exitAcceptability ?? '--'} · 咨询:{formatSupportChange(row.exitSupportChangeCounsel)} / 治疗:{formatSupportChange(row.exitSupportChangeTherapy)} / 药物:{formatSupportChange(row.exitSupportChangeMedicine)}
+                      </td>
+                      <td className="py-2 px-3 text-[var(--md-sys-color-on-surface-variant)]">
+                        {row.exitComment ?? '--'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* MIST Session Audit Section */}
       <section className="flex flex-col gap-4">
@@ -626,19 +739,19 @@ export function MistFeedbackAuditAndExportView() {
         )}
       </section>
 
-      {/* 4-item PROTOCOL_20261207_v1 Longitudinal Lookup */}
+      {/* Version-aware Longitudinal Lookup (DAILY5 / PROTOCOL_20261207_v1) */}
       <section className="rounded-2xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] p-5 flex flex-col gap-5">
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
-              4 题每日纵向记录查询
+              每日纵向记录查询
             </h3>
             <span className="font-mono text-xs px-2 py-0.5 rounded bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]">
-              PROTOCOL_20261207_v1
+              DAILY5 / PROTOCOL_20261207_v1
             </span>
           </div>
           <p className="text-sm text-[var(--md-sys-color-on-surface-variant)]">
-            按受试者研究编号（studyCode）查询 Day 1–7 情绪、社交机会、回避行为与紧张度追踪结果。
+            按受试者研究编号（studyCode）查询 Day 1–7 追踪结果，自动兼容 DAILY5 五题版与历史 PROTOCOL_20261207_v1 四题版。
           </p>
         </div>
 
@@ -754,10 +867,12 @@ export function MistFeedbackAuditAndExportView() {
                       </div>
                     </div>
 
-                    {/* Day 1..7 Grid (q1..q4) */}
+                    {/* Version-aware Day 1..7 Grid */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-7 gap-3">
                       {PROTOCOL_DAYS.map((day) => {
                         const log = logsByDay.get(day);
+                        const isDaily5 = log?.measureVersion === 'DAILY5';
+
                         return (
                           <div
                             key={day}
@@ -772,41 +887,110 @@ export function MistFeedbackAuditAndExportView() {
                                 {log ? log.status : '未记录'}
                               </span>
                             </div>
-                            <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                              {log?.logDate ?? '--'}
+                            <div className="flex items-center justify-between gap-1 text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                              <span>{log?.logDate ?? '--'}</span>
+                              {isDaily5 && (
+                                <span className="font-mono text-[10px] px-1 rounded bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+                                  DAILY5
+                                </span>
+                              )}
                             </div>
-                            <div className="flex justify-between">
-                              <span className="text-[var(--md-sys-color-on-surface-variant)]">
-                                Q1 情绪
-                              </span>
-                              <span className="font-medium text-[var(--md-sys-color-on-surface)]">
-                                {log?.q1MoodScore ?? '--'}
-                              </span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span className="text-[var(--md-sys-color-on-surface-variant)]">
-                                Q2 机会
-                              </span>
-                              <span className="font-medium text-[var(--md-sys-color-on-surface)]">
-                                {formatBooleanCell(log?.q2HadOpportunity)}
-                              </span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span className="text-[var(--md-sys-color-on-surface-variant)]">
-                                Q3 回避
-                              </span>
-                              <span className="font-medium text-[var(--md-sys-color-on-surface)]">
-                                {formatBooleanCell(log?.q3Avoided)}
-                              </span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span className="text-[var(--md-sys-color-on-surface-variant)]">
-                                Q4 紧张
-                              </span>
-                              <span className="font-medium text-[var(--md-sys-color-on-surface)]">
-                                {log?.q4TensionScore ?? '--'}
-                              </span>
-                            </div>
+
+                            {isDaily5 && log ? (
+                              <>
+                                <div className="flex justify-between">
+                                  <span className="text-[var(--md-sys-color-on-surface-variant)]">
+                                    mood_now
+                                  </span>
+                                  <span className="font-medium text-[var(--md-sys-color-on-surface)]">
+                                    {formatDaily5Score(log.moodNow ?? log.q1MoodScore)}
+                                  </span>
+                                </div>
+                                <div className="flex justify-between">
+                                  <span className="text-[var(--md-sys-color-on-surface-variant)]">
+                                    interest_low
+                                  </span>
+                                  <span className="font-medium text-[var(--md-sys-color-on-surface)]">
+                                    {formatDaily5Score(log.interestLow)}
+                                  </span>
+                                </div>
+                                <div className="flex justify-between">
+                                  <span className="text-[var(--md-sys-color-on-surface-variant)]">
+                                    mood_low
+                                  </span>
+                                  <span className="font-medium text-[var(--md-sys-color-on-surface)]">
+                                    {formatDaily5Score(log.moodLow)}
+                                  </span>
+                                </div>
+                                <div className="flex justify-between">
+                                  <span className="text-[var(--md-sys-color-on-surface-variant)]">
+                                    participated
+                                  </span>
+                                  <span className="font-medium text-[var(--md-sys-color-on-surface)]">
+                                    {formatDaily5Score(log.participated)}
+                                  </span>
+                                </div>
+                                <div className="flex justify-between">
+                                  <span className="text-[var(--md-sys-color-on-surface-variant)]">
+                                    avoided
+                                  </span>
+                                  <span className="font-medium text-[var(--md-sys-color-on-surface)]">
+                                    {formatDaily5Score(log.avoided)}
+                                  </span>
+                                </div>
+                                <div className="border-t border-[var(--md-sys-color-outline-variant)] pt-1 mt-0.5 flex justify-between">
+                                  <span className="text-[var(--md-sys-color-on-surface-variant)]">
+                                    symptomScore
+                                  </span>
+                                  <span className="font-semibold text-[var(--md-sys-color-on-surface)]">
+                                    {formatDaily5Score(log.symptomScore)}
+                                  </span>
+                                </div>
+                                <div className="flex justify-between">
+                                  <span className="text-[var(--md-sys-color-on-surface-variant)]">
+                                    回避比例
+                                  </span>
+                                  <span className="font-semibold text-[var(--md-sys-color-primary)]">
+                                    {formatDaily5AvoidancePercent(log)}
+                                  </span>
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <div className="flex justify-between">
+                                  <span className="text-[var(--md-sys-color-on-surface-variant)]">
+                                    Q1 情绪
+                                  </span>
+                                  <span className="font-medium text-[var(--md-sys-color-on-surface)]">
+                                    {log?.q1MoodScore ?? '--'}
+                                  </span>
+                                </div>
+                                <div className="flex justify-between">
+                                  <span className="text-[var(--md-sys-color-on-surface-variant)]">
+                                    Q2 机会
+                                  </span>
+                                  <span className="font-medium text-[var(--md-sys-color-on-surface)]">
+                                    {formatBooleanCell(log?.q2HadOpportunity)}
+                                  </span>
+                                </div>
+                                <div className="flex justify-between">
+                                  <span className="text-[var(--md-sys-color-on-surface-variant)]">
+                                    Q3 回避
+                                  </span>
+                                  <span className="font-medium text-[var(--md-sys-color-on-surface)]">
+                                    {formatBooleanCell(log?.q3Avoided)}
+                                  </span>
+                                </div>
+                                <div className="flex justify-between">
+                                  <span className="text-[var(--md-sys-color-on-surface-variant)]">
+                                    Q4 紧张
+                                  </span>
+                                  <span className="font-medium text-[var(--md-sys-color-on-surface)]">
+                                    {log?.q4TensionScore ?? '--'}
+                                  </span>
+                                </div>
+                              </>
+                            )}
                           </div>
                         );
                       })}

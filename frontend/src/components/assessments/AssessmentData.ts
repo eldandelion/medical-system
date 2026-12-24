@@ -1,3 +1,8 @@
+export interface AssessmentMatrixRow {
+  key: string;
+  label: string;
+}
+
 export interface QuestionOption {
   value: number | string;
   label: string;
@@ -9,7 +14,7 @@ export interface QuestionOption {
 export interface Question {
   id: string;
   text: string;
-  type?: 'single_choice' | 'multiple_choice' | 'slider' | 'number' | 'text' | 'date' | string;
+  type?: 'single_choice' | 'multiple_choice' | 'slider' | 'number' | 'text' | 'date' | 'matrix_single' | string;
   field?: string | null;
   placeholder?: string | null;
   min?: number | null;
@@ -20,6 +25,10 @@ export interface Question {
   maxLabel?: string | null;
   icon?: string | null;
   zeroOptionLabel?: string | null;
+  required?: boolean;
+  exclusiveOptions?: string[];
+  matrixRows?: AssessmentMatrixRow[];
+  multiline?: boolean;
   options?: QuestionOption[];
 }
 
@@ -28,6 +37,7 @@ export interface AssessmentSection {
   title: string;
   subtitle: string;
   description: string;
+  noPrefill?: boolean;
   questions: Question[];
 }
 

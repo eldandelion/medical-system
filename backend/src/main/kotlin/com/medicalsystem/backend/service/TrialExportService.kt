@@ -2,9 +2,11 @@ package com.medicalsystem.backend.service
 
 import com.fasterxml.jackson.core.type.TypeReference
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.SerializationFeature
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.medicalsystem.backend.dto.TrialExportDailyMeasureDto
 import com.medicalsystem.backend.dto.TrialExportPayloadDto
+import com.medicalsystem.backend.dto.TrialExportPostSessionDto
 import com.medicalsystem.backend.dto.TrialExportRowDto
 import com.medicalsystem.backend.entity.AssessmentAssignmentEntity
 import com.medicalsystem.backend.entity.BehavioralBlindRatingEntity
@@ -18,7 +20,9 @@ import com.medicalsystem.backend.entity.TrialSessionReportEntity
 import com.medicalsystem.backend.entity.TrialSessionState
 import com.medicalsystem.backend.model.AssessmentScoringEngine
 import com.medicalsystem.backend.model.AssessmentStatus
+import com.medicalsystem.backend.model.DailyAvoidanceReason
 import com.medicalsystem.backend.model.DailyMeasureStatus
+import com.medicalsystem.backend.model.DailyShortMeasureContent
 import com.medicalsystem.backend.model.TrialArm
 import com.medicalsystem.backend.repository.AssessmentAssignmentJpaRepository
 import com.medicalsystem.backend.repository.BehavioralBlindRatingJpaRepository
@@ -81,11 +85,13 @@ class TrialExportService(
             SCALE_BASELINE_COVARIATES,
             SCALE_ENDPOINT_FEEDBACK
         )
-        private val FORMULA_PREFIX_CHARS = setOf('=', '+', '-', '@', '\t', '\r')
+        private val FORMULA_PREFIX_CHARS = setOf('=', '+', '-', '@', '\t', '\r', '\n', '|')
         private val ZONE_SHANGHAI = ZoneId.of("Asia/Shanghai")
     }
 
     private val objectMapper: ObjectMapper = jacksonObjectMapper()
+        .findAndRegisterModules()
+        .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
     private val mapTypeRef = object : TypeReference<Map<String, Any>>() {}
     private val listTypeRef = object : TypeReference<List<Any?>>() {}
 
@@ -192,10 +198,20 @@ class TrialExportService(
                 ?: studentAssignments.firstOrNull {
                     it.batteryCode.equals(SCALE_BASELINE_COVARIATES, ignoreCase = true)
                 }
+            val base7Answers = covariatesAssignment?.let { parseAnswersMap(it.answersJson) }
+            val base7Fields = extractBase7Fields(base7Answers)
+
             val endpointFeedbackAssignment = findAssignment(studentAssignments, SCALE_ENDPOINT_FEEDBACK, TIMEPOINT_ENDPOINT)
                 ?: studentAssignments.firstOrNull {
                     it.batteryCode.equals(SCALE_ENDPOINT_FEEDBACK, ignoreCase = true)
                 }
+            val exitAnswers = endpointFeedbackAssignment?.let { parseAnswersMap(it.answersJson) }
+            val exitFields = extractExitFields(exitAnswers)
+
+            val postSessionRecords = studentAssignments
+                .filter { it.batteryCode.equals(SCALE_POST_SESSION, ignoreCase = true) }
+                .sortedWith(compareBy<AssessmentAssignmentEntity> { it.completedAt ?: it.assignedAt }.thenBy { it.id ?: 0L })
+                .map { extractPostSessionRecord(it) }
 
             val tasks = when {
                 ref.studentId != null && !tasksByStudentId[ref.studentId].isNullOrEmpty() ->
@@ -212,11 +228,15 @@ class TrialExportService(
             var rowExactMatches = 0
             for (pair in listOf(baselineRatings, endpointRatings)) {
                 if (pair.size >= 2) {
-                    rowDualPairs++
-                    cohortDualRatedCount++
-                    if (pair[0].totalScore == pair[1].totalScore) {
-                        rowExactMatches++
-                        cohortExactMatches++
+                    val s1 = pair[0].totalScore
+                    val s2 = pair[1].totalScore
+                    if (s1 != null && s2 != null) {
+                        rowDualPairs++
+                        cohortDualRatedCount++
+                        if (s1 == s2) {
+                            rowExactMatches++
+                            cohortExactMatches++
+                        }
                     }
                 }
             }
@@ -229,13 +249,27 @@ class TrialExportService(
             )
             val dailyMap = (1..7).mapNotNull { day ->
                 val match = studentMeasures.firstOrNull { it.trialDay == day } ?: return@mapNotNull null
+                val symptomScore = DailyShortMeasureContent.computeSymptomScore(match.interestLow, match.moodLow)
+                val (avoidancePercent, avoidanceReason) = DailyShortMeasureContent.computeAvoidance(
+                    match.participated,
+                    match.avoided
+                )
                 "day$day" to TrialExportDailyMeasureDto(
                     trialDay = match.trialDay,
                     status = match.status,
+                    measureVersion = match.measureVersion,
                     q1MoodScore = match.q1MoodScore,
                     q2HadOpportunity = match.q2HadOpportunity,
                     q3Avoided = match.q3Avoided,
-                    q4TensionScore = match.q4TensionScore
+                    q4TensionScore = match.q4TensionScore,
+                    moodNow = match.q1MoodScore,
+                    interestLow = match.interestLow,
+                    moodLow = match.moodLow,
+                    participated = match.participated,
+                    avoided = match.avoided,
+                    symptomScore = symptomScore,
+                    avoidancePercent = avoidancePercent,
+                    avoidanceReason = avoidanceReason
                 )
             }.toMap()
 
@@ -305,6 +339,25 @@ class TrialExportService(
                 lsasEndpointScore = endpointLsasDetails?.totalScore,
                 covariatesSummary = covariatesAssignment?.let { summarizeAnswers(it.answersJson) },
                 endpointFeedbackSummary = endpointFeedbackAssignment?.let { summarizeAnswers(it.answersJson) },
+                base7Distress = base7Fields.distress,
+                base7Impact = base7Fields.impact,
+                base7Willingness = base7Fields.willingness,
+                base7Expectancy = base7Fields.expectancy,
+                base7Preference = base7Fields.preference,
+                base7PriorTool = base7Fields.priorTool,
+                base7CurrentHelp = base7Fields.currentHelp,
+                base7NeedsTherapyReview = base7Fields.needsTherapyReview,
+                exitAcceptability = exitFields.acceptability,
+                exitOtherTool = exitFields.otherTool,
+                exitSupportChangeCounsel = exitFields.supportChangeCounsel,
+                exitSupportChangeTherapy = exitFields.supportChangeTherapy,
+                exitSupportChangeMedicine = exitFields.supportChangeMedicine,
+                exitComment = exitFields.comment,
+                transferOrder = candidate?.transferOrder,
+                baselineScenarioCode = baselineTask?.scenarioCode,
+                endpointScenarioCode = endpointTask?.scenarioCode,
+                postSessionRecords = postSessionRecords,
+                postSessionCount = postSessionRecords.size,
                 deferralReason = candidate?.deferralReason,
                 dropoutReason = candidate?.dropoutReason,
                 dropoutStage = candidate?.dropoutStage,
@@ -414,6 +467,25 @@ class TrialExportService(
                     "lsasEndpointScore",
                     "covariatesSummary",
                     "endpointFeedbackSummary",
+                    "base7Distress",
+                    "base7Impact",
+                    "base7Willingness",
+                    "base7Expectancy",
+                    "base7Preference",
+                    "base7PriorTool",
+                    "base7CurrentHelp",
+                    "base7NeedsTherapyReview",
+                    "exitAcceptability",
+                    "exitOtherTool",
+                    "exitSupportChangeCounsel",
+                    "exitSupportChangeTherapy",
+                    "exitSupportChangeMedicine",
+                    "exitComment",
+                    "transferOrder",
+                    "baselineScenarioCode",
+                    "endpointScenarioCode",
+                    "postSessionCount",
+                    "postSessionSummary",
                     "deferralReason",
                     "dropoutReason",
                     "dropoutStage",
@@ -439,6 +511,15 @@ class TrialExportService(
                 add("day${day}_q2_opp")
                 add("day${day}_q3_avoided")
                 add("day${day}_q4_tension")
+                add("day${day}_measure_version")
+                add("day${day}_mood_now")
+                add("day${day}_interest_low")
+                add("day${day}_mood_low")
+                add("day${day}_participated")
+                add("day${day}_avoided")
+                add("day${day}_symptom_score")
+                add("day${day}_avoidance_percent")
+                add("day${day}_avoidance_reason")
             }
             addAll(
                 listOf(
@@ -489,6 +570,30 @@ class TrialExportService(
                 add(formatCsvCell(row.lsasEndpointScore?.toString(), neutralizeFormula = false))
                 add(formatCsvCell(row.covariatesSummary, neutralizeFormula = true))
                 add(formatCsvCell(row.endpointFeedbackSummary, neutralizeFormula = true))
+                add(formatCsvCell(row.base7Distress?.toString(), neutralizeFormula = false))
+                add(formatCsvCell(row.base7Impact?.toString(), neutralizeFormula = false))
+                add(formatCsvCell(row.base7Willingness?.toString(), neutralizeFormula = false))
+                add(formatCsvCell(row.base7Expectancy?.toString(), neutralizeFormula = false))
+                add(formatCsvCell(row.base7Preference, neutralizeFormula = true))
+                add(formatCsvCell(row.base7PriorTool, neutralizeFormula = true))
+                add(formatCsvCell(row.base7CurrentHelp, neutralizeFormula = true))
+                add(formatCsvCell(row.base7NeedsTherapyReview.toString(), neutralizeFormula = false))
+                add(formatCsvCell(row.exitAcceptability?.toString(), neutralizeFormula = false))
+                add(formatCsvCell(row.exitOtherTool, neutralizeFormula = true))
+                add(formatCsvCell(row.exitSupportChangeCounsel, neutralizeFormula = true))
+                add(formatCsvCell(row.exitSupportChangeTherapy, neutralizeFormula = true))
+                add(formatCsvCell(row.exitSupportChangeMedicine, neutralizeFormula = true))
+                add(formatCsvCell(row.exitComment, neutralizeFormula = true))
+                add(formatCsvCell(row.transferOrder, neutralizeFormula = false))
+                add(formatCsvCell(row.baselineScenarioCode, neutralizeFormula = false))
+                add(formatCsvCell(row.endpointScenarioCode, neutralizeFormula = false))
+                add(formatCsvCell(row.postSessionCount.toString(), neutralizeFormula = false))
+                add(
+                    formatCsvCell(
+                        row.postSessionRecords.takeIf { it.isNotEmpty() }?.let { objectMapper.writeValueAsString(it) },
+                        neutralizeFormula = true
+                    )
+                )
                 add(formatCsvCell(row.deferralReason, neutralizeFormula = true))
                 add(formatCsvCell(row.dropoutReason, neutralizeFormula = true))
                 add(formatCsvCell(row.dropoutStage, neutralizeFormula = true))
@@ -514,6 +619,20 @@ class TrialExportService(
                     add(formatCsvCell(m?.q2HadOpportunity?.toString(), neutralizeFormula = false))
                     add(formatCsvCell(m?.q3Avoided?.toString(), neutralizeFormula = false))
                     add(formatCsvCell(m?.q4TensionScore?.toString(), neutralizeFormula = false))
+                    add(formatCsvCell(m?.measureVersion, neutralizeFormula = false))
+                    add(formatCsvCell(m?.moodNow?.toString(), neutralizeFormula = false))
+                    add(formatCsvCell(m?.interestLow?.toString(), neutralizeFormula = false))
+                    add(formatCsvCell(m?.moodLow?.toString(), neutralizeFormula = false))
+                    add(formatCsvCell(m?.participated?.toString(), neutralizeFormula = false))
+                    add(formatCsvCell(m?.avoided?.toString(), neutralizeFormula = false))
+                    add(formatCsvCell(m?.symptomScore?.toString(), neutralizeFormula = false))
+                    val avoidanceCsv = when (m?.avoidanceReason) {
+                        DailyAvoidanceReason.NO_OPPORTUNITY -> CSV_NOT_APPLICABLE
+                        DailyAvoidanceReason.COMPUTED -> m.avoidancePercent?.toPlainString()
+                        DailyAvoidanceReason.MISSING, null -> ""
+                    }
+                    add(formatCsvCell(avoidanceCsv, neutralizeFormula = false))
+                    add(formatCsvCell(m?.avoidanceReason?.name, neutralizeFormula = false))
                 }
 
                 val isControlRow = row.trialArm == TrialArm.CONTROL
@@ -664,9 +783,87 @@ class TrialExportService(
         return runCatching { objectMapper.readValue(json, mapTypeRef) }.getOrNull()
     }
 
+    private data class Base7Fields(
+        val distress: Int? = null,
+        val impact: Int? = null,
+        val willingness: Int? = null,
+        val expectancy: Int? = null,
+        val preference: String? = null,
+        val priorTool: String? = null,
+        val currentHelp: String? = null,
+        val needsTherapyReview: Boolean = false
+    )
+
+    private data class ExitFields(
+        val acceptability: Int? = null,
+        val otherTool: String? = null,
+        val supportChangeCounsel: String? = null,
+        val supportChangeTherapy: String? = null,
+        val supportChangeMedicine: String? = null,
+        val comment: String? = null
+    )
+
+    private fun extractInt(value: Any?): Int? = when (value) {
+        is Number -> value.toInt()
+        is String -> value.trim().toIntOrNull()
+        else -> null
+    }
+
+    private fun extractStringListJoined(value: Any?): String? {
+        val list = value as? Collection<*> ?: return null
+        return list
+            .mapNotNull { it?.toString()?.trim()?.takeIf(String::isNotEmpty) }
+            .distinct()
+            .takeIf { it.isNotEmpty() }
+            ?.joinToString(";")
+    }
+
+    private fun extractBase7Fields(answers: Map<String, Any>?): Base7Fields {
+        if (answers == null) return Base7Fields()
+        return Base7Fields(
+            distress = extractInt(answers["distress"]),
+            impact = extractInt(answers["impact"]),
+            willingness = extractInt(answers["willingness"]),
+            expectancy = extractInt(answers["expectancy"]),
+            preference = answers["preference"] as? String,
+            priorTool = answers["prior_tool"] as? String,
+            currentHelp = extractStringListJoined(answers["current_help"]),
+            needsTherapyReview = AssessmentScoringEngine.base7RequiresTherapyReview(answers)
+        )
+    }
+
+    private fun extractExitFields(answers: Map<String, Any>?): ExitFields {
+        if (answers == null) return ExitFields()
+        val supportChange = answers["support_change"] as? Map<*, *>
+        return ExitFields(
+            acceptability = extractInt(answers["acceptability"]),
+            otherTool = answers["other_tool"] as? String,
+            supportChangeCounsel = (supportChange?.get("counsel") as? String)
+                ?: (answers["support_change_counsel"] as? String),
+            supportChangeTherapy = (supportChange?.get("therapy") as? String)
+                ?: (answers["support_change_therapy"] as? String),
+            supportChangeMedicine = (supportChange?.get("medicine") as? String)
+                ?: (answers["support_change_medicine"] as? String),
+            comment = answers["comment"] as? String
+        )
+    }
+
+    private fun extractPostSessionRecord(assignment: AssessmentAssignmentEntity): TrialExportPostSessionDto {
+        val answers = parseAnswersMap(assignment.answersJson)
+        return TrialExportPostSessionDto(
+            timepoint = assignment.trialTimepoint,
+            recordedAt = assignment.completedAt ?: assignment.assignedAt,
+            moodNow = extractInt(answers?.get("mood_now")),
+            burden = extractInt(answers?.get("burden")),
+            difficulty = extractStringListJoined(answers?.get("difficulty")),
+            difficultyOther = answers?.get("difficulty_other") as? String
+        )
+    }
+
     private fun computeMeanScore(ratings: List<BehavioralBlindRatingEntity>): Double? {
-        if (ratings.isEmpty()) return null
-        return ratings.map { it.totalScore }.average()
+        val scores = ratings.mapNotNull { it.totalScore }
+        if (scores.isEmpty()) return null
+        return scores.average()
     }
 
     private fun resolveMeasures(
@@ -687,7 +884,11 @@ class TrialExportService(
 
     private fun formatCsvCell(raw: String?, neutralizeFormula: Boolean): String {
         val base = raw ?: ""
-        val sanitized = if (neutralizeFormula && base.isNotEmpty() && base[0] in FORMULA_PREFIX_CHARS) {
+        val sanitized = if (
+            neutralizeFormula &&
+            base.isNotEmpty() &&
+            (base[0] in FORMULA_PREFIX_CHARS || base.trimStart().firstOrNull() in FORMULA_PREFIX_CHARS)
+        ) {
             "'$base"
         } else {
             base

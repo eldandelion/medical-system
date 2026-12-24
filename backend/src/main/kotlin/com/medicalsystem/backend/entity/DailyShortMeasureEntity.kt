@@ -60,23 +60,39 @@ class DailyShortMeasureEntity(
     @Enumerated(EnumType.STRING)
     var status: DailyMeasureStatus = DailyMeasureStatus.ASSIGNED,
 
-    /** Version marker of the measure content (PROTOCOL_20261207_v1). */
+    /** Version marker of the measure content (DAILY5, or legacy PROTOCOL_20261207_v1). */
     @Column(name = "measure_version", nullable = false, length = 32)
     var measureVersion: String = DailyShortMeasureContent.MEASURE_VERSION,
 
-    /** Q1 此刻: 今天此时此刻，你的总体心情怎么样？请从 0–10 中选择一个数字。(0=很差, 10=很好). */
+    /** mood_now (reusing q1_mood_score): 此时此刻，你的心情怎么样？(0=很差, 10=很好). */
     @Column(name = "q1_mood_score")
     var q1MoodScore: Int? = null,
 
-    /** Q2 今天: 今天你是否有与真人交往或开口沟通的机会？(0=无机会, 1=有机会). */
+    /** DAILY5 interest_low (0=从不 .. 4=总是). */
+    @Column(name = "interest_low")
+    var interestLow: Int? = null,
+
+    /** DAILY5 mood_low (0=从不 .. 4=总是). */
+    @Column(name = "mood_low")
+    var moodLow: Int? = null,
+
+    /** DAILY5 participated (integer >= 0). */
+    @Column(name = "participated")
+    var participated: Int? = null,
+
+    /** DAILY5 avoided (integer >= 0). */
+    @Column(name = "avoided")
+    var avoided: Int? = null,
+
+    /** Legacy PROTOCOL_20261207_v1 Q2 (nullable). */
     @Column(name = "q2_had_opportunity")
     var q2HadOpportunity: Boolean? = null,
 
-    /** Q3 今天 · 若有机会: 若有交往机会，你当时最终选择了尝试沟通还是回避？(0=尝试, 1=回避). */
+    /** Legacy PROTOCOL_20261207_v1 Q3 (nullable). */
     @Column(name = "q3_avoided")
     var q3Avoided: Boolean? = null,
 
-    /** Q4 今天 · 若有机会: 面对该次交往机会时，你的紧张程度是多少（0–10）？(0=无, 10=极强). */
+    /** Legacy PROTOCOL_20261207_v1 Q4 (nullable). */
     @Column(name = "q4_tension_score")
     var q4TensionScore: Int? = null,
 

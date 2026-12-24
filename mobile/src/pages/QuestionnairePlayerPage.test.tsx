@@ -797,6 +797,245 @@ describe('QuestionnairePlayerPage', () => {
     });
   });
 
+  it('supports noPrefill slider showing 未选择, 清除 button, and partial optional submit for BASE7', async () => {
+    const base7Scale = {
+      code: 'trial_baseline_covariates',
+      title: '基线背景与协变量',
+      subtitle: 'BASE7',
+      description: '基线协变量',
+      instructions: '您可以跳过不愿回答的问题。',
+      estimatedMinutes: 2,
+      noPrefill: true,
+      questions: [
+        {
+          id: 'distress',
+          field: 'distress',
+          text: '过去一周，社交紧张带给您的困扰有多大？',
+          orderNum: 1,
+          type: 'slider',
+          required: false,
+          min: 0,
+          max: 10,
+          step: 1,
+          minLabel: '毫无困扰',
+          maxLabel: '非常困扰',
+          options: [],
+        },
+        {
+          id: 'preference',
+          field: 'preference',
+          text: '在互动对话和阅读材料这两种学习方式中，您更愿意尝试哪一种？',
+          orderNum: 2,
+          type: 'single_choice',
+          required: false,
+          options: [
+            { value: '互动对话', label: '互动对话' },
+            { value: '阅读材料', label: '阅读材料' },
+            { value: '无偏好', label: '无偏好' },
+            { value: '不确定', label: '不确定' },
+          ],
+        },
+        {
+          id: 'current_help',
+          field: 'current_help',
+          text: '您目前正在接受哪些帮助？（可多选）',
+          orderNum: 3,
+          type: 'multiple_choice',
+          required: false,
+          options: [
+            { value: '一般心理咨询', label: '一般心理咨询' },
+            { value: '心理治疗', label: '心理治疗' },
+            { value: '相关药物治疗', label: '相关药物治疗' },
+            { value: '其他', label: '其他' },
+            { value: '没有', label: '没有' },
+            { value: '不愿回答', label: '不愿回答' },
+          ],
+          exclusiveOptions: ['没有', '不愿回答'],
+        },
+      ],
+    };
+
+    const submitSpy = vi.spyOn(intakeApi, 'submitScale').mockResolvedValue({
+      scaleCode: 'trial_baseline_covariates',
+      status: 'COMPLETED',
+      completedAt: new Date().toISOString(),
+    });
+    vi.spyOn(intakeApi, 'getScaleDetail').mockResolvedValue(base7Scale as any);
+
+    render(
+      <QuestionnairePlayerPage
+        scaleCode="trial_baseline_covariates"
+        studentNumber="8209220532"
+        onClose={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('开始作答')).toBeDefined();
+    });
+    fireEvent.click(screen.getByText('开始作答'));
+
+    await waitFor(() => {
+      expect(screen.getByText('过去一周，社交紧张带给您的困扰有多大？')).toBeDefined();
+    });
+
+    // Untouched noPrefill slider MUST show "未选择" and NOT default to 0 or 5
+    expect(screen.getByText('未选择')).toBeDefined();
+
+    // User can set slider value then clear it back to "未选择"
+    const slider = document.querySelector('md-slider') as HTMLElement;
+    expect(slider).toBeDefined();
+    (slider as any).value = 6;
+    fireEvent(slider, new Event('input', { bubbles: true, composed: true }));
+
+    await waitFor(() => {
+      expect(screen.getByText('6')).toBeDefined();
+    });
+
+    const clearBtn = screen.getByRole('button', { name: /清除/ });
+    fireEvent.click(clearBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText('未选择')).toBeDefined();
+    });
+
+    // Advance without answering optional slider
+    fireEvent.click(screen.getByText('下一题'));
+
+    // Single-choice optional can also be cleared
+    await waitFor(() => {
+      expect(screen.getByText('互动对话')).toBeDefined();
+    });
+    fireEvent.click(screen.getByText('互动对话'));
+    const clearSingleBtn = await screen.findByRole('button', { name: /清除选择/ });
+    fireEvent.click(clearSingleBtn);
+
+    // Advance to exclusive multi-select question
+    fireEvent.click(screen.getByText('下一题'));
+    await waitFor(() => {
+      expect(screen.getByText('一般心理咨询')).toBeDefined();
+    });
+
+    // Select non-exclusive options
+    fireEvent.click(screen.getByText('一般心理咨询'));
+    fireEvent.click(screen.getByText('心理治疗'));
+
+    // Selecting exclusive option "没有" clears non-exclusive options
+    fireEvent.click(screen.getByText('没有'));
+
+    // Selecting non-exclusive option "其他" clears "没有"
+    fireEvent.click(screen.getByText('其他'));
+
+    // Submit should be enabled even though slider and preference were omitted/cleared
+    const submitBtn = await screen.findByText('完成并提交');
+    expect(submitBtn.closest('md-filled-button')?.hasAttribute('disabled')).toBe(false);
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(submitSpy).toHaveBeenCalledTimes(1);
+    });
+    const submittedAnswers = submitSpy.mock.calls[0][1];
+    expect(submittedAnswers.distress).toBeUndefined();
+    expect(submittedAnswers.preference).toBeUndefined();
+    expect(submittedAnswers.current_help).toEqual(['其他']);
+  });
+
+  it('supports matrix_single 3 rows and optional multiline comment for EXIT', async () => {
+    const exitScale = {
+      code: 'trial_endpoint_feedback',
+      title: '第7天学习体验与同期帮助',
+      subtitle: 'EXIT',
+      description: '学习体验',
+      instructions: '第 4 题可以留空。',
+      estimatedMinutes: 2,
+      noPrefill: true,
+      questions: [
+        {
+          id: 'support_change',
+          field: 'support_change',
+          text: '与研究开始时相比，以下帮助或治疗有何变化？请分别选择。',
+          orderNum: 1,
+          type: 'matrix_single',
+          required: false,
+          matrixRows: [
+            { key: 'counsel', label: '一般心理咨询' },
+            { key: 'therapy', label: '心理治疗' },
+            { key: 'medicine', label: '相关用药' },
+          ],
+          options: [
+            { value: '未用', label: '未用' },
+            { value: '继续且未变', label: '继续且未变' },
+            { value: '新增或改变', label: '新增或改变' },
+            { value: '停止', label: '停止' },
+            { value: '不愿回答', label: '不愿回答' },
+          ],
+        },
+        {
+          id: 'comment',
+          field: 'comment',
+          text: '这次学习中，哪些环节对您有帮助，哪些环节让您感到不适？您希望我们怎样改进？（选填，请勿填写姓名）',
+          orderNum: 2,
+          type: 'text',
+          multiline: true,
+          required: false,
+          options: [],
+        },
+      ],
+    };
+
+    const submitSpy = vi.spyOn(intakeApi, 'submitScale').mockResolvedValue({
+      scaleCode: 'trial_endpoint_feedback',
+      status: 'COMPLETED',
+      completedAt: new Date().toISOString(),
+    });
+    vi.spyOn(intakeApi, 'getScaleDetail').mockResolvedValue(exitScale as any);
+
+    render(
+      <QuestionnairePlayerPage
+        scaleCode="trial_endpoint_feedback"
+        studentNumber="8209220532"
+        onClose={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('开始作答')).toBeDefined();
+    });
+    fireEvent.click(screen.getByText('开始作答'));
+
+    await waitFor(() => {
+      expect(screen.getByText('一般心理咨询')).toBeDefined();
+      expect(screen.getByText('心理治疗')).toBeDefined();
+      expect(screen.getByText('相关用药')).toBeDefined();
+    });
+
+    // Select an option for counsel row only (partial matrix_single allowed)
+    const counselRow = screen.getByTestId('matrix-row-counsel');
+    const therapyRow = screen.getByTestId('matrix-row-therapy');
+    fireEvent.click(counselRow.querySelector('[data-option="未用"]') as HTMLElement);
+    fireEvent.click(therapyRow.querySelector('[data-option="新增或改变"]') as HTMLElement);
+
+    // Advance to optional multiline comment
+    fireEvent.click(screen.getByText('下一题'));
+    await waitFor(() => {
+      const textarea = document.querySelector('md-outlined-text-field[type="textarea"]');
+      expect(textarea).not.toBeNull();
+    });
+
+    // Leave comment blank and submit
+    const submitBtn = await screen.findByText('完成并提交');
+    expect(submitBtn.closest('md-filled-button')?.hasAttribute('disabled')).toBe(false);
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(submitSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(submitSpy.mock.calls[0][1].support_change).toEqual({
+      counsel: '未用',
+      therapy: '新增或改变',
+    });
+  });
+
   it('renders relevant icons in input fields such as phone icon for phone number field', async () => {
     const mockDemographicsScale = {
       code: 'demographics_survey',

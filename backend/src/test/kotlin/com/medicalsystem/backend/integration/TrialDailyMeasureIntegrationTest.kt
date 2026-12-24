@@ -208,15 +208,19 @@ class TrialDailyMeasureIntegrationTest {
                     .header("Authorization", authHeader(allowed))
             )
                 .andExpect(status().isOk)
-                .andExpect(jsonPath("$.measureVersion").value(DailyShortMeasureContent.MEASURE_VERSION))
-                .andExpect(jsonPath("$.guidance").value("共4道题，约30秒"))
-                .andExpect(jsonPath("$.items.length()").value(4))
-                .andExpect(jsonPath("$.items[0].id").value("q1"))
-                .andExpect(jsonPath("$.items[1].id").value("q2"))
-                .andExpect(jsonPath("$.items[2].id").value("q3"))
-                .andExpect(jsonPath("$.items[2].conditionalOn").value("q2 == true"))
-                .andExpect(jsonPath("$.items[3].id").value("q4"))
-                .andExpect(jsonPath("$.items[3].conditionalOn").value("q2 == true"))
+                .andExpect(jsonPath("$.measureVersion").value("DAILY5"))
+                .andExpect(jsonPath("$.guidance").value("共5道题，约1分钟"))
+                .andExpect(jsonPath("$.items.length()").value(5))
+                .andExpect(jsonPath("$.items[0].id").value("mood_now"))
+                .andExpect(jsonPath("$.items[0].conditionalOn").doesNotExist())
+                .andExpect(jsonPath("$.items[1].id").value("interest_low"))
+                .andExpect(jsonPath("$.items[1].conditionalOn").doesNotExist())
+                .andExpect(jsonPath("$.items[2].id").value("mood_low"))
+                .andExpect(jsonPath("$.items[2].conditionalOn").doesNotExist())
+                .andExpect(jsonPath("$.items[3].id").value("participated"))
+                .andExpect(jsonPath("$.items[3].conditionalOn").doesNotExist())
+                .andExpect(jsonPath("$.items[4].id").value("avoided"))
+                .andExpect(jsonPath("$.items[4].conditionalOn").doesNotExist())
         }
     }
 
@@ -286,8 +290,8 @@ class TrialDailyMeasureIntegrationTest {
     }
 
     @Test
-    fun `POST log enforces 401, 403 for non-student, 400 invalid payload, 404 unassigned date, and 200 partial update`() {
-        val validBody = objectMapper.writeValueAsString(TrialDailyLogSubmitDto(q1MoodScore = 7))
+    fun `POST log enforces 401, 403 for non-student, 400 strict integer validation, always-open upsert, and atomic replace`() {
+        val validBody = """{"moodNow": 7, "interestLow": 0, "moodLow": 2, "participated": 2, "avoided": 1}"""
 
         mockMvc.perform(
             post("/api/trial/daily-measure/log")
@@ -308,37 +312,24 @@ class TrialDailyMeasureIntegrationTest {
                 .andExpect(jsonPath("$.error").value(TrialDailyPushService.ERROR_ACCESS_DENIED))
         }
 
-        // Empty answers -> 400
-        mockMvc.perform(
-            post("/api/trial/daily-measure/log")
-                .header("Authorization", authHeader(studentUser1))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(TrialDailyLogSubmitDto()))
-        )
-            .andExpect(status().isBadRequest)
-            .andExpect(jsonPath("$.error").value(TrialDailyPushService.ERROR_EMPTY_ANSWERS))
+        // Strict integer checks (no float truncation, no string numbers, no negatives)
+        listOf(
+            """{"avoided": -1}""",
+            """{"avoided": 1.5}""",
+            """{"participated": "2.5"}""",
+            """{"moodNow": 11}""",
+            """{"interestLow": 5}"""
+        ).forEach { badJson ->
+            mockMvc.perform(
+                post("/api/trial/daily-measure/log")
+                    .header("Authorization", authHeader(studentUser1))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(badJson)
+            )
+                .andExpect(status().isBadRequest)
+        }
 
-        // Out-of-range answers -> 400
-        mockMvc.perform(
-            post("/api/trial/daily-measure/log")
-                .header("Authorization", authHeader(studentUser1))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(TrialDailyLogSubmitDto(q1MoodScore = 5, q2HadOpportunity = true, q4TensionScore = 11)))
-        )
-            .andExpect(status().isBadRequest)
-            .andExpect(jsonPath("$.error").value(TrialDailyPushService.ERROR_ANSWER_OUT_OF_RANGE))
-
-        // Conditional answers forbidden without opportunity -> 400
-        mockMvc.perform(
-            post("/api/trial/daily-measure/log")
-                .header("Authorization", authHeader(studentUser1))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(TrialDailyLogSubmitDto(q1MoodScore = 5, q2HadOpportunity = false, q3Avoided = true)))
-        )
-            .andExpect(status().isBadRequest)
-            .andExpect(jsonPath("$.error").value(TrialDailyPushService.ERROR_CONDITIONAL_ANSWERS_FORBIDDEN))
-
-        // Unassigned date -> 404
+        // Unassigned date with no active enrollment -> 404
         mockMvc.perform(
             post("/api/trial/daily-measure/log?date=2025-06-10")
                 .header("Authorization", authHeader(studentUser1))
@@ -348,49 +339,57 @@ class TrialDailyMeasureIntegrationTest {
             .andExpect(status().isNotFound)
             .andExpect(jsonPath("$.error").value(TrialDailyPushService.ERROR_MEASURE_NOT_FOUND))
 
-        // Enroll + push for 2025-06-10 (day 1)
+        // Enroll for 2025-06-10 (day 1) WITHOUT running nightly push -> always-open upsert auto-creates the row
         val studyCode = "MIST-INT-1"
         val targetDate = LocalDate.of(2025, 6, 10)
         trialDailyPushService.enroll(
             TrialEnrollRequestDto(student1.id, studyCode, TrialArm.MIST, targetDate.minusDays(1))
         )
-        val pushClock = Clock.fixed(Instant.parse("2025-06-10T12:00:00Z"), ZoneId.of("Asia/Shanghai"))
-        val summary = trialDailyPushService.runDailyPush(pushClock)
-        assertEquals(1, summary.pushed)
 
-        // First partial submit: q1=7
+        // First submit: all 5 DAILY5 fields
         mockMvc.perform(
             post("/api/trial/daily-measure/log?date=2025-06-10")
                 .header("Authorization", authHeader(studentUser1))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(TrialDailyLogSubmitDto(q1MoodScore = 7)))
+                .content(validBody)
         )
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.status").value("COMPLETED"))
+            .andExpect(jsonPath("$.measureVersion").value("DAILY5"))
+            .andExpect(jsonPath("$.moodNow").value(7))
             .andExpect(jsonPath("$.q1MoodScore").value(7))
-            .andExpect(jsonPath("$.q2HadOpportunity").doesNotExist())
+            .andExpect(jsonPath("$.interestLow").value(0))
+            .andExpect(jsonPath("$.moodLow").value(2))
+            .andExpect(jsonPath("$.participated").value(2))
+            .andExpect(jsonPath("$.avoided").value(1))
+            .andExpect(jsonPath("$.symptomScore").value(2))
+            .andExpect(jsonPath("$.avoidancePercent").value(33.33))
+            .andExpect(jsonPath("$.avoidanceReason").value("COMPUTED"))
 
-        // Second partial submit: q2=true, q3=true, q4=6 preserves q1=7 in H2
+        // Second submit: atomic replace clears moodNow and interestLow back to null, sets 0/0 -> NO_OPPORTUNITY
         mockMvc.perform(
             post("/api/trial/daily-measure/log?date=2025-06-10")
                 .header("Authorization", authHeader(studentUser1))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(TrialDailyLogSubmitDto(q2HadOpportunity = true, q3Avoided = true, q4TensionScore = 6)))
+                .content("""{"moodNow": null, "interestLow": null, "moodLow": 0, "participated": 0, "avoided": 0}""")
         )
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.status").value("COMPLETED"))
-            .andExpect(jsonPath("$.q1MoodScore").value(7))
-            .andExpect(jsonPath("$.q2HadOpportunity").value(true))
-            .andExpect(jsonPath("$.q3Avoided").value(true))
-            .andExpect(jsonPath("$.q4TensionScore").value(6))
+            .andExpect(jsonPath("$.moodNow").doesNotExist())
+            .andExpect(jsonPath("$.interestLow").doesNotExist())
+            .andExpect(jsonPath("$.moodLow").value(0))
+            .andExpect(jsonPath("$.symptomScore").doesNotExist())
+            .andExpect(jsonPath("$.avoidancePercent").doesNotExist())
+            .andExpect(jsonPath("$.avoidanceReason").value("NO_OPPORTUNITY"))
 
         val persisted = dailyShortMeasureRepository.findByStudentIdAndLogDate(student1.id, targetDate)
         assertNotNull(persisted)
         assertEquals(DailyMeasureStatus.COMPLETED, persisted!!.status)
-        assertEquals(7, persisted.q1MoodScore)
-        assertEquals(true, persisted.q2HadOpportunity)
-        assertEquals(true, persisted.q3Avoided)
-        assertEquals(6, persisted.q4TensionScore)
+        assertNull(persisted.q1MoodScore)
+        assertNull(persisted.interestLow)
+        assertEquals(0, persisted.moodLow)
+        assertEquals(0, persisted.participated)
+        assertEquals(0, persisted.avoided)
         assertNotNull(persisted.answeredAt)
     }
 
@@ -539,16 +538,19 @@ class TrialDailyMeasureIntegrationTest {
         val pushSummary2 = trialDailyPushService.runDailyPush(day1SecondCohortClock)
         assertEquals(1, pushSummary2.pushed)
 
-        // Submit avoidance answer on the second cohort's measure so avoidanceRate is computed
+        // Submit DAILY5 answer on the second cohort's measure
         mockMvc.perform(
             post("/api/trial/daily-measure/log?date=2025-06-04")
                 .header("Authorization", authHeader(studentUser1))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(TrialDailyLogSubmitDto(q1MoodScore = 5, q2HadOpportunity = true, q3Avoided = true, q4TensionScore = 7)))
+                .content("""{"moodNow": 5, "interestLow": 2, "moodLow": 2, "participated": 1, "avoided": 1}""")
         )
             .andExpect(status().isOk)
+            .andExpect(jsonPath("$.symptomScore").value(4))
+            .andExpect(jsonPath("$.avoidancePercent").value(50.0))
+            .andExpect(jsonPath("$.avoidanceReason").value("COMPUTED"))
 
-        // Results must isolate each enrollment's logs and compute avoidance metrics
+        // Results must isolate each enrollment's logs and return DAILY5 derived fields
         mockMvc.perform(
             get("/api/research/trial/results?studyCode=MIST-2025-HTTP")
                 .header("Authorization", authHeader(systemAdmin))
@@ -563,9 +565,9 @@ class TrialDailyMeasureIntegrationTest {
             .andExpect(jsonPath("$.students[1].active").value(true))
             .andExpect(jsonPath("$.students[1].assignedCount").value(1))
             .andExpect(jsonPath("$.students[1].completedCount").value(1))
-            .andExpect(jsonPath("$.students[1].opportunityAnsweredDays").value(1))
-            .andExpect(jsonPath("$.students[1].avoidedOpportunityDays").value(1))
-            .andExpect(jsonPath("$.students[1].avoidanceRate").value(1.0))
+            .andExpect(jsonPath("$.students[1].logs[0].symptomScore").value(4))
+            .andExpect(jsonPath("$.students[1].logs[0].avoidancePercent").value(50.0))
+            .andExpect(jsonPath("$.students[1].logs[0].avoidanceReason").value("COMPUTED"))
     }
 
     @Test

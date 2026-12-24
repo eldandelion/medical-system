@@ -5,14 +5,31 @@ import { useSnackbar } from '../../contexts/SnackbarContext';
 import {
   BlindQueueItemDto,
   BlindRatingResultDto,
+  BlindRubricCriterionDto,
   getBlindRatingQueue,
   submitBlindRating,
 } from '../../api/trial';
 
-function clampCriterionScore(rawValue: unknown): number {
+const MISSING_TOTAL_LABEL = '总分：缺失（需两项均评分）';
+const SCORE_OPTIONS = [0, 1, 2] as const;
+
+function normalizeCriterionScore(rawValue: number | null | undefined): number | null {
+  if (rawValue === null || rawValue === undefined) return null;
   const num = Number(rawValue);
-  if (Number.isNaN(num)) return 0;
+  if (Number.isNaN(num)) return null;
   return Math.max(0, Math.min(2, Math.round(num)));
+}
+
+function computeTotalScore(
+  criterion1: number | null,
+  criterion2: number | null
+): number | null {
+  if (criterion1 === null || criterion2 === null) return null;
+  return criterion1 + criterion2;
+}
+
+function formatTotalScoreLabel(total: number | null): string {
+  return total === null ? MISSING_TOTAL_LABEL : `总分：${total} / 4`;
 }
 
 function getCompletionBadgeStyle(ratingsCount: number): string {
@@ -25,6 +42,68 @@ function getCompletionBadgeStyle(ratingsCount: number): string {
   return 'bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] border-[var(--md-sys-color-outline-variant)]';
 }
 
+interface RubricScoreChipGroupProps {
+  title: string;
+  testIdPrefix: string;
+  selectedScore: number | null;
+  levels: Array<{ score: number; label: string }>;
+  disabled?: boolean;
+  onSelect: (score: number | null) => void;
+}
+
+function getSortedCriterionLevels(criterion: BlindRubricCriterionDto | undefined): Array<{ score: number; label: string }> {
+  const levels = criterion?.levels ?? [];
+  return SCORE_OPTIONS.map((score) => {
+    const matched = levels.find((lvl) => lvl.score === score);
+    return { score, label: matched?.label ?? '' };
+  });
+}
+
+function RubricScoreChipGroup({
+  title,
+  testIdPrefix,
+  selectedScore,
+  levels,
+  disabled = false,
+  onSelect,
+}: RubricScoreChipGroupProps) {
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] p-4">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-medium text-[var(--md-sys-color-on-surface)]">{title}</span>
+        <span className="text-sm font-semibold text-[var(--md-sys-color-primary)]">
+          {selectedScore === null ? '未评' : `${selectedScore} 分`}
+        </span>
+      </div>
+      <md-chip-set aria-label={title}>
+        {SCORE_OPTIONS.map((score) => {
+          const isSelected = selectedScore === score;
+          return (
+            <md-filter-chip
+              key={score}
+              data-testid={`${testIdPrefix}-chip-${score}`}
+              label={`${score} 分`}
+              selected={isSelected ? true : undefined}
+              disabled={disabled || undefined}
+              onClick={() => {
+                if (disabled) return;
+                onSelect(isSelected ? null : score);
+              }}
+            />
+          );
+        })}
+      </md-chip-set>
+      <div className="flex flex-col gap-1 text-xs text-[var(--md-sys-color-on-surface-variant)] px-1">
+        {levels.map((level) => (
+          <span key={level.score}>
+            {level.score} 分：{level.label}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function BlindBehavioralRatingView() {
   const { session } = useAuth();
   const { showSnackbar } = useSnackbar();
@@ -32,8 +111,8 @@ export function BlindBehavioralRatingView() {
 
   const [selectedToken, setSelectedToken] = React.useState<string | null>(null);
   const [prevToken, setPrevToken] = React.useState<string | null>(null);
-  const [criterion1Score, setCriterion1Score] = React.useState<number>(0);
-  const [criterion2Score, setCriterion2Score] = React.useState<number>(0);
+  const [criterion1Score, setCriterion1Score] = React.useState<number | null>(null);
+  const [criterion2Score, setCriterion2Score] = React.useState<number | null>(null);
   const [note, setNote] = React.useState<string>('');
   const [lastResult, setLastResult] = React.useState<BlindRatingResultDto | null>(null);
 
@@ -62,12 +141,12 @@ export function BlindBehavioralRatingView() {
   if (effectiveSelectedToken !== prevToken) {
     setPrevToken(effectiveSelectedToken);
     if (selectedItem?.myRating) {
-      setCriterion1Score(clampCriterionScore(selectedItem.myRating.criterion1Score));
-      setCriterion2Score(clampCriterionScore(selectedItem.myRating.criterion2Score));
+      setCriterion1Score(normalizeCriterionScore(selectedItem.myRating.criterion1Score));
+      setCriterion2Score(normalizeCriterionScore(selectedItem.myRating.criterion2Score));
       setNote(selectedItem.myRating.note ?? '');
     } else {
-      setCriterion1Score(0);
-      setCriterion2Score(0);
+      setCriterion1Score(null);
+      setCriterion2Score(null);
       setNote('');
     }
     if (lastResult && lastResult.blindToken !== effectiveSelectedToken) {
@@ -78,8 +157,8 @@ export function BlindBehavioralRatingView() {
   const submitMutation = useMutation({
     mutationFn: (payload: {
       blindToken: string;
-      criterion1Score: number;
-      criterion2Score: number;
+      criterion1Score: number | null;
+      criterion2Score: number | null;
       note: string;
     }) =>
       submitBlindRating(session.token, payload.blindToken, {
@@ -101,7 +180,7 @@ export function BlindBehavioralRatingView() {
     },
   });
 
-  const totalScore = criterion1Score + criterion2Score;
+  const totalScore = computeTotalScore(criterion1Score, criterion2Score);
   const myRatedCount = queueItems.filter((item) => item.myRating !== null).length;
   const dualCompletedCount = queueItems.filter((item) => item.ratingsCount >= 2).length;
 
@@ -109,8 +188,10 @@ export function BlindBehavioralRatingView() {
     setSelectedToken(blindToken);
   };
 
+  const isReadOnly = Boolean(selectedItem?.myRating);
+
   const handleSubmit = () => {
-    if (!selectedItem || submitMutation.isPending) return;
+    if (!selectedItem || isReadOnly || submitMutation.isPending) return;
     submitMutation.mutate({
       blindToken: selectedItem.blindToken,
       criterion1Score,
@@ -179,7 +260,7 @@ export function BlindBehavioralRatingView() {
                 const isSelected = selectedItem?.blindToken === item.blindToken;
                 return (
                   <button
-                    key={item.taskId}
+                    key={item.blindToken}
                     type="button"
                     onClick={() => handleSelectItem(item.blindToken)}
                     className={`w-full text-left rounded-2xl border p-4 transition-all ${
@@ -207,7 +288,9 @@ export function BlindBehavioralRatingView() {
                       <span>我的评分</span>
                       {item.myRating ? (
                         <span className="font-medium text-[var(--md-sys-color-primary)]">
-                          已评 {item.myRating.totalScore}/4 分
+                          {item.myRating.totalScore === null
+                            ? '缺失（需两项均评分）'
+                            : `已评 ${item.myRating.totalScore}/4 分`}
                         </span>
                       ) : (
                         <span>未评分</span>
@@ -237,7 +320,9 @@ export function BlindBehavioralRatingView() {
                       </span>
                       {selectedItem.myRating && (
                         <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
-                          我的评分：{selectedItem.myRating.totalScore}/4
+                          {selectedItem.myRating.totalScore === null
+                            ? `我的${MISSING_TOTAL_LABEL}`
+                            : `我的评分：${selectedItem.myRating.totalScore}/4`}
                         </span>
                       )}
                     </div>
@@ -279,6 +364,17 @@ export function BlindBehavioralRatingView() {
                     </p>
                   </div>
 
+                  {selectedItem.secondPrompt && (
+                    <div className="rounded-xl bg-[var(--md-sys-color-surface-container-low)] p-3.5 border border-[var(--md-sys-color-outline-variant)]">
+                      <div className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] mb-1">
+                        第 2 轮引导
+                      </div>
+                      <p className="text-sm text-[var(--md-sys-color-on-surface)] leading-relaxed">
+                        {selectedItem.secondPrompt}
+                      </p>
+                    </div>
+                  )}
+
                   <div className="rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] p-3.5">
                     <div className="text-xs font-medium text-[var(--md-sys-color-primary)] mb-1">
                       第 2 轮 · 受试者推进回应
@@ -299,79 +395,27 @@ export function BlindBehavioralRatingView() {
                     data-testid="blind-total-score"
                     className="px-3.5 py-1.5 rounded-xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-sm font-semibold"
                   >
-                    总分：{totalScore} / 4
+                    {formatTotalScoreLabel(totalScore)}
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-2 rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-medium text-[var(--md-sys-color-on-surface)]">
-                      明确表达与开口清晰度 0–2
-                    </span>
-                    <span className="text-sm font-semibold text-[var(--md-sys-color-primary)]">
-                      {criterion1Score} 分
-                    </span>
-                  </div>
-                  <md-slider
-                    data-testid="criterion1-slider"
-                    aria-label="明确表达与开口清晰度 0–2"
-                    min={0}
-                    max={2}
-                    step={1}
-                    labeled
-                    ticks
-                    value={criterion1Score}
-                    onInput={(e: React.SyntheticEvent<HTMLElement>) => {
-                      const target = e.target as HTMLElement & { value?: number | string };
-                      setCriterion1Score(clampCriterionScore(target.value));
-                    }}
-                    onChange={(e: React.SyntheticEvent<HTMLElement>) => {
-                      const target = e.target as HTMLElement & { value?: number | string };
-                      setCriterion1Score(clampCriterionScore(target.value));
-                    }}
-                    className="w-full"
-                  />
-                  <div className="flex justify-between text-xs text-[var(--md-sys-color-on-surface-variant)] px-1">
-                    <span>0 · 未明确开口</span>
-                    <span>1 · 部分清晰</span>
-                    <span>2 · 清晰明确</span>
-                  </div>
-                </div>
+                <RubricScoreChipGroup
+                  title={selectedItem.rubric?.criteria?.[0]?.name || '第 1 轮请求表达 0–2'}
+                  testIdPrefix="criterion1"
+                  selectedScore={criterion1Score}
+                  levels={getSortedCriterionLevels(selectedItem.rubric?.criteria?.[0])}
+                  disabled={isReadOnly}
+                  onSelect={setCriterion1Score}
+                />
 
-                <div className="flex flex-col gap-2 rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-medium text-[var(--md-sys-color-on-surface)]">
-                      边界/需求陈述与推进 0–2
-                    </span>
-                    <span className="text-sm font-semibold text-[var(--md-sys-color-primary)]">
-                      {criterion2Score} 分
-                    </span>
-                  </div>
-                  <md-slider
-                    data-testid="criterion2-slider"
-                    aria-label="边界/需求陈述与推进 0–2"
-                    min={0}
-                    max={2}
-                    step={1}
-                    labeled
-                    ticks
-                    value={criterion2Score}
-                    onInput={(e: React.SyntheticEvent<HTMLElement>) => {
-                      const target = e.target as HTMLElement & { value?: number | string };
-                      setCriterion2Score(clampCriterionScore(target.value));
-                    }}
-                    onChange={(e: React.SyntheticEvent<HTMLElement>) => {
-                      const target = e.target as HTMLElement & { value?: number | string };
-                      setCriterion2Score(clampCriterionScore(target.value));
-                    }}
-                    className="w-full"
-                  />
-                  <div className="flex justify-between text-xs text-[var(--md-sys-color-on-surface-variant)] px-1">
-                    <span>0 · 回避未推进</span>
-                    <span>1 · 初步表达</span>
-                    <span>2 · 有效陈述并推进</span>
-                  </div>
-                </div>
+                <RubricScoreChipGroup
+                  title={selectedItem.rubric?.criteria?.[1]?.name || '第 2 轮限制回应与协商 0–2'}
+                  testIdPrefix="criterion2"
+                  selectedScore={criterion2Score}
+                  levels={getSortedCriterionLevels(selectedItem.rubric?.criteria?.[1])}
+                  disabled={isReadOnly}
+                  onSelect={setCriterion2Score}
+                />
 
                 <md-outlined-text-field
                   data-testid="blind-rating-note"
@@ -380,28 +424,36 @@ export function BlindBehavioralRatingView() {
                   label="评分备注（可选）"
                   placeholder="记录关键沟通行为或评分说明..."
                   value={note}
+                  disabled={isReadOnly || undefined}
                   className="w-full"
                   onInput={(e: React.SyntheticEvent<HTMLElement>) => {
+                    if (isReadOnly) return;
                     const target = e.target as HTMLElement & { value?: string };
                     setNote(target.value ?? '');
                   }}
                   onChange={(e: React.SyntheticEvent<HTMLElement>) => {
+                    if (isReadOnly) return;
                     const target = e.target as HTMLElement & { value?: string };
                     setNote(target.value ?? '');
                   }}
                 />
 
                 <div className="flex items-center justify-end gap-3">
-                  <md-filled-button
-                    disabled={submitMutation.isPending}
-                    onClick={handleSubmit}
-                  >
-                    {submitMutation.isPending
-                      ? '提交中...'
-                      : selectedItem.myRating
-                      ? '更新盲评'
-                      : '提交盲评'}
-                  </md-filled-button>
+                  {isReadOnly ? (
+                    <span
+                      data-testid="blind-rating-readonly-badge"
+                      className="text-xs font-medium px-3 py-1.5 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]"
+                    >
+                      已提交盲评（只读）
+                    </span>
+                  ) : (
+                    <md-filled-button
+                      disabled={submitMutation.isPending}
+                      onClick={handleSubmit}
+                    >
+                      {submitMutation.isPending ? '提交中...' : '提交盲评'}
+                    </md-filled-button>
+                  )}
                 </div>
 
                 {lastResult && lastResult.blindToken === selectedItem.blindToken && (
@@ -410,8 +462,11 @@ export function BlindBehavioralRatingView() {
                     className="rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-secondary-container)]/40 p-4 flex flex-col gap-1.5 text-sm"
                   >
                     <div className="font-medium text-[var(--md-sys-color-on-surface)]">
-                      已保存评估员 #{lastResult.raterSlot} 评分（总分 {lastResult.totalScore}/4，当前完成度{' '}
-                      {lastResult.ratingsCount}/2）
+                      已保存评估员 #{lastResult.raterSlot} 评分（
+                      {lastResult.totalScore === null
+                        ? MISSING_TOTAL_LABEL
+                        : `总分 ${lastResult.totalScore}/4`}
+                      ，当前完成度 {lastResult.ratingsCount}/2）
                     </div>
                     {lastResult.ratingsCount >= 2 ||
                     lastResult.exactMatch !== null ||

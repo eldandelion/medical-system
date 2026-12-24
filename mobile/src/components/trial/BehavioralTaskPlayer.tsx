@@ -20,6 +20,8 @@ import { TrialHelpSheet } from './TrialHelpSheet';
 export interface BehavioralTaskPlayerProps {
   timepoint: 'BASELINE' | 'ENDPOINT';
   onComplete?: () => void;
+  /** Fired when the task definition loads and is already submitted. */
+  onAlreadySubmitted?: () => void;
   onBack?: () => void;
 }
 
@@ -94,8 +96,9 @@ const BehavioralTaskChatOverlay: React.FC<BehavioralTaskChatOverlayProps> = ({
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   useVisualViewportSync(chatContainerRef);
 
-  const closingReply = submission?.turn2NpcReply || definition.turn2ClosingNpcReply;
-  const firstNpcReply = submission?.turn1NpcReply || definition.turn1FixedNpcReply;
+  const closingReply = submission?.turn2NpcReply || definition.turn2ClosingNpcReply || '';
+  const firstNpcReply = submission?.turn1NpcReply || definition.turn1FixedNpcReply || '';
+  const secondPrompt = submission?.secondPrompt || definition.secondPrompt || '';
   const completedTurns = submission ? 2 : turn1Locked ? 1 : 0;
   const currentDraft = turn1Locked ? turn2 : turn1;
   const canSend = !submission && !submitting && Boolean(currentDraft.trim());
@@ -290,6 +293,12 @@ const BehavioralTaskChatOverlay: React.FC<BehavioralTaskChatOverlayProps> = ({
                 </div>
               </div>
 
+              {secondPrompt && (
+                <div className="rounded-2xl p-3.5 bg-[var(--md-sys-color-surface-container-low)] text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+                  {secondPrompt}
+                </div>
+              )}
+
               {/* Submitting Status Bubble */}
               {submitting && (
                 <div
@@ -355,9 +364,12 @@ const BehavioralTaskChatOverlay: React.FC<BehavioralTaskChatOverlayProps> = ({
 export const BehavioralTaskPlayer: React.FC<BehavioralTaskPlayerProps> = ({
   timepoint,
   onComplete,
+  onAlreadySubmitted,
   onBack,
 }) => {
   const { showSnackbar } = useSnackbar();
+  const onAlreadySubmittedRef = useRef(onAlreadySubmitted);
+  onAlreadySubmittedRef.current = onAlreadySubmitted;
   const [definition, setDefinition] = useState<BehavioralTaskDefinitionResponseDto | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -380,14 +392,20 @@ export const BehavioralTaskPlayer: React.FC<BehavioralTaskPlayerProps> = ({
         setTurn1(def.submission.turn1UserText);
         setTurn2(def.submission.turn2UserText);
         setTurn1Locked(true);
+        onAlreadySubmittedRef.current?.();
+      } else if (def.turn1Submitted === true || def.submission?.status === 'TURN1_SUBMITTED') {
+        setSubmission(null);
+        setTurn1(def.submission?.turn1UserText ?? '');
+        setTurn2('');
+        setTurn1Locked(true);
       } else {
         setSubmission(null);
         setTurn1('');
         setTurn2('');
         setTurn1Locked(false);
       }
-    } catch (err: any) {
-      setError(err?.message || '加载行为任务失败，请重试');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : '加载行为任务失败，请重试');
     } finally {
       setLoading(false);
     }
@@ -399,8 +417,34 @@ export const BehavioralTaskPlayer: React.FC<BehavioralTaskPlayerProps> = ({
 
   const handleSendDraft = async () => {
     if (!turn1Locked) {
-      if (!turn1.trim()) return;
-      setTurn1Locked(true);
+      const cleanTurn1 = turn1.trim();
+      if (!cleanTurn1 || submitting) return;
+      setSubmitting(true);
+      try {
+        const updated = await intakeApi.submitBehavioralTaskTurn1(timepoint, {
+          turn1UserText: cleanTurn1,
+        });
+        setDefinition((prev) =>
+          prev
+            ? {
+                ...prev,
+                ...updated,
+                title: updated.title || prev.title,
+                prompt: updated.prompt || prev.prompt,
+              }
+            : updated
+        );
+        setTurn1(updated.submission?.turn1UserText ?? cleanTurn1);
+        setTurn1Locked(true);
+      } catch (err: unknown) {
+        showSnackbar({
+          message: err instanceof Error ? err.message : '提交第一轮回复失败，请重试',
+          variant: 'error',
+          icon: 'error',
+        });
+      } finally {
+        setSubmitting(false);
+      }
       return;
     }
 
@@ -412,9 +456,9 @@ export const BehavioralTaskPlayer: React.FC<BehavioralTaskPlayerProps> = ({
     try {
       const saved = await intakeApi.submitBehavioralTask(timepoint, cleanTurn1, cleanTurn2);
       setSubmission(saved);
-    } catch (err: any) {
+    } catch (err: unknown) {
       showSnackbar({
-        message: err?.message || '提交行为任务失败，请重试',
+        message: err instanceof Error ? err.message : '提交行为任务失败，请重试',
         variant: 'error',
         icon: 'error',
       });
@@ -485,7 +529,7 @@ export const BehavioralTaskPlayer: React.FC<BehavioralTaskPlayerProps> = ({
   const displayTitle = formatTaskTitle(definition.title);
 
   if (phase === 'overview') {
-    const ctaLabel = submission ? '查看记录' : '开始任务';
+    const ctaLabel = submission ? '查看记录' : turn1Locked ? '继续任务' : '开始任务';
     const ctaButton = (
       <PrimaryButton
         label={ctaLabel}

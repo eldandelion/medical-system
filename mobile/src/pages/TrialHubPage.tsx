@@ -564,7 +564,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
                   今日心情与沟通记录
                 </h4>
                 <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                  每日短测（共4道题，约30秒）
+                  每日短测（共5道题，约1分钟）
                 </p>
               </div>
             </div>

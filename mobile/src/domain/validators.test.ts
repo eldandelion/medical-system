@@ -432,5 +432,128 @@ describe('Frontend Domain Value Validators', () => {
         expect(validateQuestionAnswer(q, 'not-a-date').isValid).toBe(false);
       });
     });
+
+    describe('Optional, exclusive multi-select, matrix_single, and multiline questions (BASE7 / EXIT)', () => {
+      it('allows null, undefined, empty string, and empty array when required is false', () => {
+        const optSlider = { id: 'distress', type: 'slider', text: '困扰', min: 0, max: 10, required: false };
+        const optSingle = { id: 'preference', type: 'single_choice', text: '偏好', required: false, options: [{ value: 'a', label: 'A' }] };
+        const optMulti = { id: 'current_help', type: 'multiple_choice', text: '帮助', required: false, options: [{ value: 'a', label: 'A' }] };
+        const optText = { id: 'comment', type: 'text', text: '备注', multiline: true, required: false };
+        const optMatrix = {
+          id: 'support_change',
+          type: 'matrix_single',
+          text: '变化',
+          required: false,
+          matrixRows: [
+            { key: 'counsel', label: '一般心理咨询' },
+            { key: 'therapy', label: '心理治疗' },
+            { key: 'medicine', label: '相关用药' },
+          ],
+          options: [
+            { value: '未用', label: '未用' },
+            { value: '继续且未变', label: '继续且未变' },
+          ],
+        };
+
+        expect(validateQuestionAnswer(optSlider, undefined).isValid).toBe(true);
+        expect(validateQuestionAnswer(optSlider, null).isValid).toBe(true);
+        expect(validateQuestionAnswer(optSingle, undefined).isValid).toBe(true);
+        expect(validateQuestionAnswer(optSingle, '').isValid).toBe(true);
+        expect(validateQuestionAnswer(optMulti, []).isValid).toBe(true);
+        expect(validateQuestionAnswer(optMulti, null).isValid).toBe(true);
+        expect(validateQuestionAnswer(optText, '').isValid).toBe(true);
+        expect(validateQuestionAnswer(optText, '   ').isValid).toBe(true);
+        expect(validateQuestionAnswer(optMatrix, undefined).isValid).toBe(true);
+        expect(validateQuestionAnswer(optMatrix, {}).isValid).toBe(true);
+      });
+
+      it('still validates bounds on optional slider when a value is provided', () => {
+        const optSlider = { id: 'distress', type: 'slider', text: '困扰', min: 0, max: 10, required: false };
+        expect(validateQuestionAnswer(optSlider, 0).isValid).toBe(true);
+        expect(validateQuestionAnswer(optSlider, 10).isValid).toBe(true);
+        expect(validateQuestionAnswer(optSlider, -1).isValid).toBe(false);
+        expect(validateQuestionAnswer(optSlider, 11).isValid).toBe(false);
+      });
+
+      it('does not weaken required scales when required is omitted or true', () => {
+        const reqQ = { id: 'q_req', type: 'single_choice', text: '必选', options: [{ value: 'a', label: 'A' }] };
+        const reqExplicit = { ...reqQ, required: true };
+        expect(validateQuestionAnswer(reqQ, undefined).isValid).toBe(false);
+        expect(validateQuestionAnswer(reqExplicit, undefined).isValid).toBe(false);
+        expect(validateQuestionAnswer({ id: 'm_req', type: 'multiple_choice', text: '必选多选' }, []).isValid).toBe(false);
+      });
+
+      it('rejects mixing exclusive options with other options in multiple_choice', () => {
+        const q = {
+          id: 'current_help',
+          type: 'multiple_choice',
+          text: '您目前正在接受哪些帮助？',
+          required: false,
+          options: [
+            { value: '一般心理咨询', label: '一般心理咨询' },
+            { value: '心理治疗', label: '心理治疗' },
+            { value: '没有', label: '没有' },
+            { value: '不愿回答', label: '不愿回答' },
+          ],
+          exclusiveOptions: ['没有', '不愿回答'],
+        };
+
+        expect(validateQuestionAnswer(q, ['没有']).isValid).toBe(true);
+        expect(validateQuestionAnswer(q, ['不愿回答']).isValid).toBe(true);
+        expect(validateQuestionAnswer(q, ['一般心理咨询', '心理治疗']).isValid).toBe(true);
+        expect(validateQuestionAnswer(q, ['一般心理咨询', '没有']).isValid).toBe(false);
+        expect(validateQuestionAnswer(q, ['没有', '不愿回答']).isValid).toBe(false);
+      });
+
+      it('validates matrix_single partial and full answers when optional, and requires all rows when required', () => {
+        const base = {
+          id: 'support_change',
+          type: 'matrix_single',
+          text: '帮助变化',
+          matrixRows: [
+            { key: 'counsel', label: '一般心理咨询' },
+            { key: 'therapy', label: '心理治疗' },
+            { key: 'medicine', label: '相关用药' },
+          ],
+          options: [
+            { value: '未用', label: '未用' },
+            { value: '继续且未变', label: '继续且未变' },
+            { value: '新增或改变', label: '新增或改变' },
+            { value: '停止', label: '停止' },
+            { value: '不愿回答', label: '不愿回答' },
+          ],
+        };
+
+        const optionalMatrix = { ...base, required: false };
+        expect(validateQuestionAnswer(optionalMatrix, { counsel: '未用' }).isValid).toBe(true);
+        expect(
+          validateQuestionAnswer(optionalMatrix, {
+            counsel: '未用',
+            therapy: '继续且未变',
+            medicine: '停止',
+          }).isValid
+        ).toBe(true);
+        expect(validateQuestionAnswer(optionalMatrix, { counsel: '非法选项' }).isValid).toBe(false);
+
+        const requiredMatrix = { ...base, required: true };
+        expect(validateQuestionAnswer(requiredMatrix, { counsel: '未用' }).isValid).toBe(false);
+        expect(
+          validateQuestionAnswer(requiredMatrix, {
+            counsel: '未用',
+            therapy: '继续且未变',
+            medicine: '停止',
+          }).isValid
+        ).toBe(true);
+      });
+
+      it('allows up to 2000 characters for multiline text questions and rejects > 2000', () => {
+        const q = { id: 'comment', type: 'text', text: '改进建议', multiline: true, required: false };
+        expect(validateQuestionAnswer(q, 'a'.repeat(2000)).isValid).toBe(true);
+        expect(validateQuestionAnswer(q, 'a'.repeat(2001)).isValid).toBe(false);
+
+        const shortText = { id: 'short', type: 'text', text: '简短回答' };
+        expect(validateQuestionAnswer(shortText, 'a'.repeat(201)).isValid).toBe(false);
+      });
+    });
   });
 });

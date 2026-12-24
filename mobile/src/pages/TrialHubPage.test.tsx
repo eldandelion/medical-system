@@ -234,7 +234,7 @@ describe('TrialHubPage', () => {
     ).toBeTruthy();
     expect(
       (dailyIcon as HTMLElement).compareDocumentPosition(
-        within(dailySection).getByText('每日短测（共4道题，约30秒）')
+        within(dailySection).getByText('每日短测（共5道题，约1分钟）')
       ) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
     expect(within(dailySection).getByText('开始填写').closest('md-filled-button')).not.toBeNull();
@@ -1941,6 +1941,57 @@ describe('TrialHubPage', () => {
       expect(day7Dot).not.toBeNull();
       expect(day7Dot.className).toContain('bg-[var(--md-sys-color-tertiary)]');
       expect(roadmap.querySelectorAll('[data-current-day-dot]').length).toBe(1);
+    });
+
+    it('shares todayMeasure across top card, Day 3 schedule row, and notification deep-link without gating behind missed prior activities', async () => {
+      (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
+        ...timelineWithDay6,
+        currentTrialDay: 3,
+        practiceSlots: timelineWithDay6.practiceSlots.map((slot) => ({
+          ...slot,
+          session: null,
+        })),
+        todayDailyMeasure: {
+          id: 99,
+          studentId: 1,
+          trialDay: 3,
+          logDate: '2026-12-17',
+          trialArm: 'MIST',
+          status: 'ASSIGNED',
+          measureVersion: 'DAILY5_1.6.3-review',
+          q1MoodScore: null,
+          moodNow: null,
+          interestLow: null,
+          moodLow: null,
+          participated: null,
+          avoided: null,
+          symptomScore: null,
+          avoidancePercent: null,
+          avoidanceReason: 'MISSING',
+        },
+      });
+      (intakeApi.getTodayDailyMeasure as ReturnType<typeof vi.fn>).mockResolvedValue(null);
+      (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(
+        pendingOnboarding
+      );
+
+      render(<TrialHubPage openDailyMeasureOnMount={true} />);
+
+      const dailySection = await screen.findByLabelText('今日每日短测');
+      expect(within(dailySection).getByText('每日短测（共5道题，约1分钟）')).toBeDefined();
+      expect(within(dailySection).getByText('开始填写').closest('md-filled-button')?.hasAttribute('disabled')).toBe(false);
+
+      const roadmap = screen.getByLabelText('7天训练日程路线图');
+      const day3Card = within(roadmap)
+        .getByText('第 3 天 · 日常生活观察')
+        .closest('[data-trial-day]') as HTMLElement;
+      const day3Btn = within(day3Card).getByText('开始填写').closest('md-outlined-button');
+      expect(day3Btn).not.toBeNull();
+      expect(day3Btn?.hasAttribute('disabled')).toBe(false);
+
+      // Notification deep-link opens the same DailyShortMeasureSheet with 5 steps
+      const sheet = await screen.findByRole('dialog', { name: '每日短测记录' });
+      expect(within(sheet).getByText('步骤 1 / 5')).toBeDefined();
     });
   });
 });

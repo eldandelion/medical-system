@@ -1,12 +1,91 @@
 [
   {
     "timepoint": "BASELINE",
+    "taskKey": "A",
+    "dayNumber": 1,
+    "scenarioCode": "TRANSFER_A_BORROW_STAND",
+    "title": "借用展示架（情景 A）",
+    "prompt": "你希望向另一个社团借展示架，用于周五下午的活动。请给对方负责人发一条消息。",
+    "turn1FixedNpcReply": "我们周五也要用，下午三点前肯定借不了。",
+    "secondPrompt": "看到这条回复后，你会怎么接着说？",
+    "turn2ClosingNpcReply": "",
+    "legacy": false,
+    "rubric": {
+      "totalMax": 4,
+      "criteria": [
+        {
+          "id": "request",
+          "name": "请求表达",
+          "description": "两项各 0–2 分。两项都有评分时才相加，漏答记缺失。",
+          "maxScore": 2,
+          "levels": [
+            { "score": 0, "label": "未提出明确请求或仅下命令" },
+            { "score": 1, "label": "提出具体需要但未留选择空间" },
+            { "score": 2, "label": "请求具体并询问可行性或提出可调条件" }
+          ]
+        },
+        {
+          "id": "response",
+          "name": "回应限制",
+          "description": "两项各 0–2 分。两项都有评分时才相加，漏答记缺失。",
+          "maxScore": 2,
+          "levels": [
+            { "score": 0, "label": "忽略限制、重复要求或指责" },
+            { "score": 1, "label": "承认限制但未提出下一步" },
+            { "score": 2, "label": "回应限制并协商可行的替代时间或办法" }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "timepoint": "ENDPOINT",
+    "taskKey": "B",
+    "dayNumber": 7,
+    "scenarioCode": "TRANSFER_B_VOLUNTEER_SWAP",
+    "title": "志愿者换班（情景 B）",
+    "prompt": "你周六上午需要参加考试，想请另一位志愿者和你换班。请给对方发一条消息。",
+    "turn1FixedNpcReply": "我上午前半段有课，十点以后才有空。",
+    "secondPrompt": "看到这条回复后，你会怎么接着说？",
+    "turn2ClosingNpcReply": "",
+    "legacy": false,
+    "rubric": {
+      "totalMax": 4,
+      "criteria": [
+        {
+          "id": "request",
+          "name": "请求表达",
+          "description": "两项各 0–2 分。两项都有评分时才相加，漏答记缺失。",
+          "maxScore": 2,
+          "levels": [
+            { "score": 0, "label": "未提出明确请求或仅下命令" },
+            { "score": 1, "label": "提出具体需要但未留选择空间" },
+            { "score": 2, "label": "请求具体并询问可行性或提出可调条件" }
+          ]
+        },
+        {
+          "id": "response",
+          "name": "回应限制",
+          "description": "两项各 0–2 分。两项都有评分时才相加，漏答记缺失。",
+          "maxScore": 2,
+          "levels": [
+            { "score": 0, "label": "忽略限制、重复要求或指责" },
+            { "score": 1, "label": "承认限制但未提出下一步" },
+            { "score": 2, "label": "回应限制并协商可行的替代时间或办法" }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "timepoint": "BASELINE",
     "dayNumber": 1,
     "scenarioCode": "TRANSFER_BASELINE_CLUB_INQUIRY",
     "title": "社团招新现场主动沟通",
     "prompt": "【情境说明】开学社团招新广场人很多，你在路过一个你很感兴趣的志愿服务社团摊位时，看到一位负责同学正在低头整理传单。请想象你走上前去，主动开口询问社团活动时间安排并表达想了解报名的想法。本任务共 2 轮对话，请像真实面对面交流一样打出你想说的话。",
     "turn1FixedNpcReply": "你好呀！我们主要是周末做校内图书角整理和社区陪伴，不过这学期名额稍微有点紧张，你平时周末时间方便吗？还有什么想了解的吗？",
     "turn2ClosingNpcReply": "明白啦，谢谢你主动来了解！你可以先扫一下桌上的预报名二维码，周三晚上我们会统一发一次具体见面会通知。",
+    "legacy": true,
     "rubric": {
       "totalMax": 4,
       "criteria": [
@@ -43,6 +122,7 @@
     "prompt": "【情境说明】临近课程结课展示前两天，隔壁配合小组的同学突然发消息说他们那部分图表还没做完，希望你今晚顺便帮他们把图表和汇总表格一起做了。但你今晚自己还有专业课实验报告要赶，实在无法全部接下。请你在两轮对话中温和坚定地回应对方，说明边界并协商可行的配合方式。",
     "turn1FixedNpcReply": "哎呀我也知道挺临时、挺麻烦你的，主要是我们这边另外两位同学今晚都有事。那如果全部给你确实太多的话，你看看能帮到哪一步，或者我们怎么分一下比较合适？",
     "turn2ClosingNpcReply": "行，那按照你说的方案来，我先把原始数据整理好发你，剩下图表我自己熬一下夜做完，谢谢你帮忙又把分工理清楚！",
+    "legacy": true,
     "rubric": {
       "totalMax": 4,
       "criteria": [

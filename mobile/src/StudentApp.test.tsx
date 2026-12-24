@@ -436,7 +436,7 @@ describe('StudentApp', () => {
 
       fireEvent.click(screen.getByText('去填写今日记录'));
       await screen.findByText('中南大学 · 自主训练');
-      expect(await screen.findByText('每日短测（共4道题，约30秒）')).toBeDefined();
+      expect(await screen.findByText('每日短测（共5道题，约1分钟）')).toBeDefined();
       const dailyMeasurePage = await screen.findByRole('dialog', { name: '每日短测记录' });
       expect(dailyMeasurePage.className).toContain('fixed');
       expect(dailyMeasurePage.className).toContain('inset-0');

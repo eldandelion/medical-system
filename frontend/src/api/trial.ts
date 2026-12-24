@@ -14,6 +14,8 @@ export type TrialArm = 'MIST' | 'CONTROL';
 
 export type DailyMeasureStatus = 'ASSIGNED' | 'COMPLETED';
 
+export type DailyAvoidanceReason = 'COMPUTED' | 'NO_OPPORTUNITY' | 'MISSING';
+
 export type SupportCategory = 'TECHNICAL' | 'PROFESSIONAL' | 'OTHER';
 
 export type TrialHelpRequestStatus = 'OPEN' | 'IN_PROGRESS' | 'RESOLVED';
@@ -46,6 +48,7 @@ export interface TrialCandidateDto {
   meetsLsasThreshold: boolean | null;
   baselineCovariatesCompleted: boolean;
   day1BehavioralTaskCompleted: boolean;
+  base7NeedsTherapyReview?: boolean;
   deferralReason: string | null;
   dropoutReason: string | null;
   dropoutStage: string | null;
@@ -140,31 +143,50 @@ export interface SupportContactLogResponse {
   staffId: number;
 }
 
+export interface BlindRubricLevelDto {
+  score: number;
+  label: string;
+}
+
+export interface BlindRubricCriterionDto {
+  id: string;
+  name: string;
+  description?: string;
+  maxScore: number;
+  levels: BlindRubricLevelDto[];
+}
+
+export interface BlindRubricDto {
+  totalMax: number;
+  criteria: BlindRubricCriterionDto[];
+}
+
 export interface BlindRatingSummaryDto {
   ratingId: number;
   raterSlot: number;
-  criterion1Score: number;
-  criterion2Score: number;
-  totalScore: number;
+  criterion1Score: number | null;
+  criterion2Score: number | null;
+  totalScore: number | null;
   note: string | null;
   ratedAt: string;
 }
 
 export interface BlindQueueItemDto {
-  taskId: number;
   blindToken: string;
   scenarioTitle: string;
   scenarioPrompt: string;
   turn1UserText: string;
   turn1NpcReply: string;
+  secondPrompt: string | null;
   turn2UserText: string;
+  rubric: BlindRubricDto | null;
   ratingsCount: number;
   myRating: BlindRatingSummaryDto | null;
 }
 
 export interface BlindRatingSubmitDto {
-  criterion1Score: number;
-  criterion2Score: number;
+  criterion1Score: number | null;
+  criterion2Score: number | null;
   note?: string | null;
 }
 
@@ -172,9 +194,9 @@ export interface BlindRatingResultDto {
   ratingId: number;
   blindToken: string;
   raterSlot: number;
-  criterion1Score: number;
-  criterion2Score: number;
-  totalScore: number;
+  criterion1Score: number | null;
+  criterion2Score: number | null;
+  totalScore: number | null;
   note: string | null;
   ratedAt: string;
   ratingsCount: number;
@@ -275,6 +297,14 @@ export interface TrialDailyLogDto {
   q3Avoided: boolean | null;
   q4TensionScore: number | null;
   answeredAt: string | null;
+  moodNow?: number | null;
+  interestLow?: number | null;
+  moodLow?: number | null;
+  participated?: number | null;
+  avoided?: number | null;
+  symptomScore?: number | null;
+  avoidancePercent?: number | null;
+  avoidanceReason?: DailyAvoidanceReason;
 }
 
 export interface TrialStudentResultsDto {
@@ -301,10 +331,28 @@ export interface TrialResultsDto {
 export interface TrialExportDailyMeasureDto {
   trialDay: number;
   status: DailyMeasureStatus;
+  measureVersion?: string;
   q1MoodScore: number | null;
   q2HadOpportunity: boolean | null;
   q3Avoided: boolean | null;
   q4TensionScore: number | null;
+  moodNow?: number | null;
+  interestLow?: number | null;
+  moodLow?: number | null;
+  participated?: number | null;
+  avoided?: number | null;
+  symptomScore?: number | null;
+  avoidancePercent?: number | null;
+  avoidanceReason?: DailyAvoidanceReason;
+}
+
+export interface TrialExportPostSessionDto {
+  timepoint: string | null;
+  recordedAt: string | null;
+  moodNow: number | null;
+  burden: number | null;
+  difficulty: string | null;
+  difficultyOther: string | null;
 }
 
 export interface TrialExportRowDto {
@@ -325,6 +373,25 @@ export interface TrialExportRowDto {
   lsasEndpointScore: number | null;
   covariatesSummary: string | null;
   endpointFeedbackSummary: string | null;
+  base7Distress?: number | null;
+  base7Impact?: number | null;
+  base7Willingness?: number | null;
+  base7Expectancy?: number | null;
+  base7Preference?: string | null;
+  base7PriorTool?: string | null;
+  base7CurrentHelp?: string | null;
+  base7NeedsTherapyReview?: boolean;
+  exitAcceptability?: number | null;
+  exitOtherTool?: string | null;
+  exitSupportChangeCounsel?: string | null;
+  exitSupportChangeTherapy?: string | null;
+  exitSupportChangeMedicine?: string | null;
+  exitComment?: string | null;
+  transferOrder?: 'AB' | 'BA' | string | null;
+  baselineScenarioCode?: string | null;
+  endpointScenarioCode?: string | null;
+  postSessionRecords?: TrialExportPostSessionDto[];
+  postSessionCount?: number;
   deferralReason: string | null;
   dropoutReason: string | null;
   dropoutStage: string | null;

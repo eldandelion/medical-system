@@ -86,6 +86,9 @@ class TrialCandidateEntity(
     @Column(name = "trial_arm", length = 16)
     var trialArm: TrialArm? = null,
 
+    @Column(name = "transfer_order", length = 8)
+    var transferOrder: String? = null,
+
     @Column(name = "enrollment_id")
     var enrollmentId: Long? = null,
 

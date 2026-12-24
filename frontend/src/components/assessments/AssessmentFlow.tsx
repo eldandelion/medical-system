@@ -20,11 +20,24 @@ const DEFAULT_OPTIONS: QuestionOption[] = [
 
 const INCOMPLETE_ASSESSMENT_MSG = '请先完成所有题目后再提交';
 
+function normalizeQuestionType(rawType?: string): string {
+  switch (rawType) {
+    case 'scale':
+      return 'slider';
+    case 'single':
+      return 'single_choice';
+    case 'multiple':
+      return 'multiple_choice';
+    default:
+      return rawType || 'single_choice';
+  }
+}
+
 export function isQuestionAnswered(question: Question | undefined, answers: Record<string, any>): boolean {
   if (!question || !question.id) return false;
   const val = answers[question.id];
   if (val === undefined || val === null) return false;
-  const qType = question.type || 'single_choice';
+  const qType = normalizeQuestionType(question.type);
 
   if (qType === 'text' || qType === 'date') {
     return String(val).trim().length > 0;
@@ -35,6 +48,11 @@ export function isQuestionAnswered(question: Question | undefined, answers: Reco
   }
   if (qType === 'slider') {
     return typeof val === 'number' || (val !== '' && !Number.isNaN(Number(val)));
+  }
+  if (qType === 'matrix_single') {
+    if (typeof val !== 'object' || Array.isArray(val)) return false;
+    const entries = Object.values(val);
+    return entries.length > 0 && entries.some((v) => v !== undefined && v !== null && v !== '');
   }
   if (qType === 'multiple_choice') {
     if (!Array.isArray(val) || val.length === 0) return false;
@@ -58,6 +76,25 @@ export function isQuestionAnswered(question: Question | undefined, answers: Reco
   return true;
 }
 
+export function isQuestionValidForSubmit(question: Question | undefined, answers: Record<string, any>): boolean {
+  if (!question || !question.id) return false;
+  if (isQuestionAnswered(question, answers)) {
+    const val = answers[question.id];
+    const qType = normalizeQuestionType(question.type);
+    if (qType === 'multiple_choice' && Array.isArray(val) && question.exclusiveOptions?.length) {
+      const exclusiveSet = new Set(question.exclusiveOptions.map(String));
+      const hasExclusive = val.some((v) => exclusiveSet.has(String(v)));
+      if (hasExclusive && val.length > 1) return false;
+    }
+    if (qType === 'text' && typeof val === 'string') {
+      const maxLen = question.multiline ? 2000 : 200;
+      if (val.trim().length > maxLen) return false;
+    }
+    return true;
+  }
+  return question.required === false;
+}
+
 interface AssessmentFlowProps {
   isOpen: boolean;
   onClose: () => void;
@@ -65,11 +102,12 @@ interface AssessmentFlowProps {
   assessmentTitle: string;
   assessmentSubtitle?: string;
   sections: AssessmentSection[];
+  noPrefill?: boolean;
 }
 
 type AppState = 'intro' | 'assessment' | 'outro';
 
-export function AssessmentFlow({ isOpen, onClose, assessmentId, assessmentTitle, assessmentSubtitle, sections }: AssessmentFlowProps) {
+export function AssessmentFlow({ isOpen, onClose, assessmentId, assessmentTitle, assessmentSubtitle, sections, noPrefill = false }: AssessmentFlowProps) {
   const { session } = useAuth();
   const queryClient = useQueryClient();
   const { showSnackbar } = useSnackbar();
@@ -78,6 +116,7 @@ export function AssessmentFlow({ isOpen, onClose, assessmentId, assessmentTitle,
   const [currentQuestionIdx, setCurrentQuestionIdx] = React.useState(0);
   const [answers, setAnswers] = React.useState<Record<string, any>>({});
   const [loadedSections, setLoadedSections] = React.useState<AssessmentSection[]>(sections);
+  const [loadedNoPrefill, setLoadedNoPrefill] = React.useState<boolean>(noPrefill);
   const [loading, setLoading] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
 
@@ -119,6 +158,9 @@ export function AssessmentFlow({ isOpen, onClose, assessmentId, assessmentTitle,
             let hasAnswers = false;
             if (data && data.sections) {
               setLoadedSections(data.sections);
+            }
+            if (typeof data?.noPrefill === 'boolean') {
+              setLoadedNoPrefill(data.noPrefill);
             }
             const mergedAnswers: Record<string, any> = {
               ...(data?.savedAnswers || {}),
@@ -164,7 +206,7 @@ export function AssessmentFlow({ isOpen, onClose, assessmentId, assessmentTitle,
   const currentSection = activeSections[currentSectionIdx];
   const currentQuestion = currentSection?.questions[currentQuestionIdx];
   const questionKey = currentQuestion?.id || '';
-  const questionType = currentQuestion?.type || 'single_choice';
+  const questionType = normalizeQuestionType(currentQuestion?.type);
 
   const questionText = currentQuestion?.text || '';
   const questionOptions =
@@ -183,10 +225,22 @@ export function AssessmentFlow({ isOpen, onClose, assessmentId, assessmentTitle,
     () => allQuestions.filter(q => isQuestionAnswered(q, answers)).length,
     [allQuestions, answers]
   );
+  const allValidForSubmit = React.useMemo(
+    () => allQuestions.every(q => isQuestionValidForSubmit(q, answers)),
+    [allQuestions, answers]
+  );
   const progress = totalQuestions > 0 ? (answeredCount / totalQuestions) * 100 : 0;
 
   const handleSelect = (val: any) => {
     setAnswers(prev => ({ ...prev, [questionKey]: val }));
+  };
+
+  const handleClearCurrent = () => {
+    setAnswers(prev => {
+      const next = { ...prev };
+      delete next[questionKey];
+      return next;
+    });
   };
 
   const handleMultiToggle = (optValue: number | string) => {
@@ -197,9 +251,34 @@ export function AssessmentFlow({ isOpen, onClose, assessmentId, assessmentTitle,
       if (existsIdx >= 0) {
         nextArr = currentArr.filter((_, idx) => idx !== existsIdx);
       } else {
-        nextArr = [...currentArr, optValue];
+        const exclusiveSet = new Set((currentQuestion?.exclusiveOptions || []).map(String));
+        if (exclusiveSet.has(String(optValue))) {
+          nextArr = [optValue];
+        } else {
+          nextArr = [...currentArr.filter(v => !exclusiveSet.has(String(v))), optValue];
+        }
       }
       return { ...prev, [questionKey]: nextArr };
+    });
+  };
+
+  const handleMatrixSelect = (rowKey: string, optValue: number | string) => {
+    setAnswers(prev => {
+      const currentMap =
+        prev[questionKey] && typeof prev[questionKey] === 'object' && !Array.isArray(prev[questionKey])
+          ? { ...prev[questionKey] }
+          : {};
+      if (String(currentMap[rowKey] ?? '') === String(optValue) && currentQuestion?.required === false) {
+        delete currentMap[rowKey];
+      } else {
+        currentMap[rowKey] = String(optValue);
+      }
+      if (Object.keys(currentMap).length === 0) {
+        const next = { ...prev };
+        delete next[questionKey];
+        return next;
+      }
+      return { ...prev, [questionKey]: currentMap };
     });
   };
 
@@ -259,7 +338,7 @@ export function AssessmentFlow({ isOpen, onClose, assessmentId, assessmentTitle,
       setCurrentSectionIdx(prev => prev + 1);
       setCurrentQuestionIdx(0);
     } else {
-      if (answeredCount < totalQuestions) {
+      if (!allValidForSubmit) {
         showSnackbar({ message: INCOMPLETE_ASSESSMENT_MSG, duration: 3000 });
         return;
       }
@@ -283,7 +362,7 @@ export function AssessmentFlow({ isOpen, onClose, assessmentId, assessmentTitle,
     setCurrentQuestionIdx(0);
   };
 
-  const isCurrentQuestionAnswered = isQuestionAnswered(currentQuestion, answers);
+  const isCurrentQuestionAnswered = isQuestionValidForSubmit(currentQuestion, answers);
 
   // Detailed sidebar content showing all sections and questions
   const sidebar = (
@@ -479,9 +558,11 @@ export function AssessmentFlow({ isOpen, onClose, assessmentId, assessmentTitle,
                         <div className="flex flex-col gap-3">
                           <md-outlined-text-field
                             data-testid={`text-input-${questionKey}`}
-                            type="text"
-                            label={currentQuestion?.placeholder || '请输入内容'}
-                            placeholder={currentQuestion?.placeholder || '请输入您的回答'}
+                            type={currentQuestion?.multiline ? 'textarea' : 'text'}
+                            rows={currentQuestion?.multiline ? 5 : undefined}
+                            maxlength={currentQuestion?.multiline ? 2000 : undefined}
+                            label={currentQuestion?.placeholder || (currentQuestion?.required === false ? '请输入内容（选填）' : '请输入内容')}
+                            placeholder={currentQuestion?.placeholder || (currentQuestion?.multiline ? '请输入（最多 2000 字）' : '请输入您的回答')}
                             value={answers[questionKey] !== undefined && answers[questionKey] !== null ? String(answers[questionKey]) : ''}
                             onInput={(e: any) => handleSelect(e.target.value)}
                             className="w-full"
@@ -550,34 +631,40 @@ export function AssessmentFlow({ isOpen, onClose, assessmentId, assessmentTitle,
                         const minVal = currentQuestion?.min ?? 0;
                         const maxVal = currentQuestion?.max ?? 100;
                         const stepVal = currentQuestion?.step ?? 1;
-                        const currentVal =
-                          answers[questionKey] !== undefined && answers[questionKey] !== null && answers[questionKey] !== ''
-                            ? Number(answers[questionKey])
-                            : Math.round((minVal + maxVal) / 2);
+                        const hasValue =
+                          answers[questionKey] !== undefined &&
+                          answers[questionKey] !== null &&
+                          answers[questionKey] !== '';
+                        const isNoPrefill = Boolean(loadedNoPrefill || currentSection?.noPrefill || currentQuestion?.required === false);
+                        const currentVal = hasValue ? Number(answers[questionKey]) : Math.round((minVal + maxVal) / 2);
 
                         return (
                           <div className="flex flex-col gap-6 bg-[var(--md-sys-color-surface-container-low)] p-6 rounded-2xl border border-[var(--md-sys-color-outline-variant)]">
                             <div className="flex items-baseline justify-center gap-2">
-                              <span className="text-4xl font-bold text-[var(--md-sys-color-primary)]">
-                                {answers[questionKey] !== undefined && answers[questionKey] !== null && answers[questionKey] !== ''
-                                  ? answers[questionKey]
-                                  : '--'}
+                              <span className={`font-bold ${hasValue ? 'text-4xl text-[var(--md-sys-color-primary)]' : 'text-2xl text-[var(--md-sys-color-on-surface-variant)]'}`}>
+                                {hasValue ? answers[questionKey] : isNoPrefill ? '未选择' : '--'}
                               </span>
-                              {currentQuestion?.unit && (
+                              {hasValue && currentQuestion?.unit && (
                                 <span className="text-base text-[var(--md-sys-color-on-surface-variant)]">{currentQuestion.unit}</span>
                               )}
                             </div>
+
+                            {isNoPrefill && hasValue && (
+                              <div className="flex justify-center">
+                                <TertiaryButton label="清除" icon="close" onClick={handleClearCurrent} className="h-9 px-3 text-xs" />
+                              </div>
+                            )}
 
                             <md-slider
                               data-testid={`slider-input-${questionKey}`}
                               min={minVal}
                               max={maxVal}
                               step={stepVal}
-                              value={currentVal}
+                              value={hasValue ? currentVal : minVal}
                               labeled={true}
                               onInput={(e: any) => handleSelect(Number(e.target.value))}
                               onChange={(e: any) => handleSelect(Number(e.target.value))}
-                              className="w-full"
+                              className={`w-full ${!hasValue && isNoPrefill ? 'opacity-65' : ''}`}
                             />
 
                             {(currentQuestion?.minLabel || currentQuestion?.maxLabel) && (
@@ -589,6 +676,59 @@ export function AssessmentFlow({ isOpen, onClose, assessmentId, assessmentTitle,
                           </div>
                         );
                       })()}
+
+                      {questionType === 'matrix_single' && (
+                        <div className="flex flex-col gap-4">
+                          {(currentQuestion?.matrixRows || []).map((row) => {
+                            const selectedMap =
+                              answers[questionKey] && typeof answers[questionKey] === 'object' && !Array.isArray(answers[questionKey])
+                                ? answers[questionKey]
+                                : {};
+                            const rowVal = selectedMap[row.key];
+                            return (
+                              <div
+                                key={row.key}
+                                data-testid={`matrix-row-${row.key}`}
+                                className="rounded-2xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] p-4 flex flex-col gap-3"
+                              >
+                                <div className="flex items-center justify-between">
+                                  <span className="text-base font-medium text-[var(--md-sys-color-on-surface)]">{row.label}</span>
+                                  {rowVal && currentQuestion?.required === false && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleMatrixSelect(row.key, rowVal)}
+                                      className="text-xs text-[var(--md-sys-color-primary)] font-medium px-2 py-0.5 rounded-full"
+                                    >
+                                      清除
+                                    </button>
+                                  )}
+                                </div>
+                                <div className="flex flex-wrap gap-2">
+                                  {questionOptions.map((option) => {
+                                    const isSelected = String(rowVal ?? '') === String(option.value);
+                                    return (
+                                      <button
+                                        key={String(option.value)}
+                                        type="button"
+                                        data-option={String(option.value)}
+                                        aria-pressed={isSelected}
+                                        onClick={() => handleMatrixSelect(row.key, option.value)}
+                                        className={`px-3.5 py-2 rounded-full text-sm font-medium border transition-colors ${
+                                          isSelected
+                                            ? 'bg-[var(--md-sys-color-secondary-container)] border-[var(--md-sys-color-secondary)] text-[var(--md-sys-color-on-secondary-container)]'
+                                            : 'bg-[var(--md-sys-color-surface)] border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface-variant)]'
+                                        }`}
+                                      >
+                                        {option.label}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
 
                       {questionType === 'multiple_choice' &&
                         questionOptions.map((option) => {
