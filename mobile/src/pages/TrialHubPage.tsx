@@ -5,7 +5,7 @@
  * and arm-specific MistTrainingWorkspace / ControlTrainingWorkspace launchers.
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BehavioralTaskTimepoint,
   intakeApi,
@@ -18,6 +18,7 @@ import {
 import { OutlinedButton, PrimaryButton, SecondaryButton } from '../components/common/Buttons';
 import { GroupedInfoList } from '../components/common/GroupedInfoList';
 import type { GroupedInfoItemProps } from '../components/common/GroupedInfoList';
+import { SubmissionBlockingOverlay } from '../components/common/SubmissionBlockingOverlay';
 import { BehavioralTaskPlayer } from '../components/trial/BehavioralTaskPlayer';
 import { ControlTrainingWorkspace } from '../components/trial/ControlTrainingWorkspace';
 import { DailyShortMeasureSheet } from '../components/trial/DailyShortMeasureSheet';
@@ -29,7 +30,7 @@ import { TrialPostSessionSurveyScreen } from '../components/trial/TrialPostSessi
 import { TrialPostSessionRecoveryModal } from '../components/trial/TrialPostSessionRecoveryModal';
 import { createIdempotencyKey } from '../components/trial/trialSessionShared';
 import { useOptionalAuth } from '../contexts/AuthContext';
-import { useSnackbar } from '../contexts/SnackbarContext';
+import { useSubmissionErrorSnackbar } from '../hooks/useSubmissionErrorSnackbar';
 import { QuestionnairePlayerPage } from './QuestionnairePlayerPage';
 
 export interface TrialHubPageProps {
@@ -268,7 +269,10 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
   const auth = useOptionalAuth();
   const student = auth?.student ?? null;
   const token = auth?.token ?? null;
-  const { showSnackbar } = useSnackbar();
+  const { showSubmitError, clearSubmitError } = useSubmissionErrorSnackbar();
+  const latestConfirmStartRef = useRef<(slot: TrialTimelinePracticeSlotDto) => Promise<void>>(
+    async () => {}
+  );
 
   const [timeline, setTimeline] = useState<TrialTimelineDto | null>(null);
   const [todayMeasure, setTodayMeasure] = useState<TrialDailyLogDto | null>(null);
@@ -336,6 +340,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
   const handleConfirmStartFromIntro = async (slot: TrialTimelinePracticeSlotDto) => {
     if (startingSlotDay !== null) return;
 
+    clearSubmitError();
     setStartingSlotDay(slot.dayNumber);
     try {
       const isControlArm =
@@ -376,11 +381,14 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
       void refreshData();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '无法开启本次练习';
-      showSnackbar({ message: msg, variant: 'error', icon: 'error' });
+      showSubmitError(msg, () => {
+        void latestConfirmStartRef.current(slot);
+      });
     } finally {
       setStartingSlotDay(null);
     }
   };
+  latestConfirmStartRef.current = handleConfirmStartFromIntro;
 
   const effectiveArm = activeSession?.trialArm ?? timeline?.trialArm ?? onboarding?.trialArm ?? null;
   const activeSlot = activeSession
@@ -974,6 +982,8 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
         }}
         onStatusChange={(next) => setOnboarding(next)}
       />
+
+      <SubmissionBlockingOverlay open={startingSlotDay !== null} />
     </div>
   );
 };

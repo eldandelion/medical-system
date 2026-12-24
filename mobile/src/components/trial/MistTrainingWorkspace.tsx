@@ -15,9 +15,11 @@ import {
 } from '../../api/intakeApi';
 import { useOptionalAuth } from '../../contexts/AuthContext';
 import { useSnackbar } from '../../contexts/SnackbarContext';
+import { useSubmissionErrorSnackbar } from '../../hooks/useSubmissionErrorSnackbar';
 import { QuestionnairePlayerPage } from '../../pages/QuestionnairePlayerPage';
 import { PrimaryButton } from '../common/Buttons';
 import { GroupedInfoList } from '../common/GroupedInfoList';
+import { SubmissionBlockingOverlay } from '../common/SubmissionBlockingOverlay';
 import { TrialHelpSheet } from './TrialHelpSheet';
 import {
   MistReportCard,
@@ -124,6 +126,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
 }) => {
   const auth = useOptionalAuth();
   const { showSnackbar } = useSnackbar();
+  const { showSubmitError, clearSubmitError } = useSubmissionErrorSnackbar();
   const resolvedStudentNumber = studentNumber || auth?.student?.studentNumber || '';
 
   const [session, setSession] = useState<TrialPracticeSessionDto>(initialSession);
@@ -156,6 +159,14 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
 
   const reportIdempotencyKeyRef = useRef<string | null>(null);
   const repracticeRecordedForSessionIdRef = useRef<number | null>(null);
+  const latestRequestReportRef = useRef<() => Promise<void>>(async () => {});
+  const latestSavePostMoodRef = useRef<() => Promise<void>>(async () => {});
+  const latestSavePostBurdenRef = useRef<() => Promise<void>>(async () => {});
+  const latestRepracticeRef = useRef<() => Promise<void>>(async () => {});
+  const latestStateActionRef = useRef<(action: TrialSessionAction) => Promise<void>>(
+    async () => {}
+  );
+  const latestPauseAndBackRef = useRef<() => Promise<void>>(async () => {});
   const rootRef = useRef<HTMLDivElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
   useVisualViewportSync(rootRef);
@@ -319,6 +330,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
     if (loadingReport || sendingTurn || !hasDialogue || isTerminal) return;
     const reportKey = reportIdempotencyKeyRef.current ?? createIdempotencyKey();
     reportIdempotencyKeyRef.current = reportKey;
+    clearSubmitError();
     setLoadingReport(true);
     try {
       const updated = await runTrackedRequest(() =>
@@ -335,14 +347,18 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
       showSnackbar({ message: '已生成复盘报告', icon: 'task_alt' });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : '生成复盘报告失败，请重试';
-      showSnackbar({ message, variant: 'error', icon: 'error' });
+      showSubmitError(message, () => {
+        void latestRequestReportRef.current();
+      });
     } finally {
       setLoadingReport(false);
     }
   };
+  latestRequestReportRef.current = handleRequestReport;
 
   const handleRepractice = async () => {
     if (repracticing || session.state === 'SKIPPED') return;
+    clearSubmitError();
     setRepracticing(true);
     try {
       if (repracticeRecordedForSessionIdRef.current !== session.id) {
@@ -373,11 +389,14 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
       });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : '开启新练习失败，请重试';
-      showSnackbar({ message, variant: 'error', icon: 'error' });
+      showSubmitError(message, () => {
+        void latestRepracticeRef.current();
+      });
     } finally {
       setRepracticing(false);
     }
   };
+  latestRepracticeRef.current = handleRepractice;
 
   const handleStateAction = async (action: TrialSessionAction) => {
     if (stateUpdating || loadingReport) return;
@@ -385,6 +404,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
       await handleRequestReport();
       return;
     }
+    clearSubmitError();
     setStateUpdating(true);
     try {
       const updated = await runTrackedRequest(() =>
@@ -401,14 +421,18 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : '更新练习状态失败';
-      showSnackbar({ message, variant: 'error', icon: 'error' });
+      showSubmitError(message, () => {
+        void latestStateActionRef.current(action);
+      });
     } finally {
       setStateUpdating(false);
     }
   };
+  latestStateActionRef.current = handleStateAction;
 
   const handlePauseAndBack = async () => {
     if (stateUpdating || loadingReport) return;
+    clearSubmitError();
     setStateUpdating(true);
     try {
       const updated = await runTrackedRequest(() =>
@@ -423,14 +447,18 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
       onBack();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : '暂停练习失败，请重试';
-      showSnackbar({ message, variant: 'error', icon: 'error' });
+      showSubmitError(message, () => {
+        void latestPauseAndBackRef.current();
+      });
     } finally {
       setStateUpdating(false);
     }
   };
+  latestPauseAndBackRef.current = handlePauseAndBack;
 
   const handleSavePostMood = async () => {
     if (savingRatings) return;
+    clearSubmitError();
     setSavingRatings(true);
     try {
       const updated = await runTrackedRequest(() =>
@@ -452,14 +480,18 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : '保存心情评分失败';
-      showSnackbar({ message, variant: 'error', icon: 'error' });
+      showSubmitError(message, () => {
+        void latestSavePostMoodRef.current();
+      });
     } finally {
       setSavingRatings(false);
     }
   };
+  latestSavePostMoodRef.current = handleSavePostMood;
 
   const handleSavePostBurden = async () => {
     if (savingRatings) return;
+    clearSubmitError();
     setSavingRatings(true);
     try {
       const updated = await runTrackedRequest(() =>
@@ -481,11 +513,14 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : '保存负担评分失败';
-      showSnackbar({ message, variant: 'error', icon: 'error' });
+      showSubmitError(message, () => {
+        void latestSavePostBurdenRef.current();
+      });
     } finally {
       setSavingRatings(false);
     }
   };
+  latestSavePostBurdenRef.current = handleSavePostBurden;
 
   const selfAssessmentCompleted =
     resolvePostSessionNextPhase(session, postCheckCompleted) === null;
@@ -851,6 +886,10 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
           onFinish={handleFinishNextStep}
         />
       )}
+
+      <SubmissionBlockingOverlay
+        open={loadingReport || savingRatings || repracticing || stateUpdating}
+      />
     </div>
   );
 };

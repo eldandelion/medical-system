@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { TrialHubPage } from './TrialHubPage';
 import { SnackbarProvider } from '../contexts/SnackbarContext';
 import { intakeApi } from '../api/intakeApi';
@@ -2002,6 +2002,73 @@ describe('TrialHubPage', () => {
       // Notification deep-link opens the same DailyShortMeasureSheet with 5 steps
       const sheet = await screen.findByRole('dialog', { name: '每日短测记录' });
       expect(within(sheet).getByText('步骤 1 / 5')).toBeDefined();
+    });
+
+    it('shows blocking overlay while starting session, undims on reject, and retries with the same slot', async () => {
+      let rejectFirst!: (reason?: unknown) => void;
+      const firstAttempt = new Promise<any>((_resolve, reject) => {
+        rejectFirst = reject;
+      });
+      const startedSession = {
+        id: 201,
+        studyCode: 'STUDY-001',
+        trialArm: 'MIST' as const,
+        trialDay: 2,
+        practiceNumber: 1,
+        sessionDate: '2026-12-16',
+        scenarioTitle: '课堂讨论主动加入陌生小组',
+        state: 'ACTIVE' as const,
+        transcript: [],
+        coachingHistory: [],
+        repracticeCount: 0,
+        activeSeconds: 0,
+        technicalIssueSeconds: 0,
+        hadTechnicalIssue: false,
+        postMood: null,
+        postBurden: null,
+        createdAt: '2026-12-16T09:00:00',
+        updatedAt: '2026-12-16T09:00:00',
+      };
+      (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue(
+        randomizedTimeline
+      );
+      (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(
+        pendingOnboarding
+      );
+      (intakeApi.startTrialSession as ReturnType<typeof vi.fn>)
+        .mockReturnValueOnce(firstAttempt)
+        .mockResolvedValueOnce(startedSession);
+
+      render(
+        <SnackbarProvider>
+          <TrialHubPage />
+        </SnackbarProvider>
+      );
+
+      const day2Header = await screen.findByText('第 2 天 · 课堂讨论主动加入陌生小组');
+      const day2Card = day2Header.closest('[data-trial-day]') as HTMLElement;
+      fireEvent.click(within(day2Card).getByText('开始任务'));
+
+      const introStartBtn = await screen.findByRole('button', { name: /进入练习/ });
+      fireEvent.click(introStartBtn);
+
+      expect(screen.getByTestId('submission-blocking-overlay')).toBeDefined();
+
+      rejectFirst(new Error('开启练习失败'));
+
+      await waitFor(() => {
+        expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+        expect(screen.getByText('开启练习失败')).toBeDefined();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: '重试' }));
+
+      await waitFor(() => {
+        expect(intakeApi.startTrialSession).toHaveBeenCalledTimes(2);
+        expect(intakeApi.startTrialSession).toHaveBeenNthCalledWith(1, 2, 1);
+        expect(intakeApi.startTrialSession).toHaveBeenNthCalledWith(2, 2, 1);
+      });
+      expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
     });
   });
 });

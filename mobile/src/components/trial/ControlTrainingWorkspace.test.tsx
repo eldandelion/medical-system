@@ -729,4 +729,208 @@ describe('ControlTrainingWorkspace (Static Reading Reader)', () => {
     });
     expect(screen.getByTestId('active-timer').textContent).toContain('00:33');
   });
+
+  it('shows SubmissionBlockingOverlay while COMPLETE is pending, hides it on failure, and retries via error snackbar', async () => {
+    const allViewedSession: TrialPracticeSessionDto = {
+      ...readingSessionFixture,
+      readingSession: {
+        ...readingSessionFixture.readingSession!,
+        viewedPages: [1, 2],
+        currentPage: 2,
+      },
+    };
+    let rejectFirst!: (err: Error) => void;
+    const firstPromise = new Promise<TrialPracticeSessionDto>((_resolve, reject) => {
+      rejectFirst = reject;
+    });
+    let resolveSecond!: (value: TrialPracticeSessionDto) => void;
+    const secondPromise = new Promise<TrialPracticeSessionDto>((resolve) => {
+      resolveSecond = resolve;
+    });
+
+    const readingSpy = vi
+      .spyOn(intakeApi, 'recordReadingEvent')
+      .mockReturnValueOnce(firstPromise)
+      .mockReturnValueOnce(secondPromise);
+
+    renderWorkspace(allViewedSession);
+
+    fireEvent.click(screen.getByText('我已读完本次材料'));
+    const dialog = await screen.findByRole('alertdialog', { name: '确认完成阅读' });
+    fireEvent.click(within(dialog).getByText('确认完成'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('submission-blocking-overlay')).toBeDefined();
+    });
+
+    await act(async () => {
+      rejectFirst(new ApiError('完成请求暂时失败', 409));
+      await firstPromise.catch(() => {});
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+      expect(screen.getByText('完成请求暂时失败')).toBeDefined();
+      expect(screen.getByText('重试')).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByText('重试'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('submission-blocking-overlay')).toBeDefined();
+      expect(readingSpy).toHaveBeenCalledTimes(2);
+    });
+
+    await act(async () => {
+      resolveSecond({
+        ...allViewedSession,
+        state: 'COMPLETED',
+        readingSession: {
+          ...allViewedSession.readingSession!,
+          readingConfirmed: true,
+          completedAt: '2026-12-23T10:15:00Z',
+        },
+      });
+      await secondPromise;
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+      expect(screen.getByText('本次阅读已完成')).toBeDefined();
+    });
+  });
+
+  it('shows SubmissionBlockingOverlay while PAUSE toggle is pending, hides it on failure, and retries via error snackbar', async () => {
+    let rejectFirst!: (err: Error) => void;
+    const firstPromise = new Promise<TrialPracticeSessionDto>((_resolve, reject) => {
+      rejectFirst = reject;
+    });
+    const readingSpy = vi
+      .spyOn(intakeApi, 'recordReadingEvent')
+      .mockReturnValueOnce(firstPromise)
+      .mockResolvedValueOnce({ ...readingSessionFixture, state: 'PAUSED' });
+
+    renderWorkspace();
+
+    fireEvent.click(screen.getByLabelText('暂停'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('submission-blocking-overlay')).toBeDefined();
+    });
+
+    await act(async () => {
+      rejectFirst(new ApiError('暂停状态更新失败', 409));
+      await firstPromise.catch(() => {});
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+      expect(screen.getByText('暂停状态更新失败')).toBeDefined();
+      expect(screen.getByText('重试')).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByText('重试'));
+
+    await waitFor(() => {
+      expect(readingSpy).toHaveBeenCalledTimes(2);
+      expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+      expect(screen.getByLabelText('继续')).toBeDefined();
+    });
+  });
+
+  it('does not queue duplicate COMPLETE events or falsely succeed when COMPLETE returns HTTP 500 twice before succeeding', async () => {
+    const allViewedSession: TrialPracticeSessionDto = {
+      ...readingSessionFixture,
+      readingSession: {
+        ...readingSessionFixture.readingSession!,
+        viewedPages: [1, 2],
+        currentPage: 2,
+      },
+    };
+    const readingSpy = vi
+      .spyOn(intakeApi, 'recordReadingEvent')
+      .mockRejectedValueOnce(new ApiError('服务暂时不可用', 500))
+      .mockRejectedValueOnce(new ApiError('服务仍然不可用', 500))
+      .mockResolvedValueOnce({
+        ...allViewedSession,
+        state: 'COMPLETED',
+        readingSession: {
+          ...allViewedSession.readingSession!,
+          readingConfirmed: true,
+          completedAt: '2026-12-23T10:15:00Z',
+        },
+      });
+
+    renderWorkspace(allViewedSession);
+
+    fireEvent.click(screen.getByText('我已读完本次材料'));
+    const dialog = await screen.findByRole('alertdialog', { name: '确认完成阅读' });
+    fireEvent.click(within(dialog).getByText('确认完成'));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+      expect(screen.getByText('服务暂时不可用')).toBeDefined();
+      expect(screen.queryByText('本次阅读已完成')).toBeNull();
+    });
+
+    fireEvent.click(screen.getByText('重试'));
+
+    await waitFor(() => {
+      expect(readingSpy).toHaveBeenCalledTimes(2);
+      expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+      expect(screen.getByText('服务仍然不可用')).toBeDefined();
+      expect(screen.queryByText('本次阅读已完成')).toBeNull();
+    });
+
+    fireEvent.click(screen.getByText('重试'));
+
+    await waitFor(() => {
+      expect(readingSpy).toHaveBeenCalledTimes(3);
+      expect(screen.getByText('本次阅读已完成')).toBeDefined();
+    });
+  });
+
+  it('does NOT show SubmissionBlockingOverlay for background PAGE_VIEW or best-effort pause-and-back', async () => {
+    let resolvePageView!: (value: TrialPracticeSessionDto) => void;
+    const pageViewPromise = new Promise<TrialPracticeSessionDto>((resolve) => {
+      resolvePageView = resolve;
+    });
+    let resolvePause!: (value: TrialPracticeSessionDto) => void;
+    const pausePromise = new Promise<TrialPracticeSessionDto>((resolve) => {
+      resolvePause = resolve;
+    });
+    const onBack = vi.fn();
+
+    vi.spyOn(intakeApi, 'recordReadingEvent')
+      .mockReturnValueOnce(pageViewPromise)
+      .mockReturnValueOnce(pausePromise);
+
+    renderWorkspace(readingSessionFixture, onBack);
+
+    fireEvent.click(screen.getByText('下一页'));
+    expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+
+    await act(async () => {
+      resolvePageView({
+        ...readingSessionFixture,
+        readingSession: {
+          ...readingSessionFixture.readingSession!,
+          currentPage: 2,
+          viewedPages: [1, 2],
+        },
+      });
+      await pageViewPromise;
+    });
+
+    fireEvent.click(screen.getByLabelText('返回'));
+    fireEvent.click(screen.getByText('暂停并返回'));
+    expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+
+    await act(async () => {
+      resolvePause({ ...readingSessionFixture, state: 'PAUSED' });
+      await pausePromise;
+    });
+
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
 });

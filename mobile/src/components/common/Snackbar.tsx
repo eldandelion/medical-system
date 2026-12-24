@@ -66,7 +66,7 @@ export const Snackbar: React.FC<SnackbarProps> = ({
                   {icon}
                 </md-icon>
               )}
-              <span className="leading-snug text-xs sm:text-sm font-medium truncate">
+              <span className="leading-snug text-xs sm:text-sm font-medium line-clamp-2">
                 {message}
               </span>
             </div>

@@ -10,8 +10,9 @@ import {
   StaticReadingPageDto,
   TrialPracticeSessionDto,
 } from '../../api/intakeApi';
-import { useSnackbar } from '../../contexts/SnackbarContext';
+import { useSubmissionErrorSnackbar } from '../../hooks/useSubmissionErrorSnackbar';
 import { OutlinedButton, PrimaryButton } from '../common/Buttons';
+import { SubmissionBlockingOverlay } from '../common/SubmissionBlockingOverlay';
 import {
   TrialPostSessionSurveyScreen,
   TrialSuccessScreen,
@@ -39,15 +40,19 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
   onBack,
   onSessionUpdated,
 }) => {
-  const { showSnackbar } = useSnackbar();
+  const { showSubmitError, clearSubmitError } = useSubmissionErrorSnackbar();
   const [session, setSession] = useState<TrialPracticeSessionDto>(initialSession);
   const [largeFont, setLargeFont] = useState(false);
   const [confirmCompleteOpen, setConfirmCompleteOpen] = useState(false);
   const [confirmPauseBackOpen, setConfirmPauseBackOpen] = useState(false);
   const [stateUpdating, setStateUpdating] = useState(false);
+  const [blockingSubmitting, setBlockingSubmitting] = useState(false);
   const [phase, setPhase] = useState<ReaderPhase>('reading');
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const closingRef = useRef(false);
+  const latestConfirmCompleteRef = useRef<() => Promise<void>>(async () => {});
+  const latestTogglePauseRef = useRef<() => Promise<void>>(async () => {});
+  const isBusy = stateUpdating || blockingSubmitting;
 
   const reading = session.readingSession ?? null;
   const pages: StaticReadingPageDto[] = useMemo(() => reading?.pages ?? [], [reading]);
@@ -134,33 +139,46 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
   };
 
   const handleTogglePause = async () => {
-    if (stateUpdating || isEnded) return;
-    setStateUpdating(true);
+    if (isBusy || isEnded) return;
+    clearSubmitError();
+    setBlockingSubmitting(true);
     try {
       const eventType = isPaused ? 'RESUME' : 'PAUSE';
-      const updated = await sendOrQueueEvent(eventType);
+      const updated = await sendOrQueueEvent(eventType, undefined, {
+        queueOnTransientError: false,
+      });
       if (updated) {
         applySessionUpdate(updated);
-      } else {
+      } else if (typeof navigator === 'undefined' || !navigator.onLine) {
         applySessionUpdate({
           ...session,
           state: isPaused ? 'ACTIVE' : 'PAUSED',
         });
+      } else {
+        throw new Error('更新阅读状态失败，请重试');
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : '更新阅读状态失败，请重试';
-      showSnackbar({ message, variant: 'error', icon: 'error' });
+      showSubmitError(message, () => {
+        void latestTogglePauseRef.current();
+      });
     } finally {
-      setStateUpdating(false);
+      setBlockingSubmitting(false);
     }
   };
+  latestTogglePauseRef.current = handleTogglePause;
 
   const handleConfirmComplete = async () => {
-    if (stateUpdating) return;
+    if (isBusy) return;
     setConfirmCompleteOpen(false);
-    setStateUpdating(true);
+    clearSubmitError();
+    setBlockingSubmitting(true);
     try {
-      const updated = await sendOrQueueEvent('COMPLETE', { confirmed: true });
+      const updated = await sendOrQueueEvent(
+        'COMPLETE',
+        { confirmed: true },
+        { queueOnTransientError: false }
+      );
       if (updated) {
         applySessionUpdate(updated);
       } else if (typeof navigator === 'undefined' || !navigator.onLine) {
@@ -174,11 +192,14 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
       setPhase('success');
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : '记录完成状态失败，请稍后重试';
-      showSnackbar({ message, variant: 'error', icon: 'error' });
+      showSubmitError(message, () => {
+        void latestConfirmCompleteRef.current();
+      });
     } finally {
-      setStateUpdating(false);
+      setBlockingSubmitting(false);
     }
   };
+  latestConfirmCompleteRef.current = handleConfirmComplete;
 
   const handleBackClick = () => {
     if (isActive) {
@@ -189,7 +210,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
   };
 
   const handleConfirmPauseAndBack = async () => {
-    if (stateUpdating || closingRef.current) return;
+    if (isBusy || closingRef.current) return;
     closingRef.current = true;
     setConfirmPauseBackOpen(false);
     setStateUpdating(true);
@@ -233,7 +254,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
                   <md-icon-button
                     aria-label="返回"
                     onClick={handleBackClick}
-                    disabled={stateUpdating}
+                    disabled={isBusy}
                   >
                     <md-icon>arrow_back</md-icon>
                   </md-icon-button>
@@ -265,7 +286,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
                     <md-filled-button
                       aria-label="继续"
                       title="继续"
-                      disabled={stateUpdating || isEnded}
+                      disabled={isBusy || isEnded}
                       onClick={() => void handleTogglePause()}
                       className="w-full"
                       style={
@@ -285,7 +306,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
                     <md-filled-tonal-button
                       aria-label="暂停"
                       title="暂停"
-                      disabled={stateUpdating || isEnded}
+                      disabled={isBusy || isEnded}
                       onClick={() => void handleTogglePause()}
                       className="w-full"
                       style={
@@ -417,7 +438,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
                   label="我已读完本次材料"
                   icon="task_alt"
                   className="w-full h-12 min-h-[48px] rounded-full text-sm font-semibold"
-                  disabled={!allPagesViewed || stateUpdating}
+                  disabled={!allPagesViewed || isBusy}
                   onClick={() => setConfirmCompleteOpen(true)}
                 />
               )}
@@ -434,7 +455,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
             confirmLabel="暂停并返回"
             confirmIcon="pause"
             confirmVariant="secondary"
-            disabled={stateUpdating}
+            disabled={isBusy}
             onCancel={() => setConfirmPauseBackOpen(false)}
             onConfirm={() => void handleConfirmPauseAndBack()}
           />
@@ -447,7 +468,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
             description="确认已完成本次阅读？未满 30 分钟也可以结束。"
             confirmLabel="确认完成"
             confirmIcon="check"
-            disabled={stateUpdating}
+            disabled={isBusy}
             onCancel={() => setConfirmCompleteOpen(false)}
             onConfirm={() => void handleConfirmComplete()}
           />
@@ -473,6 +494,8 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
           onComplete={onBack}
         />
       )}
+
+      <SubmissionBlockingOverlay open={blockingSubmitting} />
     </div>
   );
 };

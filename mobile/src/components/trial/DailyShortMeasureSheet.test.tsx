@@ -486,4 +486,59 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
     expect(screen.queryByText('今日记录已完成')).toBeNull();
     expect(screen.getByText('提交记录').closest('md-filled-button')?.hasAttribute('disabled')).toBe(false);
   });
+
+  it('shows blocking overlay while pending, undims on reject with retry snackbar, and retries to completion', async () => {
+    function createDeferred<T>() {
+      let resolve!: (value: T) => void;
+      let reject!: (reason?: unknown) => void;
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    }
+
+    const first = createDeferred<TrialDailyLogDto>();
+    const second = createDeferred<TrialDailyLogDto>();
+    const submitSpy = vi
+      .spyOn(intakeApi, 'submitDailyMeasureLog')
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    const onSubmitted = vi.fn();
+
+    renderSheet({ onSubmitted });
+    await waitForStep(1, '此时此刻的心情');
+    clickPrimary('下一步');
+    await waitForStep(2, '提不起劲或没兴趣');
+    clickPrimary('下一步');
+    await waitForStep(3, '低落、沮丧或绝望');
+    clickPrimary('下一步');
+    await waitForStep(4, '实际参与交流次数');
+    clickPrimary('下一步');
+    await waitForStep(5, '因焦虑放弃交流次数');
+    clickPrimary('提交记录');
+
+    expect(screen.getByTestId('submission-blocking-overlay')).toBeDefined();
+    expect(submitSpy).toHaveBeenCalledTimes(1);
+
+    first.reject(new Error('保存失败'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+    });
+    expect(screen.getByText('保存失败')).toBeDefined();
+    expect(screen.queryByText('今日记录已完成')).toBeNull();
+
+    fireEvent.click(screen.getByText('重试'));
+    await waitFor(() => {
+      expect(screen.getByTestId('submission-blocking-overlay')).toBeDefined();
+    });
+    expect(submitSpy).toHaveBeenCalledTimes(2);
+
+    second.resolve(makeSavedLog());
+    await waitFor(() => {
+      expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+    });
+    expect(onSubmitted).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('今日记录已完成')).toBeDefined();
+  });
 });

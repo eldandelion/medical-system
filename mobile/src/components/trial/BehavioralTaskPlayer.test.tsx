@@ -400,4 +400,115 @@ describe('BehavioralTaskPlayer', () => {
       '第二轮内容'
     );
   });
+
+  it('shows blocking overlay while Turn 1 submit is pending, undims on reject, and retries via snackbar', async () => {
+    let rejectFirst!: (reason?: unknown) => void;
+    const firstAttempt = new Promise<BehavioralTaskDefinitionResponseDto>((_resolve, reject) => {
+      rejectFirst = reject;
+    });
+    vi.mocked(intakeApi.submitBehavioralTaskTurn1)
+      .mockReturnValueOnce(firstAttempt)
+      .mockResolvedValueOnce({
+        ...revealedTurn1Response,
+        submission: {
+          taskId: 101,
+          blindToken: 'BLIND-001',
+          timepoint: 'BASELINE',
+          scenarioCode: baseDefinition.scenarioCode,
+          turn1UserText: '第一轮内容',
+          turn1NpcReply: revealedTurn1Response.turn1FixedNpcReply ?? '',
+          turn2UserText: '',
+          turn2NpcReply: '',
+          status: 'TURN1_SUBMITTED',
+          submittedAt: '',
+        },
+      });
+
+    renderPlayer();
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /开始任务/ })).toBeDefined();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /开始任务/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: '第一轮回复' }), {
+      target: { value: '第一轮内容' },
+    });
+    fireEvent.click(
+      document.querySelector('md-filled-icon-button[aria-label="发送第一轮回复"]') as HTMLElement
+    );
+
+    expect(screen.getByTestId('submission-blocking-overlay')).toBeDefined();
+
+    rejectFirst(new Error('网络超时'));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+      expect(screen.getByText('网络超时')).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+
+    await waitFor(() => {
+      expect(intakeApi.submitBehavioralTaskTurn1).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole('textbox', { name: '第二轮回复' })).toBeDefined();
+    });
+    expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+  });
+
+  it('shows blocking overlay while Turn 2 submit is pending, undims on reject, and retries via snackbar', async () => {
+    let rejectFirst!: (reason?: unknown) => void;
+    const firstAttempt = new Promise<any>((_resolve, reject) => {
+      rejectFirst = reject;
+    });
+    vi.mocked(intakeApi.submitBehavioralTask)
+      .mockReturnValueOnce(firstAttempt)
+      .mockResolvedValueOnce({
+        taskId: 101,
+        blindToken: 'BLIND-001',
+        timepoint: 'BASELINE',
+        scenarioCode: baseDefinition.scenarioCode,
+        turn1UserText: '第一轮内容',
+        turn1NpcReply: revealedTurn1Response.turn1FixedNpcReply ?? '',
+        turn2UserText: '第二轮内容',
+        turn2NpcReply: revealedTurn1Response.turn2ClosingNpcReply ?? '',
+        status: 'SUBMITTED',
+        submittedAt: '2026-12-21T12:00:00Z',
+      });
+
+    renderPlayer();
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /开始任务/ })).toBeDefined();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /开始任务/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: '第一轮回复' }), {
+      target: { value: '第一轮内容' },
+    });
+    fireEvent.click(
+      document.querySelector('md-filled-icon-button[aria-label="发送第一轮回复"]') as HTMLElement
+    );
+
+    const turn2Input = await screen.findByRole('textbox', { name: '第二轮回复' });
+    fireEvent.change(turn2Input, { target: { value: '第二轮内容' } });
+    fireEvent.click(
+      document.querySelector('md-filled-icon-button[aria-label="提交任务"]') as HTMLElement
+    );
+
+    expect(screen.getByTestId('submission-blocking-overlay')).toBeDefined();
+
+    rejectFirst(new Error('服务暂时不可用'));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+      expect(screen.getByText('服务暂时不可用')).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+
+    await waitFor(() => {
+      expect(intakeApi.submitBehavioralTask).toHaveBeenCalledTimes(2);
+      expect(screen.getByText('情景沟通任务已提交')).toBeDefined();
+    });
+    expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+  });
 });

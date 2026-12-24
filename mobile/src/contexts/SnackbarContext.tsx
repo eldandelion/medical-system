@@ -41,8 +41,9 @@ export const SnackbarProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         icon={options.icon}
         actionLabel={options.actionLabel}
         onAction={() => {
-          options.onAction?.();
+          const action = options.onAction;
           hideSnackbar();
+          action?.();
         }}
         onClose={hideSnackbar}
         duration={options.duration ?? 4000}

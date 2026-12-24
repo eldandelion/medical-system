@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import {
   MistReportCard,
   parseMistReport,
@@ -862,6 +862,66 @@ describe('TrialPostSessionSurveyScreen', () => {
 
     expect(submitSpy).toHaveBeenCalledWith('DAY_4', 'post_session', {});
     await screen.findByText('提交并完成');
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    submitSpy.mockRestore();
+  });
+
+  it('shows blocking overlay while pending, undims on reject with retry snackbar, and retries to completion', async () => {
+    function createDeferred<T>() {
+      let resolve!: (value: T) => void;
+      let reject!: (reason?: unknown) => void;
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    }
+
+    const first = createDeferred<Awaited<ReturnType<typeof intakeApi.submitTrialAssessment>>>();
+    const second = createDeferred<Awaited<ReturnType<typeof intakeApi.submitTrialAssessment>>>();
+    const submitSpy = vi
+      .spyOn(intakeApi, 'submitTrialAssessment')
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    const onComplete = vi.fn();
+
+    render(
+      <SnackbarProvider>
+        <TrialPostSessionSurveyScreen trialDay={2} onComplete={onComplete} />
+      </SnackbarProvider>
+    );
+
+    fireEvent.click(screen.getByText('下一步'));
+    fireEvent.click(screen.getByText('下一步'));
+    fireEvent.click(screen.getByText('提交并完成'));
+
+    expect(screen.getByTestId('submission-blocking-overlay')).toBeDefined();
+    expect(submitSpy).toHaveBeenCalledTimes(1);
+
+    first.reject(new Error('网络异常'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+    });
+    expect(screen.getByText('网络异常')).toBeDefined();
+
+    fireEvent.click(screen.getByText('重试'));
+    await waitFor(() => {
+      expect(screen.getByTestId('submission-blocking-overlay')).toBeDefined();
+    });
+    expect(submitSpy).toHaveBeenCalledTimes(2);
+
+    second.resolve({
+      success: true,
+      assignmentId: 44,
+      timepoint: 'DAY_2',
+      scaleCode: 'post_session',
+      status: 'COMPLETED',
+      totalQuestionsAnswered: 0,
+      completedAt: '2026-12-23T12:00:00Z',
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+    });
     expect(onComplete).toHaveBeenCalledTimes(1);
     submitSpy.mockRestore();
   });

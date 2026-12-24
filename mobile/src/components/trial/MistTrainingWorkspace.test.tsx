@@ -1499,4 +1499,346 @@ describe('MistTrainingWorkspace', () => {
       dialogueSection.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING
     ).not.toBe(0);
   });
+
+  it('does NOT show SubmissionBlockingOverlay during sendingTurn or loadingCoaching', async () => {
+    const turnDeferred = createDeferred<TrialPracticeSessionDto>();
+    const coachingDeferred = createDeferred<TrialPracticeSessionDto>();
+    vi.spyOn(intakeApi, 'submitTrialTurn').mockReturnValue(turnDeferred.promise);
+    vi.spyOn(intakeApi, 'requestTrialCoaching').mockReturnValue(coachingDeferred.promise);
+
+    renderWorkspace();
+
+    // Turn pending
+    changeInput(screen.getByLabelText('您的练习反思'), '测试消息');
+    fireEvent.click(screen.getByLabelText('发送'));
+    expect(screen.getByText('AI 角色正在思考回复...')).toBeDefined();
+    expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+
+    await act(async () => {
+      turnDeferred.resolve({
+        ...baseSession,
+        transcript: [
+          ...baseSession.transcript,
+          {
+            turnNumber: 2,
+            userText: '测试消息',
+            npcText: '收到！',
+            timestamp: '2026-12-15T10:02:00Z',
+          },
+        ],
+      });
+    });
+
+    // Coaching pending
+    fireEvent.click(screen.getByLabelText('获取策略建议'));
+    await waitFor(() => {
+      expect(screen.getByLabelText('生成建议中')).toBeDefined();
+    });
+    expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+
+    await act(async () => {
+      coachingDeferred.resolve(baseSession);
+    });
+  });
+
+  it('shows SubmissionBlockingOverlay while requestTrialReport is pending, hides on failure, and retries preserving idempotencyKey', async () => {
+    const firstDeferred = createDeferred<TrialPracticeSessionDto>();
+    const secondDeferred = createDeferred<TrialPracticeSessionDto>();
+    const reportSpy = vi
+      .spyOn(intakeApi, 'requestTrialReport')
+      .mockReturnValueOnce(firstDeferred.promise)
+      .mockReturnValueOnce(secondDeferred.promise);
+
+    renderWorkspace(baseSession);
+
+    fireEvent.click(screen.getByLabelText('结束'));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog', { name: '结束本次练习' })).getByText('确认结束')
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('submission-blocking-overlay')).toBeDefined();
+    });
+
+    await act(async () => {
+      firstDeferred.reject(new Error('报告生成超时'));
+      await firstDeferred.promise.catch(() => {});
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+      expect(screen.getByText('报告生成超时')).toBeDefined();
+      expect(screen.getByText('重试')).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByText('重试'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('submission-blocking-overlay')).toBeDefined();
+      expect(reportSpy).toHaveBeenCalledTimes(2);
+    });
+
+    const firstKey = reportSpy.mock.calls[0][1]?.idempotencyKey;
+    const secondKey = reportSpy.mock.calls[1][1]?.idempotencyKey;
+    expect(firstKey).toBeTruthy();
+    expect(secondKey).toBe(firstKey);
+
+    await act(async () => {
+      secondDeferred.resolve({
+        ...baseSession,
+        state: 'COMPLETED',
+        report: { items: [{ strengths_01: '开场礼貌自然' }] },
+      });
+      await secondDeferred.promise;
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+      expect(screen.getByText('开场礼貌自然')).toBeDefined();
+    });
+  });
+
+  it('shows SubmissionBlockingOverlay for postMood and postBurden saves, hides on failure, and retries via snackbar', async () => {
+    const completedSession: TrialPracticeSessionDto = {
+      ...baseSession,
+      state: 'COMPLETED',
+      report: { items: [{ strengths_01: '开场礼貌自然' }] },
+    };
+    const moodFailDeferred = createDeferred<TrialPracticeSessionDto>();
+    const moodOkDeferred = createDeferred<TrialPracticeSessionDto>();
+    const burdenFailDeferred = createDeferred<TrialPracticeSessionDto>();
+    const burdenOkDeferred = createDeferred<TrialPracticeSessionDto>();
+
+    const stateSpy = vi
+      .spyOn(intakeApi, 'updateTrialSessionState')
+      .mockReturnValueOnce(moodFailDeferred.promise)
+      .mockReturnValueOnce(moodOkDeferred.promise)
+      .mockReturnValueOnce(burdenFailDeferred.promise)
+      .mockReturnValueOnce(burdenOkDeferred.promise);
+
+    renderWorkspace(completedSession);
+
+    fireEvent.click(screen.getByText('继续'));
+    await waitFor(() => {
+      expect(screen.getByText('跳过再练，进入自评')).toBeDefined();
+    });
+    fireEvent.click(screen.getByText('跳过再练，进入自评'));
+
+    // postMood fail -> retry -> success
+    fireEvent.click(screen.getByText('保存并继续'));
+    await waitFor(() => {
+      expect(screen.getByTestId('submission-blocking-overlay')).toBeDefined();
+    });
+    await act(async () => {
+      moodFailDeferred.reject(new Error('心情保存失败'));
+      await moodFailDeferred.promise.catch(() => {});
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+      expect(screen.getByText('心情保存失败')).toBeDefined();
+      expect(screen.getByText('重试')).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByText('重试'));
+    await waitFor(() => {
+      expect(screen.getByTestId('submission-blocking-overlay')).toBeDefined();
+    });
+    await act(async () => {
+      moodOkDeferred.resolve({ ...completedSession, postMood: 6 });
+      await moodOkDeferred.promise;
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+      expect(screen.getByLabelText('主观心理负担')).toBeDefined();
+    });
+
+    // postBurden fail -> retry -> success
+    fireEvent.click(screen.getByText('保存并继续'));
+    await waitFor(() => {
+      expect(screen.getByTestId('submission-blocking-overlay')).toBeDefined();
+    });
+    await act(async () => {
+      burdenFailDeferred.reject(new Error('负担保存失败'));
+      await burdenFailDeferred.promise.catch(() => {});
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+      expect(screen.getByText('负担保存失败')).toBeDefined();
+      expect(screen.getByText('重试')).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByText('重试'));
+    await waitFor(() => {
+      expect(screen.getByTestId('submission-blocking-overlay')).toBeDefined();
+      expect(stateSpy).toHaveBeenCalledTimes(4);
+    });
+    await act(async () => {
+      burdenOkDeferred.resolve({ ...completedSession, postMood: 6, postBurden: 2 });
+      await burdenOkDeferred.promise;
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+      expect(screen.getByTestId('mock-questionnaire-player')).toBeDefined();
+    });
+  });
+
+  it('shows SubmissionBlockingOverlay for repractice, hides on failure, and retries without double-recording repractice', async () => {
+    const completedSession: TrialPracticeSessionDto = {
+      ...baseSession,
+      state: 'COMPLETED',
+      report: { items: [{ strengths_01: '开场礼貌自然' }] },
+    };
+    const nextSession: TrialPracticeSessionDto = {
+      ...baseSession,
+      id: 109,
+      state: 'ACTIVE',
+      transcript: [],
+      coachingHistory: [],
+      report: null,
+      activeSeconds: 0,
+      technicalIssueSeconds: 0,
+    };
+    const startFailDeferred = createDeferred<TrialPracticeSessionDto>();
+    const startOkDeferred = createDeferred<TrialPracticeSessionDto>();
+
+    const repracticeSpy = vi
+      .spyOn(intakeApi, 'recordTrialRepractice')
+      .mockResolvedValue({ ...completedSession, repracticeCount: 1 });
+    const startSpy = vi
+      .spyOn(intakeApi, 'startTrialSession')
+      .mockReturnValueOnce(startFailDeferred.promise)
+      .mockReturnValueOnce(startOkDeferred.promise);
+
+    renderWorkspace(completedSession, vi.fn(), true);
+
+    fireEvent.click(screen.getByText('继续'));
+    await waitFor(() => {
+      expect(screen.getByText('难点巩固再练')).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByText('针对难点再练一次'));
+    await waitFor(() => {
+      expect(screen.getByTestId('submission-blocking-overlay')).toBeDefined();
+    });
+
+    await act(async () => {
+      startFailDeferred.reject(new Error('创建再练失败'));
+      await startFailDeferred.promise.catch(() => {});
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+      expect(screen.getByText('创建再练失败')).toBeDefined();
+      expect(screen.getByText('重试')).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByText('重试'));
+    await waitFor(() => {
+      expect(screen.getByTestId('submission-blocking-overlay')).toBeDefined();
+      expect(startSpy).toHaveBeenCalledTimes(2);
+    });
+    expect(repracticeSpy).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      startOkDeferred.resolve(nextSession);
+      await startOkDeferred.promise;
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+      expect(document.querySelector('header')).not.toBeNull();
+    });
+  });
+
+  it('shows SubmissionBlockingOverlay for state action PAUSE, hides on failure, and retries preserving action argument', async () => {
+    const pauseFailDeferred = createDeferred<TrialPracticeSessionDto>();
+    const pauseOkDeferred = createDeferred<TrialPracticeSessionDto>();
+
+    const stateSpy = vi
+      .spyOn(intakeApi, 'updateTrialSessionState')
+      .mockReturnValueOnce(pauseFailDeferred.promise)
+      .mockReturnValueOnce(pauseOkDeferred.promise);
+
+    renderWorkspace(baseSession);
+
+    fireEvent.click(screen.getByLabelText('暂停'));
+    await waitFor(() => {
+      expect(screen.getByTestId('submission-blocking-overlay')).toBeDefined();
+    });
+    await act(async () => {
+      pauseFailDeferred.reject(new Error('暂停状态失败'));
+      await pauseFailDeferred.promise.catch(() => {});
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+      expect(screen.getByText('暂停状态失败')).toBeDefined();
+      expect(screen.getByText('重试')).toBeDefined();
+    });
+    fireEvent.click(screen.getByText('重试'));
+    await waitFor(() => {
+      expect(screen.getByTestId('submission-blocking-overlay')).toBeDefined();
+      expect(stateSpy).toHaveBeenNthCalledWith(
+        2,
+        101,
+        expect.objectContaining({ action: 'PAUSE' })
+      );
+    });
+    await act(async () => {
+      pauseOkDeferred.resolve({ ...baseSession, state: 'PAUSED' });
+      await pauseOkDeferred.promise;
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+      expect(screen.getByLabelText('继续')).toBeDefined();
+    });
+  });
+
+  it('shows SubmissionBlockingOverlay for pause-and-back, hides on failure, and retries via snackbar', async () => {
+    const onBack = vi.fn();
+    const firstDeferred = createDeferred<TrialPracticeSessionDto>();
+    const secondDeferred = createDeferred<TrialPracticeSessionDto>();
+
+    const stateSpy = vi
+      .spyOn(intakeApi, 'updateTrialSessionState')
+      .mockReturnValueOnce(firstDeferred.promise)
+      .mockReturnValueOnce(secondDeferred.promise);
+
+    renderWorkspace(baseSession, onBack);
+
+    fireEvent.click(screen.getByLabelText('返回训练中心'));
+    const dialog = screen.getByRole('alertdialog', { name: '暂离本次练习' });
+    fireEvent.click(within(dialog).getByText('暂停并返回'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('submission-blocking-overlay')).toBeDefined();
+    });
+
+    await act(async () => {
+      firstDeferred.reject(new Error('暂离暂停失败'));
+      await firstDeferred.promise.catch(() => {});
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+      expect(screen.getByText('暂离暂停失败')).toBeDefined();
+      expect(screen.getByText('重试')).toBeDefined();
+    });
+    expect(onBack).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText('重试'));
+    await waitFor(() => {
+      expect(screen.getByTestId('submission-blocking-overlay')).toBeDefined();
+      expect(stateSpy).toHaveBeenCalledTimes(2);
+    });
+
+    await act(async () => {
+      secondDeferred.resolve({ ...baseSession, state: 'PAUSED' });
+      await secondDeferred.promise;
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+      expect(onBack).toHaveBeenCalledTimes(1);
+    });
+  });
 });

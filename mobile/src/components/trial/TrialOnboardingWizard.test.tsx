@@ -794,4 +794,55 @@ describe('TrialOnboardingWizard', () => {
       expect(screen.getByRole('heading', { name: '完成基线三项问卷' })).toBeDefined();
     });
   });
+
+  it('shows blocking overlay while submitting consent, undims on reject, and retries via snackbar', async () => {
+    let rejectFirst!: (reason?: unknown) => void;
+    const firstAttempt = new Promise<TrialOnboardingStatusDto>((_resolve, reject) => {
+      rejectFirst = reject;
+    });
+    vi.spyOn(intakeApi, 'getOnboardingStatus').mockResolvedValue({
+      status: null,
+      consentAccepted: false,
+      baselineCovariatesCompleted: false,
+      day1BehavioralTaskCompleted: false,
+      eligibleForRandomization: false,
+    });
+    const consentSpy = vi
+      .spyOn(intakeApi, 'recordTrialConsent')
+      .mockReturnValueOnce(firstAttempt)
+      .mockResolvedValueOnce({
+        status: 'CONSENTED',
+        consentAccepted: true,
+        baselineCovariatesCompleted: false,
+        day1BehavioralTaskCompleted: false,
+        eligibleForRandomization: false,
+      });
+
+    renderWizard();
+
+    await waitFor(() => {
+      expect(screen.getByText('研究知情同意书')).toBeDefined();
+    });
+
+    fireEvent.click(document.querySelector('md-checkbox')!);
+    fireEvent.click(screen.getByText('同意并继续').closest('md-filled-button') as HTMLElement);
+
+    expect(screen.getByTestId('submission-blocking-overlay')).toBeDefined();
+
+    rejectFirst(new Error('同意书提交失败'));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+      expect(screen.getByText('同意书提交失败')).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+
+    await waitFor(() => {
+      expect(consentSpy).toHaveBeenCalledTimes(2);
+      expect(consentSpy).toHaveBeenNthCalledWith(2, true);
+      expect(intakeApi.prepareTrialAssessment).toHaveBeenCalledWith('BASELINE', 'lsas_sr');
+    });
+    expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+  });
 });

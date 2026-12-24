@@ -1003,6 +1003,7 @@ export function useReadingSessionTimers({
   const stalledRef = useRef(false);
   const flushingRef = useRef(false);
   const lastFlushAttemptRef = useRef(0);
+  const lastFlushErrorRef = useRef<unknown>(null);
   const pendingEventsRef = useRef<TrialReadingEventRequestDto[]>([]);
   const onSessionSyncedRef = useRef(onSessionSynced);
   onSessionSyncedRef.current = onSessionSynced;
@@ -1108,6 +1109,7 @@ export function useReadingSessionTimers({
     }
 
     lastFlushAttemptRef.current = Date.now();
+    lastFlushErrorRef.current = null;
     flushingRef.current = true;
     try {
       while (pendingEventsRef.current.length > 0) {
@@ -1129,6 +1131,7 @@ export function useReadingSessionTimers({
             persistNow();
             continue;
           }
+          lastFlushErrorRef.current = err;
           stalledRef.current = true;
           persistNow();
           break;
@@ -1143,8 +1146,10 @@ export function useReadingSessionTimers({
   const sendOrQueueEvent = useCallback(
     async (
       eventType: TrialReadingEventType,
-      extras?: Partial<Omit<TrialReadingEventRequestDto, 'eventId' | 'eventType'>>
+      extras?: Partial<Omit<TrialReadingEventRequestDto, 'eventId' | 'eventType'>>,
+      options?: { queueOnTransientError?: boolean }
     ): Promise<TrialPracticeSessionDto | null> => {
+      const queueOnTransientError = options?.queueOnTransientError ?? true;
       consumeElapsed(monotonicNow(), currentMode());
       const payload: TrialReadingEventRequestDto = {
         eventId: createIdempotencyKey(),
@@ -1167,13 +1172,20 @@ export function useReadingSessionTimers({
       }
 
       if (pendingEventsRef.current.length > 0) {
-        pendingEventsRef.current = [...pendingEventsRef.current, payload];
-        persistNow();
-        const droppedErrors = await flushPendingEvents();
-        if (droppedErrors.has(payload.eventId)) {
-          throw droppedErrors.get(payload.eventId);
+        if (!queueOnTransientError) {
+          await flushPendingEvents();
+          if (pendingEventsRef.current.length > 0) {
+            throw lastFlushErrorRef.current ?? new Error('网络同步尚未完成，请稍后重试');
+          }
+        } else {
+          pendingEventsRef.current = [...pendingEventsRef.current, payload];
+          persistNow();
+          const droppedErrors = await flushPendingEvents();
+          if (droppedErrors.has(payload.eventId)) {
+            throw droppedErrors.get(payload.eventId);
+          }
+          return null;
         }
-        return null;
       }
 
       try {
@@ -1186,7 +1198,7 @@ export function useReadingSessionTimers({
         syncDisplay();
         return updated;
       } catch (err) {
-        if (isNonRetryableClientError(err)) {
+        if (isNonRetryableClientError(err) || !queueOnTransientError) {
           throw err;
         }
         stalledRef.current = true;

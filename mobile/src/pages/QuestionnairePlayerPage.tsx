@@ -8,7 +8,8 @@ import { QuestionnaireIntroScaffold } from '../components/assessments/Questionna
 import { DateQuestionField } from '../components/assessments/DateQuestionField';
 import { setCenteredDialogAnimation } from '../utils/dialogAnimation';
 import { useAssessmentDraft } from '../hooks/useAssessmentDraft';
-import { useSnackbar } from '../contexts/SnackbarContext';
+import { SubmissionBlockingOverlay } from '../components/common/SubmissionBlockingOverlay';
+import { useSubmissionErrorSnackbar } from '../hooks/useSubmissionErrorSnackbar';
 import { useOptionalAuth } from '../contexts/AuthContext';
 import { normalizeQuestionType, validateQuestionAnswer } from '../domain/validators';
 import type { MdDialog } from '@material/web/dialog/dialog';
@@ -218,7 +219,8 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
     setShowIntro(true);
   };
 
-  const { showSnackbar } = useSnackbar();
+  const { showSubmitError, clearSubmitError } = useSubmissionErrorSnackbar();
+  const latestSubmitRef = useRef<() => Promise<void>>(async () => {});
 
   // Offline-first dual-tier draft synchronization
   const {
@@ -546,6 +548,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
       return;
     }
 
+    clearSubmitError();
     setSubmitting(true);
     try {
       const sanitizedAnswers: Record<string, any> = {};
@@ -564,14 +567,14 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
       setIsCompleted(true);
     } catch (err: any) {
       console.error('Submit error:', err);
-      showSnackbar({
-        message: err.message || '提交测评问卷失败，请重试',
-        icon: 'error',
+      showSubmitError(err.message || '提交测评问卷失败，请重试', () => {
+        void latestSubmitRef.current();
       });
     } finally {
       setSubmitting(false);
     }
   };
+  latestSubmitRef.current = handleSubmit;
 
   const handleAttemptClose = () => {
     if (disableExit && !isCompleted) return;
@@ -1470,6 +1473,8 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
         }}
         onClose={() => setIsQuestionSheetOpen(false)}
       />
+
+      <SubmissionBlockingOverlay open={submitting} />
     </motion.div>
   );
 

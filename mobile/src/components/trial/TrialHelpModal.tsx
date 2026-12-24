@@ -3,7 +3,7 @@
  * Isolated human escalation modal ("人工求助") completely separate from MIST/Control practice chat.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -13,7 +13,9 @@ import {
 } from '../../api/intakeApi';
 import { PrimaryButton } from '../common/Buttons';
 import { DestructiveButton } from '../common/DestructiveButton';
+import { SubmissionBlockingOverlay } from '../common/SubmissionBlockingOverlay';
 import { useSnackbar } from '../../contexts/SnackbarContext';
+import { useSubmissionErrorSnackbar } from '../../hooks/useSubmissionErrorSnackbar';
 import { ConfirmAlertDialog } from './trialSessionShared';
 
 export interface TrialHelpModalProps {
@@ -40,6 +42,9 @@ export const TrialHelpModal: React.FC<TrialHelpModalProps> = ({
   onWithdrawn,
 }) => {
   const { showSnackbar } = useSnackbar();
+  const { showSubmitError, clearSubmitError } = useSubmissionErrorSnackbar();
+  const latestSubmitRef = useRef<() => Promise<void>>(async () => {});
+  const latestWithdrawRef = useRef<() => Promise<void>>(async () => {});
   const [category, setCategory] = useState<SupportCategory>('TECHNICAL');
   const [description, setDescription] = useState('');
   const [errorText, setErrorText] = useState<string | null>(null);
@@ -57,12 +62,14 @@ export const TrialHelpModal: React.FC<TrialHelpModalProps> = ({
   };
 
   const handleSubmit = async () => {
+    if (submitting || withdrawing) return;
     const trimmed = description.trim();
     if (!trimmed) {
       setErrorText('请填写具体问题描述');
       return;
     }
 
+    clearSubmitError();
     setSubmitting(true);
     setErrorText(null);
     try {
@@ -83,14 +90,18 @@ export const TrialHelpModal: React.FC<TrialHelpModalProps> = ({
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '提交求助失败，请稍后重试';
       setErrorText(msg);
-      showSnackbar({ message: msg, variant: 'error', icon: 'error' });
+      showSubmitError(msg, () => {
+        void latestSubmitRef.current();
+      });
     } finally {
       setSubmitting(false);
     }
   };
+  latestSubmitRef.current = handleSubmit;
 
   const handleConfirmWithdraw = async () => {
     if (withdrawing) return;
+    clearSubmitError();
     setWithdrawing(true);
     setConfirmWithdrawOpen(false);
     try {
@@ -103,11 +114,14 @@ export const TrialHelpModal: React.FC<TrialHelpModalProps> = ({
       onClose();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '撤回同意失败，请稍后重试';
-      showSnackbar({ message: msg, variant: 'error', icon: 'error' });
+      showSubmitError(msg, () => {
+        void latestWithdrawRef.current();
+      });
     } finally {
       setWithdrawing(false);
     }
   };
+  latestWithdrawRef.current = handleConfirmWithdraw;
 
   if (typeof document === 'undefined') return null;
 
@@ -234,6 +248,8 @@ export const TrialHelpModal: React.FC<TrialHelpModalProps> = ({
               />
             </div>
           </footer>
+
+          <SubmissionBlockingOverlay open={submitting || withdrawing} />
         </motion.div>
       )}
     </AnimatePresence>,

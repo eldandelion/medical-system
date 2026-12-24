@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QuestionnairePlayerPage } from './QuestionnairePlayerPage';
 import { intakeApi } from '../api/intakeApi';
+import { SnackbarProvider } from '../contexts/SnackbarContext';
 
 describe('QuestionnairePlayerPage', () => {
   const mockScaleDetail = {
@@ -1561,6 +1562,63 @@ describe('QuestionnairePlayerPage', () => {
     await waitFor(() => {
       expect(prepareSpy).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it('shows blocking overlay while submitting, undims on reject with error snackbar, and retries successfully', async () => {
+    let rejectFirst!: (reason?: unknown) => void;
+    const firstSubmit = new Promise<any>((_resolve, reject) => {
+      rejectFirst = reject;
+    });
+    const submitSpy = vi
+      .spyOn(intakeApi, 'submitScale')
+      .mockReturnValueOnce(firstSubmit)
+      .mockResolvedValueOnce({
+        scaleCode: 'phq_9',
+        status: 'COMPLETED',
+        completedAt: new Date().toISOString(),
+      });
+
+    localStorage.setItem('intake_draft_8209220532_phq_9', JSON.stringify({ phq9_1: 1, phq9_2: 0 }));
+
+    render(
+      <SnackbarProvider>
+        <QuestionnairePlayerPage
+          scaleCode="phq_9"
+          studentNumber="8209220532"
+          onClose={vi.fn()}
+        />
+      </SnackbarProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('1. 做事提不起劲或没有兴趣')).toBeDefined();
+    });
+
+    // Jump to last question to trigger submit button
+    fireEvent.click(screen.getByLabelText('查看题目列表并快速跳转'));
+    fireEvent.click(await screen.findByLabelText(/跳转至第 2 题/));
+    const submitBtn = await screen.findByText('完成并提交');
+    fireEvent.click(submitBtn);
+
+    expect(screen.getByTestId('submission-blocking-overlay')).toBeDefined();
+
+    rejectFirst(new Error('提交网络异常'));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+      expect(screen.getByText('提交网络异常')).toBeDefined();
+    });
+
+    const snackbar = screen.getByTestId('snackbar');
+    expect(snackbar.className).toContain('bg-[var(--md-sys-color-error-container)]');
+
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+
+    await waitFor(() => {
+      expect(submitSpy).toHaveBeenCalledTimes(2);
+      expect(screen.getByText('作答已提交！')).toBeDefined();
+    });
+    expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
   });
 });
 

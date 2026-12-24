@@ -3,9 +3,10 @@
  * from the Trial Hub when a participant disconnected before finishing the flow.
  */
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { intakeApi, TrialPracticeSessionDto } from '../../api/intakeApi';
-import { useSnackbar } from '../../contexts/SnackbarContext';
+import { useSubmissionErrorSnackbar } from '../../hooks/useSubmissionErrorSnackbar';
+import { SubmissionBlockingOverlay } from '../common/SubmissionBlockingOverlay';
 import { TrialPostBurdenScreen, TrialPostMoodScreen } from './TrialPostSessionFlow';
 
 export interface TrialPostSessionRecoveryModalProps {
@@ -21,18 +22,21 @@ export const TrialPostSessionRecoveryModal: React.FC<TrialPostSessionRecoveryMod
   onClose,
   onCompleted,
 }) => {
-  const { showSnackbar } = useSnackbar();
+  const { showSubmitError, clearSubmitError } = useSubmissionErrorSnackbar();
   const [step, setStep] = useState<RecoveryStep>(
     session.postMood == null ? 'post_mood' : 'post_burden'
   );
   const [postMood, setPostMood] = useState<number>(session.postMood ?? 6);
   const [postBurden, setPostBurden] = useState<number>(session.postBurden ?? 2);
   const [saving, setSaving] = useState(false);
+  const latestSaveMoodRef = useRef<() => Promise<void>>(async () => {});
+  const latestSaveBurdenRef = useRef<() => Promise<void>>(async () => {});
 
   const action = session.state === 'ABANDONED' ? 'ABANDON' : 'COMPLETE';
 
   const handleSaveMood = async () => {
     if (saving) return;
+    clearSubmitError();
     setSaving(true);
     try {
       await intakeApi.updateTrialSessionState(session.id, {
@@ -48,15 +52,20 @@ export const TrialPostSessionRecoveryModal: React.FC<TrialPostSessionRecoveryMod
         onCompleted();
       }
     } catch (err: unknown) {
+      setSaving(false);
       const msg = err instanceof Error ? err.message : '保存练习后心情评分失败';
-      showSnackbar({ message: msg, variant: 'error', icon: 'error' });
+      showSubmitError(msg, () => {
+        void latestSaveMoodRef.current();
+      });
     } finally {
       setSaving(false);
     }
   };
+  latestSaveMoodRef.current = handleSaveMood;
 
   const handleSaveBurden = async () => {
     if (saving) return;
+    clearSubmitError();
     setSaving(true);
     try {
       await intakeApi.updateTrialSessionState(session.id, {
@@ -68,12 +77,16 @@ export const TrialPostSessionRecoveryModal: React.FC<TrialPostSessionRecoveryMod
       });
       onCompleted();
     } catch (err: unknown) {
+      setSaving(false);
       const msg = err instanceof Error ? err.message : '保存主观心理负担失败';
-      showSnackbar({ message: msg, variant: 'error', icon: 'error' });
+      showSubmitError(msg, () => {
+        void latestSaveBurdenRef.current();
+      });
     } finally {
       setSaving(false);
     }
   };
+  latestSaveBurdenRef.current = handleSaveBurden;
 
   return (
     <div
@@ -82,6 +95,7 @@ export const TrialPostSessionRecoveryModal: React.FC<TrialPostSessionRecoveryMod
       aria-label="补充练习后感受记录"
       className="fixed inset-0 z-[70] bg-[var(--md-sys-color-surface)] flex flex-col overflow-hidden"
     >
+      <SubmissionBlockingOverlay open={saving} />
       {step === 'post_mood' ? (
         <TrialPostMoodScreen
           trialDay={session.trialDay}

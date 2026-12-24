@@ -8,7 +8,8 @@ import {
 import { PrimaryButton, OutlinedButton } from '../common/Buttons';
 import { GroupedInfoList } from '../common/GroupedInfoList';
 import type { GroupedInfoItemProps } from '../common/GroupedInfoList';
-import { useSnackbar } from '../../contexts/SnackbarContext';
+import { SubmissionBlockingOverlay } from '../common/SubmissionBlockingOverlay';
+import { useSubmissionErrorSnackbar } from '../../hooks/useSubmissionErrorSnackbar';
 import {
   ChatComposer,
   ChatInputField,
@@ -367,9 +368,10 @@ export const BehavioralTaskPlayer: React.FC<BehavioralTaskPlayerProps> = ({
   onAlreadySubmitted,
   onBack,
 }) => {
-  const { showSnackbar } = useSnackbar();
+  const { showSubmitError, clearSubmitError } = useSubmissionErrorSnackbar();
   const onAlreadySubmittedRef = useRef(onAlreadySubmitted);
   onAlreadySubmittedRef.current = onAlreadySubmitted;
+  const latestSendDraftRef = useRef<() => Promise<void>>(async () => {});
   const [definition, setDefinition] = useState<BehavioralTaskDefinitionResponseDto | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -419,6 +421,7 @@ export const BehavioralTaskPlayer: React.FC<BehavioralTaskPlayerProps> = ({
     if (!turn1Locked) {
       const cleanTurn1 = turn1.trim();
       if (!cleanTurn1 || submitting) return;
+      clearSubmitError();
       setSubmitting(true);
       try {
         const updated = await intakeApi.submitBehavioralTaskTurn1(timepoint, {
@@ -437,11 +440,12 @@ export const BehavioralTaskPlayer: React.FC<BehavioralTaskPlayerProps> = ({
         setTurn1(updated.submission?.turn1UserText ?? cleanTurn1);
         setTurn1Locked(true);
       } catch (err: unknown) {
-        showSnackbar({
-          message: err instanceof Error ? err.message : '提交第一轮回复失败，请重试',
-          variant: 'error',
-          icon: 'error',
-        });
+        showSubmitError(
+          err instanceof Error ? err.message : '提交第一轮回复失败，请重试',
+          () => {
+            void latestSendDraftRef.current();
+          }
+        );
       } finally {
         setSubmitting(false);
       }
@@ -452,20 +456,23 @@ export const BehavioralTaskPlayer: React.FC<BehavioralTaskPlayerProps> = ({
     const cleanTurn2 = turn2.trim();
     if (!cleanTurn1 || !cleanTurn2 || submitting) return;
 
+    clearSubmitError();
     setSubmitting(true);
     try {
       const saved = await intakeApi.submitBehavioralTask(timepoint, cleanTurn1, cleanTurn2);
       setSubmission(saved);
     } catch (err: unknown) {
-      showSnackbar({
-        message: err instanceof Error ? err.message : '提交行为任务失败，请重试',
-        variant: 'error',
-        icon: 'error',
-      });
+      showSubmitError(
+        err instanceof Error ? err.message : '提交行为任务失败，请重试',
+        () => {
+          void latestSendDraftRef.current();
+        }
+      );
     } finally {
       setSubmitting(false);
     }
   };
+  latestSendDraftRef.current = handleSendDraft;
 
   const wrapWithOverlay = (content: React.ReactNode, footer?: React.ReactNode) => {
     if (!onBack) return content;
@@ -591,23 +598,26 @@ export const BehavioralTaskPlayer: React.FC<BehavioralTaskPlayerProps> = ({
   }
 
   return (
-    <BehavioralTaskChatOverlay
-      definition={{ ...definition, title: displayTitle }}
-      dayLabel={dayLabel}
-      taskBadgeLabel={taskBadgeLabel}
-      turn1={turn1}
-      turn2={turn2}
-      turn1Locked={turn1Locked}
-      submitting={submitting}
-      submission={submission}
-      onChangeTurn1={setTurn1}
-      onChangeTurn2={setTurn2}
-      onSend={() => void handleSendDraft()}
-      onBackToOverview={() => setPhase('overview')}
-      onFinish={() => {
-        setPhase('overview');
-        onComplete?.();
-      }}
-    />
+    <>
+      <BehavioralTaskChatOverlay
+        definition={{ ...definition, title: displayTitle }}
+        dayLabel={dayLabel}
+        taskBadgeLabel={taskBadgeLabel}
+        turn1={turn1}
+        turn2={turn2}
+        turn1Locked={turn1Locked}
+        submitting={submitting}
+        submission={submission}
+        onChangeTurn1={setTurn1}
+        onChangeTurn2={setTurn2}
+        onSend={() => void handleSendDraft()}
+        onBackToOverview={() => setPhase('overview')}
+        onFinish={() => {
+          setPhase('overview');
+          onComplete?.();
+        }}
+      />
+      <SubmissionBlockingOverlay open={submitting} />
+    </>
   );
 };

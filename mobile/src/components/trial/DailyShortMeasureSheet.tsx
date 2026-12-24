@@ -10,7 +10,8 @@ import {
   TrialDailyMeasureItemDto,
 } from '../../api/intakeApi';
 import { PrimaryButton } from '../common/Buttons';
-import { useSnackbar } from '../../contexts/SnackbarContext';
+import { SubmissionBlockingOverlay } from '../common/SubmissionBlockingOverlay';
+import { useSubmissionErrorSnackbar } from '../../hooks/useSubmissionErrorSnackbar';
 import { TrialSuccessScreen } from './TrialPostSessionFlow';
 
 export interface DailyShortMeasureSheetProps {
@@ -270,7 +271,7 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
   onClose,
   onSubmitted,
 }) => {
-  const { showSnackbar } = useSnackbar();
+  const { showSubmitError, clearSubmitError } = useSubmissionErrorSnackbar();
   const [definition, setDefinition] = useState<TrialDailyMeasureDefinitionDto | null>(null);
   const [step, setStep] = useState<number>(1);
   const [completed, setCompleted] = useState<boolean>(false);
@@ -282,6 +283,7 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
   const [savedSummary, setSavedSummary] = useState<DerivedMetrics | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const wasOpenRef = useRef<boolean>(false);
+  const latestSubmitRef = useRef<() => Promise<void>>(async () => {});
 
   // Pre-fill state and reset flow only when opening (false -> true) so parent
   // updating `measure` inside `onSubmitted` never bounces the user off the completion screen.
@@ -362,6 +364,7 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
       avoided: avoidedParsed.value,
     };
 
+    clearSubmitError();
     setSubmitting(true);
     try {
       const saved = measure?.logDate
@@ -375,16 +378,16 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
       onSubmitted?.(saved);
       setCompleted(true);
     } catch (err: unknown) {
+      setSubmitting(false);
       const message = err instanceof Error ? err.message : '提交每日短测失败，请重试';
-      showSnackbar({
-        message: message || '提交每日短测失败，请重试',
-        variant: 'error',
-        icon: 'error',
+      showSubmitError(message || '提交每日短测失败，请重试', () => {
+        void latestSubmitRef.current();
       });
     } finally {
       setSubmitting(false);
     }
   };
+  latestSubmitRef.current = handleSubmit;
 
   const handlePrimaryAction = () => {
     if (isSubmitStep) {
@@ -421,6 +424,7 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
           transition={{ duration: 0.25, ease: [0.32, 0.72, 0, 1] }}
           className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex flex-col justify-between overflow-hidden overscroll-contain"
         >
+          <SubmissionBlockingOverlay open={submitting} />
           {completed ? (
             <TrialSuccessScreen
               title="今日记录已完成"

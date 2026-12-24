@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -10,7 +10,9 @@ import { BehavioralTaskPlayer } from './BehavioralTaskPlayer';
 import { PrimaryButton, OutlinedButton } from '../common/Buttons';
 import { GroupedInfoList } from '../common/GroupedInfoList';
 import type { GroupedInfoItemProps } from '../common/GroupedInfoList';
+import { SubmissionBlockingOverlay } from '../common/SubmissionBlockingOverlay';
 import { useSnackbar } from '../../contexts/SnackbarContext';
+import { useSubmissionErrorSnackbar } from '../../hooks/useSubmissionErrorSnackbar';
 
 const CONSENT_ITEMS: GroupedInfoItemProps[] = [
   {
@@ -116,6 +118,8 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
   onStatusChange,
 }) => {
   const { showSnackbar } = useSnackbar();
+  const { showSubmitError, clearSubmitError } = useSubmissionErrorSnackbar();
+  const latestSubmitConsentRef = useRef<() => Promise<void>>(async () => {});
   const [status, setStatus] = useState<TrialOnboardingStatusDto | null>(initialStatus);
   const [step, setStep] = useState<OnboardingStep>(() => deriveInitialStep(initialStatus));
   const [skippedScreening, setSkippedScreening] = useState<boolean>(
@@ -239,21 +243,21 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
 
   const handleSubmitConsent = async () => {
     if (!consentChecked || submittingConsent) return;
+    clearSubmitError();
     setSubmittingConsent(true);
     try {
       const updated = await intakeApi.recordTrialConsent(true);
       updateStatus(updated);
       setStep(deriveInitialStep(updated) === 1 ? 2 : deriveInitialStep(updated));
     } catch (err: any) {
-      showSnackbar({
-        message: err?.message || '提交知情同意失败，请重试',
-        variant: 'error',
-        icon: 'error',
+      showSubmitError(err?.message || '提交知情同意失败，请重试', () => {
+        void latestSubmitConsentRef.current();
       });
     } finally {
       setSubmittingConsent(false);
     }
   };
+  latestSubmitConsentRef.current = handleSubmitConsent;
 
   const refreshBaselineDrafts = useCallback(() => {
     setBaselineHasDraft({
@@ -738,6 +742,8 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
           />
         )}
       </AnimatePresence>
+
+      <SubmissionBlockingOverlay open={submittingConsent} />
         </motion.div>
       )}
     </AnimatePresence>

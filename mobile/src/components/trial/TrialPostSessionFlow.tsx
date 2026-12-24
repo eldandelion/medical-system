@@ -12,6 +12,8 @@ import { intakeApi, TrialAnswerValue, TrialPracticeSessionDto } from '../../api/
 import { useSnackbar } from '../../contexts/SnackbarContext';
 import { OutlinedButton, PrimaryButton, SecondaryButton } from '../common/Buttons';
 import { GroupedInfoList } from '../common/GroupedInfoList';
+import { SubmissionBlockingOverlay } from '../common/SubmissionBlockingOverlay';
+import { useSubmissionErrorSnackbar } from '../../hooks/useSubmissionErrorSnackbar';
 
 export type TrialSessionPhase =
   | 'chat'
@@ -676,6 +678,7 @@ export const TrialPostSessionSurveyScreen: React.FC<TrialPostSessionSurveyScreen
   onCancel,
 }) => {
   const { showSnackbar } = useSnackbar();
+  const { showSubmitError, clearSubmitError } = useSubmissionErrorSnackbar();
   const [stepIndex, setStepIndex] = useState(0);
   const [moodNow, setMoodNow] = useState<number | null>(null);
   const [burden, setBurden] = useState<number | null>(null);
@@ -683,6 +686,7 @@ export const TrialPostSessionSurveyScreen: React.FC<TrialPostSessionSurveyScreen
   const [difficultyOther, setDifficultyOther] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const submittedRef = useRef(false);
+  const latestSubmitRef = useRef<() => Promise<void>>(async () => {});
 
   const currentStep = SURVEY_STEPS[stepIndex];
   const isFirstStep = stepIndex === 0;
@@ -721,6 +725,7 @@ export const TrialPostSessionSurveyScreen: React.FC<TrialPostSessionSurveyScreen
   const handleSubmit = async () => {
     if (submitting || submittedRef.current) return;
     submittedRef.current = true;
+    clearSubmitError();
     setSubmitting(true);
 
     const answers: Record<string, TrialAnswerValue> = {};
@@ -743,15 +748,20 @@ export const TrialPostSessionSurveyScreen: React.FC<TrialPostSessionSurveyScreen
       onComplete();
     } catch (err: unknown) {
       submittedRef.current = false;
+      setSubmitting(false);
       const msg = err instanceof Error ? err.message : '提交失败，请重试';
-      showSnackbar({ message: msg, variant: 'error', icon: 'error' });
+      showSubmitError(msg, () => {
+        void latestSubmitRef.current();
+      });
     } finally {
       setSubmitting(false);
     }
   };
+  latestSubmitRef.current = handleSubmit;
 
   return (
     <motion.div {...SCREEN_ENTER_MOTION} className={SCREEN_SHELL_CLASS}>
+      <SubmissionBlockingOverlay open={submitting} />
       <header className="shrink-0 px-2 pt-3 flex items-center justify-between">
         {!isFirstStep || onCancel ? (
           <md-icon-button
