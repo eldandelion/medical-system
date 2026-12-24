@@ -10,7 +10,7 @@ import {
   TrialDailyMeasureItemDto,
 } from '../../api/intakeApi';
 import { SelectionList } from '../assessments/SelectionList';
-import { PrimaryButton } from '../common/Buttons';
+import { PrimaryButton, TertiaryButton } from '../common/Buttons';
 import { SubmissionBlockingOverlay } from '../common/SubmissionBlockingOverlay';
 import { useSubmissionErrorSnackbar } from '../../hooks/useSubmissionErrorSnackbar';
 import { TrialSuccessScreen } from './TrialPostSessionFlow';
@@ -160,10 +160,6 @@ const FrequencyListStep: React.FC<FrequencyListStepProps> = ({
       selectedValue={selectedValue}
       onSelect={(value) => onSelect(value === selectedValue ? null : value)}
     />
-
-    <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-      当前选择：{selectedValue === null ? '未选择（可留空）' : options[values.indexOf(selectedValue)] ?? String(selectedValue)}
-    </p>
   </div>
 );
 
@@ -335,14 +331,6 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
     }
   };
 
-  const handleBack = () => {
-    if (step > 1) {
-      setStep((prev) => prev - 1);
-    } else {
-      onClose();
-    }
-  };
-
   const isSubmitStep = step === TOTAL_STEPS;
   const isStepDisabled =
     submitting ||
@@ -473,7 +461,7 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
                   } as React.CSSProperties}
                 ></md-linear-progress>
                 <div className="w-full px-4 sm:px-8 py-2.5 flex items-center gap-1 sm:gap-2">
-                  <md-icon-button onClick={handleBack} aria-label="返回" disabled={submitting}>
+                  <md-icon-button onClick={onClose} aria-label="返回" disabled={submitting}>
                     <md-icon>arrow_back</md-icon>
                   </md-icon-button>
                   <div className="flex flex-col min-w-0">
@@ -627,18 +615,25 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
                 className="shrink-0 w-full bg-transparent px-4 sm:px-8 py-3.5 flex justify-center z-10"
                 style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.875rem)' }}
               >
-                <div className="w-full max-w-md">
+                <div className="w-full max-w-md flex items-center justify-between gap-3">
+                  <TertiaryButton
+                    label="上一题"
+                    icon="chevron_left"
+                    className="h-11 px-4"
+                    disabled={step === 1 || submitting}
+                    onClick={() => setStep((prev) => Math.max(1, prev - 1))}
+                  />
                   <PrimaryButton
                     label={
                       isSubmitStep
                         ? submitting
                           ? '提交中...'
                           : '提交记录'
-                        : '下一步'
+                        : '下一题'
                     }
-                    icon={isSubmitStep ? 'check' : 'arrow_forward'}
-                    trailingIcon
-                    className="w-full h-12 min-h-[48px] text-base font-medium rounded-full"
+                    icon={isSubmitStep ? 'check' : 'chevron_right'}
+                    trailingIcon={!isSubmitStep}
+                    className={isSubmitStep ? 'h-11 min-w-[140px]' : 'h-11 min-w-[120px]'}
                     disabled={isSubmitStep ? !canSubmit : isStepDisabled}
                     onClick={handlePrimaryAction}
                   />

@@ -109,9 +109,8 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
   const clickPrimary = (label: string) => {
     const btn = screen.getByText(label);
     const host = btn.closest('md-filled-button');
-    expect(host?.className).toContain('w-full');
-    expect(host?.className).toContain('h-12');
-    expect(host?.hasAttribute('trailing-icon')).toBe(true);
+    expect(host?.className).toContain('h-11');
+    expect(host?.hasAttribute('trailing-icon')).toBe(label === '下一题');
     fireEvent.click(btn);
   };
 
@@ -125,6 +124,7 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
     expect(row.classList.contains('grouped-info-row')).toBe(true);
     expect(screen.getAllByRole('radio')).toHaveLength(5);
     expect(document.querySelector('md-filter-chip')).toBeNull();
+    expect(screen.queryByText(/当前选择/)).toBeNull();
     const selected = row.getAttribute('aria-checked') === 'true';
     fireEvent.click(row);
     expect(row.getAttribute('aria-checked')).toBe(String(!selected));
@@ -162,6 +162,17 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
     expect(within(page).getByText('很差')).toBeDefined();
     expect(within(page).getByText('很好')).toBeDefined();
 
+    expect(within(page).getByText('上一题').closest('md-text-button')?.hasAttribute('disabled')).toBe(true);
+    clickPrimary('下一题');
+    await waitForStep(2, '提不起劲或没兴趣');
+    await clickOption('有时');
+    clickPrimary('下一题');
+    await waitForStep(3, '低落、沮丧或绝望');
+    expect(screen.queryByText(/当前选择/)).toBeNull();
+    fireEvent.click(screen.getByText('上一题'));
+    await waitForStep(2, '提不起劲或没兴趣');
+    expect(screen.getByRole('radio', { name: '有时' }).getAttribute('aria-checked')).toBe('true');
+    expect(onClose).not.toHaveBeenCalled();
     fireEvent.click(within(page).getByLabelText('返回'));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -194,24 +205,24 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
     // Step 1: mood_now untouched -> displays 未选择
     await waitForStep(1, '此时此刻的心情');
     expect(screen.getByText('未选择')).toBeDefined();
-    clickPrimary('下一步');
+    clickPrimary('下一题');
 
     // Step 2: interest_low = 0 (从不)
     await waitForStep(2, '提不起劲或没兴趣');
     await clickOption('从不');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
 
     // Step 3: mood_low = 2 (有时)
     await waitForStep(3, '低落、沮丧或绝望');
     await clickOption('有时');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
 
     // Step 4: participated = 2, shows verbatim instruction
     await waitForStep(4, '实际参与交流次数');
     expect(screen.getByText(DAILY5_INSTRUCTIONS)).toBeDefined();
     expect(document.querySelector('input, textarea, select')).toBeNull();
     await setTextFieldValue('md-outlined-text-field[data-field="participated"]', '2');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
 
     // Step 5: avoided = 1, derived preview shows 2 and 33.33%
     await waitForStep(5, '因焦虑放弃交流次数');
@@ -263,21 +274,21 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
 
     renderSheet();
     await waitForStep(1, '此时此刻的心情');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
 
     // Step 2: leave interest_low blank (null)
     await waitForStep(2, '提不起劲或没兴趣');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
 
     // Step 3: mood_low = 0 (从不)
     await waitForStep(3, '低落、沮丧或绝望');
     await clickOption('从不');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
 
     // Step 4: participated = 0
     await waitForStep(4, '实际参与交流次数');
     await setTextFieldValue('md-outlined-text-field[data-field="participated"]', '0');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
 
     // Step 5: avoided = 0
     await waitForStep(5, '因焦虑放弃交流次数');
@@ -322,21 +333,21 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
 
     renderSheet();
     await waitForStep(1, '此时此刻的心情');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
 
     // Step 2: interest_low = 4 (总是)
     await waitForStep(2, '提不起劲或没兴趣');
     await clickOption('总是');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
 
     // Step 3: mood_low = 4 (总是)
     await waitForStep(3, '低落、沮丧或绝望');
     await clickOption('总是');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
 
     // Step 4: participated blank (null)
     await waitForStep(4, '实际参与交流次数');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
 
     // Step 5: avoided = 1
     await waitForStep(5, '因焦虑放弃交流次数');
@@ -367,11 +378,11 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
   it('rejects negative (-1) and decimal (1.5) counts client-side with inline error', async () => {
     renderSheet();
     await waitForStep(1, '此时此刻的心情');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
     await waitForStep(2, '提不起劲或没兴趣');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
     await waitForStep(3, '低落、沮丧或绝望');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
 
     // Step 4: participated validation
     await waitForStep(4, '实际参与交流次数');
@@ -379,21 +390,21 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
     await waitFor(() => {
       expect(screen.getByText(/请输入非负整数/)).toBeDefined();
     });
-    expect(screen.getByText('下一步').closest('md-filled-button')?.hasAttribute('disabled')).toBe(true);
+    expect(screen.getByText('下一题').closest('md-filled-button')?.hasAttribute('disabled')).toBe(true);
 
     await setTextFieldValue('md-outlined-text-field[data-field="participated"]', '1.5');
     await waitFor(() => {
       expect(screen.getByText(/请输入非负整数/)).toBeDefined();
     });
-    expect(screen.getByText('下一步').closest('md-filled-button')?.hasAttribute('disabled')).toBe(true);
+    expect(screen.getByText('下一题').closest('md-filled-button')?.hasAttribute('disabled')).toBe(true);
 
     // Clearing to blank makes it valid again
     await setTextFieldValue('md-outlined-text-field[data-field="participated"]', '');
     await waitFor(() => {
       expect(screen.queryByText(/请输入非负整数/)).toBeNull();
     });
-    expect(screen.getByText('下一步').closest('md-filled-button')?.hasAttribute('disabled')).toBe(false);
-    clickPrimary('下一步');
+    expect(screen.getByText('下一题').closest('md-filled-button')?.hasAttribute('disabled')).toBe(false);
+    clickPrimary('下一题');
 
     // Step 5: avoided validation
     await waitForStep(5, '因焦虑放弃交流次数');
@@ -442,22 +453,22 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
     // Clear mood slider via 清除 button
     fireEvent.click(screen.getByText('清除'));
     await waitFor(() => expect(screen.getByText('未选择')).toBeDefined());
-    clickPrimary('下一步');
+    clickPrimary('下一题');
 
     // Step 2: deselect previously selected option (经常 = 3)
     await waitForStep(2, '提不起劲或没兴趣');
     await clickOption('经常');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
 
     // Step 3: deselect previously selected option (有时 = 2)
     await waitForStep(3, '低落、沮丧或绝望');
     await clickOption('有时');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
 
     // Step 4: clear participated
     await waitForStep(4, '实际参与交流次数');
     await setTextFieldValue('md-outlined-text-field[data-field="participated"]', '');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
 
     // Step 5: clear avoided
     await waitForStep(5, '因焦虑放弃交流次数');
@@ -487,13 +498,13 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
 
     renderSheet();
     await waitForStep(1, '此时此刻的心情');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
     await waitForStep(2, '提不起劲或没兴趣');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
     await waitForStep(3, '低落、沮丧或绝望');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
     await waitForStep(4, '实际参与交流次数');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
     await waitForStep(5, '因焦虑放弃交流次数');
     clickPrimary('提交记录');
 
@@ -525,13 +536,13 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
 
     renderSheet();
     await waitForStep(1, '此时此刻的心情');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
     await waitForStep(2, '提不起劲或没兴趣');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
     await waitForStep(3, '低落、沮丧或绝望');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
     await waitForStep(4, '实际参与交流次数');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
     await waitForStep(5, '因焦虑放弃交流次数');
     clickPrimary('提交记录');
 
@@ -566,13 +577,13 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
 
     renderSheet({ onSubmitted });
     await waitForStep(1, '此时此刻的心情');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
     await waitForStep(2, '提不起劲或没兴趣');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
     await waitForStep(3, '低落、沮丧或绝望');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
     await waitForStep(4, '实际参与交流次数');
-    clickPrimary('下一步');
+    clickPrimary('下一题');
     await waitForStep(5, '因焦虑放弃交流次数');
     clickPrimary('提交记录');
 
