@@ -9,6 +9,7 @@ import {
   TrialDailyMeasureDefinitionDto,
   TrialDailyMeasureItemDto,
 } from '../../api/intakeApi';
+import { SelectionList } from '../assessments/SelectionList';
 import { PrimaryButton } from '../common/Buttons';
 import { SubmissionBlockingOverlay } from '../common/SubmissionBlockingOverlay';
 import { useSubmissionErrorSnackbar } from '../../hooks/useSubmissionErrorSnackbar';
@@ -126,7 +127,7 @@ function findItem(
   return definition?.items?.find((i) => i.id === id);
 }
 
-interface FrequencyChipStepProps {
+interface FrequencyListStepProps {
   title: string;
   prompt: string;
   options: string[];
@@ -135,7 +136,7 @@ interface FrequencyChipStepProps {
   onSelect: (value: number | null) => void;
 }
 
-const FrequencyChipStep: React.FC<FrequencyChipStepProps> = ({
+const FrequencyListStep: React.FC<FrequencyListStepProps> = ({
   title,
   prompt,
   options,
@@ -153,25 +154,12 @@ const FrequencyChipStep: React.FC<FrequencyChipStepProps> = ({
       </p>
     </div>
 
-    <md-chip-set className="flex flex-wrap gap-2.5">
-      {options.map((label, idx) => {
-        const optionValue = values[idx] ?? idx;
-        const isSelected = selectedValue === optionValue;
-        return (
-          <md-filter-chip
-            key={label}
-            label={label}
-            selected={isSelected}
-            onClick={(e: React.MouseEvent<HTMLElement>) => {
-              const nextValue = isSelected ? null : optionValue;
-              (e.currentTarget as HTMLElement & { selected?: boolean }).selected =
-                nextValue !== null;
-              onSelect(nextValue);
-            }}
-          />
-        );
-      })}
-    </md-chip-set>
+    <SelectionList
+      label={title}
+      options={options.map((label, index) => ({ label, value: values[index] ?? index }))}
+      selectedValue={selectedValue}
+      onSelect={(value) => onSelect(value === selectedValue ? null : value)}
+    />
 
     <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
       当前选择：{selectedValue === null ? '未选择（可留空）' : options[values.indexOf(selectedValue)] ?? String(selectedValue)}
@@ -567,7 +555,7 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
 
                     {step === 2 && (
                       <motion.div key="daily-step-2" {...STEP_TRANSITION}>
-                        <FrequencyChipStep
+                        <FrequencyListStep
                           title="提不起劲或没兴趣"
                           prompt={
                             interestItem?.prompt || '今天做事情时，你是否感到提不起劲或没有兴趣？'
@@ -582,7 +570,7 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
 
                     {step === 3 && (
                       <motion.div key="daily-step-3" {...STEP_TRANSITION}>
-                        <FrequencyChipStep
+                        <FrequencyListStep
                           title="低落、沮丧或绝望"
                           prompt={
                             moodLowItem?.prompt || '今天你是否感到心情低落、沮丧或绝望？'

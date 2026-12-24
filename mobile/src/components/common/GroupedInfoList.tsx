@@ -11,6 +11,7 @@ export interface GroupedInfoItemProps {
   copyLabel?: string;
   trailing?: React.ReactNode;
   onClick?: () => void;
+  selected?: boolean;
   className?: string;
   valueClassName?: string;
   labelClassName?: string;
@@ -186,11 +187,16 @@ export function GroupedInfoList({
           }
 
           // Default: 'stacked' layout
+          const isOption = item.selected !== undefined;
+          const Row = isOption ? 'button' : 'div';
           return (
-            <div
+            <Row
               key={item.id || `${item.label}-${index}`}
+              type={isOption ? 'button' : undefined}
+              role={isOption ? 'radio' : undefined}
+              aria-checked={item.selected}
               onClick={item.onClick}
-              className={`grouped-info-row px-4 py-3.5 ${rowBgClass} flex items-center gap-4 min-h-[56px] ${cornerRadius} ${
+              className={`grouped-info-row px-4 py-3.5 ${item.selected ? 'bg-[var(--md-sys-color-secondary-container)]' : rowBgClass} flex items-center gap-4 min-h-[56px] ${cornerRadius} ${
                 item.onClick ? 'cursor-pointer' : ''
               } ${item.className || ''}`}
             >
@@ -244,7 +250,7 @@ export function GroupedInfoList({
 
                 {item.trailing}
               </div>
-            </div>
+            </Row>
           );
         })}
       </div>

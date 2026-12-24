@@ -120,13 +120,14 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
     await screen.findByRole('heading', { name: heading });
   };
 
-  const clickChip = async (label: string) => {
-    const chip = await waitFor(() => {
-      const el = document.querySelector(`md-filter-chip[label="${label}"]`) as HTMLElement | null;
-      expect(el).not.toBeNull();
-      return el!;
-    });
-    fireEvent.click(chip);
+  const clickOption = async (label: string) => {
+    const row = await screen.findByRole('radio', { name: label });
+    expect(row.classList.contains('grouped-info-row')).toBe(true);
+    expect(screen.getAllByRole('radio')).toHaveLength(5);
+    expect(document.querySelector('md-filter-chip')).toBeNull();
+    const selected = row.getAttribute('aria-checked') === 'true';
+    fireEvent.click(row);
+    expect(row.getAttribute('aria-checked')).toBe(String(!selected));
   };
 
   const setTextFieldValue = async (selector: string, value: string) => {
@@ -197,12 +198,12 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
 
     // Step 2: interest_low = 0 (从不)
     await waitForStep(2, '提不起劲或没兴趣');
-    await clickChip('从不');
+    await clickOption('从不');
     clickPrimary('下一步');
 
     // Step 3: mood_low = 2 (有时)
     await waitForStep(3, '低落、沮丧或绝望');
-    await clickChip('有时');
+    await clickOption('有时');
     clickPrimary('下一步');
 
     // Step 4: participated = 2, shows verbatim instruction
@@ -270,7 +271,7 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
 
     // Step 3: mood_low = 0 (从不)
     await waitForStep(3, '低落、沮丧或绝望');
-    await clickChip('从不');
+    await clickOption('从不');
     clickPrimary('下一步');
 
     // Step 4: participated = 0
@@ -325,12 +326,12 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
 
     // Step 2: interest_low = 4 (总是)
     await waitForStep(2, '提不起劲或没兴趣');
-    await clickChip('总是');
+    await clickOption('总是');
     clickPrimary('下一步');
 
     // Step 3: mood_low = 4 (总是)
     await waitForStep(3, '低落、沮丧或绝望');
-    await clickChip('总是');
+    await clickOption('总是');
     clickPrimary('下一步');
 
     // Step 4: participated blank (null)
@@ -409,7 +410,7 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
     expect(screen.getByText('提交记录').closest('md-filled-button')?.hasAttribute('disabled')).toBe(true);
   });
 
-  it('sends null when clearing previously saved mood, chip, and count values', async () => {
+  it('sends null when clearing previously saved mood, list, and count values', async () => {
     const saved = makeSavedLog({
       q1MoodScore: 7,
       moodNow: 7,
@@ -443,14 +444,14 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
     await waitFor(() => expect(screen.getByText('未选择')).toBeDefined());
     clickPrimary('下一步');
 
-    // Step 2: deselect previously selected chip (经常 = 3)
+    // Step 2: deselect previously selected option (经常 = 3)
     await waitForStep(2, '提不起劲或没兴趣');
-    await clickChip('经常');
+    await clickOption('经常');
     clickPrimary('下一步');
 
-    // Step 3: deselect previously selected chip (有时 = 2)
+    // Step 3: deselect previously selected option (有时 = 2)
     await waitForStep(3, '低落、沮丧或绝望');
-    await clickChip('有时');
+    await clickOption('有时');
     clickPrimary('下一步');
 
     // Step 4: clear participated

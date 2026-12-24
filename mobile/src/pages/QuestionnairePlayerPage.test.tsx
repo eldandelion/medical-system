@@ -1008,17 +1008,30 @@ describe('QuestionnairePlayerPage', () => {
     });
     fireEvent.click(screen.getByText('开始作答'));
 
-    await waitFor(() => {
-      expect(screen.getByText('一般心理咨询')).toBeDefined();
-      expect(screen.getByText('心理治疗')).toBeDefined();
-      expect(screen.getByText('相关用药')).toBeDefined();
-    });
+    await screen.findByText('一般心理咨询');
+    expect(screen.queryByText('心理治疗')).toBeNull();
+    expect(screen.getByText('第 1 / 4 题')).toBeDefined();
+    expect(screen.getAllByRole('radio')).toHaveLength(5);
+    const stop = screen.getByRole('radio', { name: '停止' });
+    fireEvent.click(stop);
+    fireEvent.keyDown(stop, { key: 'ArrowDown' });
+    expect(screen.getByRole('radio', { name: '不愿回答' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByRole('radio', { name: '未用' }));
+    expect(screen.getByRole('radio', { name: '停止' }).getAttribute('aria-checked')).toBe('false');
 
-    // Select an option for counsel row only (partial matrix_single allowed)
-    const counselRow = screen.getByTestId('matrix-row-counsel');
-    const therapyRow = screen.getByTestId('matrix-row-therapy');
-    fireEvent.click(counselRow.querySelector('[data-option="未用"]') as HTMLElement);
-    fireEvent.click(therapyRow.querySelector('[data-option="新增或改变"]') as HTMLElement);
+    fireEvent.click(screen.getByText('下一题'));
+    await screen.findByText('心理治疗');
+    fireEvent.click(screen.getByRole('radio', { name: '新增或改变' }));
+    fireEvent.click(screen.getByText('上一题'));
+    await screen.findByText('一般心理咨询');
+    expect(screen.getByRole('radio', { name: '未用' }).getAttribute('aria-checked')).toBe('true');
+
+    fireEvent.click(screen.getByLabelText('查看题目列表并快速跳转'));
+    fireEvent.click(await screen.findByLabelText(/跳转至第 3 题（选填）/));
+    await screen.findByText('相关用药');
+    fireEvent.click(screen.getByRole('radio', { name: '未用' }));
+    fireEvent.click(screen.getByText('清除'));
+    expect(screen.getByRole('radio', { name: '未用' }).getAttribute('aria-checked')).toBe('false');
 
     // Advance to optional multiline comment
     fireEvent.click(screen.getByText('下一题'));
@@ -1735,7 +1748,7 @@ describe('QuestionnairePlayerPage skip flow for BASE7 and EXIT', () => {
     await screen.findByText('1. 可接受度');
 
     // Next is enabled even when unanswered
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 5; i++) {
       const nextBtn = screen.getByText('下一题').closest('md-filled-button');
       expect(nextBtn?.hasAttribute('disabled')).toBe(false);
       fireEvent.click(screen.getByText('下一题'));
@@ -1788,9 +1801,7 @@ describe('QuestionnairePlayerPage skip flow for BASE7 and EXIT', () => {
 
     await screen.findByText('1. 可接受度');
     await screen.findByText('1. 可接受度');
-    fireEvent.click(screen.getByText('下一题'));
-    fireEvent.click(screen.getByText('下一题'));
-    fireEvent.click(screen.getByText('下一题'));
+    for (let i = 0; i < 5; i++) fireEvent.click(screen.getByText('下一题'));
     await screen.findByText('4. 其他补充意见');
 
     fireEvent.click(screen.getByText('完成并提交'));
@@ -1802,9 +1813,7 @@ describe('QuestionnairePlayerPage skip flow for BASE7 and EXIT', () => {
     await screen.findByText('1. 可接受度');
 
     // Navigate back to submit and confirm
-    fireEvent.click(screen.getByText('下一题'));
-    fireEvent.click(screen.getByText('下一题'));
-    fireEvent.click(screen.getByText('下一题'));
+    for (let i = 0; i < 5; i++) fireEvent.click(screen.getByText('下一题'));
     fireEvent.click(screen.getByText('完成并提交'));
 
     const partialDialog2 = await screen.findByRole('alertdialog', { name: '还有题目未作答' });
@@ -1850,15 +1859,19 @@ describe('QuestionnairePlayerPage skip flow for BASE7 and EXIT', () => {
     );
 
     await screen.findByText('1. 可接受度');
-    fireEvent.click(screen.getByText('下一题'));
-    fireEvent.click(screen.getByText('下一题'));
-    fireEvent.click(screen.getByText('下一题'));
+    for (let i = 0; i < 5; i++) fireEvent.click(screen.getByText('下一题'));
     await screen.findByText('4. 其他补充意见');
     fireEvent.click(screen.getByText('完成并提交'));
 
     const partialDialog = await screen.findByRole('alertdialog', { name: '还有题目未作答' });
     expect(partialDialog.textContent).toContain('还有 1 道题尚未作答');
-    fireEvent.click(partialDialog.querySelector('md-filled-button')!);
+    fireEvent.click(await screen.findByText('返回填写'));
+    await screen.findByText('药物治疗');
+    fireEvent.click(screen.getByText('下一题'));
+    await screen.findByText('4. 其他补充意见');
+    fireEvent.click(screen.getByText('完成并提交'));
+    const confirmDialog = await screen.findByRole('alertdialog', { name: '还有题目未作答' });
+    fireEvent.click(confirmDialog.querySelector('md-filled-button')!);
 
     await waitFor(() => {
       expect(submitSpy).toHaveBeenCalledWith('ENDPOINT', 'trial_endpoint_feedback', {

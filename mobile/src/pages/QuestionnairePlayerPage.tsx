@@ -1,10 +1,11 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { intakeApi, ScaleDetail, ScaleQuestion, ScaleOption } from '../api/intakeApi';
 import { PrimaryButton, OutlinedButton, TertiaryButton } from '../components/common/Buttons';
 import { QuestionGridSheet, isQuestionAnswered } from '../components/assessments/QuestionGridSheet';
 import { QuestionnaireIntroScaffold } from '../components/assessments/QuestionnaireIntroScaffold';
+import { SelectionList } from '../components/assessments/SelectionList';
 import { DateQuestionField } from '../components/assessments/DateQuestionField';
 import { setCenteredDialogAnimation } from '../utils/dialogAnimation';
 import { useAssessmentDraft } from '../hooks/useAssessmentDraft';
@@ -322,6 +323,23 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
     };
   }, [scaleCode, trialTimepoint, reloadKey]);
 
+  const screens = useMemo(() => {
+    const result: { question: ScaleQuestion; row?: NonNullable<ScaleQuestion['matrixRows']>[number] }[] = [];
+    for (const question of scale?.questions ?? []) {
+      if (
+        scaleCode === 'trial_endpoint_feedback' &&
+        question.id === 'support_change' &&
+        question.type === 'matrix_single' &&
+        question.matrixRows?.length
+      ) {
+        for (const row of question.matrixRows) result.push({ question, row });
+      } else {
+        result.push({ question });
+      }
+    }
+    return result;
+  }, [scale, scaleCode]);
+
   // Atomically transition from loading to ready once BOTH scale and draft are initialized
   useEffect(() => {
     if (scale && isInitialized && !isReady) {
@@ -329,8 +347,8 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
         (k) => answers[k] !== undefined && answers[k] !== null && answers[k] !== ''
       );
       if (hasAnswers) {
-        const firstUnanswered = scale.questions.findIndex(
-          (q) => !validateQuestionAnswer(q, answers[q.id]).isValid
+        const firstUnanswered = screens.findIndex(
+          ({ question }) => !validateQuestionAnswer(question, answers[question.id]).isValid
         );
         if (firstUnanswered > 0) {
           setCurrentIndex(firstUnanswered);
@@ -341,20 +359,27 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
       }
       setIsReady(true);
     }
-  }, [scale, isInitialized, isReady, answers, alwaysShowIntro, isAlreadyCompleted]);
+  }, [scale, screens, isInitialized, isReady, answers, alwaysShowIntro, isAlreadyCompleted]);
 
   const loading = !isReady;
 
   const questions: ScaleQuestion[] = scale?.questions || [];
-  const totalQuestions = questions.length;
-  const currentQuestion: ScaleQuestion | undefined = questions[currentIndex];
+  const totalQuestions = screens.length;
+  const currentQuestion: ScaleQuestion | undefined = screens[currentIndex]?.question;
+  const currentRow = screens[currentIndex]?.row;
+  const gridQuestions = screens.map(({ question, row }) =>
+    row ? { ...question, id: `${question.id}.${row.key}`, type: 'single_choice' } : question
+  );
+  const gridAnswers = Object.fromEntries(screens.map(({ question, row }, index) => [
+    gridQuestions[index].id, row ? answers[question.id]?.[row.key] : answers[question.id],
+  ]));
   const currentQuestionType = currentQuestion ? normalizeQuestionType(currentQuestion.type) : 'single_choice';
   const currentAnswer = currentQuestion ? answers[currentQuestion.id] : undefined;
   const currentCategory = currentQuestion?.sectionTitle || scale?.subtitle;
 
   // Calculate actually answered count (unanswered optional items should not appear completed)
-  const answeredCount = questions.filter((q) =>
-    isQuestionAnswered(answers[q.id], q)
+  const answeredCount = gridQuestions.filter((q) =>
+    isQuestionAnswered(gridAnswers[q.id], q)
   ).length;
 
   const currentValidation = currentQuestion
@@ -587,7 +612,10 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
 
     if (isSkippable) {
       const completeness = evaluateTrialScaleCompleteness(questions, answers);
-      setFirstUnansweredIndex(completeness.firstUnansweredIndex);
+      const unanswered = questions[completeness.firstUnansweredIndex];
+      setFirstUnansweredIndex(screens.findIndex(({ question, row }) =>
+        question === unanswered && (!row || !answers[question.id]?.[row.key])
+      ));
       if (completeness.state === 'all_empty') {
         setSkipDialogMode('skip');
         return;
@@ -921,7 +949,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
           <AnimatePresence mode="wait">
             {currentQuestion && (
               <motion.div
-                key={currentQuestion.id}
+                key={gridQuestions[currentIndex].id}
                 initial={{ opacity: 0, x: 20 }}
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -20 }}
@@ -1180,7 +1208,30 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
                   );
                 })()}
 
-                {currentQuestionType === 'matrix_single' && (
+                {currentRow && (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-base font-semibold">{currentRow.label}</h4>
+                      {currentAnswer?.[currentRow.key] && currentQuestion.required === false && (
+                        <button
+                          type="button"
+                          onClick={() => handleMatrixRowSelect(currentRow.key, currentAnswer[currentRow.key])}
+                          className="text-xs text-[var(--md-sys-color-primary)] font-medium px-2 py-0.5 rounded-full hover:bg-[var(--md-sys-color-surface-container)] cursor-pointer"
+                        >
+                          清除
+                        </button>
+                      )}
+                    </div>
+                    <SelectionList
+                      label={currentRow.label}
+                      options={currentQuestion.options}
+                      selectedValue={currentAnswer?.[currentRow.key]}
+                      onSelect={(value) => handleMatrixRowSelect(currentRow.key, String(value))}
+                    />
+                  </div>
+                )}
+
+                {currentQuestionType === 'matrix_single' && !currentRow && (
                   <div className="flex flex-col gap-3">
                     {(currentQuestion.matrixRows || []).map((row) => {
                       const selectedMap: Record<string, string> =
@@ -1507,8 +1558,8 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
         isOpen={isQuestionSheetOpen}
         totalQuestions={totalQuestions}
         currentIndex={currentIndex}
-        answers={answers}
-        questions={questions}
+        answers={gridAnswers}
+        questions={gridQuestions}
         onSelectQuestion={(index) => {
           setCurrentIndex(index);
           setIsQuestionSheetOpen(false);
