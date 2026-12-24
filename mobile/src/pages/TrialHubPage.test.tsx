@@ -16,6 +16,7 @@ vi.mock('../api/intakeApi', () => ({
     startTrialSession: vi.fn(),
     updateTrialSessionState: vi.fn(),
     recordReadingEvent: vi.fn(),
+    getBehavioralTaskDefinition: vi.fn(),
   },
 }));
 
@@ -165,6 +166,15 @@ describe('TrialHubPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     (intakeApi.getTodayDailyMeasure as ReturnType<typeof vi.fn>).mockResolvedValue(null);
+    (intakeApi.getBehavioralTaskDefinition as ReturnType<typeof vi.fn>).mockResolvedValue({
+      timepoint: 'BASELINE',
+      dayNumber: 1,
+      scenarioCode: 'baseline_transfer',
+      title: '第 1 天基线行为迁移任务',
+      prompt: '请向对方发起一次自然沟通。',
+      submitted: false,
+      submission: null,
+    });
     originalClipboardDesc = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     writeTextMock.mockReset().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {

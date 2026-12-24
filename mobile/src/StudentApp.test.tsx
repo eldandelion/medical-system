@@ -434,7 +434,7 @@ describe('StudentApp', () => {
       fireEvent.click(tabs[3]);
       await screen.findByText('中南大学 · 消息通知');
 
-      fireEvent.click(screen.getByText('去填写今日记录'));
+      fireEvent.click(screen.getByText('去填写'));
       await screen.findByText('中南大学 · 自主训练');
       expect(await screen.findByText('每日短测（共5道题，约1分钟）')).toBeDefined();
       const dailyMeasurePage = await screen.findByRole('dialog', { name: '每日短测记录' });

@@ -113,6 +113,7 @@ class AssessmentCatalogLoaderTest {
             "bfne_12",
             "trial_baseline_covariates",
             "trial_post_session_check",
+            "post_session",
             "trial_endpoint_feedback"
         )
 

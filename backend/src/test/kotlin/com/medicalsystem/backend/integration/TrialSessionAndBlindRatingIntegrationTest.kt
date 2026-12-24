@@ -15,6 +15,8 @@ import com.medicalsystem.backend.dto.BlindRatingSubmitRequestDto
 import com.medicalsystem.backend.dto.MistFeedbackAuditCreateDto
 import com.medicalsystem.backend.dto.TrialHelpRequestCreateDto
 import com.medicalsystem.backend.dto.TrialHelpRequestResolveDto
+import com.medicalsystem.backend.dto.TrialReadingEventRequestDto
+import com.medicalsystem.backend.dto.TrialReadingEventType
 import com.medicalsystem.backend.dto.TrialSessionCoachingRequestDto
 import com.medicalsystem.backend.dto.TrialSessionReportRequestDto
 import com.medicalsystem.backend.dto.TrialSessionRepracticeRequestDto
@@ -454,7 +456,7 @@ class TrialSessionAndBlindRatingIntegrationTest {
         assertEquals(15, finalMistLog.issueSeconds)
         assertEquals(4, stubMistClient.chatCallCount) // 2 turns + 1 coaching + 1 report
 
-        // 2. Control lifecycle + state pause/resume/complete (never calls MistClientPort)
+        // 2. Control static reading lifecycle + pause/resume/complete (rejects dialogue endpoints, never calls MistClientPort)
         stubMistClient.reset()
         val startCtrlRes = mockMvc.perform(
             post("/api/trial/sessions/start")
@@ -464,9 +466,12 @@ class TrialSessionAndBlindRatingIntegrationTest {
         )
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.trialArm").value("CONTROL"))
-            .andExpect(jsonPath("$.controlScript.fixedChecklist").isArray)
+            .andExpect(jsonPath("$.readingSession.taskCode").value("READ_D2"))
+            .andExpect(jsonPath("$.readingSession.pageNumbers.length()").value(3))
             .andReturn()
-        val ctrlSessionId = objectMapper.readTree(startCtrlRes.response.contentAsString).get("id").asLong()
+        val ctrlSessionJson = objectMapper.readTree(startCtrlRes.response.contentAsString)
+        val ctrlSessionId = ctrlSessionJson.get("id").asLong()
+        val ctrlDeviceToken = ctrlSessionJson.get("readingSession").get("activeDeviceToken").asText()
 
         mockMvc.perform(
             post("/api/trial/sessions/$ctrlSessionId/turn")
@@ -474,8 +479,7 @@ class TrialSessionAndBlindRatingIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(TrialSessionTurnRequestDto(userText = "你好，请问活动时间是什么时候？", activeSecondsDelta = 90)))
         )
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.transcript.length()").value(1))
+            .andExpect(status().isConflict)
 
         mockMvc.perform(
             post("/api/trial/sessions/$ctrlSessionId/coaching")
@@ -483,8 +487,7 @@ class TrialSessionAndBlindRatingIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{}")
         )
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.coachingHistory[0].checklist").isArray)
+            .andExpect(status().isConflict)
 
         mockMvc.perform(
             post("/api/trial/sessions/$ctrlSessionId/state")
@@ -492,17 +495,7 @@ class TrialSessionAndBlindRatingIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(TrialSessionStateRequestDto(action = TrialSessionAction.PAUSE)))
         )
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.state").value("PAUSED"))
-
-        mockMvc.perform(
-            post("/api/trial/sessions/$ctrlSessionId/state")
-                .header("Authorization", auth(controlStudentUser))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(TrialSessionStateRequestDto(action = TrialSessionAction.RESUME)))
-        )
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.state").value("ACTIVE"))
+            .andExpect(status().isConflict)
 
         mockMvc.perform(
             post("/api/trial/sessions/$ctrlSessionId/report")
@@ -510,8 +503,84 @@ class TrialSessionAndBlindRatingIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{}")
         )
+            .andExpect(status().isConflict)
+
+        for (page in listOf(1, 2, 3)) {
+            mockMvc.perform(
+                post("/api/trial/sessions/$ctrlSessionId/reading-events")
+                    .header("Authorization", auth(controlStudentUser))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        objectMapper.writeValueAsString(
+                            TrialReadingEventRequestDto(
+                                eventId = "evt-ctrl-page-$page",
+                                eventType = TrialReadingEventType.PAGE_VIEW,
+                                pageNumber = page,
+                                visibleSec = page * 30,
+                                deviceSessionToken = ctrlDeviceToken
+                            )
+                        )
+                    )
+            )
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$.readingSession.currentPage").value(page))
+        }
+
+        mockMvc.perform(
+            post("/api/trial/sessions/$ctrlSessionId/reading-events")
+                .header("Authorization", auth(controlStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    objectMapper.writeValueAsString(
+                        TrialReadingEventRequestDto(
+                            eventId = "evt-ctrl-pause",
+                            eventType = TrialReadingEventType.PAUSE,
+                            deviceSessionToken = ctrlDeviceToken
+                        )
+                    )
+                )
+        )
             .andExpect(status().isOk)
-            .andExpect(jsonPath("$.report.mode").value("CONTROL_SCRIPT_SUMMARY"))
+            .andExpect(jsonPath("$.state").value("PAUSED"))
+
+        val resumeRes = mockMvc.perform(
+            post("/api/trial/sessions/$ctrlSessionId/reading-events")
+                .header("Authorization", auth(controlStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    objectMapper.writeValueAsString(
+                        TrialReadingEventRequestDto(
+                            eventId = "evt-ctrl-resume",
+                            eventType = TrialReadingEventType.RESUME,
+                            deviceSessionToken = ctrlDeviceToken
+                        )
+                    )
+                )
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.state").value("ACTIVE"))
+            .andReturn()
+        val resumedToken = objectMapper.readTree(resumeRes.response.contentAsString)
+            .get("readingSession").get("activeDeviceToken").asText()
+
+        mockMvc.perform(
+            post("/api/trial/sessions/$ctrlSessionId/reading-events")
+                .header("Authorization", auth(controlStudentUser))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    objectMapper.writeValueAsString(
+                        TrialReadingEventRequestDto(
+                            eventId = "evt-ctrl-complete",
+                            eventType = TrialReadingEventType.COMPLETE,
+                            confirmed = true,
+                            visibleSec = 90,
+                            deviceSessionToken = resumedToken
+                        )
+                    )
+                )
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.readingSession.readingConfirmed").value(true))
             .andExpect(jsonPath("$.state").value("COMPLETED"))
 
         assertEquals(0, stubMistClient.chatCallCount)
@@ -1325,7 +1394,7 @@ class TrialSessionAndBlindRatingIntegrationTest {
     fun `forceNew creates new ACTIVE session from SKIPPED and tie-breaks newest session by id`() {
         val startRes = mockMvc.perform(
             post("/api/trial/sessions/start")
-                .header("Authorization", auth(controlStudentUser))
+                .header("Authorization", auth(mistStudentUser))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(TrialSessionStartRequestDto(practiceNumber = 2)))
         )
@@ -1335,7 +1404,7 @@ class TrialSessionAndBlindRatingIntegrationTest {
 
         mockMvc.perform(
             post("/api/trial/sessions/$skippedSessionId/state")
-                .header("Authorization", auth(controlStudentUser))
+                .header("Authorization", auth(mistStudentUser))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(TrialSessionStateRequestDto(action = TrialSessionAction.SKIP)))
         )
@@ -1344,7 +1413,7 @@ class TrialSessionAndBlindRatingIntegrationTest {
 
         val forceNewRes = mockMvc.perform(
             post("/api/trial/sessions/start")
-                .header("Authorization", auth(controlStudentUser))
+                .header("Authorization", auth(mistStudentUser))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(TrialSessionStartRequestDto(practiceNumber = 2, forceNew = true)))
         )
@@ -1360,9 +1429,9 @@ class TrialSessionAndBlindRatingIntegrationTest {
         val sharedTs = java.time.LocalDateTime.of(2026, 12, 20, 12, 0, 0)
         val olderSameTs = sessionRepository.saveAndFlush(
             TrialPracticeSessionEntity(
-                studentId = controlStudent.id,
-                studyCode = "SUB-CTRL-002",
-                trialArm = TrialArm.CONTROL,
+                studentId = mistStudent.id,
+                studyCode = "SUB-MIST-001",
+                trialArm = TrialArm.MIST,
                 trialDay = 6,
                 practiceNumber = 3,
                 sessionDate = LocalDate.now(),
@@ -1374,9 +1443,9 @@ class TrialSessionAndBlindRatingIntegrationTest {
         )
         val newerSameTs = sessionRepository.saveAndFlush(
             TrialPracticeSessionEntity(
-                studentId = controlStudent.id,
-                studyCode = "SUB-CTRL-002",
-                trialArm = TrialArm.CONTROL,
+                studentId = mistStudent.id,
+                studyCode = "SUB-MIST-001",
+                trialArm = TrialArm.MIST,
                 trialDay = 6,
                 practiceNumber = 3,
                 sessionDate = LocalDate.now(),
@@ -1390,7 +1459,7 @@ class TrialSessionAndBlindRatingIntegrationTest {
 
         mockMvc.perform(
             post("/api/trial/sessions/start")
-                .header("Authorization", auth(controlStudentUser))
+                .header("Authorization", auth(mistStudentUser))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(TrialSessionStartRequestDto(practiceNumber = 3)))
         )
@@ -1400,7 +1469,7 @@ class TrialSessionAndBlindRatingIntegrationTest {
 
         mockMvc.perform(
             get("/api/trial/sessions/timeline")
-                .header("Authorization", auth(controlStudentUser))
+                .header("Authorization", auth(mistStudentUser))
         )
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.practiceSlots[2].practiceNumber").value(3))

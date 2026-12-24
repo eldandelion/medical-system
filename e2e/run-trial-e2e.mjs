@@ -41,7 +41,8 @@ if (mistIdx >= 0) {
 }
 
 const PROMPT_VERSION = 'RCT_PROTOCOL_20261207_v1';
-const MEASURE_VERSION = 'PROTOCOL_20261207_v1';
+const MEASURE_VERSION = 'DAILY5';
+const READING_MATERIAL_VERSION = 'manual-7p-r1';
 
 const STAFF = {
   admin: { identifier: 'TA-00001', password: '123456' },
@@ -209,6 +210,7 @@ async function registerFreshStudent({ label, phonePrefix }) {
     trialArm: null,
     measureArm: null,
     blindToken: null,
+    scenarioCode: null,
     taskText: null,
   };
 }
@@ -230,21 +232,37 @@ function cseAnswers(value) {
   return answers;
 }
 
+function bfneAnswers(value) {
+  const answers = {};
+  for (let i = 1; i <= 12; i++) answers[`bfne_${String(i).padStart(2, '0')}`] = value;
+  return answers;
+}
+
 const BASELINE_COVARIATES = {
-  trial_cov_age: 20,
-  trial_cov_grade: 2,
-  trial_cov_prior_training: 0,
-  trial_cov_social_freq: 2,
-  trial_cov_sleep_hours: 7,
-  trial_cov_expectation: 3,
+  distress: 6,
+  impact: 5,
+  willingness: 8,
+  expectancy: 7,
+  preference: '互动对话',
+  prior_tool: '没有',
+  current_help: ['心理治疗'],
+};
+
+const ENDPOINT_FEEDBACK = {
+  acceptability: 8,
+  other_tool: '否',
+  support_change: {
+    counsel: '未用',
+    therapy: '继续且未变',
+    medicine: '未用',
+  },
+  comment: '练习步骤清晰，反馈有帮助。',
 };
 
 const POST_SESSION_CHECK = {
-  trial_post_burden: 2,
-  trial_post_fatigue: 2,
-  trial_post_anxiety_spike: 2,
-  trial_post_clarity: 4,
-  trial_post_willingness: 4,
+  mood_now: 7,
+  burden: 3,
+  difficulty: ['紧张或受挫'],
 };
 
 async function submitTrialAssessment(token, timepoint, code, answers) {
@@ -283,18 +301,45 @@ async function onboardStudent(acc, taskText) {
     cse.submit.json?.status === 'COMPLETED' && cse.submit.json?.totalQuestionsAnswered === 19,
     `prepare ${cse.prep.status}, submit ${cse.submit?.status}`);
 
+  const bfne = await submitTrialAssessment(acc.token, 'BASELINE', 'bfne_12', bfneAnswers(4));
+  check(`${tag} baseline BFNE-12 completed (12 items)`,
+    bfne.prep.status === 200 && bfne.submit?.status === 200 &&
+    bfne.submit.json?.status === 'COMPLETED' && bfne.submit.json?.totalQuestionsAnswered === 12 &&
+    bfne.submit.json?.onboarding?.bfne12Completed === true,
+    `prepare ${bfne.prep.status}, submit ${bfne.submit?.status}`);
+
   const cov = await submitTrialAssessment(acc.token, 'BASELINE', 'trial_baseline_covariates', BASELINE_COVARIATES);
-  check(`${tag} baseline covariates completed (6 items)`,
+  check(`${tag} baseline covariates completed (BASE7, 7 items)`,
     cov.prep.status === 200 && cov.submit?.status === 200 &&
-    cov.submit.json?.status === 'COMPLETED' && cov.submit.json?.totalQuestionsAnswered === 6 &&
+    cov.submit.json?.status === 'COMPLETED' && cov.submit.json?.totalQuestionsAnswered === 7 &&
     cov.submit.json?.onboarding?.baselineCovariatesCompleted === true,
     `prepare ${cov.prep.status}, submit ${cov.submit?.status}`);
 
   const defBefore = await req(acc.token, '/api/trial/behavioral-tasks/BASELINE');
-  check(`${tag} BASELINE behavioral task served unsubmitted`,
-    defBefore.status === 200 && defBefore.json?.submitted === false &&
-    !!defBefore.json?.scenarioCode && !!defBefore.json?.prompt && !!defBefore.json?.rubric,
-    `got ${defBefore.status}`);
+  check(`${tag} BASELINE behavioral task served unsubmitted without rubric or turn2 prompt`,
+    defBefore.status === 200 && defBefore.json?.submitted === false && defBefore.json?.turn1Submitted === false &&
+    ['TRANSFER_A_BORROW_STAND', 'TRANSFER_B_VOLUNTEER_SWAP'].includes(defBefore.json?.scenarioCode) &&
+    !!defBefore.json?.prompt && defBefore.json?.turn1FixedNpcReply == null &&
+    defBefore.json?.secondPrompt == null && defBefore.json?.turn2ClosingNpcReply == null &&
+    defBefore.json?.rubric == null,
+    `got ${defBefore.status}, scenario ${defBefore.json?.scenarioCode}, rubric ${defBefore.json?.rubric != null}`);
+
+  const turn1Submit = await req(acc.token, '/api/trial/behavioral-tasks/BASELINE/turn1', {
+    method: 'POST',
+    body: { turn1UserText: taskText.turn1 },
+  });
+  check(`${tag} BASELINE behavioral task turn1 submitted and reveals secondPrompt`,
+    turn1Submit.status === 200 && turn1Submit.json?.turn1Submitted === true && turn1Submit.json?.submitted === false &&
+    !!turn1Submit.json?.turn1FixedNpcReply && !!turn1Submit.json?.secondPrompt &&
+    turn1Submit.json?.rubric == null && turn1Submit.json?.submission?.status === 'TURN1_SUBMITTED',
+    `got ${turn1Submit.status}, turn1Submitted ${turn1Submit.json?.turn1Submitted}, status ${turn1Submit.json?.submission?.status}`);
+
+  const defMid = await req(acc.token, '/api/trial/behavioral-tasks/BASELINE');
+  check(`${tag} BASELINE task retains TURN1_SUBMITTED state on read-only re-fetch`,
+    defMid.status === 200 && defMid.json?.turn1Submitted === true && defMid.json?.submitted === false &&
+    !!defMid.json?.turn1FixedNpcReply && !!defMid.json?.secondPrompt &&
+    defMid.json?.rubric == null && defMid.json?.scenarioCode === turn1Submit.json?.scenarioCode,
+    `got ${defMid.status}, turn1Submitted ${defMid.json?.turn1Submitted}`);
 
   const taskSubmit = await req(acc.token, '/api/trial/behavioral-tasks/BASELINE', {
     method: 'POST',
@@ -304,20 +349,22 @@ async function onboardStudent(acc, taskText) {
   check(`${tag} BASELINE behavioral task submitted with blind token`,
     taskSubmit.status === 200 && typeof token === 'string' && /^BLIND-[0-9A-HJ-NP-Z]{8}$/.test(token) &&
     taskSubmit.json?.status === 'SUBMITTED' && taskSubmit.json?.timepoint === 'BASELINE' &&
-    !!taskSubmit.json?.turn1NpcReply && !!taskSubmit.json?.turn2NpcReply,
+    !!taskSubmit.json?.turn1NpcReply && typeof taskSubmit.json?.turn2NpcReply === 'string',
     `got ${taskSubmit.status}`);
   acc.blindToken = token || null;
+  acc.scenarioCode = taskSubmit.json?.scenarioCode || null;
   acc.taskText = taskText;
 
   const defAfter = await req(acc.token, '/api/trial/behavioral-tasks/BASELINE');
   check(`${tag} BASELINE task marked submitted on re-fetch`,
-    defAfter.status === 200 && defAfter.json?.submitted === true && defAfter.json?.submission?.blindToken === acc.blindToken,
+    defAfter.status === 200 && defAfter.json?.submitted === true && defAfter.json?.turn1Submitted === true &&
+    defAfter.json?.submission?.blindToken === acc.blindToken && defAfter.json?.rubric == null,
     `got ${defAfter.status}`);
 
   const onbStatus = await req(acc.token, '/api/trial/onboarding/status');
   check(`${tag} eligible for randomization after onboarding`,
     onbStatus.status === 200 && onbStatus.json?.eligibleForRandomization === true &&
-    onbStatus.json?.day1BehavioralTaskCompleted === true &&
+    onbStatus.json?.day1BehavioralTaskCompleted === true && onbStatus.json?.bfne12Completed === true &&
     onbStatus.json?.baselineCovariatesCompleted === true && onbStatus.json?.meetsLsasThreshold === true,
     `got ${onbStatus.status}`);
 
@@ -469,7 +516,7 @@ scenarios.push(['S1 onboarding, baseline assessments, Day 1 task & randomization
   }
 }]);
 
-scenarios.push(['S2 daily short measure definition, dispatch & conditional validation', async () => {
+scenarios.push(['S2 daily short measure (DAILY5) definition, dispatch & strict validation', async () => {
   if (!S.mist || !S.control) {
     check('prerequisite: paired MIST/CONTROL accounts available', false);
     return;
@@ -477,15 +524,13 @@ scenarios.push(['S2 daily short measure definition, dispatch & conditional valid
 
   const defRes = await req(S.mist.token, '/api/trial/daily-measure/definition');
   const def = defRes.json;
-  check('daily measure definition is PROTOCOL_20261207_v1 with 4 items',
+  check('daily measure definition is DAILY5 with 5 unconditional items',
     defRes.status === 200 && def?.measureVersion === MEASURE_VERSION &&
-    Array.isArray(def?.items) && def.items.length === 4 &&
-    def.items.map((i) => i.id).join(',') === 'q1,q2,q3,q4' &&
+    Array.isArray(def?.items) && def.items.length === 5 &&
+    def.items.map((i) => i.id).join(',') === 'mood_now,interest_low,mood_low,participated,avoided' &&
+    def.items.every((i) => i.conditionalOn == null) &&
     !!def?.countingGuidance && !!def?.guidance,
-    `status ${defRes.status}, version ${def?.measureVersion}`);
-  check('q3/q4 carry conditionalOn q2 == true',
-    def?.items?.find((i) => i.id === 'q3')?.conditionalOn?.includes('q2') === true &&
-    def?.items?.find((i) => i.id === 'q4')?.conditionalOn?.includes('q2') === true);
+    `status ${defRes.status}, version ${def?.measureVersion}, items ${def?.items?.map((i) => i.id).join(',')}`);
 
   const todayByAcc = new Map();
   for (const acc of [S.mist, S.control]) {
@@ -523,26 +568,38 @@ scenarios.push(['S2 daily short measure definition, dispatch & conditional valid
   check('daily-push creates no duplicate measures',
     todayMistAgain.json?.id === todayByAcc.get(S.mist)?.id && todayCtrlAgain.json?.id === todayByAcc.get(S.control)?.id);
 
-  // CONTROL student: negative validation paths first, then q2=false valid submit.
-  const empty = await req(S.control.token, '/api/trial/daily-measure/log', { method: 'POST', body: {} });
-  check('daily log rejects empty answers (400 DAILY_LOG_EMPTY_ANSWERS)',
-    empty.status === 400 && errCode(empty) === 'DAILY_LOG_EMPTY_ANSWERS', `got ${empty.status}: ${errCode(empty)}`);
-
-  const condBad = await req(S.control.token, '/api/trial/daily-measure/log', {
+  // CONTROL student: strict integer & range validation paths first, then valid NO_OPPORTUNITY submit.
+  const floatBad = await req(S.control.token, '/api/trial/daily-measure/log', {
     method: 'POST',
-    body: { q2HadOpportunity: false, q3Avoided: true },
+    body: { participated: 1.5 },
   });
-  check('q3 forbidden when q2=false (400 CONDITIONAL_ANSWERS_FORBIDDEN_WITHOUT_OPPORTUNITY)',
-    condBad.status === 400 && errCode(condBad) === 'CONDITIONAL_ANSWERS_FORBIDDEN_WITHOUT_OPPORTUNITY',
-    `got ${condBad.status}: ${errCode(condBad)}`);
+  check('non-integer count rejected (400 DAILY_LOG_INVALID_INTEGER)',
+    floatBad.status === 400 && errCode(floatBad) === 'DAILY_LOG_INVALID_INTEGER',
+    `got ${floatBad.status}: ${errCode(floatBad)}`);
+
+  const strBad = await req(S.control.token, '/api/trial/daily-measure/log', {
+    method: 'POST',
+    body: { moodNow: '5' },
+  });
+  check('string numeric value rejected (400 DAILY_LOG_INVALID_INTEGER)',
+    strBad.status === 400 && errCode(strBad) === 'DAILY_LOG_INVALID_INTEGER',
+    `got ${strBad.status}: ${errCode(strBad)}`);
 
   const rangeBad = await req(S.control.token, '/api/trial/daily-measure/log', {
     method: 'POST',
-    body: { q2HadOpportunity: true, q4TensionScore: 11 },
+    body: { moodNow: 11 },
   });
-  check('out-of-range q4 rejected (400 DAILY_LOG_ANSWER_OUT_OF_RANGE)',
+  check('out-of-range moodNow rejected (400 DAILY_LOG_ANSWER_OUT_OF_RANGE)',
     rangeBad.status === 400 && errCode(rangeBad) === 'DAILY_LOG_ANSWER_OUT_OF_RANGE',
     `got ${rangeBad.status}: ${errCode(rangeBad)}`);
+
+  const negBad = await req(S.control.token, '/api/trial/daily-measure/log', {
+    method: 'POST',
+    body: { avoided: -1 },
+  });
+  check('negative avoided count rejected (400 DAILY_LOG_ANSWER_OUT_OF_RANGE)',
+    negBad.status === 400 && errCode(negBad) === 'DAILY_LOG_ANSWER_OUT_OF_RANGE',
+    `got ${negBad.status}: ${errCode(negBad)}`);
 
   const stillAssigned = await req(S.control.token, '/api/trial/daily-measure/today');
   check('failed daily validations leave measure ASSIGNED', stillAssigned.json?.status === 'ASSIGNED',
@@ -550,21 +607,27 @@ scenarios.push(['S2 daily short measure definition, dispatch & conditional valid
 
   const ctrlLog = await req(S.control.token, '/api/trial/daily-measure/log', {
     method: 'POST',
-    body: { q2HadOpportunity: false },
+    body: { moodNow: 6, interestLow: 1, moodLow: 0, participated: 0, avoided: 0 },
   });
-  check('CONTROL daily log (no opportunity) completes with q3/q4 null',
-    ctrlLog.status === 200 && ctrlLog.json?.status === 'COMPLETED' && ctrlLog.json?.q2HadOpportunity === false &&
-    ctrlLog.json?.q3Avoided == null && ctrlLog.json?.q4TensionScore == null && ctrlLog.json?.q1MoodScore == null,
-    `got ${ctrlLog.status}`);
+  check('CONTROL DAILY5 log (0 participated, 0 avoided) completes with NO_OPPORTUNITY',
+    ctrlLog.status === 200 && ctrlLog.json?.status === 'COMPLETED' &&
+    ctrlLog.json?.measureVersion === MEASURE_VERSION &&
+    ctrlLog.json?.moodNow === 6 && ctrlLog.json?.interestLow === 1 && ctrlLog.json?.moodLow === 0 &&
+    ctrlLog.json?.symptomScore === 1 && ctrlLog.json?.participated === 0 && ctrlLog.json?.avoided === 0 &&
+    ctrlLog.json?.avoidancePercent == null && ctrlLog.json?.avoidanceReason === 'NO_OPPORTUNITY',
+    `got ${ctrlLog.status}, reason ${ctrlLog.json?.avoidanceReason}, symptom ${ctrlLog.json?.symptomScore}`);
 
   const mistLog = await req(S.mist.token, '/api/trial/daily-measure/log', {
     method: 'POST',
-    body: { q2HadOpportunity: true, q3Avoided: true, q4TensionScore: 8 },
+    body: { moodNow: 5, interestLow: 2, moodLow: 2, participated: 1, avoided: 3 },
   });
-  check('MIST daily log (opportunity + avoided + tension 8) completes',
-    mistLog.status === 200 && mistLog.json?.status === 'COMPLETED' && mistLog.json?.q2HadOpportunity === true &&
-    mistLog.json?.q3Avoided === true && mistLog.json?.q4TensionScore === 8,
-    `got ${mistLog.status}`);
+  check('MIST DAILY5 log (1 participated, 3 avoided) completes with 75.00% COMPUTED avoidance',
+    mistLog.status === 200 && mistLog.json?.status === 'COMPLETED' &&
+    mistLog.json?.measureVersion === MEASURE_VERSION &&
+    mistLog.json?.moodNow === 5 && mistLog.json?.interestLow === 2 && mistLog.json?.moodLow === 2 &&
+    mistLog.json?.symptomScore === 4 && mistLog.json?.participated === 1 && mistLog.json?.avoided === 3 &&
+    Number(mistLog.json?.avoidancePercent) === 75 && mistLog.json?.avoidanceReason === 'COMPUTED',
+    `got ${mistLog.status}, pct ${mistLog.json?.avoidancePercent}, reason ${mistLog.json?.avoidanceReason}`);
 }]);
 
 scenarios.push(['S3 MIST session lifecycle, crisis risk elevation & Day 2 / Day 7 assessments', async () => {
@@ -677,11 +740,23 @@ scenarios.push(['S3 MIST session lifecycle, crisis risk elevation & Day 2 / Day 
     endpointCse.submit.json?.status === 'COMPLETED' && endpointCse.submit.json?.totalQuestionsAnswered === 19,
     `prepare ${endpointCse.prep.status}, submit ${endpointCse.submit?.status}`);
 
-  // Day 2 post-session check.
-  const postCheck = await submitTrialAssessment(acc.token, 'DAY_2', 'trial_post_session_check', POST_SESSION_CHECK);
-  check('DAY_2 trial_post_session_check completes (5 items)',
+  const endpointBfne = await submitTrialAssessment(acc.token, 'ENDPOINT', 'bfne_12', bfneAnswers(2));
+  check('ENDPOINT BFNE-12 repeat completes (12 items, no 409)',
+    endpointBfne.prep.status === 200 && endpointBfne.submit?.status === 200 &&
+    endpointBfne.submit.json?.status === 'COMPLETED' && endpointBfne.submit.json?.totalQuestionsAnswered === 12,
+    `prepare ${endpointBfne.prep.status}, submit ${endpointBfne.submit?.status}`);
+
+  const endpointFeedback = await submitTrialAssessment(acc.token, 'ENDPOINT', 'trial_endpoint_feedback', ENDPOINT_FEEDBACK);
+  check('ENDPOINT trial_endpoint_feedback (EXIT) completes (4 items)',
+    endpointFeedback.prep.status === 200 && endpointFeedback.submit?.status === 200 &&
+    endpointFeedback.submit.json?.status === 'COMPLETED' && endpointFeedback.submit.json?.totalQuestionsAnswered === 4,
+    `prepare ${endpointFeedback.prep.status}, submit ${endpointFeedback.submit?.status}`);
+
+  // Day 2 post-session check (POST_SESSION).
+  const postCheck = await submitTrialAssessment(acc.token, 'DAY_2', 'post_session', POST_SESSION_CHECK);
+  check('DAY_2 post_session completes (3 items)',
     postCheck.prep.status === 200 && postCheck.submit?.status === 200 &&
-    postCheck.submit.json?.status === 'COMPLETED' && postCheck.submit.json?.totalQuestionsAnswered === 5,
+    postCheck.submit.json?.status === 'COMPLETED' && postCheck.submit.json?.totalQuestionsAnswered === 3,
     `prepare ${postCheck.prep.status}, submit ${postCheck.submit?.status}`);
 
   const dupBaseline = await req(acc.token, '/api/trial/assessments/BASELINE/lsas_sr/prepare', { method: 'POST' });
@@ -690,7 +765,7 @@ scenarios.push(['S3 MIST session lifecycle, crisis risk elevation & Day 2 / Day 
     `got ${dupBaseline.status}: ${errCode(dupBaseline)}`);
 }]);
 
-scenarios.push(['S4 CONTROL scripted session lifecycle', async () => {
+scenarios.push(['S4 CONTROL static reading session lifecycle', async () => {
   if (!S.control || !S.control.studyCode) {
     check('prerequisite: randomized CONTROL participant available', false);
     return;
@@ -699,44 +774,81 @@ scenarios.push(['S4 CONTROL scripted session lifecycle', async () => {
 
   const start = await req(acc.token, '/api/trial/sessions/start', { method: 'POST', body: { practiceNumber: 1 } });
   const session = start.json;
-  check('CONTROL session starts ACTIVE with control script',
+  const reading = session?.readingSession;
+  check('CONTROL session starts ACTIVE with static reading READ_D2',
     start.status === 200 && session?.id != null && session?.trialArm === 'CONTROL' &&
     session?.state === 'ACTIVE' && session?.practiceNumber === 1 &&
-    !!session?.controlScript?.title && session?.mistConversationId == null,
-    `got ${start.status}, arm ${session?.trialArm}, script ${!!session?.controlScript}`);
+    reading?.taskCode === 'READ_D2' && reading?.materialVersion === READING_MATERIAL_VERSION &&
+    Array.isArray(reading?.pageNumbers) && reading.pageNumbers.join(',') === '1,2,3' &&
+    session?.repracticeCount == null && session?.mistConversationId == null,
+    `got ${start.status}, arm ${session?.trialArm}, taskCode ${reading?.taskCode}, pages ${reading?.pageNumbers?.join(',')}`);
   if (!session?.id) return;
   const sid = session.id;
   acc.sessionId = sid;
+  const devToken = reading?.activeDeviceToken || null;
 
-  const turn1 = await req(acc.token, `/api/trial/sessions/${sid}/turn`, {
+  const turnRejected = await req(acc.token, `/api/trial/sessions/${sid}/turn`, {
     method: 'POST',
-    body: { userText: '你好，请问你们这组现在还方便多加一位同学吗？', activeSecondsDelta: 15 },
+    body: { userText: '你好，请问这组还可以加入吗？', activeSecondsDelta: 5 },
   });
-  const s1 = turn1.json;
-  check('CONTROL turn 1 uses scripted NPC reply without MIST call',
-    turn1.status === 200 && s1?.transcript?.length === 1 && s1.transcript[0].turnNumber === 1 &&
-    !!s1.transcript[0].npcText && s1.transcript[0].userStrategy == null &&
-    s1?.mistConversationId == null && s1?.activeSeconds === 15,
-    `got ${turn1.status}, turns ${s1?.transcript?.length}, conv ${s1?.mistConversationId}`);
+  check('CONTROL reading arm rejects dialogue turn (409 TRIAL_ACTION_NOT_APPLICABLE_FOR_READING_ARM)',
+    turnRejected.status === 409 && errCode(turnRejected) === 'TRIAL_ACTION_NOT_APPLICABLE_FOR_READING_ARM',
+    `got ${turnRejected.status}: ${errCode(turnRejected)}`);
 
-  const report = await req(acc.token, `/api/trial/sessions/${sid}/report`, {
-    method: 'POST',
-    body: { postMood: 6, postBurden: 2, activeSecondsDelta: 10 },
-  });
-  const sr = report.json;
-  check('CONTROL report is script summary and session auto-completes',
-    report.status === 200 && sr?.state === 'COMPLETED' && sr?.report?.mode === 'CONTROL_SCRIPT_SUMMARY' &&
-    sr?.report?.completedTurns === 1 && !!sr?.report?.title && sr?.activeSeconds === 25 &&
-    sr?.postMood === 6 && sr?.postBurden === 2,
-    `got ${report.status}, state ${sr?.state}, mode ${sr?.report?.mode}`);
+  for (const [pageNumber, visibleSec] of [[1, 8], [2, 16], [3, 22]]) {
+    const pv = await req(acc.token, `/api/trial/sessions/${sid}/reading-events`, {
+      method: 'POST',
+      body: {
+        eventId: `e2e-read-d2-p${pageNumber}-${RUN_TAG}`,
+        eventType: 'PAGE_VIEW',
+        pageNumber,
+        visibleSec,
+        pauseSec: pageNumber === 2 ? 5 : 0,
+        waitSec: 0,
+        deviceSessionToken: devToken,
+      },
+    });
+    check(`CONTROL reading PAGE_VIEW page ${pageNumber} recorded`,
+      pv.status === 200 && pv.json?.state === 'ACTIVE' &&
+      Array.isArray(pv.json?.readingSession?.viewedPages) &&
+      pv.json.readingSession.viewedPages.includes(pageNumber),
+      `got ${pv.status}, viewed ${pv.json?.readingSession?.viewedPages?.join(',')}`);
+  }
 
-  const complete = await req(acc.token, `/api/trial/sessions/${sid}/state`, {
+  const unconfirmedComplete = await req(acc.token, `/api/trial/sessions/${sid}/reading-events`, {
     method: 'POST',
-    body: { action: 'COMPLETE' },
+    body: {
+      eventId: `e2e-read-d2-unconf-${RUN_TAG}`,
+      eventType: 'COMPLETE',
+      pageNumber: 3,
+      visibleSec: 25,
+      confirmed: false,
+      deviceSessionToken: devToken,
+    },
   });
-  check('CONTROL explicit COMPLETE stays COMPLETED at 25 active seconds',
-    complete.status === 200 && complete.json?.state === 'COMPLETED' && complete.json?.activeSeconds === 25,
-    `got ${complete.status}, state ${complete.json?.state}`);
+  check('CONTROL reading COMPLETE requires confirmation (400 TRIAL_READING_CONFIRMATION_REQUIRED)',
+    unconfirmedComplete.status === 400 && errCode(unconfirmedComplete) === 'TRIAL_READING_CONFIRMATION_REQUIRED',
+    `got ${unconfirmedComplete.status}: ${errCode(unconfirmedComplete)}`);
+
+  const complete = await req(acc.token, `/api/trial/sessions/${sid}/reading-events`, {
+    method: 'POST',
+    body: {
+      eventId: `e2e-read-d2-complete-${RUN_TAG}`,
+      eventType: 'COMPLETE',
+      pageNumber: 3,
+      visibleSec: 25,
+      pauseSec: 5,
+      waitSec: 0,
+      confirmed: true,
+      deviceSessionToken: devToken,
+    },
+  });
+  check('CONTROL reading COMPLETE marks session COMPLETED with 3 viewed pages and 25s visible',
+    complete.status === 200 && complete.json?.state === 'COMPLETED' &&
+    complete.json?.readingSession?.readingConfirmed === true &&
+    complete.json?.readingSession?.viewedPages?.join(',') === '1,2,3' &&
+    complete.json?.activeSeconds === 25,
+    `got ${complete.status}, state ${complete.json?.state}, active ${complete.json?.activeSeconds}`);
 }]);
 
 scenarios.push(['S5 help request routing, resolution & MIST feedback audit', async () => {
@@ -838,18 +950,18 @@ scenarios.push(['S6 blind dual rating & queue de-identification', async () => {
   const queueDoctor = await req(S.T.doctor, '/api/research/trial/ratings/queue');
   const items = asArray(queueAdmin.json);
   const item = items.find((i) => i.blindToken === token);
-  const allowedKeys = ['taskId', 'blindToken', 'scenarioTitle', 'scenarioPrompt', 'turn1UserText', 'turn1NpcReply', 'turn2UserText', 'ratingsCount', 'myRating'];
+  const allowedKeys = ['blindToken', 'scenarioTitle', 'scenarioPrompt', 'secondPrompt', 'rubric', 'turn1UserText', 'turn1NpcReply', 'turn2UserText', 'ratingsCount', 'myRating'];
 
   check('blind queue exposes both raters the BASELINE task without identity or arm',
     queueAdmin.status === 200 && queueDoctor.status === 200 && !!item &&
     token !== S.control.blindToken &&
-    !!item.scenarioTitle && !!item.scenarioPrompt && !!item.turn1NpcReply &&
+    !!item.scenarioTitle && !!item.scenarioPrompt && !!item.secondPrompt && !!item.rubric && !!item.turn1NpcReply &&
     item.turn1UserText === S.mist.taskText.turn1 && item.turn2UserText === S.mist.taskText.turn2 &&
     item.ratingsCount === 0 && item.myRating == null,
     `status ${queueAdmin.status}/${queueDoctor.status}, found ${!!item}, ratings ${item?.ratingsCount}`);
 
   const queueKeys = collectKeys(items);
-  const forbiddenKeys = ['studyCode', 'studentId', 'aliasDisplay', 'trialArm', 'timepoint', 'submittedAt', 'studentNumber', 'fullName', 'phone'];
+  const forbiddenKeys = ['taskId', 'scenarioCode', 'studyCode', 'studentId', 'aliasDisplay', 'trialArm', 'timepoint', 'transferOrder', 'submittedAt', 'studentNumber', 'fullName', 'phone'];
   const leakedKeys = forbiddenKeys.filter((k) => queueKeys.has(k));
   check('blind queue payload omits identity/arm/timepoint keys',
     leakedKeys.length === 0, `leaked keys: ${leakedKeys.join(',')}`);
@@ -931,28 +1043,42 @@ scenarios.push(['S7 research export (JSON + CSV), de-identification & zero-PII',
     `mist row ${!!rowM}, control row ${!!rowC}`);
 
   if (rowM) {
-    check('MIST row: consent, status, baseline scales & covariates',
+    check('MIST row: consent, status, baseline scales & BASE7 covariates',
       rowM.status === 'ACTIVE' && rowM.consentAccepted === true &&
       rowM.lsasScreenScore === 96 && rowM.lsasFearScore === 48 && rowM.lsasAvoidanceScore === 48 &&
-      rowM.commSelfEfficacyBaseline === 76 &&
-      typeof rowM.covariatesSummary === 'string' && rowM.covariatesSummary.includes('trial_cov_age') &&
-      rowM.covariatesSummary.includes('trial_cov_social_freq') &&
-      rowM.endpointFeedbackSummary == null,
-      `lsas ${rowM.lsasScreenScore}, cse ${rowM.commSelfEfficacyBaseline}, cov ${typeof rowM.covariatesSummary}`);
-    check('MIST row: endpoint scales populated',
-      rowM.lsasEndpointScore === 48 && rowM.commSelfEfficacyEndpoint === 95,
-      `lsasEndpoint ${rowM.lsasEndpointScore}, cseEndpoint ${rowM.commSelfEfficacyEndpoint}`);
+      rowM.commSelfEfficacyBaseline === 76 && rowM.bfne12Baseline === 40 &&
+      rowM.base7Distress === 6 && rowM.base7Impact === 5 &&
+      rowM.base7Willingness === 8 && rowM.base7Expectancy === 7 &&
+      rowM.base7Preference === '互动对话' && rowM.base7PriorTool === '没有' &&
+      rowM.base7CurrentHelp === '心理治疗' && rowM.base7NeedsTherapyReview === true &&
+      typeof rowM.covariatesSummary === 'string' && rowM.covariatesSummary.includes('distress') &&
+      rowM.covariatesSummary.includes('current_help'),
+      `lsas ${rowM.lsasScreenScore}, cse ${rowM.commSelfEfficacyBaseline}, bfne ${rowM.bfne12Baseline}, review ${rowM.base7NeedsTherapyReview}`);
+    check('MIST row: endpoint scales, EXIT feedback, TRANSFER_AB & POST_SESSION populated',
+      rowM.lsasEndpointScore === 48 && rowM.commSelfEfficacyEndpoint === 95 && rowM.bfne12Endpoint === 32 &&
+      rowM.exitAcceptability === 8 && rowM.exitOtherTool === '否' &&
+      rowM.exitSupportChangeCounsel === '未用' && rowM.exitSupportChangeTherapy === '继续且未变' &&
+      rowM.exitSupportChangeMedicine === '未用' && rowM.exitComment === ENDPOINT_FEEDBACK.comment &&
+      typeof rowM.endpointFeedbackSummary === 'string' && rowM.endpointFeedbackSummary.includes('support_change') &&
+      ['AB', 'BA'].includes(rowM.transferOrder) && rowM.baselineScenarioCode === S.mist.scenarioCode &&
+      rowM.postSessionCount === 1 && rowM.postSessionRecords?.[0]?.timepoint === 'DAY_2' &&
+      rowM.postSessionRecords?.[0]?.moodNow === 7 && rowM.postSessionRecords?.[0]?.burden === 3 &&
+      rowM.postSessionRecords?.[0]?.difficulty === '紧张或受挫',
+      `lsasEnd ${rowM.lsasEndpointScore}, bfneEnd ${rowM.bfne12Endpoint}, exit ${rowM.exitAcceptability}, order ${rowM.transferOrder}, post ${rowM.postSessionCount}`);
     check('MIST row: dual blind rating totals, mean 2.5, agreement 0',
       rowM.baselineRater1 === 3 && rowM.baselineRater2 === 2 && rowM.baselineMean === 2.5 &&
       rowM.raterAgreementRate === 0 && rowM.endpointRater1 == null && rowM.endpointRater2 == null && rowM.endpointMean == null,
       `r1 ${rowM.baselineRater1}, r2 ${rowM.baselineRater2}, mean ${rowM.baselineMean}, agreement ${rowM.raterAgreementRate}`);
-    check('MIST row: daily measure day 1 avoidanceRate = 1.0 (1/1)',
+    check('MIST row: DAILY5 day 1 (symptom 4, avoidance 75% COMPUTED)',
       rowM.dailyAssignedCount === 1 && rowM.dailyCompletedCount === 1 &&
-      rowM.avoidanceRate === 1 && rowM.avoidedOpportunityDays === 1 && rowM.opportunityAnsweredDays === 1 &&
-      rowM.noOpportunityDays === 0 && rowM.missedDays === 0 &&
-      rowM.dailyMeasures?.day1?.status === 'COMPLETED' && rowM.dailyMeasures.day1.q2HadOpportunity === true &&
-      rowM.dailyMeasures.day1.q3Avoided === true && rowM.dailyMeasures.day1.q4TensionScore === 8,
-      `avoidanceRate ${rowM.avoidanceRate}, opp ${rowM.opportunityAnsweredDays}, avoided ${rowM.avoidedOpportunityDays}`);
+      rowM.dailyMeasures?.day1?.status === 'COMPLETED' &&
+      rowM.dailyMeasures.day1.measureVersion === MEASURE_VERSION &&
+      rowM.dailyMeasures.day1.moodNow === 5 && rowM.dailyMeasures.day1.interestLow === 2 &&
+      rowM.dailyMeasures.day1.moodLow === 2 && rowM.dailyMeasures.day1.symptomScore === 4 &&
+      rowM.dailyMeasures.day1.participated === 1 && rowM.dailyMeasures.day1.avoided === 3 &&
+      Number(rowM.dailyMeasures.day1.avoidancePercent) === 75 &&
+      rowM.dailyMeasures.day1.avoidanceReason === 'COMPUTED',
+      `pct ${rowM.dailyMeasures?.day1?.avoidancePercent}, reason ${rowM.dailyMeasures?.day1?.avoidanceReason}, symptom ${rowM.dailyMeasures?.day1?.symptomScore}`);
     check('MIST row: practice log auto-sync counters',
       rowM.practicesCompleted === 1 && rowM.totalActiveSeconds === 75 && rowM.totalEffectiveTurns === 2 &&
       rowM.totalRepracticeCount === 1 && rowM.hadTechnicalIssue === false && rowM.totalIssueSeconds === 0,
@@ -964,25 +1090,35 @@ scenarios.push(['S7 research export (JSON + CSV), de-identification & zero-PII',
   }
 
   if (rowC) {
-    check('CONTROL row: consent/status and baseline scales without endpoint scales',
+    check('CONTROL row: consent/status, baseline scales & TRANSFER_AB without endpoint scales',
       rowC.status === 'ACTIVE' && rowC.consentAccepted === true &&
-      rowC.lsasScreenScore === 96 && rowC.commSelfEfficacyBaseline === 76 &&
-      rowC.lsasEndpointScore == null && rowC.commSelfEfficacyEndpoint == null,
-      `lsas ${rowC.lsasScreenScore}, endpoint ${rowC.lsasEndpointScore}`);
+      rowC.lsasScreenScore === 96 && rowC.commSelfEfficacyBaseline === 76 && rowC.bfne12Baseline === 40 &&
+      rowC.base7NeedsTherapyReview === true && ['AB', 'BA'].includes(rowC.transferOrder) &&
+      rowC.baselineScenarioCode === S.control.scenarioCode &&
+      rowC.lsasEndpointScore == null && rowC.commSelfEfficacyEndpoint == null && rowC.bfne12Endpoint == null &&
+      rowC.exitAcceptability == null && rowC.postSessionCount === 0,
+      `lsas ${rowC.lsasScreenScore}, bfne ${rowC.bfne12Baseline}, endpoint ${rowC.lsasEndpointScore}`);
     check('CONTROL row: no ratings recorded',
       rowC.baselineRater1 == null && rowC.baselineRater2 == null && rowC.baselineMean == null && rowC.raterAgreementRate == null,
       `r1 ${rowC.baselineRater1}, agreement ${rowC.raterAgreementRate}`);
-    check('CONTROL row: daily measure day 1 no-opportunity -> avoidanceRate null (0/0)',
+    check('CONTROL row: DAILY5 day 1 (symptom 1, avoidance NO_OPPORTUNITY)',
       rowC.dailyAssignedCount === 1 && rowC.dailyCompletedCount === 1 &&
-      rowC.avoidanceRate == null && rowC.avoidedOpportunityDays === 0 && rowC.opportunityAnsweredDays === 0 &&
-      rowC.noOpportunityDays === 1 && rowC.missedDays === 0 &&
-      rowC.dailyMeasures?.day1?.status === 'COMPLETED' && rowC.dailyMeasures.day1.q2HadOpportunity === false &&
-      rowC.dailyMeasures.day1.q3Avoided == null && rowC.dailyMeasures.day1.q4TensionScore == null,
-      `avoidanceRate ${rowC.avoidanceRate}, opp ${rowC.opportunityAnsweredDays}, noOpp ${rowC.noOpportunityDays}`);
-    check('CONTROL row: practice log counters',
-      rowC.practicesCompleted === 1 && rowC.totalActiveSeconds === 25 && rowC.totalEffectiveTurns === 1 &&
-      rowC.totalRepracticeCount === 0 && rowC.hadTechnicalIssue === false,
-      `practices ${rowC.practicesCompleted}, active ${rowC.totalActiveSeconds}, turns ${rowC.totalEffectiveTurns}`);
+      rowC.dailyMeasures?.day1?.status === 'COMPLETED' &&
+      rowC.dailyMeasures.day1.measureVersion === MEASURE_VERSION &&
+      rowC.dailyMeasures.day1.moodNow === 6 && rowC.dailyMeasures.day1.interestLow === 1 &&
+      rowC.dailyMeasures.day1.moodLow === 0 && rowC.dailyMeasures.day1.symptomScore === 1 &&
+      rowC.dailyMeasures.day1.participated === 0 && rowC.dailyMeasures.day1.avoided === 0 &&
+      rowC.dailyMeasures.day1.avoidancePercent == null &&
+      rowC.dailyMeasures.day1.avoidanceReason === 'NO_OPPORTUNITY',
+      `reason ${rowC.dailyMeasures?.day1?.avoidanceReason}, symptom ${rowC.dailyMeasures?.day1?.symptomScore}`);
+    check('CONTROL row: static reading counters (dialogue metrics null)',
+      rowC.practicesCompleted === 1 && rowC.totalActiveSeconds === 25 &&
+      rowC.totalEffectiveTurns == null && rowC.totalReportCount == null && rowC.totalRepracticeCount == null &&
+      rowC.readingSessionsCompleted === 1 && rowC.readingSessionsPartial === 0 &&
+      rowC.readingTotalVisibleSeconds === 25 && rowC.readingTotalPauseSeconds === 5 &&
+      rowC.readingTotalWaitSeconds === 0 && rowC.readingDistinctPagesTotal === 3 &&
+      rowC.readingMaterialVersion === READING_MATERIAL_VERSION && rowC.hadTechnicalIssue === false,
+      `practices ${rowC.practicesCompleted}, visible ${rowC.readingTotalVisibleSeconds}, pages ${rowC.readingDistinctPagesTotal}, ver ${rowC.readingMaterialVersion}`);
     check('CONTROL row: zero support, audit & risk counters',
       rowC.helpRequestCount === 0 && rowC.supportContactCount === 0 && rowC.totalSupportMinutes === 0 &&
       rowC.mistAuditCount === 0 && rowC.externalRiskEventCount === 0,
@@ -1018,7 +1154,11 @@ scenarios.push(['S7 research export (JSON + CSV), de-identification & zero-PII',
   const cell = (row, key) => (col[key] === undefined ? undefined : row[col[key]]);
   check('CSV header starts with studyCode and row count matches JSON export',
     header[0] === 'studyCode' && dataRows.length === payload.totalRows &&
-    ['aliasDisplay', 'trialArm', 'avoidanceRate', 'dailyCompletedCount', 'practicesCompleted', 'externalRiskEventCount']
+    ['aliasDisplay', 'trialArm', 'bfne12Baseline', 'base7Distress', 'base7NeedsTherapyReview',
+      'exitAcceptability', 'transferOrder', 'baselineScenarioCode', 'postSessionCount',
+      'day1_measure_version', 'day1_avoidance_percent', 'day1_avoidance_reason',
+      'dailyCompletedCount', 'practicesCompleted', 'readingSessionsCompleted',
+      'readingMaterialVersion', 'externalRiskEventCount']
       .every((k) => col[k] !== undefined),
     `header[0] ${header[0]}, csv rows ${dataRows.length}, json rows ${payload.totalRows}`);
 
@@ -1027,22 +1167,31 @@ scenarios.push(['S7 research export (JSON + CSV), de-identification & zero-PII',
   check('CSV contains both participant rows', !!csvM && !!csvC, `mist ${!!csvM}, control ${!!csvC}`);
 
   if (csvM) {
-    check('CSV MIST row: identity, arm, scores & covariates',
+    check('CSV MIST row: identity, arm, scores, BASE7, EXIT & POST_SESSION',
       cell(csvM, 'aliasDisplay') === S.mist.aliasDisplay && cell(csvM, 'trialArm') === 'MIST' &&
       cell(csvM, 'status') === 'ACTIVE' && cell(csvM, 'consentAccepted') === 'true' &&
       cell(csvM, 'lsasScreenScore') === '96' && cell(csvM, 'lsasEndpointScore') === '48' &&
       cell(csvM, 'commSelfEfficacyBaseline') === '76' && cell(csvM, 'commSelfEfficacyEndpoint') === '95' &&
-      (cell(csvM, 'covariatesSummary') || '').includes('trial_cov_age'),
-      `arm ${cell(csvM, 'trialArm')}, lsas ${cell(csvM, 'lsasScreenScore')}/${cell(csvM, 'lsasEndpointScore')}`);
-    check('CSV MIST row: ratings, avoidanceRate 1.0 & daily cells',
+      cell(csvM, 'bfne12Baseline') === '40' && cell(csvM, 'bfne12Endpoint') === '32' &&
+      cell(csvM, 'base7Distress') === '6' && cell(csvM, 'base7Preference') === '互动对话' &&
+      cell(csvM, 'base7CurrentHelp') === '心理治疗' && cell(csvM, 'base7NeedsTherapyReview') === 'true' &&
+      cell(csvM, 'exitAcceptability') === '8' && cell(csvM, 'exitOtherTool') === '否' &&
+      cell(csvM, 'exitSupportChangeTherapy') === '继续且未变' &&
+      ['AB', 'BA'].includes(cell(csvM, 'transferOrder')) &&
+      cell(csvM, 'baselineScenarioCode') === S.mist.scenarioCode &&
+      cell(csvM, 'postSessionCount') === '1',
+      `arm ${cell(csvM, 'trialArm')}, bfne ${cell(csvM, 'bfne12Baseline')}/${cell(csvM, 'bfne12Endpoint')}, exit ${cell(csvM, 'exitAcceptability')}`);
+    check('CSV MIST row: ratings & DAILY5 cells',
       cell(csvM, 'baselineRater1') === '3' && cell(csvM, 'baselineRater2') === '2' &&
       cell(csvM, 'baselineMean') === '2.5' && cell(csvM, 'raterAgreementRate') === '0.0' &&
-      cell(csvM, 'avoidanceRate') === '1.0' && cell(csvM, 'avoidedOpportunityDays') === '1' &&
-      cell(csvM, 'opportunityAnsweredDays') === '1' && cell(csvM, 'noOpportunityDays') === '0' &&
       cell(csvM, 'dailyAssignedCount') === '1' && cell(csvM, 'dailyCompletedCount') === '1' &&
-      cell(csvM, 'day1_status') === 'COMPLETED' && cell(csvM, 'day1_q2_opp') === 'true' &&
-      cell(csvM, 'day1_q3_avoided') === 'true' && cell(csvM, 'day1_q4_tension') === '8',
-      `avoidanceRate ${cell(csvM, 'avoidanceRate')}, r1/r2 ${cell(csvM, 'baselineRater1')}/${cell(csvM, 'baselineRater2')}`);
+      cell(csvM, 'day1_status') === 'COMPLETED' && cell(csvM, 'day1_measure_version') === MEASURE_VERSION &&
+      cell(csvM, 'day1_mood_now') === '5' && cell(csvM, 'day1_interest_low') === '2' &&
+      cell(csvM, 'day1_mood_low') === '2' && cell(csvM, 'day1_symptom_score') === '4' &&
+      cell(csvM, 'day1_participated') === '1' && cell(csvM, 'day1_avoided') === '3' &&
+      Number(cell(csvM, 'day1_avoidance_percent')) === 75 &&
+      cell(csvM, 'day1_avoidance_reason') === 'COMPUTED',
+      `pct ${cell(csvM, 'day1_avoidance_percent')}, reason ${cell(csvM, 'day1_avoidance_reason')}`);
     check('CSV MIST row: practice, support, audit & risk counters',
       cell(csvM, 'practicesCompleted') === '1' && cell(csvM, 'totalActiveSeconds') === '75' &&
       cell(csvM, 'totalEffectiveTurns') === '2' && cell(csvM, 'totalRepracticeCount') === '1' &&
@@ -1053,22 +1202,30 @@ scenarios.push(['S7 research export (JSON + CSV), de-identification & zero-PII',
   }
 
   if (csvC) {
-    check('CSV CONTROL row: arm, empty avoidanceRate and null cells',
+    check('CSV CONTROL row: arm, N/A avoidance & DAILY5 NO_OPPORTUNITY cells',
       cell(csvC, 'aliasDisplay') === S.control.aliasDisplay && cell(csvC, 'trialArm') === 'CONTROL' &&
-      cell(csvC, 'lsasEndpointScore') === '' && cell(csvC, 'baselineRater1') === '' &&
+      cell(csvC, 'lsasEndpointScore') === '' && cell(csvC, 'bfne12Baseline') === '40' &&
+      cell(csvC, 'bfne12Endpoint') === '' && cell(csvC, 'baselineRater1') === '' &&
       cell(csvC, 'baselineMean') === '' && cell(csvC, 'raterAgreementRate') === '' &&
-      cell(csvC, 'avoidanceRate') === '' && cell(csvC, 'avoidedOpportunityDays') === '0' &&
-      cell(csvC, 'opportunityAnsweredDays') === '0' && cell(csvC, 'noOpportunityDays') === '1' &&
       cell(csvC, 'dailyCompletedCount') === '1' && cell(csvC, 'day1_status') === 'COMPLETED' &&
-      cell(csvC, 'day1_q2_opp') === 'false' && cell(csvC, 'day1_q3_avoided') === '' && cell(csvC, 'day1_q4_tension') === '',
-      `avoidanceRate "${cell(csvC, 'avoidanceRate')}", noOpp ${cell(csvC, 'noOpportunityDays')}`);
-    check('CSV CONTROL row: practice & zero support/audit/risk counters',
+      cell(csvC, 'day1_measure_version') === MEASURE_VERSION &&
+      cell(csvC, 'day1_mood_now') === '6' && cell(csvC, 'day1_symptom_score') === '1' &&
+      cell(csvC, 'day1_participated') === '0' && cell(csvC, 'day1_avoided') === '0' &&
+      cell(csvC, 'day1_avoidance_percent') === 'N/A' &&
+      cell(csvC, 'day1_avoidance_reason') === 'NO_OPPORTUNITY',
+      `pct "${cell(csvC, 'day1_avoidance_percent')}", reason ${cell(csvC, 'day1_avoidance_reason')}`);
+    check('CSV CONTROL row: reading counters, N/A dialogue metrics & zero support/audit/risk',
       cell(csvC, 'practicesCompleted') === '1' && cell(csvC, 'totalActiveSeconds') === '25' &&
-      cell(csvC, 'totalEffectiveTurns') === '1' && cell(csvC, 'totalRepracticeCount') === '0' &&
+      cell(csvC, 'totalEffectiveTurns') === 'N/A' && cell(csvC, 'totalReportCount') === 'N/A' &&
+      cell(csvC, 'totalRepracticeCount') === 'N/A' &&
+      cell(csvC, 'readingSessionsCompleted') === '1' && cell(csvC, 'readingSessionsPartial') === '0' &&
+      cell(csvC, 'readingTotalVisibleSeconds') === '25' && cell(csvC, 'readingTotalPauseSeconds') === '5' &&
+      cell(csvC, 'readingDistinctPagesTotal') === '3' &&
+      cell(csvC, 'readingMaterialVersion') === READING_MATERIAL_VERSION &&
       cell(csvC, 'supportContactCount') === '0' && cell(csvC, 'totalSupportMinutes') === '0' &&
       cell(csvC, 'helpRequestCount') === '0' && cell(csvC, 'mistAuditCount') === '0' &&
       cell(csvC, 'externalRiskEventCount') === '0',
-      `active ${cell(csvC, 'totalActiveSeconds')}, turns ${cell(csvC, 'totalEffectiveTurns')}`);
+      `active ${cell(csvC, 'totalActiveSeconds')}, turns ${cell(csvC, 'totalEffectiveTurns')}, readingPages ${cell(csvC, 'readingDistinctPagesTotal')}`);
   }
 
   const csvLeaks = pii.filter((v) => csvRes.text.includes(v));
