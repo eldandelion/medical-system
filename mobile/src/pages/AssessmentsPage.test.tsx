@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { AssessmentsPage } from './AssessmentsPage';
 import { AuthProvider } from '../contexts/AuthContext';
 import { intakeApi } from '../api/intakeApi';
@@ -69,6 +69,34 @@ describe('AssessmentsPage', () => {
     expect(screen.getByText('PHQ-9 抑郁健康问卷')).toBeDefined();
     // Counter container has been removed from AssessmentsPage (now handled in App Top Bar)
     expect(screen.queryByText(/入学心理普查任务/)).toBeNull();
+  });
+
+  it('shows the enrolled group without the study number or psychology icon and opens training', async () => {
+    const onboarding = vi.spyOn(intakeApi, 'getOnboardingStatus').mockResolvedValue({
+      consentAccepted: true,
+      baselineCovariatesCompleted: true,
+      day1BehavioralTaskCompleted: true,
+      eligibleForRandomization: false,
+      trialArm: 'MIST',
+      studyCode: 'MIST-042',
+    });
+    const onNavigateToTrialHub = vi.fn();
+    try {
+      render(
+        <AuthProvider>
+          <AssessmentsPage onNavigateToTrialHub={onNavigateToTrialHub} />
+        </AuthProvider>
+      );
+      const card = within(screen.getByRole('region', { name: '7天社交沟通自主训练研究' }));
+      expect(await card.findByText('已入组 · MIST AI 沟通训练组')).toBeDefined();
+      expect(card.queryByText('psychology')).toBeNull();
+      const action = card.getByRole('button', { name: /进入自主训练/ });
+      expect(action.localName).toBe('md-filled-button');
+      fireEvent.click(action);
+      expect(onNavigateToTrialHub).toHaveBeenCalledOnce();
+    } finally {
+      onboarding.mockRestore();
+    }
   });
 
   it('renders segmented filter with 全部, 未完成, 已完成', async () => {

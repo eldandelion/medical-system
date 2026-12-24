@@ -6,7 +6,7 @@ import { AssessmentCard } from '../components/assessments/AssessmentCard';
 import { QuestionnairePlayerPage } from './QuestionnairePlayerPage';
 import { TrialOnboardingWizard } from '../components/trial/TrialOnboardingWizard';
 import { useAuth } from '../contexts/AuthContext';
-import { PrimaryButton, OutlinedButton, SecondaryButton, SegmentedButton } from '../components/common/Buttons';
+import { PrimaryButton, OutlinedButton, SegmentedButton } from '../components/common/Buttons';
 import { setCenteredDialogAnimation } from '../utils/dialogAnimation';
 import type { MdDialog } from '@material/web/dialog/dialog';
 
@@ -132,7 +132,7 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
           ? 'MIST AI 沟通训练组'
           : '标准化书面练习对照组';
       return {
-        subtitle: `已入组 · ${armLabel}${onboardingStatus.studyCode ? ` (${onboardingStatus.studyCode})` : ''}`,
+        subtitle: `已入组 · ${armLabel}`,
         actionLabel: onNavigateToTrialHub ? '进入自主训练' : '查看分组详情',
         onAction: () => {
           if (onNavigateToTrialHub) {
@@ -207,34 +207,28 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
           />
         </div>
 
-        {/* MIST Trial Tonal Banner Card */}
+        {/* MIST Trial Banner Card */}
         {!isStaffRole && (
           <section
             aria-label="7天社交沟通自主训练研究"
-            className="rounded-[24px] p-4 sm:p-5 bg-[var(--md-sys-color-secondary-container)]/70 text-[var(--md-sys-color-on-secondary-container)] border border-[var(--md-sys-color-outline-variant)]/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            className="relative rounded-2xl p-4 sm:p-5 bg-[var(--md-sys-color-secondary-container)]/70 text-[var(--md-sys-color-on-secondary-container)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
-            <div className="flex items-start gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-2xl bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center shrink-0">
-                <md-icon style={{ '--md-icon-size': '22px' } as React.CSSProperties}>
-                  psychology
-                </md-icon>
-              </div>
-              <div className="min-w-0">
-                <h3 className="text-sm sm:text-base font-bold text-[var(--md-sys-color-on-surface)]">
-                  7天社交沟通自主训练研究
-                </h3>
-                <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)] mt-0.5">
-                  {trialBanner.subtitle}
-                </p>
-              </div>
+            <md-elevation style={{ '--md-elevation-level': '1' } as React.CSSProperties} />
+            <div className="min-w-0">
+              <h3 className="text-balance text-2xl leading-8 font-normal text-[var(--md-sys-color-on-surface)]">
+                7天社交沟通自主训练研究
+              </h3>
+              <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)] mt-0.5">
+                {trialBanner.subtitle}
+              </p>
             </div>
 
             <div className="flex justify-end shrink-0">
-              <SecondaryButton
+              <PrimaryButton
                 label={trialBanner.actionLabel}
                 icon="arrow_forward"
                 trailingIcon
-                className="h-9 min-h-[36px] px-4 text-xs font-semibold rounded-full bg-[var(--md-sys-color-surface)]"
+                className="h-9 min-h-[36px] px-4 text-xs font-semibold rounded-full"
                 iconSize="16px"
                 onClick={trialBanner.onAction}
               />
