@@ -663,4 +663,70 @@ describe('ControlTrainingWorkspace (Static Reading Reader)', () => {
     });
     expect(screen.queryByText('本次阅读已完成')).toBeNull();
   });
+
+  it('auto-retries stalled pending events on reopened ACTIVE sessions and resumes the visible timer', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'],
+    });
+    localStorage.setItem(
+      'trial_reading_journal_501',
+      JSON.stringify({
+        visibleSec: 30,
+        pauseSec: 0,
+        waitSec: 0,
+        currentPageNumber: 1,
+        viewedPageNumbers: [1],
+        pendingEvents: [
+          {
+            eventId: 'transient-ev-1',
+            eventType: 'HEARTBEAT',
+            pageNumber: 1,
+          },
+        ],
+      })
+    );
+
+    const readingSpy = vi
+      .spyOn(intakeApi, 'recordReadingEvent')
+      .mockRejectedValueOnce(new Error('network timeout'))
+      .mockResolvedValue({
+        ...readingSessionFixture,
+        activeSeconds: 30,
+        readingSession: {
+          ...readingSessionFixture.readingSession!,
+          visibleSeconds: 30,
+        },
+      });
+
+    renderWorkspace({
+      ...readingSessionFixture,
+      activeSeconds: 30,
+      readingSession: {
+        ...readingSessionFixture.readingSession!,
+        visibleSeconds: 30,
+      },
+    });
+
+    // Flush the initial failed mount attempt so stalledRef becomes true
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(readingSpy).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('active-timer').textContent).toContain('00:30');
+
+    // Advance past the automatic retry interval (10s) so flush retries and succeeds
+    await act(async () => {
+      vi.advanceTimersByTime(11_000);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(readingSpy).toHaveBeenCalledTimes(2);
+
+    // Once recovered, visible timer must advance again
+    act(() => {
+      vi.advanceTimersByTime(3_000);
+    });
+    expect(screen.getByTestId('active-timer').textContent).toContain('00:33');
+  });
 });

@@ -974,6 +974,8 @@ function isPermanentQueueRejection(err: unknown): boolean {
   return status === 400 || status === 404 || status === 409 || status === 422;
 }
 
+const STALLED_FLUSH_RETRY_INTERVAL_MS = 10_000;
+
 export function useReadingSessionTimers({
   sessionId,
   state,
@@ -1000,6 +1002,7 @@ export function useReadingSessionTimers({
   );
   const stalledRef = useRef(false);
   const flushingRef = useRef(false);
+  const lastFlushAttemptRef = useRef(0);
   const pendingEventsRef = useRef<TrialReadingEventRequestDto[]>([]);
   const onSessionSyncedRef = useRef(onSessionSynced);
   onSessionSyncedRef.current = onSessionSynced;
@@ -1099,8 +1102,12 @@ export function useReadingSessionTimers({
     const droppedErrors = new Map<string, unknown>();
     if (flushingRef.current) return droppedErrors;
     if (typeof navigator !== 'undefined' && !navigator.onLine) return droppedErrors;
-    if (pendingEventsRef.current.length === 0) return droppedErrors;
+    if (pendingEventsRef.current.length === 0) {
+      stalledRef.current = false;
+      return droppedErrors;
+    }
 
+    lastFlushAttemptRef.current = Date.now();
     flushingRef.current = true;
     try {
       while (pendingEventsRef.current.length > 0) {
@@ -1281,6 +1288,15 @@ export function useReadingSessionTimers({
       if (Date.now() - lastPersistRef.current >= SESSION_TIMER_PERSIST_INTERVAL_MS) {
         persistNow();
       }
+      if (
+        stalledRef.current &&
+        pendingEventsRef.current.length > 0 &&
+        onlineRef.current &&
+        !isTerminalState(stateRef.current) &&
+        Date.now() - lastFlushAttemptRef.current >= STALLED_FLUSH_RETRY_INTERVAL_MS
+      ) {
+        void flushPendingEvents();
+      }
     };
     const intervalId = window.setInterval(tick, 1000);
 
@@ -1289,6 +1305,14 @@ export function useReadingSessionTimers({
       hiddenRef.current = document.visibilityState === 'hidden';
       syncDisplay();
       persistNow();
+      if (
+        !hiddenRef.current &&
+        pendingEventsRef.current.length > 0 &&
+        onlineRef.current &&
+        !isTerminalState(stateRef.current)
+      ) {
+        void flushPendingEvents();
+      }
     };
 
     const handleOnline = () => {
