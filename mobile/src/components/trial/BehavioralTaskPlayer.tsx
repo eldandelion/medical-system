@@ -328,11 +328,13 @@ const BehavioralTaskChatOverlay: React.FC<BehavioralTaskChatOverlayProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex justify-start">
-                    <div className="max-w-[85%] rounded-2xl rounded-tl-sm px-4 py-2.5 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] text-sm leading-relaxed whitespace-pre-wrap">
-                      {closingReply}
+                  {closingReply.trim() && (
+                    <div className="flex justify-start">
+                      <div className="max-w-[85%] rounded-2xl rounded-tl-sm px-4 py-2.5 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] text-sm leading-relaxed whitespace-pre-wrap">
+                        {closingReply}
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   <div className="rounded-2xl p-4 bg-[var(--md-sys-color-secondary-container)]/70 text-[var(--md-sys-color-on-secondary-container)] flex items-center gap-3">
                     <md-icon style={{ '--md-icon-size': '22px' } as React.CSSProperties}>

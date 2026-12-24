@@ -232,6 +232,49 @@ describe('BehavioralTaskPlayer', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('shows the second prompt and finishes the borrowing task without an empty closing bubble', async () => {
+    const scenarioCode = 'TRANSFER_A_BORROW_STAND';
+    const definition = { ...baseDefinition, scenarioCode, title: '借用展示架（情景 A）' };
+    vi.mocked(intakeApi.getBehavioralTaskDefinition).mockResolvedValueOnce(definition);
+    vi.mocked(intakeApi.submitBehavioralTaskTurn1).mockResolvedValueOnce({
+      ...definition,
+      turn1Submitted: true,
+      turn1FixedNpcReply: revealedTurn1Response.turn1FixedNpcReply,
+      secondPrompt: revealedTurn1Response.secondPrompt,
+      turn2ClosingNpcReply: null,
+    });
+    vi.mocked(intakeApi.submitBehavioralTask).mockResolvedValueOnce({
+      taskId: 101,
+      blindToken: 'BLIND-001',
+      timepoint: 'BASELINE',
+      scenarioCode,
+      turn1UserText: '方便借展示架吗？',
+      turn1NpcReply: '我们周五也要用，下午三点前肯定借不了。',
+      turn2UserText: '那我们三点后去借可以吗？',
+      turn2NpcReply: '',
+      status: 'SUBMITTED',
+      submittedAt: '2026-12-21T12:00:00Z',
+    });
+
+    renderPlayer();
+    fireEvent.click(await screen.findByRole('button', { name: /开始任务/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: '第一轮回复' }), {
+      target: { value: '方便借展示架吗？' },
+    });
+    fireEvent.click(screen.getByLabelText('发送第一轮回复'));
+    const input = await screen.findByRole('textbox', { name: '第二轮回复' });
+    expect(screen.getByText('我们周五也要用，下午三点前肯定借不了。')).toBeDefined();
+    expect(screen.getByText('看到这条回复后，你会怎么接着说？')).toBeDefined();
+    const transcript = screen.getByLabelText('对话记录');
+    expect(transcript.querySelector('div:empty')).toBeNull();
+
+    fireEvent.change(input, { target: { value: '那我们三点后去借可以吗？' } });
+    fireEvent.click(screen.getByLabelText('提交任务'));
+    expect(await screen.findByText('情景沟通任务已提交')).toBeDefined();
+    expect(screen.getByText('那我们三点后去借可以吗？')).toBeDefined();
+    expect(transcript.querySelector('div:empty')).toBeNull();
+  });
+
   it('recovers mid-task state when loaded task has turn1Submitted true', async () => {
     vi.mocked(intakeApi.getBehavioralTaskDefinition).mockResolvedValue({
       ...revealedTurn1Response,
