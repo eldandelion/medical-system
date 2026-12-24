@@ -109,8 +109,8 @@ class TrialExportService(
         val enrollments = trialEnrollmentRepository.findAll()
         val subjects = researchSubjectRepository.findAll()
         val identityMaps = researchIdentityMapRepository.findAll()
-        val completedAssignments = assignmentJpaRepository.findByStatusAndBatteryCodeIn(
-            AssessmentStatus.COMPLETED,
+        val completedAssignments = assignmentJpaRepository.findByStatusInAndBatteryCodeIn(
+            listOf(AssessmentStatus.COMPLETED, AssessmentStatus.SKIPPED),
             EXPORT_SCALE_CODES
         )
         val behavioralTasks = behavioralTaskRepository.findAll()
@@ -277,7 +277,7 @@ class TrialExportService(
             val avoidedOpportunityDays = completedMeasures.count { it.q2HadOpportunity == true && it.q3Avoided == true }
             val opportunityAnsweredDays = completedMeasures.count { it.q2HadOpportunity == true && it.q3Avoided != null }
             val noOpportunityDays = completedMeasures.count { it.q2HadOpportunity == false }
-            val missedDays = studentMeasures.count { it.status != DailyMeasureStatus.COMPLETED }
+            val missedDays = studentMeasures.count { it.status == DailyMeasureStatus.ASSIGNED }
             val avoidanceRate = if (opportunityAnsweredDays > 0) {
                 avoidedOpportunityDays.toDouble() / opportunityAnsweredDays
             } else {
@@ -339,6 +339,8 @@ class TrialExportService(
                 lsasEndpointScore = endpointLsasDetails?.totalScore,
                 covariatesSummary = covariatesAssignment?.let { summarizeAnswers(it.answersJson) },
                 endpointFeedbackSummary = endpointFeedbackAssignment?.let { summarizeAnswers(it.answersJson) },
+                base7Status = covariatesAssignment?.status,
+                exitStatus = endpointFeedbackAssignment?.status,
                 base7Distress = base7Fields.distress,
                 base7Impact = base7Fields.impact,
                 base7Willingness = base7Fields.willingness,
@@ -467,6 +469,8 @@ class TrialExportService(
                     "lsasEndpointScore",
                     "covariatesSummary",
                     "endpointFeedbackSummary",
+                    "base7Status",
+                    "exitStatus",
                     "base7Distress",
                     "base7Impact",
                     "base7Willingness",
@@ -570,6 +574,8 @@ class TrialExportService(
                 add(formatCsvCell(row.lsasEndpointScore?.toString(), neutralizeFormula = false))
                 add(formatCsvCell(row.covariatesSummary, neutralizeFormula = true))
                 add(formatCsvCell(row.endpointFeedbackSummary, neutralizeFormula = true))
+                add(formatCsvCell(row.base7Status?.name, neutralizeFormula = false))
+                add(formatCsvCell(row.exitStatus?.name, neutralizeFormula = false))
                 add(formatCsvCell(row.base7Distress?.toString(), neutralizeFormula = false))
                 add(formatCsvCell(row.base7Impact?.toString(), neutralizeFormula = false))
                 add(formatCsvCell(row.base7Willingness?.toString(), neutralizeFormula = false))
@@ -853,6 +859,7 @@ class TrialExportService(
         return TrialExportPostSessionDto(
             timepoint = assignment.trialTimepoint,
             recordedAt = assignment.completedAt ?: assignment.assignedAt,
+            status = assignment.status,
             moodNow = extractInt(answers?.get("mood_now")),
             burden = extractInt(answers?.get("burden")),
             difficulty = extractStringListJoined(answers?.get("difficulty")),

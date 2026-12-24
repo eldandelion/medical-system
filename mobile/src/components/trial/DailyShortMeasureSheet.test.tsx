@@ -224,6 +224,11 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
 
     clickPrimary('提交记录');
 
+    // mood_now is untouched -> partial reminder dialog appears (1 unanswered)
+    const partialDialog = await screen.findByRole('alertdialog', { name: '还有题目未作答' });
+    expect(within(partialDialog).getByText(/还有 1 道题尚未作答/)).toBeDefined();
+    fireEvent.click(within(partialDialog).getByText('仍然提交'));
+
     await waitFor(() => {
       expect(submitSpy).toHaveBeenCalledWith({
         q1MoodScore: null,
@@ -283,6 +288,10 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
     });
 
     clickPrimary('提交记录');
+    const partialDialog = await screen.findByRole('alertdialog', { name: '还有题目未作答' });
+    expect(within(partialDialog).getByText(/还有 2 道题尚未作答/)).toBeDefined();
+    fireEvent.click(within(partialDialog).getByText('仍然提交'));
+
     await waitFor(() => {
       expect(submitSpy).toHaveBeenCalledWith({
         q1MoodScore: null,
@@ -338,6 +347,10 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
     });
 
     clickPrimary('提交记录');
+    const partialDialog = await screen.findByRole('alertdialog', { name: '还有题目未作答' });
+    expect(within(partialDialog).getByText(/还有 2 道题尚未作答/)).toBeDefined();
+    fireEvent.click(within(partialDialog).getByText('仍然提交'));
+
     await waitFor(() => {
       expect(submitSpy).toHaveBeenCalledWith({
         q1MoodScore: null,
@@ -450,6 +463,9 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
     await setTextFieldValue('md-outlined-text-field[data-field="avoided"]', '');
     clickPrimary('提交记录');
 
+    const skipDialog = await screen.findByRole('alertdialog', { name: '跳过整份问卷？' });
+    fireEvent.click(within(skipDialog).getByText('确认跳过'));
+
     await waitFor(() => {
       expect(submitSpy).toHaveBeenCalledWith(
         {
@@ -480,11 +496,52 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
     await waitForStep(5, '因焦虑放弃交流次数');
     clickPrimary('提交记录');
 
+    const skipDialog = await screen.findByRole('alertdialog', { name: '跳过整份问卷？' });
+    fireEvent.click(within(skipDialog).getByText('确认跳过'));
+
     await waitFor(() => {
       expect(screen.getByText('保存失败')).toBeDefined();
     });
     expect(screen.queryByText('今日记录已完成')).toBeNull();
     expect(screen.getByText('提交记录').closest('md-filled-button')?.hasAttribute('disabled')).toBe(false);
+  });
+
+  it('shows 已记录为跳过 on completion screen when backend returns status SKIPPED', async () => {
+    vi.spyOn(intakeApi, 'submitDailyMeasureLog').mockResolvedValue(
+      makeSavedLog({
+        status: 'SKIPPED',
+        q1MoodScore: null,
+        moodNow: null,
+        interestLow: null,
+        moodLow: null,
+        participated: null,
+        avoided: null,
+        symptomScore: null,
+        avoidancePercent: null,
+        avoidanceReason: 'MISSING',
+      })
+    );
+
+    renderSheet();
+    await waitForStep(1, '此时此刻的心情');
+    clickPrimary('下一步');
+    await waitForStep(2, '提不起劲或没兴趣');
+    clickPrimary('下一步');
+    await waitForStep(3, '低落、沮丧或绝望');
+    clickPrimary('下一步');
+    await waitForStep(4, '实际参与交流次数');
+    clickPrimary('下一步');
+    await waitForStep(5, '因焦虑放弃交流次数');
+    clickPrimary('提交记录');
+
+    const skipDialog = await screen.findByRole('alertdialog', { name: '跳过整份问卷？' });
+    expect(within(skipDialog).getByText(/记录为“已跳过”，而非“已完成”/)).toBeDefined();
+    fireEvent.click(within(skipDialog).getByText('确认跳过'));
+
+    await waitFor(() => {
+      expect(screen.getByText('已记录为跳过')).toBeDefined();
+    });
+    expect(screen.queryByText('今日记录已完成')).toBeNull();
   });
 
   it('shows blocking overlay while pending, undims on reject with retry snackbar, and retries to completion', async () => {
@@ -518,7 +575,12 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
     await waitForStep(5, '因焦虑放弃交流次数');
     clickPrimary('提交记录');
 
-    expect(screen.getByTestId('submission-blocking-overlay')).toBeDefined();
+    const skipDialog = await screen.findByRole('alertdialog', { name: '跳过整份问卷？' });
+    fireEvent.click(within(skipDialog).getByText('确认跳过'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('submission-blocking-overlay')).toBeDefined();
+    });
     expect(submitSpy).toHaveBeenCalledTimes(1);
 
     first.reject(new Error('保存失败'));

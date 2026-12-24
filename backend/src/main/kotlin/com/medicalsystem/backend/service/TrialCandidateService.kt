@@ -596,7 +596,7 @@ class TrialCandidateService(
             assignmentId = submission.assignmentId,
             timepoint = normalizedTimepoint,
             scaleCode = scale.batteryCode,
-            status = "COMPLETED",
+            status = submission.status,
             totalQuestionsAnswered = submission.totalQuestionsAnswered,
             completedAt = submission.completedAt,
             onboarding = getMyOnboardingState(studentId)
@@ -628,7 +628,7 @@ class TrialCandidateService(
             batteryCode,
             normalizedTimepoint
         )
-        if (existing.any { it.status == AssessmentStatus.COMPLETED }) {
+        if (existing.any { it.status == AssessmentStatus.COMPLETED || it.status == AssessmentStatus.SKIPPED }) {
             throw ConflictException(ERROR_SCALE_ALREADY_COMPLETED)
         }
         existing.firstOrNull { it.status == AssessmentStatus.PENDING }?.let { return it }

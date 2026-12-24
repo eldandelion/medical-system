@@ -14,7 +14,7 @@ import {
   TrialSessionState,
 } from '../../api/intakeApi';
 import { DestructiveButton } from '../common/DestructiveButton';
-import { OutlinedButton, SecondaryButton } from '../common/Buttons';
+import { OutlinedButton, PrimaryButton, SecondaryButton } from '../common/Buttons';
 
 export function formatDuration(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
@@ -601,7 +601,8 @@ export interface ConfirmAlertDialogProps {
   description: string;
   confirmLabel: string;
   confirmIcon?: string;
-  confirmVariant?: 'destructive' | 'secondary';
+  confirmVariant?: 'primary' | 'destructive' | 'secondary';
+  cancelLabel?: string;
   disabled?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
@@ -617,6 +618,7 @@ export const ConfirmAlertDialog: React.FC<ConfirmAlertDialogProps> = ({
   confirmLabel,
   confirmIcon,
   confirmVariant = 'secondary',
+  cancelLabel = '取消',
   disabled = false,
   onCancel,
   onConfirm,
@@ -703,13 +705,21 @@ export const ConfirmAlertDialog: React.FC<ConfirmAlertDialogProps> = ({
         </p>
         <div className="flex items-center justify-end gap-2 pt-1">
           <OutlinedButton
-            label="取消"
+            label={cancelLabel}
             className="h-10 min-h-[40px] px-5 text-sm rounded-full"
             disabled={disabled}
             onClick={onCancel}
           />
           {confirmVariant === 'destructive' ? (
             <DestructiveButton
+              label={confirmLabel}
+              icon={confirmIcon}
+              className="h-10 min-h-[40px] px-5 text-sm rounded-full"
+              disabled={disabled}
+              onClick={onConfirm}
+            />
+          ) : confirmVariant === 'primary' ? (
+            <PrimaryButton
               label={confirmLabel}
               icon={confirmIcon}
               className="h-10 min-h-[40px] px-5 text-sm rounded-full"

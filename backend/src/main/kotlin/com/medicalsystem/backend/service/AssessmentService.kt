@@ -242,10 +242,15 @@ class AssessmentService(
             val scale = scaleRepository.findByBatteryCode(assignment.batteryCode.value).orElseThrow {
                 NotFoundException("Assessment scale definition not found for ${assignment.batteryCode.value}")
             }
+            val isSkippableTrialScale =
+                scale.batteryCode.equals(AssessmentScoringEngine.SCALE_BASE7, ignoreCase = true) ||
+                    scale.batteryCode.equals(AssessmentScoringEngine.SCALE_POST_SESSION, ignoreCase = true) ||
+                    scale.batteryCode.equals(AssessmentScoringEngine.SCALE_EXIT, ignoreCase = true)
+
             val answersMap: Map<String, Any> = when (val a = request.answers) {
                 is Map<*, *> -> a.entries.filter { it.key != null && it.value != null }.associate { it.key.toString() to it.value!! }
                 is List<*> -> {
-                    a.mapNotNull { item ->
+                    val entries = a.mapNotNull { item ->
                         when (item) {
                             is AnswerSubmissionDto -> item.questionId to item.selectedValue
                             is Map<*, *> -> {
@@ -255,19 +260,51 @@ class AssessmentService(
                             }
                             else -> null
                         }
-                    }.toMap()
+                    }
+                    if (isSkippableTrialScale && entries.size != a.size) {
+                        throw com.medicalsystem.backend.exception.ValidationException("Invalid answer entry")
+                    }
+                    entries.toMap()
                 }
-                else -> emptyMap()
+                null -> emptyMap()
+                else -> {
+                    if (isSkippableTrialScale) {
+                        throw com.medicalsystem.backend.exception.ValidationException("Invalid answers format")
+                    }
+                    emptyMap()
+                }
+            }
+
+            val effectiveAnswersMap = if (isSkippableTrialScale) {
+                stripBlankValues(answersMap.filterKeys { !it.startsWith("__note_") })
+            } else {
+                answersMap
             }
 
             val allowsEmptySubmission =
-                scale.batteryCode.equals(AssessmentScoringEngine.SCALE_POST_SESSION, ignoreCase = true) ||
+                isSkippableTrialScale ||
                     (scale.questions.isNotEmpty() && scale.questions.all { !it.required })
-            if (answersMap.isEmpty() && !allowsEmptySubmission) {
+            if (effectiveAnswersMap.isEmpty() && !allowsEmptySubmission) {
                 throw com.medicalsystem.backend.exception.ValidationException("answers cannot be empty")
             }
 
             AssessmentScoringEngine.validateAnswers(scale, answersMap)
+            if (isSkippableTrialScale && effectiveAnswersMap.isEmpty()) {
+                assignment.skip()
+                assignment.completedAt = LocalDateTime.now(clock) // override to use clock
+                val savedAssignment = saveAssignmentOrConflict(assignment)
+                scaleDraftService?.purgeDraft(assignment.studentId, assignment.batteryCode.value)
+                return@executeInTransaction Pair(
+                    AssessmentSubmissionResponseDto(
+                        success = true,
+                        assignmentId = savedAssignment.id ?: assignmentId,
+                        totalQuestionsAnswered = 0,
+                        completedAt = savedAssignment.completedAt ?: LocalDateTime.now(clock),
+                        status = savedAssignment.status.name
+                    ),
+                    null
+                )
+            }
 
             val completedTests = scale.sections.mapNotNull { section ->
                 AssessmentScoringEngine.scoreSectionOrNull(assignment.studentId, section, answersMap, assignment.id)
@@ -280,7 +317,7 @@ class AssessmentService(
             assignment.completedAt = LocalDateTime.now(clock) // override to use clock
 
             // saveAndFlush + optimistic @Version on the assignment row guarantees exactly one submit
-            // transaction can transition an assignment to COMPLETED; a concurrent loser gets a 409.
+            // transaction can finalize an assignment; a concurrent loser gets a 409.
             val savedAssignment = saveAssignmentOrConflict(assignment)
 
             // 1. Purge draft
@@ -315,7 +352,8 @@ class AssessmentService(
                     success = true,
                     assignmentId = savedAssignment.id ?: assignmentId,
                     totalQuestionsAnswered = answersMap.size,
-                    completedAt = savedAssignment.completedAt ?: LocalDateTime.now(clock)
+                    completedAt = savedAssignment.completedAt ?: LocalDateTime.now(clock),
+                    status = savedAssignment.status.name
                 ),
                 riskResult?.pendingRiskStatusChangedEvent
             )
@@ -334,6 +372,17 @@ class AssessmentService(
         }
 
         return response
+    }
+
+    private fun stripBlankValues(answers: Map<String, Any>): Map<String, Any> {
+        return answers.filterValues { value ->
+            when (value) {
+                is String -> value.isNotBlank()
+                is Collection<*> -> value.any { it != null && (it !is String || it.isNotBlank()) }
+                is Map<*, *> -> value.values.any { it != null && (it !is String || it.isNotBlank()) }
+                else -> true
+            }
+        }
     }
 
     private fun <T> executeInTransaction(block: () -> T): T {

@@ -11,6 +11,14 @@ import { useAssessmentDraft } from '../hooks/useAssessmentDraft';
 import { SubmissionBlockingOverlay } from '../components/common/SubmissionBlockingOverlay';
 import { useSubmissionErrorSnackbar } from '../hooks/useSubmissionErrorSnackbar';
 import { useOptionalAuth } from '../contexts/AuthContext';
+import { useSnackbar } from '../contexts/SnackbarContext';
+import { ConfirmAlertDialog } from '../components/trial/trialSessionShared';
+import {
+  evaluateTrialScaleCompleteness,
+  isSkippableTrialScale,
+  PARTIAL_UNANSWERED_DIALOG_COPY,
+  SKIP_SURVEY_DIALOG_COPY,
+} from '../components/trial/surveyCompleteness';
 import { normalizeQuestionType, validateQuestionAnswer } from '../domain/validators';
 import type { MdDialog } from '@material/web/dialog/dialog';
 import type { MdMenu } from '@material/web/menu/menu';
@@ -162,6 +170,8 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
 
   const [unansweredCount, setUnansweredCount] = useState<number>(0);
   const [firstUnansweredIndex, setFirstUnansweredIndex] = useState<number>(0);
+  const [skipDialogMode, setSkipDialogMode] = useState<'partial' | 'skip' | null>(null);
+  const isSkippable = isSkippableTrialScale(scaleCode);
 
   const menuRef = useRef<MdMenu | null>(null);
   const menuAnchorRef = useRef<HTMLElement | null>(null);
@@ -219,6 +229,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
     setShowIntro(true);
   };
 
+  const { showSnackbar } = useSnackbar();
   const { showSubmitError, clearSubmitError } = useSubmissionErrorSnackbar();
   const latestSubmitRef = useRef<() => Promise<void>>(async () => {});
 
@@ -527,14 +538,69 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
     if (autoAdvanceTimerRef.current) {
       clearTimeout(autoAdvanceTimerRef.current);
     }
-    if (!isCurrentValid) return;
+    if (!isSkippable && !isCurrentValid) return;
     if (currentIndex < totalQuestions - 1) {
       setCurrentIndex((prev) => prev + 1);
     }
   };
 
+  const buildSanitizedAnswers = (): Record<string, any> => {
+    const sanitizedAnswers: Record<string, any> = {};
+    for (const [k, v] of Object.entries(answers)) {
+      if (v !== undefined) {
+        sanitizedAnswers[k] = v;
+      }
+    }
+    return sanitizedAnswers;
+  };
+
+  const performSubmit = async (sanitizedAnswers: Record<string, any>, isSkip: boolean) => {
+    if (submitting) return;
+    latestSubmitRef.current = () => performSubmit(sanitizedAnswers, isSkip);
+    setSkipDialogMode(null);
+    clearSubmitError();
+    setSubmitting(true);
+    try {
+      if (trialTimepoint) {
+        await intakeApi.submitTrialAssessment(trialTimepoint, scaleCode, sanitizedAnswers);
+      } else {
+        await intakeApi.submitScale(scaleCode, sanitizedAnswers);
+      }
+      // Clear draft on successful submission
+      clearDraft();
+      if (isSkip) {
+        showSnackbar({ message: '已记录为跳过', icon: 'skip_next' });
+      }
+      setIsCompleted(true);
+    } catch (err: any) {
+      console.error('Submit error:', err);
+      showSubmitError(err.message || '提交测评问卷失败，请重试', () => {
+        void latestSubmitRef.current();
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleSubmit = async () => {
     if (submitting) return;
+
+    if (isSkippable) {
+      const completeness = evaluateTrialScaleCompleteness(questions, answers);
+      setFirstUnansweredIndex(completeness.firstUnansweredIndex);
+      if (completeness.state === 'all_empty') {
+        setSkipDialogMode('skip');
+        return;
+      }
+      if (completeness.state === 'partial') {
+        setUnansweredCount(completeness.unansweredCount);
+        setSkipDialogMode('partial');
+        return;
+      }
+      const sanitized = buildSanitizedAnswers();
+      await performSubmit(sanitized, false);
+      return;
+    }
 
     // Check if any questions are unanswered or invalid
     const invalidQuestions = questions.filter(
@@ -548,33 +614,9 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
       return;
     }
 
-    clearSubmitError();
-    setSubmitting(true);
-    try {
-      const sanitizedAnswers: Record<string, any> = {};
-      for (const [k, v] of Object.entries(answers)) {
-        if (v !== undefined) {
-          sanitizedAnswers[k] = v;
-        }
-      }
-      if (trialTimepoint) {
-        await intakeApi.submitTrialAssessment(trialTimepoint, scaleCode, sanitizedAnswers);
-      } else {
-        await intakeApi.submitScale(scaleCode, sanitizedAnswers);
-      }
-      // Clear draft on successful submission
-      clearDraft();
-      setIsCompleted(true);
-    } catch (err: any) {
-      console.error('Submit error:', err);
-      showSubmitError(err.message || '提交测评问卷失败，请重试', () => {
-        void latestSubmitRef.current();
-      });
-    } finally {
-      setSubmitting(false);
-    }
+    const sanitized = buildSanitizedAnswers();
+    await performSubmit(sanitized, false);
   };
-  latestSubmitRef.current = handleSubmit;
 
   const handleAttemptClose = () => {
     if (disableExit && !isCompleted) return;
@@ -1375,7 +1417,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
               label={submitting ? '提交中...' : '完成并提交'}
               icon="check"
               className="h-11 min-w-[140px]"
-              disabled={submitting || !isCurrentAnswered}
+              disabled={submitting || (!isSkippable && !isCurrentAnswered)}
               onClick={handleSubmit}
             />
           ) : (
@@ -1384,7 +1426,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
               icon="chevron_right"
               trailingIcon
               className="h-11 min-w-[120px]"
-              disabled={!isCurrentAnswered}
+              disabled={!isSkippable && !isCurrentAnswered}
               onClick={handleNext}
             />
           )}
@@ -1472,6 +1514,42 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
           setIsQuestionSheetOpen(false);
         }}
         onClose={() => setIsQuestionSheetOpen(false)}
+      />
+
+      <ConfirmAlertDialog
+        open={skipDialogMode === 'partial'}
+        ariaLabel={PARTIAL_UNANSWERED_DIALOG_COPY.ariaLabel}
+        title={PARTIAL_UNANSWERED_DIALOG_COPY.title}
+        icon={PARTIAL_UNANSWERED_DIALOG_COPY.icon}
+        description={PARTIAL_UNANSWERED_DIALOG_COPY.getDescription(unansweredCount)}
+        cancelLabel={PARTIAL_UNANSWERED_DIALOG_COPY.cancelLabel}
+        confirmLabel={PARTIAL_UNANSWERED_DIALOG_COPY.confirmLabel}
+        confirmVariant={PARTIAL_UNANSWERED_DIALOG_COPY.confirmVariant}
+        disabled={submitting}
+        onCancel={() => {
+          setSkipDialogMode(null);
+          if (firstUnansweredIndex >= 0) {
+            setCurrentIndex(firstUnansweredIndex);
+          }
+        }}
+        onConfirm={() => void performSubmit(buildSanitizedAnswers(), false)}
+      />
+
+      <ConfirmAlertDialog
+        open={skipDialogMode === 'skip'}
+        ariaLabel={SKIP_SURVEY_DIALOG_COPY.ariaLabel}
+        title={SKIP_SURVEY_DIALOG_COPY.title}
+        icon={SKIP_SURVEY_DIALOG_COPY.icon}
+        description={SKIP_SURVEY_DIALOG_COPY.description}
+        cancelLabel={SKIP_SURVEY_DIALOG_COPY.cancelLabel}
+        confirmLabel={SKIP_SURVEY_DIALOG_COPY.confirmLabel}
+        confirmVariant={SKIP_SURVEY_DIALOG_COPY.confirmVariant}
+        disabled={submitting}
+        onCancel={() => {
+          setSkipDialogMode(null);
+          setCurrentIndex(firstUnansweredIndex);
+        }}
+        onConfirm={() => void performSubmit({}, true)}
       />
 
       <SubmissionBlockingOverlay open={submitting} />

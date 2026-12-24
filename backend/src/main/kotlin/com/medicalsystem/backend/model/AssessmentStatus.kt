@@ -4,5 +4,6 @@ enum class AssessmentStatus {
     PENDING,
     COMPLETED,
     EXPIRED,
-    REVOKED
+    REVOKED,
+    SKIPPED
 }

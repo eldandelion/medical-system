@@ -932,6 +932,10 @@ describe('QuestionnairePlayerPage', () => {
     expect(submitBtn.closest('md-filled-button')?.hasAttribute('disabled')).toBe(false);
     fireEvent.click(submitBtn);
 
+    const partialDialog = await screen.findByRole('alertdialog', { name: '还有题目未作答' });
+    expect(partialDialog.textContent).toContain('还有 2 道题尚未作答');
+    fireEvent.click(partialDialog.querySelector('md-filled-button')!);
+
     await waitFor(() => {
       expect(submitSpy).toHaveBeenCalledTimes(1);
     });
@@ -1027,6 +1031,10 @@ describe('QuestionnairePlayerPage', () => {
     const submitBtn = await screen.findByText('完成并提交');
     expect(submitBtn.closest('md-filled-button')?.hasAttribute('disabled')).toBe(false);
     fireEvent.click(submitBtn);
+
+    const partialDialog = await screen.findByRole('alertdialog', { name: '还有题目未作答' });
+    expect(partialDialog.textContent).toContain('还有 1 道题尚未作答');
+    fireEvent.click(partialDialog.querySelector('md-filled-button')!);
 
     await waitFor(() => {
       expect(submitSpy).toHaveBeenCalledTimes(1);
@@ -1622,4 +1630,242 @@ describe('QuestionnairePlayerPage', () => {
   });
 });
 
+describe('QuestionnairePlayerPage skip flow for BASE7 and EXIT', () => {
+  const exitScaleDetail = {
+    code: 'trial_endpoint_feedback',
+    title: '7 天训练体验与反馈问卷',
+    subtitle: '终点评估',
+    description: '反馈问卷',
+    instructions: '请按实际感受填写，可跳过。',
+    estimatedMinutes: 2,
+    noPrefill: true,
+    questions: [
+      {
+        id: 'acceptability',
+        text: '1. 可接受度',
+        orderNum: 1,
+        type: 'slider',
+        min: 0,
+        max: 10,
+        step: 1,
+        options: [],
+        required: false,
+      },
+      {
+        id: 'other_tool',
+        text: '2. 是否使用其他工具',
+        orderNum: 2,
+        type: 'single_choice',
+        options: [
+          { value: 'yes', label: '是' },
+          { value: 'no', label: '否' },
+        ],
+        required: false,
+      },
+      {
+        id: 'support_change',
+        text: '3. 支持变化',
+        orderNum: 3,
+        type: 'matrix_single',
+        options: [
+          { value: 'same', label: '无变化' },
+          { value: 'more', label: '增加' },
+        ],
+        matrixRows: [
+          { key: 'counsel', label: '心理咨询' },
+          { key: 'therapy', label: '心理治疗' },
+          { key: 'medicine', label: '药物治疗' },
+        ],
+        required: false,
+      },
+      {
+        id: 'comment',
+        text: '4. 其他补充意见',
+        orderNum: 4,
+        type: 'text',
+        multiline: true,
+        options: [],
+        required: false,
+      },
+    ],
+  };
 
+  beforeEach(() => {
+    localStorage.clear();
+    vi.spyOn(intakeApi, 'getDraft').mockResolvedValue(null);
+    vi.spyOn(intakeApi, 'saveDraft').mockResolvedValue();
+    vi.spyOn(intakeApi, 'deleteDraft').mockResolvedValue();
+    vi.spyOn(intakeApi, 'prepareTrialAssessment').mockResolvedValue({
+      assignmentId: 101,
+      timepoint: 'ENDPOINT',
+      scaleCode: 'trial_endpoint_feedback',
+      status: 'NOT_STARTED',
+      assessment: {} as any,
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('allows skipping entire EXIT questionnaire with confirmation dialog and shows 已记录为跳过 snackbar', async () => {
+    vi.spyOn(intakeApi, 'getScaleDetail').mockResolvedValue(exitScaleDetail);
+    const submitSpy = vi.spyOn(intakeApi, 'submitTrialAssessment').mockResolvedValue({
+      success: true,
+      assignmentId: 101,
+      timepoint: 'ENDPOINT',
+      scaleCode: 'trial_endpoint_feedback',
+      status: 'SKIPPED',
+      totalQuestionsAnswered: 0,
+      completedAt: '2026-12-24T00:00:00Z',
+    });
+
+    render(
+      <SnackbarProvider>
+        <QuestionnairePlayerPage
+          scaleCode="trial_endpoint_feedback"
+          studentNumber="8209220532"
+          trialTimepoint="ENDPOINT"
+          onClose={vi.fn()}
+        />
+      </SnackbarProvider>
+    );
+
+    fireEvent.click(await screen.findByText('开始作答'));
+    await screen.findByText('1. 可接受度');
+
+    // Next is enabled even when unanswered
+    for (let i = 0; i < 3; i++) {
+      const nextBtn = screen.getByText('下一题').closest('md-filled-button');
+      expect(nextBtn?.hasAttribute('disabled')).toBe(false);
+      fireEvent.click(screen.getByText('下一题'));
+    }
+
+    await screen.findByText('4. 其他补充意见');
+    const submitBtn = screen.getByText('完成并提交').closest('md-filled-button');
+    expect(submitBtn?.hasAttribute('disabled')).toBe(false);
+    fireEvent.click(screen.getByText('完成并提交'));
+
+    const skipDialog = await screen.findByRole('alertdialog', { name: '跳过整份问卷？' });
+    expect(submitSpy).not.toHaveBeenCalled();
+    fireEvent.click(skipDialog.querySelector('md-filled-tonal-button')!);
+
+    await waitFor(() => {
+      expect(submitSpy).toHaveBeenCalledWith('ENDPOINT', 'trial_endpoint_feedback', {});
+    });
+    await waitFor(() => {
+      expect(screen.getByText('已记录为跳过')).toBeDefined();
+    });
+  });
+
+  it('treats EXIT with only non-blank comment as partial (not skip) and jumps to first unanswered on 返回填写', async () => {
+    vi.spyOn(intakeApi, 'getScaleDetail').mockResolvedValue(exitScaleDetail);
+    const submitSpy = vi.spyOn(intakeApi, 'submitTrialAssessment').mockResolvedValue({
+      success: true,
+      assignmentId: 101,
+      timepoint: 'ENDPOINT',
+      scaleCode: 'trial_endpoint_feedback',
+      status: 'COMPLETED',
+      totalQuestionsAnswered: 1,
+      completedAt: '2026-12-24T00:00:00Z',
+    });
+
+    localStorage.setItem(
+      'intake_draft_8209220532_trial_endpoint_feedback_ENDPOINT',
+      JSON.stringify({ comment: '很有帮助' })
+    );
+
+    render(
+      <SnackbarProvider>
+        <QuestionnairePlayerPage
+          scaleCode="trial_endpoint_feedback"
+          studentNumber="8209220532"
+          trialTimepoint="ENDPOINT"
+          onClose={vi.fn()}
+        />
+      </SnackbarProvider>
+    );
+
+    await screen.findByText('1. 可接受度');
+    await screen.findByText('1. 可接受度');
+    fireEvent.click(screen.getByText('下一题'));
+    fireEvent.click(screen.getByText('下一题'));
+    fireEvent.click(screen.getByText('下一题'));
+    await screen.findByText('4. 其他补充意见');
+
+    fireEvent.click(screen.getByText('完成并提交'));
+    const partialDialog = await screen.findByRole('alertdialog', { name: '还有题目未作答' });
+    expect(partialDialog.textContent).toContain('还有 3 道题尚未作答');
+
+    // 返回填写 jumps to first unanswered structured question (index 0)
+    fireEvent.click(partialDialog.querySelector('md-outlined-button')!);
+    await screen.findByText('1. 可接受度');
+
+    // Navigate back to submit and confirm
+    fireEvent.click(screen.getByText('下一题'));
+    fireEvent.click(screen.getByText('下一题'));
+    fireEvent.click(screen.getByText('下一题'));
+    fireEvent.click(screen.getByText('完成并提交'));
+
+    const partialDialog2 = await screen.findByRole('alertdialog', { name: '还有题目未作答' });
+    fireEvent.click(partialDialog2.querySelector('md-filled-button')!);
+
+    await waitFor(() => {
+      expect(submitSpy).toHaveBeenCalledWith('ENDPOINT', 'trial_endpoint_feedback', {
+        comment: '很有帮助',
+      });
+    });
+  });
+
+  it('treats support_change matrix with fewer than 3 rows as unanswered on EXIT', async () => {
+    vi.spyOn(intakeApi, 'getScaleDetail').mockResolvedValue(exitScaleDetail);
+    const submitSpy = vi.spyOn(intakeApi, 'submitTrialAssessment').mockResolvedValue({
+      success: true,
+      assignmentId: 101,
+      timepoint: 'ENDPOINT',
+      scaleCode: 'trial_endpoint_feedback',
+      status: 'COMPLETED',
+      totalQuestionsAnswered: 3,
+      completedAt: '2026-12-24T00:00:00Z',
+    });
+
+    localStorage.setItem(
+      'intake_draft_8209220532_trial_endpoint_feedback_ENDPOINT',
+      JSON.stringify({
+        acceptability: 8,
+        other_tool: 'no',
+        support_change: { counsel: 'same', therapy: 'more' },
+      })
+    );
+
+    render(
+      <SnackbarProvider>
+        <QuestionnairePlayerPage
+          scaleCode="trial_endpoint_feedback"
+          studentNumber="8209220532"
+          trialTimepoint="ENDPOINT"
+          onClose={vi.fn()}
+        />
+      </SnackbarProvider>
+    );
+
+    await screen.findByText('1. 可接受度');
+    fireEvent.click(screen.getByText('下一题'));
+    fireEvent.click(screen.getByText('下一题'));
+    fireEvent.click(screen.getByText('下一题'));
+    await screen.findByText('4. 其他补充意见');
+    fireEvent.click(screen.getByText('完成并提交'));
+
+    const partialDialog = await screen.findByRole('alertdialog', { name: '还有题目未作答' });
+    expect(partialDialog.textContent).toContain('还有 1 道题尚未作答');
+    fireEvent.click(partialDialog.querySelector('md-filled-button')!);
+
+    await waitFor(() => {
+      expect(submitSpy).toHaveBeenCalledWith('ENDPOINT', 'trial_endpoint_feedback', {
+        acceptability: 8,
+        other_tool: 'no',
+        support_change: { counsel: 'same', therapy: 'more' },
+      });
+    });
+  });
+});

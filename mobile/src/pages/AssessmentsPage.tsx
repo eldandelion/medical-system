@@ -96,7 +96,7 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
 
   const filteredScales = scales.filter((scale) => {
     if (selectedFilter === 'all') return true;
-    if (selectedFilter === 'unfinished') return scale.status !== 'COMPLETED';
+    if (selectedFilter === 'unfinished') return scale.status !== 'COMPLETED' && scale.status !== 'SKIPPED';
     if (selectedFilter === 'completed') return scale.status === 'COMPLETED';
     return true;
   });

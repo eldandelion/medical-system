@@ -214,8 +214,12 @@ export function AppContent() {
                     {activeTab === 0 ? (
                       scalesLoading
                         ? '正在获取测评任务...'
+                        : singleScale?.status === 'SKIPPED'
+                        ? '已跳过'
                         : isAllCompleted
                         ? '全部测评任务已完成'
+                        : remainingCount === 0 && totalCount > 0
+                        ? '全部测评任务已处理'
                         : singleScale && singleScale.status === 'IN_PROGRESS'
                         ? `已完成 ${singleScale.answeredCount || 0} / ${singleScale.questionCount} 题 (${singleScale.completionPercentage || 0}%)`
                         : singleScale

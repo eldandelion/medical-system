@@ -61,7 +61,7 @@ export const AssessmentProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const totalCount = scales.length;
   const completedCount = scales.filter((s) => s.status === 'COMPLETED').length;
-  const remainingCount = Math.max(0, totalCount - completedCount);
+  const remainingCount = scales.filter((s) => s.status !== 'COMPLETED' && s.status !== 'SKIPPED').length;
   const isAllCompleted = totalCount > 0 && remainingCount === 0;
 
   return (

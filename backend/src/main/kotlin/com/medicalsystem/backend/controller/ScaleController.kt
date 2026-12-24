@@ -49,6 +49,7 @@ class ScaleController(
                 ?: matching.maxByOrNull { it.assignedAt }
 
             val (status, answeredCount, percentage) = when {
+                assignment?.status == AssessmentStatus.SKIPPED -> Triple("SKIPPED", 0, 0)
                 assignment?.status == AssessmentStatus.COMPLETED -> {
                     Triple("COMPLETED", scale.questions.size, 100)
                 }
@@ -109,7 +110,9 @@ class ScaleController(
 
         if (assignment == null) {
             val completed = assignmentJpaRepository.findByStudentId(currentUser.id)
-                .firstOrNull { it.batteryCode == code && it.status == AssessmentStatus.COMPLETED }
+                .firstOrNull {
+                    it.batteryCode == code && (it.status == AssessmentStatus.COMPLETED || it.status == AssessmentStatus.SKIPPED)
+                }
             if (completed != null) {
                 // Consistent with POST /api/assessments/{id}/submit: a completed assignment must
                 // not silently accept (and drop) new answers — surface 409 instead of 200.
@@ -133,13 +136,13 @@ class ScaleController(
         }
 
         val submitReq = SubmitAssessmentRequest(answers = request.answers)
-        assessmentService.submitAssessment(assignment.id!!, submitReq, currentUser)
+        val submission = assessmentService.submitAssessment(assignment.id!!, submitReq, currentUser)
 
         return ResponseEntity.ok(
             SubmitScaleResponse(
                 scaleCode = code,
-                status = "COMPLETED",
-                completedAt = LocalDateTime.now().toString()
+                status = submission.status,
+                completedAt = submission.completedAt.toString()
             )
         )
     }

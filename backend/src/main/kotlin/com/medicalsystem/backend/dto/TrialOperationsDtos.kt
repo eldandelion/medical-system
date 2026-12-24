@@ -7,6 +7,7 @@ import com.medicalsystem.backend.entity.SupportCategory
 import com.medicalsystem.backend.entity.TrialCandidateStatus
 import com.medicalsystem.backend.entity.TrialHelpRequestStatus
 import com.medicalsystem.backend.entity.TrialSessionState
+import com.medicalsystem.backend.model.AssessmentStatus
 import com.medicalsystem.backend.model.DailyAvoidanceReason
 import com.medicalsystem.backend.model.DailyMeasureStatus
 import com.medicalsystem.backend.model.TrialArm
@@ -210,6 +211,7 @@ data class TrialExportDailyMeasureDto(
 data class TrialExportPostSessionDto(
     val timepoint: String? = null,
     val recordedAt: LocalDateTime? = null,
+    val status: AssessmentStatus? = null,
     val moodNow: Int? = null,
     val burden: Int? = null,
     val difficulty: String? = null,
@@ -238,6 +240,8 @@ data class TrialExportRowDto(
     val lsasEndpointScore: Int? = null,
     val covariatesSummary: String? = null,
     val endpointFeedbackSummary: String? = null,
+    val base7Status: AssessmentStatus? = null,
+    val exitStatus: AssessmentStatus? = null,
     val base7Distress: Int? = null,
     val base7Impact: Int? = null,
     val base7Willingness: Int? = null,

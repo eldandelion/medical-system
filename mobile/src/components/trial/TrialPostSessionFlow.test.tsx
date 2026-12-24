@@ -777,7 +777,7 @@ describe('TrialPostSessionSurveyScreen', () => {
     expect(screen.getByText('3 / 3')).toBeDefined();
     expect(container.querySelector('md-slider')).toBeNull();
     expect(container.querySelector('md-chip-set')).not.toBeNull();
-    expect(container.querySelector('md-outlined-text-field[label="其他困难说明"]')).toBeNull();
+    expect(container.querySelector('md-outlined-text-field[label="其他困难说明"]')).not.toBeNull();
 
     // Select a non-"没有" option, then "其他"
     const tenseChip = container.querySelector('md-filter-chip[label="紧张或受挫"]')!;
@@ -792,12 +792,12 @@ describe('TrialPostSessionSurveyScreen', () => {
     expect(otherChip.hasAttribute('selected')).toBe(true);
     expect(container.querySelector('md-outlined-text-field[label="其他困难说明"]')).not.toBeNull();
 
-    // Selecting "没有" clears all other options and hides difficulty_other
+    // Selecting "没有" clears all other options and keeps difficulty_other available
     fireEvent.click(noneChip);
     expect(noneChip.hasAttribute('selected')).toBe(true);
     expect(tenseChip.hasAttribute('selected')).toBe(false);
     expect(otherChip.hasAttribute('selected')).toBe(false);
-    expect(container.querySelector('md-outlined-text-field[label="其他困难说明"]')).toBeNull();
+    expect(container.querySelector('md-outlined-text-field[label="其他困难说明"]')).not.toBeNull();
 
     // Selecting another option clears "没有"
     fireEvent.click(otherChip);
@@ -833,14 +833,14 @@ describe('TrialPostSessionSurveyScreen', () => {
     submitSpy.mockRestore();
   });
 
-  it('allows skipping all 3 optional steps and submits empty answers object', async () => {
+  it('allows skipping all 3 optional steps after confirming skip dialog and submits empty answers object', async () => {
     const onComplete = vi.fn();
     const submitSpy = vi.spyOn(intakeApi, 'submitTrialAssessment').mockResolvedValue({
       success: true,
       assignmentId: 43,
       timepoint: 'DAY_4',
       scaleCode: 'post_session',
-      status: 'COMPLETED',
+      status: 'SKIPPED',
       totalQuestionsAnswered: 0,
       completedAt: '2026-12-23T12:00:00Z',
     });
@@ -860,8 +860,94 @@ describe('TrialPostSessionSurveyScreen', () => {
     expect(screen.getByText('3 / 3')).toBeDefined();
     fireEvent.click(screen.getByText('提交并完成'));
 
-    expect(submitSpy).toHaveBeenCalledWith('DAY_4', 'post_session', {});
-    await screen.findByText('提交并完成');
+    const skipDialog = await screen.findByRole('alertdialog', { name: '跳过整份问卷？' });
+    expect(submitSpy).not.toHaveBeenCalled();
+    fireEvent.click(skipDialog.querySelector('md-filled-tonal-button')!);
+
+    await waitFor(() => {
+      expect(submitSpy).toHaveBeenCalledWith('DAY_4', 'post_session', {});
+    });
+    await waitFor(() => {
+      expect(screen.getByText('已记录为跳过')).toBeDefined();
+    });
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    submitSpy.mockRestore();
+  });
+
+  it('submits optional text alone after reminding about all three structured items', async () => {
+    const submit = vi.spyOn(intakeApi, 'submitTrialAssessment').mockResolvedValue({
+      success: true,
+      assignmentId: 46,
+      timepoint: 'DAY_2',
+      scaleCode: 'post_session',
+      status: 'COMPLETED',
+      totalQuestionsAnswered: 1,
+      completedAt: '2026-12-23T12:00:00Z',
+    });
+    const { container } = render(
+      <SnackbarProvider>
+        <TrialPostSessionSurveyScreen trialDay={2} onComplete={vi.fn()} />
+      </SnackbarProvider>
+    );
+    fireEvent.click(screen.getByText('下一步'));
+    fireEvent.click(screen.getByText('下一步'));
+    const field = container.querySelector('md-outlined-text-field[label="其他困难说明"]') as HTMLInputElement;
+    field.value = '难以集中注意力';
+    fireEvent.input(field);
+    fireEvent.click(screen.getByText('提交并完成'));
+    const dialog = await screen.findByRole('alertdialog', { name: '还有题目未作答' });
+    expect(dialog.textContent).toContain('还有 3 道题尚未作答');
+    fireEvent.click(dialog.querySelector('md-filled-button')!);
+    await waitFor(() => expect(submit).toHaveBeenCalledWith('DAY_2', 'post_session', {
+      difficulty_other: '难以集中注意力',
+    }));
+    submit.mockRestore();
+  });
+
+  it('shows partial reminder dialog when some POST_SESSION items are unanswered and submits on confirm', async () => {
+    const onComplete = vi.fn();
+    const submitSpy = vi.spyOn(intakeApi, 'submitTrialAssessment').mockResolvedValue({
+      success: true,
+      assignmentId: 45,
+      timepoint: 'DAY_2',
+      scaleCode: 'post_session',
+      status: 'COMPLETED',
+      totalQuestionsAnswered: 1,
+      completedAt: '2026-12-23T12:00:00Z',
+    });
+
+    const { container } = render(
+      <SnackbarProvider>
+        <TrialPostSessionSurveyScreen trialDay={2} onComplete={onComplete} />
+      </SnackbarProvider>
+    );
+
+    // Answer only mood_now = 6
+    const moodSlider = container.querySelector('md-slider[aria-label="此刻心情评分"]') as unknown as HTMLElement & { value: number };
+    moodSlider.value = 6;
+    fireEvent(moodSlider, new Event('input', { bubbles: true, composed: true }));
+
+    fireEvent.click(screen.getByText('下一步'));
+    fireEvent.click(screen.getByText('下一步'));
+    fireEvent.click(screen.getByText('提交并完成'));
+
+    const partialDialog = await screen.findByRole('alertdialog', { name: '还有题目未作答' });
+    expect(partialDialog.textContent).toContain('还有 2 道题尚未作答');
+    expect(submitSpy).not.toHaveBeenCalled();
+
+    // Returning closes dialog without submitting
+    fireEvent.click(partialDialog.querySelector('md-outlined-button')!);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(submitSpy).not.toHaveBeenCalled();
+
+    // Retry submit and confirm
+    fireEvent.click(screen.getByText('提交并完成'));
+    const partialDialog2 = await screen.findByRole('alertdialog', { name: '还有题目未作答' });
+    fireEvent.click(partialDialog2.querySelector('md-filled-button')!);
+
+    await waitFor(() => {
+      expect(submitSpy).toHaveBeenCalledWith('DAY_2', 'post_session', { mood_now: 6 });
+    });
     expect(onComplete).toHaveBeenCalledTimes(1);
     submitSpy.mockRestore();
   });
@@ -895,7 +981,12 @@ describe('TrialPostSessionSurveyScreen', () => {
     fireEvent.click(screen.getByText('下一步'));
     fireEvent.click(screen.getByText('提交并完成'));
 
-    expect(screen.getByTestId('submission-blocking-overlay')).toBeDefined();
+    const skipDialog = await screen.findByRole('alertdialog', { name: '跳过整份问卷？' });
+    fireEvent.click(skipDialog.querySelector('md-filled-tonal-button')!);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('submission-blocking-overlay')).toBeDefined();
+    });
     expect(submitSpy).toHaveBeenCalledTimes(1);
 
     first.reject(new Error('网络异常'));

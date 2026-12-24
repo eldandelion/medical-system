@@ -65,7 +65,7 @@ export interface ScaleSummaryDto {
   description: string;
   questionCount: number;
   estimatedMinutes: number;
-  status: 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED';
+  status: AssessmentStatus;
   answeredCount?: number;
   completionPercentage?: number;
 }
@@ -339,11 +339,11 @@ export type TrialCandidateStatus =
 
 export type TrialArm = 'MIST' | 'CONTROL';
 
-export type DailyMeasureStatus = 'ASSIGNED' | 'COMPLETED';
+export type DailyMeasureStatus = 'ASSIGNED' | 'COMPLETED' | 'SKIPPED';
 
 export type DailyAvoidanceReason = 'COMPUTED' | 'NO_OPPORTUNITY' | 'MISSING';
 
-export type AssessmentStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED';
+export type AssessmentStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED' | 'SKIPPED';
 
 export type TrialSessionAction = 'PAUSE' | 'RESUME' | 'SKIP' | 'ABANDON' | 'COMPLETE';
 

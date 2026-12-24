@@ -45,6 +45,9 @@ data class AssessmentAssignment(
         if (status == AssessmentStatus.COMPLETED) {
             throw ConflictException("问卷测评已完成，不可重复提交")
         }
+        if (status == AssessmentStatus.SKIPPED) {
+            throw ConflictException("问卷测评已跳过，不可重复提交")
+        }
         if (status == AssessmentStatus.EXPIRED) {
             throw ValidationException("问卷测评已过期，无法提交")
         }
@@ -62,6 +65,26 @@ data class AssessmentAssignment(
                 completedAt = this.completedAt!!
             )
         )
+    }
+
+    fun skip() {
+        if (status == AssessmentStatus.COMPLETED) {
+            throw ConflictException("问卷测评已完成，不可重复提交")
+        }
+        if (status == AssessmentStatus.SKIPPED) {
+            throw ConflictException("问卷测评已跳过，不可重复提交")
+        }
+        if (status == AssessmentStatus.EXPIRED) {
+            throw ValidationException("问卷测评已过期，无法提交")
+        }
+
+        if (status != AssessmentStatus.PENDING) {
+            throw ConflictException("问卷测评已撤销，无法提交")
+        }
+
+        this.answers = emptyMap()
+        this.status = AssessmentStatus.SKIPPED
+        this.completedAt = LocalDateTime.now()
     }
 
     fun isExpired(currentDate: LocalDate = LocalDate.now()): Boolean {

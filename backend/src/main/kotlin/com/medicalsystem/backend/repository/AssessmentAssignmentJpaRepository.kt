@@ -51,6 +51,12 @@ interface AssessmentAssignmentJpaRepository : JpaRepository<AssessmentAssignment
         batteryCodes: Collection<String>
     ): List<AssessmentAssignmentEntity>
 
+    @EntityGraph(attributePaths = ["student"])
+    fun findByStatusInAndBatteryCodeIn(
+        statuses: Collection<AssessmentStatus>,
+        batteryCodes: Collection<String>
+    ): List<AssessmentAssignmentEntity>
+
     fun countByStatus(status: AssessmentStatus): Long
     fun countByStudentIdAndStatus(studentId: Long, status: AssessmentStatus): Long
     fun findTop5ByStudentIdAndStatusOrderByAssignedAtDesc(studentId: Long, status: AssessmentStatus): List<AssessmentAssignmentEntity>

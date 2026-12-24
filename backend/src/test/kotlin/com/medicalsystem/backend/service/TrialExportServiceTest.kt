@@ -177,13 +177,14 @@ class TrialExportServiceTest {
         student: StudentEntity,
         batteryCode: String,
         timepoint: String,
-        answersJson: String
+        answersJson: String,
+        status: AssessmentStatus = AssessmentStatus.COMPLETED
     ) = AssessmentAssignmentEntity(
         id = 1L,
         student = student,
         assignedByUser = mock<UserEntity>(),
         batteryCode = batteryCode,
-        status = AssessmentStatus.COMPLETED,
+        status = status,
         answersJson = answersJson,
         trialTimepoint = timepoint,
         completedAt = LocalDateTime.of(2026, 12, 5, 10, 0)
@@ -238,7 +239,12 @@ class TrialExportServiceTest {
         // Missing bfne_12 for CONTROL baseline -> score must be null, raw answers preserved
         val incompleteBaselineJson = """{"bfne_01":3,"bfne_02":3,"bfne_03":3,"bfne_04":3,"bfne_05":3,"bfne_06":3,"bfne_07":3,"bfne_08":3,"bfne_09":3,"bfne_10":3,"bfne_11":3}"""
 
-        whenever(assignmentJpaRepository.findByStatusAndBatteryCodeIn(eq(AssessmentStatus.COMPLETED), any()))
+        whenever(
+            assignmentJpaRepository.findByStatusInAndBatteryCodeIn(
+                eq(listOf(AssessmentStatus.COMPLETED, AssessmentStatus.SKIPPED)),
+                any()
+            )
+        )
             .thenReturn(
                 listOf(
                     assignment(mistStudent, "bfne_12", "BASELINE", completeBaselineJson),
@@ -253,8 +259,8 @@ class TrialExportServiceTest {
         val payload = service.exportJson()
 
         val scaleCodesCaptor = argumentCaptor<Collection<String>>()
-        verify(assignmentJpaRepository).findByStatusAndBatteryCodeIn(
-            eq(AssessmentStatus.COMPLETED),
+        verify(assignmentJpaRepository).findByStatusInAndBatteryCodeIn(
+            eq(listOf(AssessmentStatus.COMPLETED, AssessmentStatus.SKIPPED)),
             scaleCodesCaptor.capture()
         )
         assertTrue(scaleCodesCaptor.firstValue.contains("bfne_12"))
@@ -312,7 +318,12 @@ class TrialExportServiceTest {
                 )
             )
         )
-        whenever(assignmentJpaRepository.findByStatusAndBatteryCodeIn(eq(AssessmentStatus.COMPLETED), any()))
+        whenever(
+            assignmentJpaRepository.findByStatusInAndBatteryCodeIn(
+                eq(listOf(AssessmentStatus.COMPLETED, AssessmentStatus.SKIPPED)),
+                any()
+            )
+        )
             .thenReturn(emptyList())
 
         whenever(practiceLogRepository.findAll()).thenReturn(
@@ -508,7 +519,12 @@ class TrialExportServiceTest {
         val base7WithTherapy = """{"distress":8,"impact":7,"willingness":9,"expectancy":6,"preference":"互动对话","prior_tool":"用过","current_help":["一般心理咨询","心理治疗"]}"""
         val base7NoTherapy = """{"distress":5,"impact":4,"willingness":7,"expectancy":5,"preference":"阅读材料","prior_tool":"没有","current_help":["没有"]}"""
 
-        whenever(assignmentJpaRepository.findByStatusAndBatteryCodeIn(eq(AssessmentStatus.COMPLETED), any()))
+        whenever(
+            assignmentJpaRepository.findByStatusInAndBatteryCodeIn(
+                eq(listOf(AssessmentStatus.COMPLETED, AssessmentStatus.SKIPPED)),
+                any()
+            )
+        )
             .thenReturn(
                 listOf(
                     assignment(therapyStudent, "trial_baseline_covariates", "BASELINE", base7WithTherapy),
@@ -583,7 +599,12 @@ class TrialExportServiceTest {
         val exitNestedJson = """{"acceptability":9,"other_tool":"否","support_change":{"counsel":"继续且未变","therapy":"新增或改变","medicine":"未用"},"comment":"=SUM(A1)"}"""
         val exitFlatJson = """{"acceptability":6,"other_tool":"是","support_change_counsel":"未用","support_change_therapy":"停止","support_change_medicine":"不愿回答","comment":"+cmd|' /C calc'!A0"}"""
 
-        whenever(assignmentJpaRepository.findByStatusAndBatteryCodeIn(eq(AssessmentStatus.COMPLETED), any()))
+        whenever(
+            assignmentJpaRepository.findByStatusInAndBatteryCodeIn(
+                eq(listOf(AssessmentStatus.COMPLETED, AssessmentStatus.SKIPPED)),
+                any()
+            )
+        )
             .thenReturn(
                 listOf(
                     assignment(nestedStudent, "trial_endpoint_feedback", "ENDPOINT", exitNestedJson),
@@ -652,7 +673,12 @@ class TrialExportServiceTest {
                 )
             )
         )
-        whenever(assignmentJpaRepository.findByStatusAndBatteryCodeIn(eq(AssessmentStatus.COMPLETED), any()))
+        whenever(
+            assignmentJpaRepository.findByStatusInAndBatteryCodeIn(
+                eq(listOf(AssessmentStatus.COMPLETED, AssessmentStatus.SKIPPED)),
+                any()
+            )
+        )
             .thenReturn(emptyList())
         whenever(practiceLogRepository.findAll()).thenReturn(emptyList())
         whenever(practiceSessionRepository.findAll()).thenReturn(emptyList())
@@ -793,7 +819,12 @@ class TrialExportServiceTest {
                 )
             )
         )
-        whenever(assignmentJpaRepository.findByStatusAndBatteryCodeIn(eq(AssessmentStatus.COMPLETED), any()))
+        whenever(
+            assignmentJpaRepository.findByStatusInAndBatteryCodeIn(
+                eq(listOf(AssessmentStatus.COMPLETED, AssessmentStatus.SKIPPED)),
+                any()
+            )
+        )
             .thenReturn(
                 listOf(
                     assignment(
@@ -841,7 +872,12 @@ class TrialExportServiceTest {
             )
         )
         whenever(trialEnrollmentRepository.findAll()).thenReturn(emptyList())
-        whenever(assignmentJpaRepository.findByStatusAndBatteryCodeIn(eq(AssessmentStatus.COMPLETED), any()))
+        whenever(
+            assignmentJpaRepository.findByStatusInAndBatteryCodeIn(
+                eq(listOf(AssessmentStatus.COMPLETED, AssessmentStatus.SKIPPED)),
+                any()
+            )
+        )
             .thenReturn(emptyList())
         whenever(practiceLogRepository.findAll()).thenReturn(emptyList())
         whenever(practiceSessionRepository.findAll()).thenReturn(emptyList())
@@ -964,7 +1000,12 @@ class TrialExportServiceTest {
         whenever(practiceLogRepository.findAll()).thenReturn(emptyList())
         whenever(practiceSessionRepository.findAll()).thenReturn(emptyList())
         whenever(sessionReportRepository.findAll()).thenReturn(emptyList())
-        whenever(assignmentJpaRepository.findByStatusAndBatteryCodeIn(eq(AssessmentStatus.COMPLETED), any()))
+        whenever(
+            assignmentJpaRepository.findByStatusInAndBatteryCodeIn(
+                eq(listOf(AssessmentStatus.COMPLETED, AssessmentStatus.SKIPPED)),
+                any()
+            )
+        )
             .thenReturn(
                 listOf(
                     assignment(
@@ -988,5 +1029,82 @@ class TrialExportServiceTest {
         assertEquals("'|cmd /c calc", cols[headerIdx.getValue("deferralReason")])
         assertEquals("'\n=1+1", cols[headerIdx.getValue("dropoutReason")])
         assertEquals("一般心理咨询;心理治疗", cols[headerIdx.getValue("base7CurrentHelp")])
+    }
+
+    @Test
+    fun `exportJson and exportCsv include SKIPPED BASE7 POST_SESSION EXIT and DAILY5 without counting SKIPPED as completed`() {
+        val student = stubStudent(90L)
+        whenever(candidateRepository.findAll()).thenReturn(
+            listOf(
+                TrialCandidateEntity(
+                    studentId = 90L,
+                    status = TrialCandidateStatus.ACTIVE,
+                    consentAccepted = true,
+                    studyCode = "SUB-SKIP-01",
+                    aliasDisplay = "K01"
+                )
+            )
+        )
+        whenever(trialEnrollmentRepository.findAll()).thenReturn(
+            listOf(
+                TrialEnrollmentEntity(
+                    id = 900L,
+                    studentId = 90L,
+                    studyCode = "SUB-SKIP-01",
+                    trialArm = TrialArm.MIST,
+                    startDate = LocalDate.of(2026, 12, 1)
+                )
+            )
+        )
+        whenever(practiceLogRepository.findAll()).thenReturn(emptyList())
+        whenever(practiceSessionRepository.findAll()).thenReturn(emptyList())
+        whenever(sessionReportRepository.findAll()).thenReturn(emptyList())
+        whenever(dailyShortMeasureRepository.findAll()).thenReturn(
+            listOf(
+                DailyShortMeasureEntity(
+                    studentId = 90L,
+                    enrollmentId = 900L,
+                    logDate = LocalDate.of(2026, 12, 2),
+                    trialDay = 2,
+                    trialArm = TrialArm.MIST,
+                    studyCode = "SUB-SKIP-01",
+                    status = DailyMeasureStatus.SKIPPED,
+                    measureVersion = "DAILY5"
+                )
+            )
+        )
+        whenever(
+            assignmentJpaRepository.findByStatusInAndBatteryCodeIn(
+                eq(listOf(AssessmentStatus.COMPLETED, AssessmentStatus.SKIPPED)),
+                any()
+            )
+        ).thenReturn(
+            listOf(
+                assignment(student, "trial_baseline_covariates", "BASELINE", "{}", AssessmentStatus.SKIPPED),
+                assignment(student, "post_session", "DAY_2", "{}", AssessmentStatus.SKIPPED),
+                assignment(student, "trial_endpoint_feedback", "ENDPOINT", "{}", AssessmentStatus.SKIPPED)
+            )
+        )
+
+        val payload = service.exportJson()
+        val row = payload.rows.single()
+        assertEquals(AssessmentStatus.SKIPPED, row.base7Status)
+        assertFalse(row.base7NeedsTherapyReview)
+        assertEquals(AssessmentStatus.SKIPPED, row.exitStatus)
+        assertEquals(1, row.postSessionCount)
+        assertEquals(AssessmentStatus.SKIPPED, row.postSessionRecords.single().status)
+        assertEquals(DailyMeasureStatus.SKIPPED, row.dailyMeasures.getValue("day2").status)
+        assertEquals(0, row.dailyCompletedCount)
+        assertEquals(0, row.missedDays)
+
+        val csv = service.exportCsv().removePrefix("\uFEFF")
+        val lines = csv.trim().split("\r\n")
+        val headers = parseCsvLine(lines[0])
+        val headerIdx = headers.withIndex().associate { (i, h) -> h to i }
+        val cols = parseCsvLine(lines[1])
+        assertEquals("SKIPPED", cols[headerIdx.getValue("base7Status")])
+        assertEquals("SKIPPED", cols[headerIdx.getValue("exitStatus")])
+        assertEquals("SKIPPED", cols[headerIdx.getValue("day2_status")])
+        assertTrue(cols[headerIdx.getValue("postSessionSummary")].contains("\"status\":\"SKIPPED\""))
     }
 }

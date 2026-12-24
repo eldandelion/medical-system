@@ -125,11 +125,16 @@ const getFollowUpRowState = ({
   unlocked,
   isPracticeEnded,
   isDone,
+  isSkipped = false,
 }: {
   unlocked: boolean;
   isPracticeEnded: boolean;
   isDone: boolean;
+  isSkipped?: boolean;
 }): FollowUpRowState => {
+  if (isSkipped) {
+    return { statusLabel: '已跳过', actionLabel: '已跳过', disabled: true };
+  }
   if (isDone) {
     return { statusLabel: '已完成', actionLabel: '已完成', disabled: true };
   }
@@ -204,19 +209,21 @@ const DaySectionHeader: React.FC<DaySectionHeaderProps> = ({
 interface ObservationDayCardProps {
   config: ObservationDayConfig;
   currentTrialDay: number;
-  isTodayCompleted: boolean;
+  todayStatus: TrialDailyLogDto['status'] | null;
   onOpenDailyMeasure: () => void;
 }
 
 const ObservationDayCard: React.FC<ObservationDayCardProps> = ({
   config,
   currentTrialDay,
-  isTodayCompleted,
+  todayStatus,
   onOpenDailyMeasure,
 }) => {
   const status = getObservationDayStatus(currentTrialDay, config.dayNumber);
   const isCurrentDay = status === 'current';
   const statusLabel = status === 'current' ? undefined : OBSERVATION_DAY_STATUS_LABELS[status];
+  const isCompleted = todayStatus === 'COMPLETED';
+  const isSkipped = todayStatus === 'SKIPPED';
 
   return (
     <div data-trial-day={config.dayNumber} className="space-y-1.5">
@@ -241,15 +248,23 @@ const ObservationDayCard: React.FC<ObservationDayCardProps> = ({
             icon: 'calendar_month',
             label: '今日心情与沟通记录',
             value: isCurrentDay
-              ? isTodayCompleted
-                ? '已完成'
-                : '待填写'
+              ? isSkipped
+                ? '已跳过'
+                : isCompleted
+                  ? '已完成'
+                  : '待填写'
               : statusLabel,
             trailing: (
               <OutlinedButton
-                label={isCurrentDay && isTodayCompleted ? '已完成' : '开始填写'}
+                label={
+                  isCurrentDay && isSkipped
+                    ? '查看记录'
+                    : isCurrentDay && isCompleted
+                      ? '已完成'
+                      : '开始填写'
+                }
                 className="h-8 min-h-[32px] px-3 text-xs rounded-full"
-                disabled={!isCurrentDay || isTodayCompleted}
+                disabled={!isCurrentDay || isCompleted}
                 onClick={onOpenDailyMeasure}
               />
             ),
@@ -399,7 +414,9 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
       ) ?? null
     : null;
   const isRandomized = Boolean(timeline?.enrolled || onboarding?.trialArm);
-  const isTodayCompleted = todayMeasure?.status === 'COMPLETED';
+  const todayStatus = todayMeasure?.status ?? null;
+  const isTodayCompleted = todayStatus === 'COMPLETED';
+  const isTodaySkipped = todayStatus === 'SKIPPED';
   const baselineBehavioral = timeline?.behavioralTasks?.find(
     (t) => t.timepoint === 'BASELINE'
   );
@@ -495,16 +512,17 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
   }
   for (const item of timeline?.baselineAssessments ?? []) {
     const isDone = item.status === 'COMPLETED';
+    const isSkipped = item.status === 'SKIPPED';
     baselineItems.push({
       id: item.scaleCode,
       icon: 'fact_check',
       label: SCALE_TITLES[item.scaleCode] || item.scaleCode,
-      value: isDone ? '已完成' : '待填写',
+      value: isSkipped ? '已跳过' : isDone ? '已完成' : '待填写',
       trailing: (
         <OutlinedButton
           label="开始填写"
           className="h-8 min-h-[32px] px-3 text-xs rounded-full"
-          disabled={isDone}
+          disabled={isDone || isSkipped}
           onClick={() => setActiveTrialScale({ scaleCode: item.scaleCode, timepoint: 'BASELINE' })}
         />
       ),
@@ -533,16 +551,17 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
   }
   for (const item of timeline?.endpointAssessments ?? []) {
     const isDone = item.status === 'COMPLETED';
+    const isSkipped = item.status === 'SKIPPED';
     endpointItems.push({
       id: item.scaleCode,
       icon: 'fact_check',
       label: SCALE_TITLES[item.scaleCode] || item.scaleCode,
-      value: isDone ? '已完成' : '终点评估问卷',
+      value: isSkipped ? '已跳过' : isDone ? '已完成' : '终点评估问卷',
       trailing: (
         <OutlinedButton
           label="开始填写"
           className="h-8 min-h-[32px] px-3 text-xs rounded-full"
-          disabled={!timeline?.endpointUnlocked || isDone}
+          disabled={!timeline?.endpointUnlocked || isDone || isSkipped}
           onClick={() => setActiveTrialScale({ scaleCode: item.scaleCode, timepoint: 'ENDPOINT' })}
         />
       ),
@@ -571,15 +590,20 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
                 <h4 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
                   今日心情与沟通记录
                 </h4>
-                <p className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                  每日短测（共5道题，约1分钟）
+                <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] flex items-center gap-1.5">
+                  <span>每日短测（共5道题，约1分钟）</span>
+                  {isTodaySkipped && (
+                    <span className="font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                      已跳过
+                    </span>
+                  )}
                 </p>
               </div>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {isTodayCompleted ? (
+            {isTodayCompleted || isTodaySkipped ? (
               <OutlinedButton
                 label="查看记录"
                 className="h-10 min-h-[40px] px-4 text-xs font-medium rounded-full opacity-80"
@@ -712,6 +736,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
             const isReadingSlot = slotArm === 'CONTROL' || slot.readingSlot != null;
             const isRatingsDone = session?.postMood != null && session?.postBurden != null;
             const isPostCheckDone = slot.postSessionAssessment?.status === 'COMPLETED';
+            const isPostCheckSkipped = slot.postSessionAssessment?.status === 'SKIPPED';
             const practiceRow = isReadingSlot
               ? getReadingRowState(sessionState, isStarting)
               : getPracticeRowState(sessionState, isStarting);
@@ -724,6 +749,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
               unlocked: slot.unlocked,
               isPracticeEnded,
               isDone: isPostCheckDone,
+              isSkipped: isPostCheckSkipped,
             });
             const postCheckTimepoint = `DAY_${slot.dayNumber}` as 'DAY_2' | 'DAY_4' | 'DAY_6';
 
@@ -833,7 +859,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
                   <ObservationDayCard
                     config={observationDay}
                     currentTrialDay={timeline.currentTrialDay}
-                    isTodayCompleted={isTodayCompleted}
+                    todayStatus={todayStatus}
                     onOpenDailyMeasure={() => setDailyMeasureOpen(true)}
                   />
                 )}
@@ -893,7 +919,10 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
         <MistTrainingWorkspace
           session={activeSession}
           studentNumber={student?.studentNumber}
-          initialPostCheckCompleted={activeSlot?.postSessionAssessment?.status === 'COMPLETED'}
+          initialPostCheckCompleted={
+            activeSlot?.postSessionAssessment?.status === 'COMPLETED' ||
+            activeSlot?.postSessionAssessment?.status === 'SKIPPED'
+          }
           onBack={() => {
             setActiveSession(null);
             void refreshData();
@@ -906,7 +935,10 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
         <ControlTrainingWorkspace
           session={activeSession}
           studentNumber={student?.studentNumber}
-          initialPostCheckCompleted={activeSlot?.postSessionAssessment?.status === 'COMPLETED'}
+          initialPostCheckCompleted={
+            activeSlot?.postSessionAssessment?.status === 'COMPLETED' ||
+            activeSlot?.postSessionAssessment?.status === 'SKIPPED'
+          }
           onBack={() => {
             setActiveSession(null);
             void refreshData();

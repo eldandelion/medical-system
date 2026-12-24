@@ -2071,4 +2071,86 @@ describe('TrialHubPage', () => {
       expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
     });
   });
+
+  it('displays 已跳过 for SKIPPED assessments and keeps DAILY5 查看记录 enabled', async () => {
+    const skippedTimeline: TrialTimelineDto = {
+      ...randomizedTimeline,
+      endpointUnlocked: true,
+      todayDailyMeasure: {
+        id: 99,
+        studentId: 10,
+        trialDay: 2,
+        logDate: '2026-12-16',
+        trialArm: 'MIST',
+        status: 'SKIPPED',
+        measureVersion: 'DAILY5_1.6.3-review',
+      },
+      baselineAssessments: [
+        { timepoint: 'BASELINE', scaleCode: 'trial_baseline_covariates', status: 'SKIPPED' },
+      ],
+      practiceSlots: [
+        {
+          ...randomizedTimeline.practiceSlots[0],
+          postSessionAssessment: {
+            timepoint: 'DAY_2',
+            scaleCode: 'post_session',
+            status: 'SKIPPED',
+          },
+          session: {
+            id: 50,
+            studyCode: 'STUDY-001',
+            trialArm: 'MIST',
+            trialDay: 2,
+            practiceNumber: 1,
+            sessionDate: '2026-12-16',
+            scenarioTitle: '课堂讨论主动加入陌生小组',
+            state: 'COMPLETED',
+            transcript: [],
+            coachingHistory: [],
+            repracticeCount: 0,
+            activeSeconds: 60,
+            technicalIssueSeconds: 0,
+            hadTechnicalIssue: false,
+            postMood: 5,
+            postBurden: 2,
+            createdAt: '2026-12-16T09:00:00',
+            updatedAt: '2026-12-16T09:01:00',
+          },
+        },
+      ],
+      endpointAssessments: [
+        { timepoint: 'ENDPOINT', scaleCode: 'trial_endpoint_feedback', status: 'SKIPPED' },
+      ],
+    };
+
+    (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue(skippedTimeline);
+    (intakeApi.getTodayDailyMeasure as ReturnType<typeof vi.fn>).mockResolvedValue(
+      skippedTimeline.todayDailyMeasure
+    );
+    (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
+
+    render(<TrialHubPage />);
+
+    // DAILY5 card shows 已跳过 and keeps 查看记录 enabled
+    const dailySection = await screen.findByLabelText('今日每日短测');
+    expect(within(dailySection).getByText('已跳过')).toBeDefined();
+    expectRowButtonDisabled(dailySection, '查看记录', 'md-outlined-button', false);
+
+    // BASE7 row shows 已跳过 and is disabled
+    const base7Row = screen.getByText('基线背景与既往情况问卷').closest('.grouped-info-row');
+    expect(base7Row?.textContent).toContain('已跳过');
+    expectRowButtonDisabled(base7Row, '开始填写', 'md-outlined-button', true);
+
+    // POST_SESSION row shows 已跳过 and is disabled
+    const postCheckRow = screen.getByText('干预后即时体验评估').closest('.grouped-info-row');
+    expect(postCheckRow?.textContent).toContain('已跳过');
+    const postCheckBtn = postCheckRow?.querySelector('md-outlined-button');
+    expect(postCheckBtn?.textContent?.trim()).toBe('已跳过');
+    expect(postCheckBtn?.hasAttribute('disabled')).toBe(true);
+
+    // EXIT row shows 已跳过 and is disabled
+    const exitRow = screen.getByText('7 天训练体验与反馈问卷').closest('.grouped-info-row');
+    expect(exitRow?.textContent).toContain('已跳过');
+    expectRowButtonDisabled(exitRow, '开始填写', 'md-outlined-button', true);
+  });
 });

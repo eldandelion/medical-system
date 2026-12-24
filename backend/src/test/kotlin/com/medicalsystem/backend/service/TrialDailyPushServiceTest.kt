@@ -934,4 +934,82 @@ class TrialDailyPushServiceTest {
         assertEquals(0L, student200.completedCount)
         assertNull(student200.avoidanceRate)
     }
+
+    @Test
+    fun `submitDailyLog marks SKIPPED when all 5 DAILY5 values are null or blank and allows same-day overwrite to COMPLETED`() {
+        val measure = assignedMeasure().apply {
+            q1MoodScore = 8
+            interestLow = 2
+            moodLow = 1
+            participated = 3
+            avoided = 1
+            status = DailyMeasureStatus.COMPLETED
+        }
+        stubAssignedMeasure(measure = measure)
+
+        val skipped = service.submitDailyLog(
+            100L,
+            pushDate,
+            TrialDailyLogSubmitDto(
+                moodNow = null,
+                q1MoodScore = null,
+                interestLow = null,
+                moodLow = "   ",
+                participated = null,
+                avoided = null
+            )
+        )
+
+        assertEquals(DailyMeasureStatus.SKIPPED, skipped.status)
+        assertEquals(LocalDateTime.ofInstant(pushInstant, ZoneId.of("Asia/Shanghai")), skipped.answeredAt)
+        assertNull(skipped.moodNow)
+        assertNull(skipped.interestLow)
+        assertNull(skipped.moodLow)
+        assertNull(skipped.participated)
+        assertNull(skipped.avoided)
+        assertEquals(DailyAvoidanceReason.MISSING, skipped.avoidanceReason)
+
+        // Same-day overwrite from SKIPPED back to COMPLETED is allowed
+        val completed = service.submitDailyLog(
+            100L,
+            pushDate,
+            TrialDailyLogSubmitDto(moodNow = intNode(6))
+        )
+
+        assertEquals(DailyMeasureStatus.COMPLETED, completed.status)
+        assertEquals(6, completed.moodNow)
+        assertEquals(LocalDateTime.ofInstant(pushInstant, ZoneId.of("Asia/Shanghai")), completed.answeredAt)
+    }
+
+    @Test
+    fun `trial results exclude SKIPPED from completedCount and missedDays`() {
+        val activeEnrollment = enrollment(id = 2L, studentId = 100L, startDate = pushDate.minusDays(3), arm = TrialArm.MIST, active = true)
+        whenever(trialEnrollmentRepository.findByStudyCode(studyCode)).thenReturn(listOf(activeEnrollment))
+        whenever(dailyShortMeasureRepository.findByStudyCode(studyCode)).thenReturn(
+            listOf(
+                DailyShortMeasureEntity(
+                    id = 1L, studentId = 100L, enrollmentId = 2L, logDate = pushDate.minusDays(2),
+                    trialDay = 1, trialArm = TrialArm.MIST, studyCode = studyCode,
+                    status = DailyMeasureStatus.COMPLETED, measureVersion = "DAILY5",
+                    q1MoodScore = 7
+                ),
+                DailyShortMeasureEntity(
+                    id = 2L, studentId = 100L, enrollmentId = 2L, logDate = pushDate.minusDays(1),
+                    trialDay = 2, trialArm = TrialArm.MIST, studyCode = studyCode,
+                    status = DailyMeasureStatus.SKIPPED, measureVersion = "DAILY5",
+                    answeredAt = LocalDateTime.ofInstant(pushInstant, ZoneId.of("Asia/Shanghai"))
+                ),
+                DailyShortMeasureEntity(
+                    id = 3L, studentId = 100L, enrollmentId = 2L, logDate = pushDate,
+                    trialDay = 3, trialArm = TrialArm.MIST, studyCode = studyCode,
+                    status = DailyMeasureStatus.ASSIGNED, measureVersion = "DAILY5"
+                )
+            )
+        )
+
+        val result = service.getTrialResults(studyCode).students.single()
+        assertEquals(3L, result.assignedCount)
+        assertEquals(1L, result.completedCount)
+        assertEquals(1L, result.missedDays)
+    }
 }

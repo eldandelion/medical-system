@@ -1109,4 +1109,115 @@ class TrialCandidateServiceTest {
             assertEquals(abCount, baCount, "Expected AB==BA inside arm $arm, got AB=$abCount BA=$baCount")
         }
     }
+
+    @Test
+    fun `submitTrialAssessment with SKIPPED BASE7 sets baselineCovariatesCompleted true and returns SKIPPED status`() {
+        val studentId = 77L
+        val student = makeStudent(studentId)
+        val user = makeUser(studentId)
+        val scale = AssessmentScale(
+            batteryCode = TrialCandidateService.SCALE_BASELINE_COVARIATES,
+            title = "BASE7",
+            duration = "3 分钟",
+            orderNum = 1,
+            noPrefill = true,
+            sections = listOf(
+                AssessmentSection(
+                    code = TrialCandidateService.SCALE_BASELINE_COVARIATES,
+                    title = "BASE7",
+                    orderNum = 1,
+                    questions = emptyList()
+                )
+            )
+        )
+        val pending = AssessmentAssignmentEntity(
+            id = 500L,
+            student = student,
+            assignedByUser = user,
+            batteryCode = TrialCandidateService.SCALE_BASELINE_COVARIATES,
+            status = AssessmentStatus.PENDING,
+            trialTimepoint = TrialCandidateService.TIMEPOINT_BASELINE
+        )
+        val candidate = TrialCandidateEntity(
+            id = 77L,
+            studentId = studentId,
+            status = TrialCandidateStatus.BASELINE_PENDING,
+            consentAccepted = true,
+            meetsLsasThreshold = true,
+            baselineCovariatesCompleted = false
+        )
+
+        whenever(catalogLoader.getScaleDetail(TrialCandidateService.SCALE_BASELINE_COVARIATES)).thenReturn(scale)
+        whenever(
+            assignmentJpaRepository.findAllByStudentIdAndBatteryCodeAndTrialTimepointOrderByIdAsc(
+                studentId,
+                TrialCandidateService.SCALE_BASELINE_COVARIATES,
+                TrialCandidateService.TIMEPOINT_BASELINE
+            )
+        ).thenReturn(listOf(pending))
+        whenever(
+            assessmentService.submitAssessment(
+                eq(500L),
+                any<SubmitAssessmentRequest>(),
+                any<User>()
+            )
+        ).thenReturn(
+            AssessmentSubmissionResponseDto(
+                success = true,
+                assignmentId = 500L,
+                totalQuestionsAnswered = 0,
+                completedAt = LocalDateTime.ofInstant(fixedInstant, fixedZone),
+                status = "SKIPPED"
+            )
+        )
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        whenever(candidateRepository.findByStudentId(studentId)).thenReturn(candidate)
+        whenever(candidateRepository.save(any<TrialCandidateEntity>())).thenAnswer { inv -> inv.getArgument(0) }
+
+        val res = service.submitTrialAssessment(
+            studentId = studentId,
+            timepoint = "BASELINE",
+            code = TrialCandidateService.SCALE_BASELINE_COVARIATES,
+            answers = emptyMap<String, Any>()
+        )
+
+        assertEquals("SKIPPED", res.status)
+        assertTrue(candidate.baselineCovariatesCompleted)
+        assertTrue(res.onboarding!!.baselineCovariatesCompleted)
+    }
+
+    @Test
+    fun `prepareTrialAssessment rejects resubmitting already SKIPPED assignment with ConflictException`() {
+        val studentId = 78L
+        val student = makeStudent(studentId)
+        val user = makeUser(studentId)
+        val scale = AssessmentScale(
+            batteryCode = TrialCandidateService.SCALE_BASELINE_COVARIATES,
+            title = "BASE7",
+            duration = "3 分钟",
+            orderNum = 1,
+            noPrefill = true,
+            sections = emptyList()
+        )
+        val skipped = AssessmentAssignmentEntity(
+            id = 501L,
+            student = student,
+            assignedByUser = user,
+            batteryCode = TrialCandidateService.SCALE_BASELINE_COVARIATES,
+            status = AssessmentStatus.SKIPPED,
+            trialTimepoint = TrialCandidateService.TIMEPOINT_BASELINE
+        )
+        whenever(catalogLoader.getScaleDetail(TrialCandidateService.SCALE_BASELINE_COVARIATES)).thenReturn(scale)
+        whenever(
+            assignmentJpaRepository.findAllByStudentIdAndBatteryCodeAndTrialTimepointOrderByIdAsc(
+                studentId,
+                TrialCandidateService.SCALE_BASELINE_COVARIATES,
+                TrialCandidateService.TIMEPOINT_BASELINE
+            )
+        ).thenReturn(listOf(skipped))
+
+        assertThrows(ConflictException::class.java) {
+            service.prepareTrialAssessment(studentId, "BASELINE", TrialCandidateService.SCALE_BASELINE_COVARIATES)
+        }
+    }
 }

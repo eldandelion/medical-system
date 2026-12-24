@@ -13,6 +13,12 @@ import { PrimaryButton } from '../common/Buttons';
 import { SubmissionBlockingOverlay } from '../common/SubmissionBlockingOverlay';
 import { useSubmissionErrorSnackbar } from '../../hooks/useSubmissionErrorSnackbar';
 import { TrialSuccessScreen } from './TrialPostSessionFlow';
+import { ConfirmAlertDialog } from './trialSessionShared';
+import {
+  evaluateDaily5Completeness,
+  PARTIAL_UNANSWERED_DIALOG_COPY,
+  SKIP_SURVEY_DIALOG_COPY,
+} from './surveyCompleteness';
 
 export interface DailyShortMeasureSheetProps {
   open: boolean;
@@ -281,6 +287,9 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
   const [participatedRaw, setParticipatedRaw] = useState<string>('');
   const [avoidedRaw, setAvoidedRaw] = useState<string>('');
   const [savedSummary, setSavedSummary] = useState<DerivedMetrics | null>(null);
+  const [savedStatus, setSavedStatus] = useState<TrialDailyLogDto['status'] | null>(null);
+  const [confirmMode, setConfirmMode] = useState<'partial' | 'skip' | null>(null);
+  const [partialUnansweredCount, setPartialUnansweredCount] = useState<number>(0);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const wasOpenRef = useRef<boolean>(false);
   const latestSubmitRef = useRef<() => Promise<void>>(async () => {});
@@ -295,6 +304,9 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
     setStep(1);
     setCompleted(false);
     setSavedSummary(null);
+    setSavedStatus(null);
+    setConfirmMode(null);
+    setPartialUnansweredCount(0);
     setMoodNow(measure?.moodNow ?? measure?.q1MoodScore ?? null);
     setInterestLow(measure?.interestLow ?? null);
     setMoodLow(measure?.moodLow ?? null);
@@ -352,7 +364,7 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
   const canSubmit =
     !submitting && !participatedParsed.error && !avoidedParsed.error;
 
-  const handleSubmit = async () => {
+  const performSubmit = async () => {
     if (!canSubmit) return;
 
     const payload: TrialDailyLogSubmitDto = {
@@ -364,12 +376,14 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
       avoided: avoidedParsed.value,
     };
 
+    setConfirmMode(null);
     clearSubmitError();
     setSubmitting(true);
     try {
       const saved = measure?.logDate
         ? await intakeApi.submitDailyMeasureLog(payload, measure.logDate)
         : await intakeApi.submitDailyMeasureLog(payload);
+      setSavedStatus(saved.status);
       setSavedSummary({
         symptomScore: saved.symptomScore ?? derivedPreview.symptomScore,
         avoidancePercent: saved.avoidancePercent ?? derivedPreview.avoidancePercent,
@@ -387,11 +401,32 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
       setSubmitting(false);
     }
   };
-  latestSubmitRef.current = handleSubmit;
+  latestSubmitRef.current = performSubmit;
+
+  const handleSubmit = () => {
+    if (!canSubmit) return;
+    const completeness = evaluateDaily5Completeness({
+      mood_now: moodNow,
+      interest_low: interestLow,
+      mood_low: moodLow,
+      participated: participatedParsed.value,
+      avoided: avoidedParsed.value,
+    });
+    if (completeness.state === 'all_empty') {
+      setConfirmMode('skip');
+      return;
+    }
+    if (completeness.state === 'partial') {
+      setPartialUnansweredCount(completeness.unansweredCount);
+      setConfirmMode('partial');
+      return;
+    }
+    void performSubmit();
+  };
 
   const handlePrimaryAction = () => {
     if (isSubmitStep) {
-      void handleSubmit();
+      handleSubmit();
       return;
     }
     if (!isStepDisabled) {
@@ -427,7 +462,7 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
           <SubmissionBlockingOverlay open={submitting} />
           {completed ? (
             <TrialSuccessScreen
-              title="今日记录已完成"
+              title={savedStatus === 'SKIPPED' ? '已记录为跳过' : '今日记录已完成'}
               description={`情绪和分：${
                 summary.symptomScore === null ? '缺失' : summary.symptomScore
               } ｜ 回避比例：${formatAvoidanceDisplay(
@@ -623,6 +658,32 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
               </footer>
             </>
           )}
+          <ConfirmAlertDialog
+            open={confirmMode === 'partial'}
+            ariaLabel={PARTIAL_UNANSWERED_DIALOG_COPY.ariaLabel}
+            title={PARTIAL_UNANSWERED_DIALOG_COPY.title}
+            icon={PARTIAL_UNANSWERED_DIALOG_COPY.icon}
+            description={PARTIAL_UNANSWERED_DIALOG_COPY.getDescription(partialUnansweredCount)}
+            cancelLabel={PARTIAL_UNANSWERED_DIALOG_COPY.cancelLabel}
+            confirmLabel={PARTIAL_UNANSWERED_DIALOG_COPY.confirmLabel}
+            confirmVariant={PARTIAL_UNANSWERED_DIALOG_COPY.confirmVariant}
+            disabled={submitting}
+            onCancel={() => setConfirmMode(null)}
+            onConfirm={() => void performSubmit()}
+          />
+          <ConfirmAlertDialog
+            open={confirmMode === 'skip'}
+            ariaLabel={SKIP_SURVEY_DIALOG_COPY.ariaLabel}
+            title={SKIP_SURVEY_DIALOG_COPY.title}
+            icon={SKIP_SURVEY_DIALOG_COPY.icon}
+            description={SKIP_SURVEY_DIALOG_COPY.description}
+            cancelLabel={SKIP_SURVEY_DIALOG_COPY.cancelLabel}
+            confirmLabel={SKIP_SURVEY_DIALOG_COPY.confirmLabel}
+            confirmVariant={SKIP_SURVEY_DIALOG_COPY.confirmVariant}
+            disabled={submitting}
+            onCancel={() => setConfirmMode(null)}
+            onConfirm={() => void performSubmit()}
+          />
         </motion.div>
       )}
     </AnimatePresence>,

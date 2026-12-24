@@ -26,8 +26,8 @@ class ScaleDraftService(
         val matching = assessmentAssignmentJpaRepository.findByStudentId(studentId)
             .filter { it.batteryCode == scaleCode }
         val hasPending = matching.any { it.status == AssessmentStatus.PENDING }
-        val anyCompleted = matching.any { it.status == AssessmentStatus.COMPLETED }
-        if (!hasPending && anyCompleted) {
+        val anyFinalized = matching.any { it.status == AssessmentStatus.COMPLETED || it.status == AssessmentStatus.SKIPPED }
+        if (!hasPending && anyFinalized) {
             return
         }
 

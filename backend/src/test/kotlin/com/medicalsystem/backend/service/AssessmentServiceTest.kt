@@ -585,9 +585,11 @@ class AssessmentServiceTest {
         val emptyResponse = assessmentService.submitAssessment(50L, SubmitAssessmentRequest(answers = emptyMap<String, Any>()), studentUser)
         assertTrue(emptyResponse.success)
         assertEquals(0, emptyResponse.totalQuestionsAnswered)
-        assertEquals(AssessmentStatus.COMPLETED, assignment.status)
+        assertEquals("SKIPPED", emptyResponse.status)
+        assertEquals(AssessmentStatus.SKIPPED, assignment.status)
         assertNull(assignment.answers?.get("distress"))
         assertNull(assignment.answers?.get("current_help"))
+        org.mockito.kotlin.verify(scaleDraftService).purgeDraft(10L, "trial_baseline_covariates")
 
         // EXIT with 3 distinct matrix_single rows and omitted comment
         val exitScale = AssessmentScale(
@@ -640,6 +642,7 @@ class AssessmentServiceTest {
         )
         val exitResponse = assessmentService.submitAssessment(51L, SubmitAssessmentRequest(answers = matrixAnswers), studentUser)
         assertTrue(exitResponse.success)
+        assertEquals("COMPLETED", exitResponse.status)
         assertEquals(AssessmentStatus.COMPLETED, exitAssignment.status)
         @Suppress("UNCHECKED_CAST")
         val savedMatrix = exitAssignment.answers?.get("support_change") as Map<String, String>
@@ -647,6 +650,162 @@ class AssessmentServiceTest {
         assertEquals("新增或改变", savedMatrix["therapy"])
         assertEquals("未用", savedMatrix["medicine"])
         assertNull(exitAssignment.answers?.get("comment"))
+    }
+
+    @Test
+    fun `submitAssessment marks EXIT SKIPPED for blank comment and COMPLETED for non-blank comment only`() {
+        val exitScale = AssessmentScale(
+            batteryCode = "trial_endpoint_feedback",
+            title = "第7天学习体验与同期帮助",
+            duration = "3 分钟",
+            orderNum = 2,
+            noPrefill = true,
+            sections = listOf(
+                AssessmentSection(
+                    code = "trial_endpoint_feedback",
+                    title = "第7天学习体验与同期帮助",
+                    orderNum = 1,
+                    questions = listOf(
+                        AssessmentQuestion(code = "comment", text = "comment", orderNum = 1, type = "text", required = false, multiline = true)
+                    )
+                )
+            )
+        )
+        val blankAssignment = AssessmentAssignment(
+            id = 52L,
+            studentId = 10L,
+            assignedByUserId = 101L,
+            batteryCode = BatteryId("trial_endpoint_feedback"),
+            status = AssessmentStatus.PENDING
+        )
+        val nonBlankAssignment = AssessmentAssignment(
+            id = 53L,
+            studentId = 10L,
+            assignedByUserId = 101L,
+            batteryCode = BatteryId("trial_endpoint_feedback"),
+            status = AssessmentStatus.PENDING
+        )
+        `when`(assignmentRepository.findById(52L)).thenReturn(Optional.of(blankAssignment))
+        `when`(assignmentRepository.findById(53L)).thenReturn(Optional.of(nonBlankAssignment))
+        `when`(scaleRepository.findByBatteryCode("trial_endpoint_feedback")).thenReturn(Optional.of(exitScale))
+        `when`(assignmentRepository.save(any())).thenAnswer { it.arguments[0] as AssessmentAssignment }
+
+        assertThrows<com.medicalsystem.backend.exception.AssessmentValidationException> {
+            assessmentService.submitAssessment(52L, SubmitAssessmentRequest(answers = mapOf("unknown" to "")), studentUser)
+        }
+        assertEquals(AssessmentStatus.PENDING, blankAssignment.status)
+
+        for (invalid in listOf("invalid", listOf("invalid"), listOf(mapOf("value" to 1)))) {
+            assertThrows<com.medicalsystem.backend.exception.ValidationException> {
+                assessmentService.submitAssessment(52L, SubmitAssessmentRequest(answers = invalid), studentUser)
+            }
+        }
+        assertEquals(AssessmentStatus.PENDING, blankAssignment.status)
+
+        val blankRes = assessmentService.submitAssessment(52L, SubmitAssessmentRequest(answers = mapOf("comment" to "   ", "__note_comment" to "note")), studentUser)
+        assertEquals("SKIPPED", blankRes.status)
+        assertEquals(0, blankRes.totalQuestionsAnswered)
+        assertEquals(AssessmentStatus.SKIPPED, blankAssignment.status)
+
+        val nonBlankRes = assessmentService.submitAssessment(53L, SubmitAssessmentRequest(answers = mapOf("comment" to "挺有帮助")), studentUser)
+        assertEquals("COMPLETED", nonBlankRes.status)
+        assertEquals(1, nonBlankRes.totalQuestionsAnswered)
+        assertEquals(AssessmentStatus.COMPLETED, nonBlankAssignment.status)
+    }
+
+    @Test
+    fun `submitAssessment marks empty POST_SESSION as SKIPPED and skips risk evaluator and projection`() {
+        val clinicalRiskEvaluator = org.mockito.kotlin.mock<ClinicalRiskEvaluator>()
+        val demographicsProjectionService = org.mockito.kotlin.mock<DemographicsProjectionService>()
+        val serviceWithHooks = AssessmentService(
+            assignmentRepository,
+            studentRepository,
+            userRepository,
+            scaleRepository,
+            scaleSettingRepository,
+            dispatchRepository,
+            clock,
+            scaleDraftService = scaleDraftService,
+            clinicalRiskEvaluator = clinicalRiskEvaluator,
+            domainEventPublisher = domainEventPublisher,
+            demographicsProjectionService = demographicsProjectionService
+        )
+        val postSessionScale = AssessmentScale(
+            batteryCode = "post_session",
+            title = "练习后简短反馈",
+            duration = "1 分钟",
+            orderNum = 3,
+            noPrefill = true,
+            sections = listOf(
+                AssessmentSection(
+                    code = "post_session",
+                    title = "练习后简短反馈",
+                    orderNum = 1,
+                    questions = listOf(
+                        AssessmentQuestion(code = "mood_now", text = "mood_now", orderNum = 1, type = "scale", required = false, min = 0.0, max = 10.0)
+                    )
+                )
+            )
+        )
+        val assignment = AssessmentAssignment(
+            id = 54L,
+            studentId = 10L,
+            assignedByUserId = 101L,
+            batteryCode = BatteryId("post_session"),
+            status = AssessmentStatus.PENDING
+        )
+        `when`(assignmentRepository.findById(54L)).thenReturn(Optional.of(assignment))
+        `when`(scaleRepository.findByBatteryCode("post_session")).thenReturn(Optional.of(postSessionScale))
+        `when`(assignmentRepository.save(any())).thenAnswer { it.arguments[0] as AssessmentAssignment }
+
+        val res = serviceWithHooks.submitAssessment(54L, SubmitAssessmentRequest(answers = emptyMap<String, Any>()), studentUser)
+        assertEquals("SKIPPED", res.status)
+        assertEquals(0, res.totalQuestionsAnswered)
+        assertEquals(AssessmentStatus.SKIPPED, assignment.status)
+        org.mockito.kotlin.verify(scaleDraftService).purgeDraft(10L, "post_session")
+        org.mockito.kotlin.verifyNoInteractions(clinicalRiskEvaluator)
+        org.mockito.kotlin.verifyNoInteractions(demographicsProjectionService)
+    }
+
+    @Test
+    fun `submitAssessment rejects resubmitting a SKIPPED BASE7 POST_SESSION or EXIT assignment with ConflictException`() {
+        val codes = listOf("trial_baseline_covariates", "post_session", "trial_endpoint_feedback")
+        codes.forEachIndexed { idx, code ->
+            val id = 70L + idx
+            val scale = AssessmentScale(
+                batteryCode = code,
+                title = code,
+                duration = "1 分钟",
+                orderNum = 1,
+                noPrefill = true,
+                sections = listOf(
+                    AssessmentSection(
+                        code = code,
+                        title = code,
+                        orderNum = 1,
+                        questions = listOf(
+                            AssessmentQuestion(code = "q1", text = "q1", orderNum = 1, type = "text", required = false)
+                        )
+                    )
+                )
+            )
+            val skipped = AssessmentAssignment(
+                id = id,
+                studentId = 10L,
+                assignedByUserId = 101L,
+                batteryCode = BatteryId(code),
+                status = AssessmentStatus.SKIPPED
+            )
+            `when`(assignmentRepository.findById(id)).thenReturn(Optional.of(skipped))
+            `when`(scaleRepository.findByBatteryCode(code)).thenReturn(Optional.of(scale))
+
+            assertThrows<ConflictException> {
+                assessmentService.submitAssessment(id, SubmitAssessmentRequest(answers = mapOf("q1" to "value")), studentUser)
+            }
+            assertThrows<ConflictException> {
+                assessmentService.submitAssessment(id, SubmitAssessmentRequest(answers = emptyMap<String, Any>()), studentUser)
+            }
+        }
     }
 
     @Test

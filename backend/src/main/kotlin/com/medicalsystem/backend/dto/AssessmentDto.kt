@@ -135,7 +135,8 @@ data class AssessmentSubmissionResponseDto(
     val success: Boolean,
     val assignmentId: Long,
     val totalQuestionsAnswered: Int,
-    val completedAt: LocalDateTime
+    val completedAt: LocalDateTime,
+    val status: String = "COMPLETED"
 )
 
 data class RecordProgressRequest(

@@ -391,6 +391,33 @@ class TrialDailyMeasureIntegrationTest {
         assertEquals(0, persisted.participated)
         assertEquals(0, persisted.avoided)
         assertNotNull(persisted.answeredAt)
+
+        // Third submit: all 5 DAILY5 fields null -> SKIPPED with answeredAt kept
+        mockMvc.perform(
+            post("/api/trial/daily-measure/log?date=2025-06-10")
+                .header("Authorization", authHeader(studentUser1))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"moodNow": null, "interestLow": null, "moodLow": null, "participated": null, "avoided": null}""")
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.status").value("SKIPPED"))
+            .andExpect(jsonPath("$.answeredAt").isNotEmpty)
+            .andExpect(jsonPath("$.avoidanceReason").value("MISSING"))
+
+        val skippedRow = dailyShortMeasureRepository.findByStudentIdAndLogDate(student1.id, targetDate)
+        assertEquals(DailyMeasureStatus.SKIPPED, skippedRow!!.status)
+        assertNotNull(skippedRow.answeredAt)
+
+        // Fourth submit: overwriting SKIPPED with a valid value flips back to COMPLETED
+        mockMvc.perform(
+            post("/api/trial/daily-measure/log?date=2025-06-10")
+                .header("Authorization", authHeader(studentUser1))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"moodNow": 4}""")
+        )
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.status").value("COMPLETED"))
+            .andExpect(jsonPath("$.moodNow").value(4))
     }
 
     @Test

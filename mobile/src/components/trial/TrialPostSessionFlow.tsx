@@ -14,6 +14,12 @@ import { OutlinedButton, PrimaryButton, SecondaryButton } from '../common/Button
 import { GroupedInfoList } from '../common/GroupedInfoList';
 import { SubmissionBlockingOverlay } from '../common/SubmissionBlockingOverlay';
 import { useSubmissionErrorSnackbar } from '../../hooks/useSubmissionErrorSnackbar';
+import { ConfirmAlertDialog } from './trialSessionShared';
+import {
+  evaluatePostSessionCompleteness,
+  PARTIAL_UNANSWERED_DIALOG_COPY,
+  SKIP_SURVEY_DIALOG_COPY,
+} from './surveyCompleteness';
 
 export type TrialSessionPhase =
   | 'chat'
@@ -684,6 +690,8 @@ export const TrialPostSessionSurveyScreen: React.FC<TrialPostSessionSurveyScreen
   const [burden, setBurden] = useState<number | null>(null);
   const [difficulty, setDifficulty] = useState<string[]>([]);
   const [difficultyOther, setDifficultyOther] = useState('');
+  const [confirmMode, setConfirmMode] = useState<'partial' | 'skip' | null>(null);
+  const [partialUnansweredCount, setPartialUnansweredCount] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const submittedRef = useRef(false);
   const latestSubmitRef = useRef<() => Promise<void>>(async () => {});
@@ -691,7 +699,6 @@ export const TrialPostSessionSurveyScreen: React.FC<TrialPostSessionSurveyScreen
   const currentStep = SURVEY_STEPS[stepIndex];
   const isFirstStep = stepIndex === 0;
   const isLastStep = stepIndex === SURVEY_STEPS.length - 1;
-  const hasOtherSelected = difficulty.includes('其他');
 
   const handleToggleDifficulty = (option: string) => {
     setDifficulty((prev) => {
@@ -716,18 +723,13 @@ export const TrialPostSessionSurveyScreen: React.FC<TrialPostSessionSurveyScreen
 
   const handleNext = () => {
     if (isLastStep) {
-      void handleSubmit();
+      handleSubmit();
       return;
     }
     setStepIndex((prev) => Math.min(SURVEY_STEPS.length - 1, prev + 1));
   };
 
-  const handleSubmit = async () => {
-    if (submitting || submittedRef.current) return;
-    submittedRef.current = true;
-    clearSubmitError();
-    setSubmitting(true);
-
+  const buildAnswers = (): Record<string, TrialAnswerValue> => {
     const answers: Record<string, TrialAnswerValue> = {};
     if (moodNow !== null) {
       answers.mood_now = moodNow;
@@ -738,13 +740,26 @@ export const TrialPostSessionSurveyScreen: React.FC<TrialPostSessionSurveyScreen
     if (difficulty.length > 0) {
       answers.difficulty = difficulty;
     }
-    if (hasOtherSelected && difficultyOther.trim()) {
+    if (difficultyOther.trim()) {
       answers.difficulty_other = difficultyOther.trim();
     }
+    return answers;
+  };
+
+  const performSubmit = async (answers: Record<string, TrialAnswerValue>, isSkip: boolean) => {
+    if (submitting || submittedRef.current) return;
+    submittedRef.current = true;
+    setConfirmMode(null);
+    clearSubmitError();
+    setSubmitting(true);
 
     try {
       await intakeApi.submitTrialAssessment(`DAY_${trialDay}`, 'post_session', answers);
-      showSnackbar({ message: '已保存本次感受记录', icon: 'check_circle' });
+      showSnackbar(
+        isSkip
+          ? { message: '已记录为跳过', icon: 'skip_next' }
+          : { message: '已保存本次感受记录', icon: 'check_circle' }
+      );
       onComplete();
     } catch (err: unknown) {
       submittedRef.current = false;
@@ -757,7 +772,31 @@ export const TrialPostSessionSurveyScreen: React.FC<TrialPostSessionSurveyScreen
       setSubmitting(false);
     }
   };
-  latestSubmitRef.current = handleSubmit;
+
+  const handleSubmit = () => {
+    if (submitting || submittedRef.current) return;
+    const completeness = evaluatePostSessionCompleteness({
+      mood_now: moodNow,
+      burden,
+      difficulty,
+      difficulty_other: difficultyOther,
+    });
+    if (completeness.state === 'all_empty') {
+      latestSubmitRef.current = () => performSubmit({}, true);
+      setConfirmMode('skip');
+      return;
+    }
+    if (completeness.state === 'partial') {
+      const answers = buildAnswers();
+      latestSubmitRef.current = () => performSubmit(answers, false);
+      setPartialUnansweredCount(completeness.unansweredCount);
+      setConfirmMode('partial');
+      return;
+    }
+    const answers = buildAnswers();
+    latestSubmitRef.current = () => performSubmit(answers, false);
+    void performSubmit(answers, false);
+  };
 
   return (
     <motion.div {...SCREEN_ENTER_MOTION} className={SCREEN_SHELL_CLASS}>
@@ -848,19 +887,17 @@ export const TrialPostSessionSurveyScreen: React.FC<TrialPostSessionSurveyScreen
               ))}
             </md-chip-set>
 
-            {hasOtherSelected && (
-              <md-outlined-text-field
-                label="其他困难说明"
-                placeholder="可选填写"
-                value={difficultyOther}
-                disabled={submitting}
-                className="w-full"
-                onInput={(e: Event) => {
-                  const target = e.target as HTMLInputElement | null;
-                  setDifficultyOther(target?.value ?? '');
-                }}
-              />
-            )}
+            <md-outlined-text-field
+              label="其他困难说明"
+              placeholder="可选填写"
+              value={difficultyOther}
+              disabled={submitting}
+              className="w-full"
+              onInput={(e: Event) => {
+                const target = e.target as HTMLInputElement | null;
+                setDifficultyOther(target?.value ?? '');
+              }}
+            />
           </section>
         )}
       </div>
@@ -878,6 +915,33 @@ export const TrialPostSessionSurveyScreen: React.FC<TrialPostSessionSurveyScreen
           onClick={handleNext}
         />
       </div>
+
+      <ConfirmAlertDialog
+        open={confirmMode === 'partial'}
+        ariaLabel={PARTIAL_UNANSWERED_DIALOG_COPY.ariaLabel}
+        title={PARTIAL_UNANSWERED_DIALOG_COPY.title}
+        icon={PARTIAL_UNANSWERED_DIALOG_COPY.icon}
+        description={PARTIAL_UNANSWERED_DIALOG_COPY.getDescription(partialUnansweredCount)}
+        cancelLabel={PARTIAL_UNANSWERED_DIALOG_COPY.cancelLabel}
+        confirmLabel={PARTIAL_UNANSWERED_DIALOG_COPY.confirmLabel}
+        confirmVariant={PARTIAL_UNANSWERED_DIALOG_COPY.confirmVariant}
+        disabled={submitting}
+        onCancel={() => setConfirmMode(null)}
+        onConfirm={() => void performSubmit(buildAnswers(), false)}
+      />
+      <ConfirmAlertDialog
+        open={confirmMode === 'skip'}
+        ariaLabel={SKIP_SURVEY_DIALOG_COPY.ariaLabel}
+        title={SKIP_SURVEY_DIALOG_COPY.title}
+        icon={SKIP_SURVEY_DIALOG_COPY.icon}
+        description={SKIP_SURVEY_DIALOG_COPY.description}
+        cancelLabel={SKIP_SURVEY_DIALOG_COPY.cancelLabel}
+        confirmLabel={SKIP_SURVEY_DIALOG_COPY.confirmLabel}
+        confirmVariant={SKIP_SURVEY_DIALOG_COPY.confirmVariant}
+        disabled={submitting}
+        onCancel={() => setConfirmMode(null)}
+        onConfirm={() => void performSubmit({}, true)}
+      />
     </motion.div>
   );
 };

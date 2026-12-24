@@ -91,7 +91,9 @@ export const AssessmentCard: React.FC<AssessmentCardProps> = ({
 
       {/* Action Area */}
       <div className="w-full flex justify-end pt-1">
-        {isCompleted ? (
+        {scale.status === 'SKIPPED' ? (
+          <span className="text-sm text-[var(--md-sys-color-on-surface-variant)]">已跳过</span>
+        ) : isCompleted ? (
           <OutlinedButton
             label="查看已提交"
             className="h-10 px-4 text-xs font-medium"

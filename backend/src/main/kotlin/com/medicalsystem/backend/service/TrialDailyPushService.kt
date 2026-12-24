@@ -333,7 +333,12 @@ class TrialDailyPushService(
         measure.q3Avoided = null
         measure.q4TensionScore = null
         measure.measureVersion = DailyShortMeasureContent.MEASURE_VERSION
-        measure.status = DailyMeasureStatus.COMPLETED
+        val allEmpty = moodNow == null &&
+            interestLow == null &&
+            moodLow == null &&
+            participated == null &&
+            avoided == null
+        measure.status = if (allEmpty) DailyMeasureStatus.SKIPPED else DailyMeasureStatus.COMPLETED
         measure.answeredAt = LocalDateTime.now(clock.withZone(pushZoneId))
         return toDailyLogDto(dailyShortMeasureRepository.save(measure))
     }
