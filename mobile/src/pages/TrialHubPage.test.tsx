@@ -227,26 +227,13 @@ describe('TrialHubPage', () => {
     expect(writeTextMock).toHaveBeenCalledWith('STUDY-001');
     await screen.findByText('已复制到剪贴板');
 
-    // Daily short measure card remains borderless rounded-2xl with a short button and no red pending chip
     expectAssessmentCardStyle(dailySection);
-    const dailyIcon = dailySection.querySelector('.material-symbols-outlined') as HTMLElement | null;
-    expect(dailyIcon?.textContent).toBe('calendar_month');
-    expect(dailyIcon?.getAttribute('aria-hidden')).toBe('true');
-    expect(dailyIcon?.className).toContain('text-[22px]');
-    expect(dailyIcon?.className).toContain('text-[var(--md-sys-color-on-surface-variant)]');
-    expect(dailyIcon?.className).toContain('shrink-0');
-    expect(dailyIcon?.parentElement?.className).toContain('items-center');
-    expect(dailyIcon?.parentElement?.className).toContain('gap-4');
-    expect(
-      (dailyIcon as HTMLElement).compareDocumentPosition(
-        within(dailySection).getByText('今日心情与沟通记录')
-      ) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
-    expect(
-      (dailyIcon as HTMLElement).compareDocumentPosition(
-        within(dailySection).getByText('每日短测（共5道题，约1分钟）')
-      ) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
+    expect(dailySection.querySelector('md-elevation')).not.toBeNull();
+    expect(within(dailySection).queryByText('calendar_month')).toBeNull();
+    const dailyTitle = within(dailySection).getByRole('heading', { name: '今日心情与沟通记录' });
+    expect(dailyTitle.classList.contains('text-2xl')).toBe(true);
+    expect(dailyTitle.classList.contains('leading-8')).toBe(true);
+    expect(within(dailySection).getByText('每日短测（共5道题，约1分钟）')).toBeDefined();
     expect(within(dailySection).getByText('开始填写').closest('md-filled-button')).not.toBeNull();
     expect(dailySection.querySelector('md-outlined-button')).toBeNull();
     expect(within(dailySection).queryByText('今日待完成')).toBeNull();

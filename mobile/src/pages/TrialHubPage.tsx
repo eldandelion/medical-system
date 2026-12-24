@@ -576,30 +576,17 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
       {!loading && isRandomized && (
         <section
           aria-label="今日每日短测"
-          className="rounded-2xl p-4 bg-[var(--md-sys-color-secondary-container)]/50 space-y-3"
+          className="relative rounded-2xl p-4 sm:p-5 bg-[var(--md-sys-color-secondary-container)]/70 text-[var(--md-sys-color-on-secondary-container)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
         >
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-4 min-w-0">
-              <span
-                className="material-symbols-outlined text-[22px] text-[var(--md-sys-color-on-surface-variant)] shrink-0"
-                aria-hidden="true"
-              >
-                calendar_month
-              </span>
-              <div className="space-y-0.5 min-w-0">
-                <h4 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
-                  今日心情与沟通记录
-                </h4>
-                <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] flex items-center gap-1.5">
-                  <span>每日短测（共5道题，约1分钟）</span>
-                  {isTodaySkipped && (
-                    <span className="font-medium text-[var(--md-sys-color-on-surface-variant)]">
-                      已跳过
-                    </span>
-                  )}
-                </p>
-              </div>
-            </div>
+          <md-elevation style={{ '--md-elevation-level': '1' } as React.CSSProperties} />
+          <div className="min-w-0">
+            <h4 className="text-balance text-2xl leading-8 font-normal text-[var(--md-sys-color-on-surface)]">
+              今日心情与沟通记录
+            </h4>
+            <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)] mt-0.5 flex items-center gap-1.5">
+              <span>每日短测（共5道题，约1分钟）</span>
+              {isTodaySkipped && <span className="font-medium shrink-0">已跳过</span>}
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-2">
