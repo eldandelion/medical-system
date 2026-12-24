@@ -410,7 +410,9 @@ class TrialSessionService(
                         repracticeCount = 0,
                         taskCode = spec.taskCode,
                         materialVersion = readingCatalog?.materialVersion ?: "manual-7p-r1",
-                        viewedPagesJson = "[]",
+                        viewedPagesJson = spec.pageNumbers.firstOrNull()?.let {
+                            objectMapper.writeValueAsString(listOf(it))
+                        } ?: "[]",
                         currentPage = spec.pageNumbers.firstOrNull(),
                         pauseSeconds = 0,
                         readingConfirmed = false,

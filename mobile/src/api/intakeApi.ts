@@ -872,6 +872,16 @@ export const tokenStorage = {
   clear: () => localStorage.removeItem(TOKEN_KEY),
 };
 
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { timeoutMs, ...init } = options;
   const token = tokenStorage.get();
@@ -911,7 +921,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     } catch {
       errorMsg = `请求失败 (${res.status})`;
     }
-    throw new Error(errorMsg);
+    throw new ApiError(errorMsg, res.status);
   }
 
   if (res.status === 204) {

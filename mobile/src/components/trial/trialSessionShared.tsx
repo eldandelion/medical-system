@@ -955,11 +955,24 @@ export interface UseReadingSessionTimersOptions {
   serverWaitSec: number;
   initialPageNumber: number;
   initialViewedPages: number[];
+  serverViewedPages?: number[];
   deviceSessionToken?: string | null;
   onSessionSynced?: (updated: TrialPracticeSessionDto) => void;
 }
 
 type ReadingTimerMode = 'visible' | 'pause' | 'wait' | 'none';
+
+function isNonRetryableClientError(err: unknown): boolean {
+  if (!err || typeof err !== 'object' || !('status' in err)) return false;
+  const status = (err as { status?: unknown }).status;
+  return typeof status === 'number' && status >= 400 && status < 500 && status !== 408 && status !== 429;
+}
+
+function isPermanentQueueRejection(err: unknown): boolean {
+  if (!err || typeof err !== 'object' || !('status' in err)) return false;
+  const status = (err as { status?: unknown }).status;
+  return status === 400 || status === 404 || status === 409 || status === 422;
+}
 
 export function useReadingSessionTimers({
   sessionId,
@@ -969,6 +982,7 @@ export function useReadingSessionTimers({
   serverWaitSec,
   initialPageNumber,
   initialViewedPages,
+  serverViewedPages,
   deviceSessionToken,
   onSessionSynced,
 }: UseReadingSessionTimersOptions) {
@@ -1081,10 +1095,11 @@ export function useReadingSessionTimers({
     }
   }, [sessionId]);
 
-  const flushPendingEvents = useCallback(async (): Promise<void> => {
-    if (flushingRef.current) return;
-    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-    if (pendingEventsRef.current.length === 0) return;
+  const flushPendingEvents = useCallback(async (): Promise<Map<string, unknown>> => {
+    const droppedErrors = new Map<string, unknown>();
+    if (flushingRef.current) return droppedErrors;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return droppedErrors;
+    if (pendingEventsRef.current.length === 0) return droppedErrors;
 
     flushingRef.current = true;
     try {
@@ -1099,7 +1114,14 @@ export function useReadingSessionTimers({
           if (updated) {
             onSessionSyncedRef.current?.(updated);
           }
-        } catch {
+        } catch (err) {
+          if (isPermanentQueueRejection(err)) {
+            droppedErrors.set(nextEvent.eventId, err);
+            pendingEventsRef.current = pendingEventsRef.current.slice(1);
+            stalledRef.current = false;
+            persistNow();
+            continue;
+          }
           stalledRef.current = true;
           persistNow();
           break;
@@ -1108,6 +1130,7 @@ export function useReadingSessionTimers({
     } finally {
       flushingRef.current = false;
     }
+    return droppedErrors;
   }, [sessionId, persistNow]);
 
   const sendOrQueueEvent = useCallback(
@@ -1139,7 +1162,10 @@ export function useReadingSessionTimers({
       if (pendingEventsRef.current.length > 0) {
         pendingEventsRef.current = [...pendingEventsRef.current, payload];
         persistNow();
-        await flushPendingEvents();
+        const droppedErrors = await flushPendingEvents();
+        if (droppedErrors.has(payload.eventId)) {
+          throw droppedErrors.get(payload.eventId);
+        }
         return null;
       }
 
@@ -1153,6 +1179,9 @@ export function useReadingSessionTimers({
         syncDisplay();
         return updated;
       } catch (err) {
+        if (isNonRetryableClientError(err)) {
+          throw err;
+        }
         stalledRef.current = true;
         pendingEventsRef.current = [...pendingEventsRef.current, payload];
         persistNow();
@@ -1210,10 +1239,25 @@ export function useReadingSessionTimers({
     } catch (e) {
       console.warn('Failed to hydrate reading journal:', e);
     }
+    let cancelled = false;
     lastTickRef.current = monotonicNow();
     syncDisplay();
     persistNow();
-    void flushPendingEvents();
+    void flushPendingEvents().then(() => {
+      if (cancelled) return;
+      if (
+        !isTerminalState(stateRef.current) &&
+        Array.isArray(serverViewedPages) &&
+        !serverViewedPages.includes(initialPageNumber)
+      ) {
+        void sendOrQueueEvent('PAGE_VIEW', { pageNumber: initialPageNumber }).catch(() => {
+          // Handled inside sendOrQueueEvent
+        });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [sessionId]);
 
   useEffect(() => {

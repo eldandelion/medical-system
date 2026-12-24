@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { ControlTrainingWorkspace } from './ControlTrainingWorkspace';
 import { SnackbarProvider } from '../../contexts/SnackbarContext';
-import { intakeApi, TrialPracticeSessionDto } from '../../api/intakeApi';
+import { ApiError, intakeApi, TrialPracticeSessionDto } from '../../api/intakeApi';
 
 const readingSessionFixture: TrialPracticeSessionDto = {
   id: 501,
@@ -546,5 +546,121 @@ describe('ControlTrainingWorkspace (Static Reading Reader)', () => {
     expect(screen.getByLabelText('暂停').hasAttribute('disabled')).toBe(true);
     fireEvent.click(screen.getByText('返回训练中心'));
     expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('syncs PAGE_VIEW for the initial page on mount when server viewedPages is empty', async () => {
+    const emptyViewedSession: TrialPracticeSessionDto = {
+      ...readingSessionFixture,
+      readingSession: {
+        ...readingSessionFixture.readingSession!,
+        viewedPages: [],
+        currentPage: 1,
+      },
+    };
+    const readingSpy = vi.spyOn(intakeApi, 'recordReadingEvent').mockResolvedValue({
+      ...emptyViewedSession,
+      readingSession: {
+        ...emptyViewedSession.readingSession!,
+        viewedPages: [1],
+      },
+    });
+
+    renderWorkspace(emptyViewedSession);
+
+    await waitFor(() => {
+      expect(readingSpy).toHaveBeenCalledWith(
+        501,
+        expect.objectContaining({
+          eventType: 'PAGE_VIEW',
+          pageNumber: 1,
+        })
+      );
+    });
+  });
+
+  it('does not queue HTTP 409 domain rejections or falsely complete on second submit', async () => {
+    const allViewedSession: TrialPracticeSessionDto = {
+      ...readingSessionFixture,
+      readingSession: {
+        ...readingSessionFixture.readingSession!,
+        viewedPages: [1, 2],
+        currentPage: 2,
+      },
+    };
+    const conflictError = new ApiError('TRIAL_READING_PAGES_INCOMPLETE', 409);
+    const readingSpy = vi
+      .spyOn(intakeApi, 'recordReadingEvent')
+      .mockRejectedValue(conflictError);
+
+    renderWorkspace(allViewedSession);
+
+    // First submit fails with 409
+    fireEvent.click(screen.getByText('我已读完本次材料'));
+    const firstDialog = await screen.findByRole('alertdialog', { name: '确认完成阅读' });
+    fireEvent.click(within(firstDialog).getByText('确认完成'));
+
+    await waitFor(() => {
+      expect(readingSpy).toHaveBeenCalledTimes(1);
+      expect(screen.getByText('TRIAL_READING_PAGES_INCOMPLETE')).toBeDefined();
+      expect(screen.queryByText('本次阅读已完成')).toBeNull();
+    });
+
+    // Event must NOT be queued in localStorage as pending offline work
+    const journal = JSON.parse(localStorage.getItem('trial_reading_journal_501') || '{}');
+    expect(journal.pendingEvents ?? []).toHaveLength(0);
+
+    // Second submit must still call backend and NOT falsely advance to completion screen
+    fireEvent.click(screen.getByText('我已读完本次材料'));
+    const secondDialog = await screen.findByRole('alertdialog', { name: '确认完成阅读' });
+    fireEvent.click(within(secondDialog).getByText('确认完成'));
+
+    await waitFor(() => {
+      expect(readingSpy).toHaveBeenCalledTimes(2);
+      expect(screen.queryByText('本次阅读已完成')).toBeNull();
+    });
+  });
+
+  it('drops poisoned 409 events from a pre-populated queue and never falsely completes', async () => {
+    const allViewedSession: TrialPracticeSessionDto = {
+      ...readingSessionFixture,
+      readingSession: {
+        ...readingSessionFixture.readingSession!,
+        viewedPages: [1, 2],
+        currentPage: 2,
+      },
+    };
+    localStorage.setItem(
+      'trial_reading_journal_501',
+      JSON.stringify({
+        visibleSec: 0,
+        pauseSec: 0,
+        waitSec: 0,
+        currentPageNumber: 2,
+        viewedPageNumbers: [1, 2],
+        pendingEvents: [
+          {
+            eventId: 'stale-complete-1',
+            eventType: 'COMPLETE',
+            pageNumber: 2,
+            confirmed: true,
+          },
+        ],
+      })
+    );
+    const readingSpy = vi
+      .spyOn(intakeApi, 'recordReadingEvent')
+      .mockRejectedValue(new ApiError('TRIAL_READING_PAGES_INCOMPLETE', 409));
+
+    renderWorkspace(allViewedSession);
+
+    await waitFor(() => {
+      expect(readingSpy).toHaveBeenCalledWith(
+        501,
+        expect.objectContaining({ eventId: 'stale-complete-1' })
+      );
+      const journal = JSON.parse(localStorage.getItem('trial_reading_journal_501') || '{}');
+      expect(journal.pendingEvents ?? []).toHaveLength(0);
+    });
+    expect(screen.queryByText('本次阅读已完成')).toBeNull();
   });
 });

@@ -88,6 +88,7 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
     serverWaitSec: reading?.waitSeconds ?? session.technicalIssueSeconds ?? 0,
     initialPageNumber: defaultInitialPage,
     initialViewedPages: defaultInitialViewed,
+    serverViewedPages: reading?.viewedPages ?? [],
     deviceSessionToken: reading?.activeDeviceToken,
     onSessionSynced: applySessionUpdate,
   });
@@ -162,11 +163,13 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
       const updated = await sendOrQueueEvent('COMPLETE', { confirmed: true });
       if (updated) {
         applySessionUpdate(updated);
-      } else {
+      } else if (typeof navigator === 'undefined' || !navigator.onLine) {
         applySessionUpdate({
           ...session,
           state: 'COMPLETED',
         });
+      } else {
+        throw new Error('记录完成状态失败，请稍后重试');
       }
       setPhase('success');
     } catch (err: unknown) {

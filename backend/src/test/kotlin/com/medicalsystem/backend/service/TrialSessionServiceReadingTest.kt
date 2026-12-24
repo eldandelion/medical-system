@@ -698,4 +698,48 @@ class TrialSessionServiceReadingTest {
         verify(sessionRepository, never()).saveAndFlush(any())
         verify(readingEventRepository, never()).save(any())
     }
+
+    @Test
+    fun `startSession initializes viewedPages with the first assigned page for CONTROL reading arm`() {
+        whenever(studentRepository.existsById(100L)).thenReturn(true)
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrueForUpdate(100L))
+            .thenReturn(controlEnrollment(daysAgo = 2))
+        whenever(
+            sessionRepository.findByStudentIdAndTrialArmAndState(
+                100L,
+                TrialArm.CONTROL,
+                TrialSessionState.ACTIVE
+            )
+        ).thenReturn(emptyList())
+        whenever(sessionRepository.saveAndFlush(any())).thenAnswer { invocation ->
+            val entity = invocation.arguments[0] as TrialPracticeSessionEntity
+            TrialPracticeSessionEntity(
+                id = 501L,
+                studentId = entity.studentId,
+                studyCode = entity.studyCode,
+                trialArm = entity.trialArm,
+                trialDay = entity.trialDay,
+                practiceNumber = entity.practiceNumber,
+                sessionDate = entity.sessionDate,
+                scenarioTitle = entity.scenarioTitle,
+                state = entity.state,
+                rootSessionId = entity.rootSessionId,
+                attemptNumber = entity.attemptNumber,
+                taskCode = entity.taskCode,
+                materialVersion = entity.materialVersion,
+                viewedPagesJson = entity.viewedPagesJson,
+                currentPage = entity.currentPage,
+                pauseSeconds = entity.pauseSeconds,
+                readingConfirmed = entity.readingConfirmed,
+                activeDeviceToken = entity.activeDeviceToken
+            )
+        }
+        whenever(reportRepository.findByRootSessionIdOrderByAttemptNumberAscCreatedAtAscIdAsc(501L))
+            .thenReturn(emptyList())
+
+        val started = service.startSession(100L, TrialSessionStartRequestDto(practiceNumber = 1))
+
+        assertEquals(1, started.readingSession?.currentPage)
+        assertEquals(listOf(1), started.readingSession?.viewedPages)
+    }
 }
