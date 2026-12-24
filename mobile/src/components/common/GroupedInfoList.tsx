@@ -196,10 +196,12 @@ export function GroupedInfoList({
               role={isOption ? 'radio' : undefined}
               aria-checked={item.selected}
               onClick={item.onClick}
+              style={isOption ? { position: 'relative' } : undefined}
               className={`grouped-info-row px-4 py-3.5 ${item.selected ? 'bg-[var(--md-sys-color-secondary-container)]' : rowBgClass} flex items-center gap-4 min-h-[56px] ${cornerRadius} ${
                 item.onClick ? 'cursor-pointer' : ''
               } ${item.className || ''}`}
             >
+              {isOption && <md-ripple />}
               {/* Leading Icon */}
               {item.icon && (
                 <span

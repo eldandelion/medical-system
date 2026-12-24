@@ -122,6 +122,7 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
   const clickOption = async (label: string) => {
     const row = await screen.findByRole('radio', { name: label });
     expect(row.classList.contains('grouped-info-row')).toBe(true);
+    expect(row.querySelector('md-ripple')).not.toBeNull();
     expect(screen.getAllByRole('radio')).toHaveLength(5);
     expect(document.querySelector('md-filter-chip')).toBeNull();
     expect(screen.queryByText(/当前选择/)).toBeNull();

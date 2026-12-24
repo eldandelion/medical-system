@@ -1013,6 +1013,7 @@ describe('QuestionnairePlayerPage', () => {
     expect(screen.getByText('第 1 / 4 题')).toBeDefined();
     expect(screen.getAllByRole('radio')).toHaveLength(5);
     const stop = screen.getByRole('radio', { name: '停止' });
+    expect(stop.querySelector('md-ripple')).not.toBeNull();
     fireEvent.click(stop);
     fireEvent.keyDown(stop, { key: 'ArrowDown' });
     expect(screen.getByRole('radio', { name: '不愿回答' }).getAttribute('aria-checked')).toBe('true');
