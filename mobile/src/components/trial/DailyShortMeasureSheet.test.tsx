@@ -115,13 +115,30 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
     fireEvent.click(btn);
   };
 
-  const setTextFieldValue = (selector: string, value: string) => {
-    const field = document.querySelector(selector) as (HTMLElement & { value: string }) | null;
-    expect(field).not.toBeNull();
-    field!.value = value;
-    fireEvent(field!, new Event('input', { bubbles: true, composed: true }));
-    fireEvent(field!, new Event('change', { bubbles: true, composed: true }));
-    return field!;
+  const waitForStep = async (stepNumber: number, heading: string) => {
+    await screen.findByText(`步骤 ${stepNumber} / 5`);
+    await screen.findByRole('heading', { name: heading });
+  };
+
+  const clickChip = async (label: string) => {
+    const chip = await waitFor(() => {
+      const el = document.querySelector(`md-filter-chip[label="${label}"]`) as HTMLElement | null;
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    fireEvent.click(chip);
+  };
+
+  const setTextFieldValue = async (selector: string, value: string) => {
+    const field = await waitFor(() => {
+      const el = document.querySelector(selector) as (HTMLElement & { value: string }) | null;
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    field.value = value;
+    fireEvent(field, new Event('input', { bubbles: true, composed: true }));
+    fireEvent(field, new Event('change', { bubbles: true, composed: true }));
+    return field;
   };
 
   it('renders fixed 5-step fullscreen MD3 flow with zero native form controls and copy 共5道题，约1分钟', async () => {
@@ -174,30 +191,31 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
     });
 
     // Step 1: mood_now untouched -> displays 未选择
+    await waitForStep(1, '此时此刻的心情');
     expect(screen.getByText('未选择')).toBeDefined();
     clickPrimary('下一步');
 
     // Step 2: interest_low = 0 (从不)
-    await waitFor(() => expect(screen.getByText('步骤 2 / 5')).toBeDefined());
-    fireEvent.click(document.querySelector('md-filter-chip[label="从不"]') as HTMLElement);
+    await waitForStep(2, '提不起劲或没兴趣');
+    await clickChip('从不');
     clickPrimary('下一步');
 
     // Step 3: mood_low = 2 (有时)
-    await waitFor(() => expect(screen.getByText('步骤 3 / 5')).toBeDefined());
-    fireEvent.click(document.querySelector('md-filter-chip[label="有时"]') as HTMLElement);
+    await waitForStep(3, '低落、沮丧或绝望');
+    await clickChip('有时');
     clickPrimary('下一步');
 
     // Step 4: participated = 2, shows verbatim instruction
-    await waitFor(() => expect(screen.getByText('步骤 4 / 5')).toBeDefined());
+    await waitForStep(4, '实际参与交流次数');
     expect(screen.getByText(DAILY5_INSTRUCTIONS)).toBeDefined();
     expect(document.querySelector('input, textarea, select')).toBeNull();
-    setTextFieldValue('md-outlined-text-field[data-field="participated"]', '2');
+    await setTextFieldValue('md-outlined-text-field[data-field="participated"]', '2');
     clickPrimary('下一步');
 
     // Step 5: avoided = 1, derived preview shows 2 and 33.33%
-    await waitFor(() => expect(screen.getByText('步骤 5 / 5')).toBeDefined());
+    await waitForStep(5, '因焦虑放弃交流次数');
     expect(screen.getByText(DAILY5_INSTRUCTIONS)).toBeDefined();
-    setTextFieldValue('md-outlined-text-field[data-field="avoided"]', '1');
+    await setTextFieldValue('md-outlined-text-field[data-field="avoided"]', '1');
 
     await waitFor(() => {
       expect(screen.getByTestId('daily-preview-symptom').textContent).toContain('2');
@@ -238,26 +256,26 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
       );
 
     renderSheet();
-    await waitFor(() => expect(screen.getByText('步骤 1 / 5')).toBeDefined());
+    await waitForStep(1, '此时此刻的心情');
     clickPrimary('下一步');
 
     // Step 2: leave interest_low blank (null)
-    await waitFor(() => expect(screen.getByText('步骤 2 / 5')).toBeDefined());
+    await waitForStep(2, '提不起劲或没兴趣');
     clickPrimary('下一步');
 
     // Step 3: mood_low = 0 (从不)
-    await waitFor(() => expect(screen.getByText('步骤 3 / 5')).toBeDefined());
-    fireEvent.click(document.querySelector('md-filter-chip[label="从不"]') as HTMLElement);
+    await waitForStep(3, '低落、沮丧或绝望');
+    await clickChip('从不');
     clickPrimary('下一步');
 
     // Step 4: participated = 0
-    await waitFor(() => expect(screen.getByText('步骤 4 / 5')).toBeDefined());
-    setTextFieldValue('md-outlined-text-field[data-field="participated"]', '0');
+    await waitForStep(4, '实际参与交流次数');
+    await setTextFieldValue('md-outlined-text-field[data-field="participated"]', '0');
     clickPrimary('下一步');
 
     // Step 5: avoided = 0
-    await waitFor(() => expect(screen.getByText('步骤 5 / 5')).toBeDefined());
-    setTextFieldValue('md-outlined-text-field[data-field="avoided"]', '0');
+    await waitForStep(5, '因焦虑放弃交流次数');
+    await setTextFieldValue('md-outlined-text-field[data-field="avoided"]', '0');
 
     await waitFor(() => {
       expect(screen.getByTestId('daily-preview-symptom').textContent).toContain('缺失');
@@ -293,26 +311,26 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
       );
 
     renderSheet();
-    await waitFor(() => expect(screen.getByText('步骤 1 / 5')).toBeDefined());
+    await waitForStep(1, '此时此刻的心情');
     clickPrimary('下一步');
 
     // Step 2: interest_low = 4 (总是)
-    await waitFor(() => expect(screen.getByText('步骤 2 / 5')).toBeDefined());
-    fireEvent.click(document.querySelector('md-filter-chip[label="总是"]') as HTMLElement);
+    await waitForStep(2, '提不起劲或没兴趣');
+    await clickChip('总是');
     clickPrimary('下一步');
 
     // Step 3: mood_low = 4 (总是)
-    await waitFor(() => expect(screen.getByText('步骤 3 / 5')).toBeDefined());
-    fireEvent.click(document.querySelector('md-filter-chip[label="总是"]') as HTMLElement);
+    await waitForStep(3, '低落、沮丧或绝望');
+    await clickChip('总是');
     clickPrimary('下一步');
 
     // Step 4: participated blank (null)
-    await waitFor(() => expect(screen.getByText('步骤 4 / 5')).toBeDefined());
+    await waitForStep(4, '实际参与交流次数');
     clickPrimary('下一步');
 
     // Step 5: avoided = 1
-    await waitFor(() => expect(screen.getByText('步骤 5 / 5')).toBeDefined());
-    setTextFieldValue('md-outlined-text-field[data-field="avoided"]', '1');
+    await waitForStep(5, '因焦虑放弃交流次数');
+    await setTextFieldValue('md-outlined-text-field[data-field="avoided"]', '1');
 
     await waitFor(() => {
       expect(screen.getByTestId('daily-preview-symptom').textContent).toContain('8');
@@ -334,29 +352,29 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
 
   it('rejects negative (-1) and decimal (1.5) counts client-side with inline error', async () => {
     renderSheet();
-    await waitFor(() => expect(screen.getByText('步骤 1 / 5')).toBeDefined());
+    await waitForStep(1, '此时此刻的心情');
     clickPrimary('下一步');
-    await waitFor(() => expect(screen.getByText('步骤 2 / 5')).toBeDefined());
+    await waitForStep(2, '提不起劲或没兴趣');
     clickPrimary('下一步');
-    await waitFor(() => expect(screen.getByText('步骤 3 / 5')).toBeDefined());
+    await waitForStep(3, '低落、沮丧或绝望');
     clickPrimary('下一步');
 
     // Step 4: participated validation
-    await waitFor(() => expect(screen.getByText('步骤 4 / 5')).toBeDefined());
-    setTextFieldValue('md-outlined-text-field[data-field="participated"]', '-1');
+    await waitForStep(4, '实际参与交流次数');
+    await setTextFieldValue('md-outlined-text-field[data-field="participated"]', '-1');
     await waitFor(() => {
       expect(screen.getByText(/请输入非负整数/)).toBeDefined();
     });
     expect(screen.getByText('下一步').closest('md-filled-button')?.hasAttribute('disabled')).toBe(true);
 
-    setTextFieldValue('md-outlined-text-field[data-field="participated"]', '1.5');
+    await setTextFieldValue('md-outlined-text-field[data-field="participated"]', '1.5');
     await waitFor(() => {
       expect(screen.getByText(/请输入非负整数/)).toBeDefined();
     });
     expect(screen.getByText('下一步').closest('md-filled-button')?.hasAttribute('disabled')).toBe(true);
 
     // Clearing to blank makes it valid again
-    setTextFieldValue('md-outlined-text-field[data-field="participated"]', '');
+    await setTextFieldValue('md-outlined-text-field[data-field="participated"]', '');
     await waitFor(() => {
       expect(screen.queryByText(/请输入非负整数/)).toBeNull();
     });
@@ -364,14 +382,14 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
     clickPrimary('下一步');
 
     // Step 5: avoided validation
-    await waitFor(() => expect(screen.getByText('步骤 5 / 5')).toBeDefined());
-    setTextFieldValue('md-outlined-text-field[data-field="avoided"]', '-1');
+    await waitForStep(5, '因焦虑放弃交流次数');
+    await setTextFieldValue('md-outlined-text-field[data-field="avoided"]', '-1');
     await waitFor(() => {
       expect(screen.getByText(/请输入非负整数/)).toBeDefined();
     });
     expect(screen.getByText('提交记录').closest('md-filled-button')?.hasAttribute('disabled')).toBe(true);
 
-    setTextFieldValue('md-outlined-text-field[data-field="avoided"]', '1.5');
+    await setTextFieldValue('md-outlined-text-field[data-field="avoided"]', '1.5');
     await waitFor(() => {
       expect(screen.getByText(/请输入非负整数/)).toBeDefined();
     });
@@ -404,7 +422,7 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
       );
 
     renderSheet({ measure: saved });
-    await waitFor(() => expect(screen.getByText('步骤 1 / 5')).toBeDefined());
+    await waitForStep(1, '此时此刻的心情');
     expect(screen.getByText('7')).toBeDefined();
 
     // Clear mood slider via 清除 button
@@ -413,23 +431,23 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
     clickPrimary('下一步');
 
     // Step 2: deselect previously selected chip (经常 = 3)
-    await waitFor(() => expect(screen.getByText('步骤 2 / 5')).toBeDefined());
-    fireEvent.click(document.querySelector('md-filter-chip[label="经常"]') as HTMLElement);
+    await waitForStep(2, '提不起劲或没兴趣');
+    await clickChip('经常');
     clickPrimary('下一步');
 
     // Step 3: deselect previously selected chip (有时 = 2)
-    await waitFor(() => expect(screen.getByText('步骤 3 / 5')).toBeDefined());
-    fireEvent.click(document.querySelector('md-filter-chip[label="有时"]') as HTMLElement);
+    await waitForStep(3, '低落、沮丧或绝望');
+    await clickChip('有时');
     clickPrimary('下一步');
 
     // Step 4: clear participated
-    await waitFor(() => expect(screen.getByText('步骤 4 / 5')).toBeDefined());
-    setTextFieldValue('md-outlined-text-field[data-field="participated"]', '');
+    await waitForStep(4, '实际参与交流次数');
+    await setTextFieldValue('md-outlined-text-field[data-field="participated"]', '');
     clickPrimary('下一步');
 
     // Step 5: clear avoided
-    await waitFor(() => expect(screen.getByText('步骤 5 / 5')).toBeDefined());
-    setTextFieldValue('md-outlined-text-field[data-field="avoided"]', '');
+    await waitForStep(5, '因焦虑放弃交流次数');
+    await setTextFieldValue('md-outlined-text-field[data-field="avoided"]', '');
     clickPrimary('提交记录');
 
     await waitFor(() => {
@@ -451,15 +469,15 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
     vi.spyOn(intakeApi, 'submitDailyMeasureLog').mockRejectedValue(new Error('保存失败'));
 
     renderSheet();
-    await waitFor(() => expect(screen.getByText('步骤 1 / 5')).toBeDefined());
+    await waitForStep(1, '此时此刻的心情');
     clickPrimary('下一步');
-    await waitFor(() => expect(screen.getByText('步骤 2 / 5')).toBeDefined());
+    await waitForStep(2, '提不起劲或没兴趣');
     clickPrimary('下一步');
-    await waitFor(() => expect(screen.getByText('步骤 3 / 5')).toBeDefined());
+    await waitForStep(3, '低落、沮丧或绝望');
     clickPrimary('下一步');
-    await waitFor(() => expect(screen.getByText('步骤 4 / 5')).toBeDefined());
+    await waitForStep(4, '实际参与交流次数');
     clickPrimary('下一步');
-    await waitFor(() => expect(screen.getByText('步骤 5 / 5')).toBeDefined());
+    await waitForStep(5, '因焦虑放弃交流次数');
     clickPrimary('提交记录');
 
     await waitFor(() => {
