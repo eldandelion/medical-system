@@ -334,11 +334,11 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
   }, [refreshData, student?.studentNumber, token]);
 
   useEffect(() => {
-    if (openDailyMeasureOnMount) {
+    if (openDailyMeasureOnMount && !loading) {
       setDailyMeasureOpen(true);
       onDailyMeasureHandled?.();
     }
-  }, [openDailyMeasureOnMount, onDailyMeasureHandled]);
+  }, [openDailyMeasureOnMount, loading, onDailyMeasureHandled]);
 
   const handleLaunchSlot = (slot: TrialTimelinePracticeSlotDto) => {
     if (!slot.unlocked || startingSlotDay !== null) return;

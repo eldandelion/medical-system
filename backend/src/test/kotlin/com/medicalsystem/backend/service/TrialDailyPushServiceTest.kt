@@ -1012,4 +1012,43 @@ class TrialDailyPushServiceTest {
         assertEquals(1L, result.completedCount)
         assertEquals(1L, result.missedDays)
     }
+
+    @Test
+    fun `submitDailyLog invalidates OPEN_DAILY_MEASURE notification actions on COMPLETED submission`() {
+        val measure = stubAssignedMeasure()
+
+        service.submitDailyLog(
+            100L,
+            pushDate,
+            TrialDailyLogSubmitDto(moodNow = intNode(7))
+        )
+
+        verify(notificationService).invalidateActions(
+            NotificationActionType.OPEN_DAILY_MEASURE,
+            measure.id!!
+        )
+    }
+
+    @Test
+    fun `submitDailyLog invalidates OPEN_DAILY_MEASURE notification actions on explicit SKIPPED submission`() {
+        val measure = stubAssignedMeasure()
+
+        val result = service.submitDailyLog(
+            100L,
+            pushDate,
+            TrialDailyLogSubmitDto(
+                moodNow = null,
+                interestLow = null,
+                moodLow = null,
+                participated = null,
+                avoided = null
+            )
+        )
+
+        assertEquals(DailyMeasureStatus.SKIPPED, result.status)
+        verify(notificationService).invalidateActions(
+            NotificationActionType.OPEN_DAILY_MEASURE,
+            measure.id!!
+        )
+    }
 }

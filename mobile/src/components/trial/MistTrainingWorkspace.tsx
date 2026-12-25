@@ -387,7 +387,15 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
       reportIdempotencyKeyRef.current = null;
       applySessionUpdate(updated);
       setPhase('success');
-      showSnackbar({ message: '已生成复盘报告', icon: 'task_alt' });
+      const hasParsedReport = Boolean(parseMistReport(updated.report));
+      if (hasParsedReport) {
+        showSnackbar({ message: '已生成复盘报告', icon: 'task_alt' });
+      } else {
+        showSnackbar({
+          message: '本次对话暂未生成可展示的复盘报告，你可以稍后重试或继续。',
+          icon: 'info',
+        });
+      }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : '生成复盘报告失败，请重试';
       showSubmitError(message, () => {

@@ -340,7 +340,14 @@ class TrialDailyPushService(
             avoided == null
         measure.status = if (allEmpty) DailyMeasureStatus.SKIPPED else DailyMeasureStatus.COMPLETED
         measure.answeredAt = LocalDateTime.now(clock.withZone(pushZoneId))
-        return toDailyLogDto(dailyShortMeasureRepository.save(measure))
+        val saved = dailyShortMeasureRepository.save(measure)
+        saved.id?.let { measureId ->
+            notificationService.invalidateActions(
+                NotificationActionType.OPEN_DAILY_MEASURE,
+                measureId
+            )
+        }
+        return toDailyLogDto(saved)
     }
 
     private fun createMeasureForActiveEnrollment(studentId: Long, logDate: LocalDate): DailyShortMeasureEntity? {

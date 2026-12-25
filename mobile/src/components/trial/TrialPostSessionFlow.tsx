@@ -141,11 +141,23 @@ export function parseMistReport(rawReport: unknown): ParsedMistReport | null {
       }
     }
 
+    const summary = typeof obj.summary === 'string' && obj.summary.trim() ? obj.summary.trim() : undefined;
+    const overallScore = typeof obj.overall_score === 'number' ? obj.overall_score : undefined;
+
+    if (
+      strengths.length === 0 &&
+      dimensions.length === 0 &&
+      summary === undefined &&
+      overallScore === undefined
+    ) {
+      return null;
+    }
+
     return {
       strengths,
       dimensions,
-      summary: typeof obj.summary === 'string' ? obj.summary : undefined,
-      overallScore: typeof obj.overall_score === 'number' ? obj.overall_score : undefined,
+      summary,
+      overallScore,
     };
   }
 

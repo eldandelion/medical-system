@@ -80,6 +80,38 @@ describe('parseMistReport', () => {
     });
   });
 
+  it('parses { items: [...] } report shape with separate strengths and dimension objects', () => {
+    const parsed = parseMistReport({
+      items: [
+        { strengths_01: '主动确认时间', strengths_02: '语气友好' },
+        {
+          dimension: '清晰表达',
+          justification: '目标说明清楚',
+          suggestion: '可补充下一步约定',
+          score: 9,
+        },
+      ],
+    });
+
+    expect(parsed).toEqual({
+      strengths: ['主动确认时间', '语气友好'],
+      dimensions: [
+        {
+          dimension: '清晰表达',
+          score: 9,
+          justification: '目标说明清楚',
+          suggestion: '可补充下一步约定',
+        },
+      ],
+    });
+  });
+
+  it('returns null for empty wrapped items array, empty object, or whitespace-only summary', () => {
+    expect(parseMistReport({ items: [] })).toBeNull();
+    expect(parseMistReport({})).toBeNull();
+    expect(parseMistReport({ summary: '   ' })).toBeNull();
+  });
+
   it('parses { items: [...] } report shape', () => {
     const parsed = parseMistReport({
       items: [

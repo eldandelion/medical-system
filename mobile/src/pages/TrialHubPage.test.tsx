@@ -2140,4 +2140,50 @@ describe('TrialHubPage', () => {
     expect(exitRow?.textContent).toContain('已跳过');
     expectRowButtonDisabled(exitRow, '开始填写', 'md-outlined-button', true);
   });
+
+  it('waits until loading finishes before opening DailyShortMeasureSheet on mount and hydrates saved answers', async () => {
+    let resolveTodayMeasure!: (val: unknown) => void;
+    const todayMeasurePromise = new Promise((resolve) => {
+      resolveTodayMeasure = resolve;
+    });
+    const onDailyMeasureHandled = vi.fn();
+
+    (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue(randomizedTimeline);
+    (intakeApi.getTodayDailyMeasure as ReturnType<typeof vi.fn>).mockReturnValue(todayMeasurePromise);
+    (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
+
+    render(
+      <SnackbarProvider>
+        <TrialHubPage
+          openDailyMeasureOnMount
+          onDailyMeasureHandled={onDailyMeasureHandled}
+        />
+      </SnackbarProvider>
+    );
+
+    // Sheet must NOT open while getTodayDailyMeasure() is still pending
+    expect(screen.queryByRole('dialog', { name: '每日短测记录' })).toBeNull();
+    expect(onDailyMeasureHandled).not.toHaveBeenCalled();
+
+    // Resolve saved daily measure
+    resolveTodayMeasure({
+      id: 99,
+      studentId: 1,
+      trialDay: 2,
+      logDate: '2026-12-16',
+      trialArm: 'MIST',
+      status: 'COMPLETED',
+      measureVersion: 'v1',
+      moodNow: 7,
+      interestLow: 1,
+      moodLow: 2,
+      participated: 3,
+      avoided: 1,
+    });
+
+    const dialog = await screen.findByRole('dialog', { name: '每日短测记录' });
+    expect(onDailyMeasureHandled).toHaveBeenCalledTimes(1);
+    expect(within(dialog).getByText('7')).toBeDefined();
+    expect(within(dialog).queryByText('未选择')).toBeNull();
+  });
 });

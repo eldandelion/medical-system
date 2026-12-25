@@ -1777,4 +1777,205 @@ class TrialSessionServiceTest {
         val props = MistClientProperties()
         assertEquals(180_000L, props.requestTimeoutMs)
     }
+
+    @Test
+    fun `requestReport preserves array report_json as items map on both session and report DTOs`() {
+        val studentId = 1801L
+        val sessionId = 8801L
+        val existingTranscript = jacksonObjectMapper().writeValueAsString(
+            listOf(
+                mapOf(
+                    "turnNumber" to 1,
+                    "userText" to "我今晚要赶实验报告",
+                    "npcText" to "好的我理解",
+                    "timestamp" to "2026-06-10T12:00:00"
+                )
+            )
+        )
+        val arrayJson = """[{"strengths_01":"表达了合作意愿"},{"dimension":"boundary","score":4}]"""
+        val arrayNode = jacksonObjectMapper().readTree(arrayJson)
+        val session = TrialPracticeSessionEntity(
+            id = sessionId,
+            studentId = studentId,
+            studyCode = "MIST-1801",
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            state = TrialSessionState.ACTIVE,
+            mistConversationId = "conv-1801",
+            transcriptJson = existingTranscript
+        )
+        val savedReports = mutableListOf<TrialSessionReportEntity>()
+
+        whenever(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session))
+        whenever(sessionRepository.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session))
+        whenever(reportRepository.findBySessionIdOrderByCreatedAtAscIdAsc(sessionId)).thenAnswer { savedReports.toList() }
+        whenever(reportRepository.saveAndFlush(any())).thenAnswer { invocation ->
+            val entity = invocation.arguments[0] as TrialSessionReportEntity
+            val persisted = TrialSessionReportEntity(
+                id = 9801L,
+                sessionId = entity.sessionId,
+                rootSessionId = entity.rootSessionId,
+                studentId = entity.studentId,
+                studyCode = entity.studyCode,
+                trialArm = entity.trialArm,
+                trialDay = entity.trialDay,
+                practiceNumber = entity.practiceNumber,
+                attemptNumber = entity.attemptNumber,
+                mistConversationId = entity.mistConversationId,
+                reportJson = entity.reportJson,
+                createdAt = entity.createdAt
+            )
+            savedReports.add(persisted)
+            persisted
+        }
+        whenever(reportRepository.findByRootSessionIdOrderByAttemptNumberAscCreatedAtAscIdAsc(sessionId))
+            .thenAnswer { savedReports.toList() }
+        whenever(sessionRepository.saveAndFlush(any())).thenAnswer { it.arguments[0] }
+        whenever(practiceLogRepository.findByStudyCodeAndSessionDateAndPracticeNumber(any(), any(), any()))
+            .thenReturn(null)
+        whenever(
+            sessionRepository.findByStudentIdAndSessionDateAndPracticeNumberAndStateNotOrderByCreatedAtAscIdAsc(
+                any(), any(), any(), any()
+            )
+        ).thenReturn(emptyList())
+        whenever(
+            mistClient.sendChatMessage(
+                custom = eq(3),
+                title = isNull(),
+                query = isNull(),
+                conversationId = eq("conv-1801"),
+                userAlias = eq("MIST-1801"),
+                idempotencyKey = any()
+            )
+        ).thenReturn(
+            MistChatResult(
+                conversationId = "conv-1801",
+                messageId = "msg-report-1",
+                data = arrayNode,
+                metadata = MistChatMetadata()
+            )
+        )
+
+        val result = service.requestReport(studentId, sessionId, TrialSessionReportRequestDto())
+
+        val expectedMap = mapOf(
+            "items" to listOf(
+                mapOf("strengths_01" to "表达了合作意愿"),
+                mapOf("dimension" to "boundary", "score" to 4)
+            )
+        )
+        assertEquals(expectedMap, result.report)
+        assertEquals(1, result.reports.size)
+        assertEquals(expectedMap, result.reports[0].report)
+    }
+
+    @Test
+    fun `requestReport parses object report_json as flat map`() {
+        val studentId = 1802L
+        val sessionId = 8802L
+        val objectJson = """{"mode":"CONTROL_SCRIPT_SUMMARY","completedTurns":2}"""
+        val session = TrialPracticeSessionEntity(
+            id = sessionId,
+            studentId = studentId,
+            studyCode = "MIST-1802",
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            state = TrialSessionState.COMPLETED,
+            mistConversationId = "conv-1802",
+            transcriptJson = "[]",
+            reportJson = objectJson
+        )
+        val reportEntity = TrialSessionReportEntity(
+            id = 9802L,
+            sessionId = sessionId,
+            rootSessionId = sessionId,
+            studentId = studentId,
+            studyCode = "MIST-1802",
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            attemptNumber = 1,
+            mistConversationId = "conv-1802",
+            reportJson = objectJson
+        )
+
+        whenever(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session))
+        whenever(sessionRepository.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session))
+        whenever(reportRepository.findBySessionIdOrderByCreatedAtAscIdAsc(sessionId)).thenReturn(listOf(reportEntity))
+        whenever(reportRepository.findByRootSessionIdOrderByAttemptNumberAscCreatedAtAscIdAsc(sessionId))
+            .thenReturn(listOf(reportEntity))
+        whenever(sessionRepository.saveAndFlush(any())).thenAnswer { it.arguments[0] }
+        whenever(practiceLogRepository.findByStudyCodeAndSessionDateAndPracticeNumber(any(), any(), any()))
+            .thenReturn(null)
+        whenever(
+            sessionRepository.findByStudentIdAndSessionDateAndPracticeNumberAndStateNotOrderByCreatedAtAscIdAsc(
+                any(), any(), any(), any()
+            )
+        ).thenReturn(emptyList())
+
+        val result = service.requestReport(studentId, sessionId, TrialSessionReportRequestDto())
+
+        val expected = mapOf("mode" to "CONTROL_SCRIPT_SUMMARY", "completedTurns" to 2)
+        assertEquals(expected, result.report)
+        assertEquals(expected, result.reports[0].report)
+    }
+
+    @Test
+    fun `requestReport returns null report without throwing when report_json is malformed`() {
+        val studentId = 1803L
+        val sessionId = 8803L
+        val malformedJson = "{not valid json"
+        val session = TrialPracticeSessionEntity(
+            id = sessionId,
+            studentId = studentId,
+            studyCode = "MIST-1803",
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            state = TrialSessionState.COMPLETED,
+            mistConversationId = "conv-1803",
+            transcriptJson = "[]",
+            reportJson = malformedJson
+        )
+        val reportEntity = TrialSessionReportEntity(
+            id = 9803L,
+            sessionId = sessionId,
+            rootSessionId = sessionId,
+            studentId = studentId,
+            studyCode = "MIST-1803",
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            attemptNumber = 1,
+            mistConversationId = "conv-1803",
+            reportJson = malformedJson
+        )
+
+        whenever(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session))
+        whenever(sessionRepository.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session))
+        whenever(reportRepository.findBySessionIdOrderByCreatedAtAscIdAsc(sessionId)).thenReturn(listOf(reportEntity))
+        whenever(reportRepository.findByRootSessionIdOrderByAttemptNumberAscCreatedAtAscIdAsc(sessionId))
+            .thenReturn(listOf(reportEntity))
+        whenever(sessionRepository.saveAndFlush(any())).thenAnswer { it.arguments[0] }
+        whenever(practiceLogRepository.findByStudyCodeAndSessionDateAndPracticeNumber(any(), any(), any()))
+            .thenReturn(null)
+        whenever(
+            sessionRepository.findByStudentIdAndSessionDateAndPracticeNumberAndStateNotOrderByCreatedAtAscIdAsc(
+                any(), any(), any(), any()
+            )
+        ).thenReturn(emptyList())
+
+        val result = service.requestReport(studentId, sessionId, TrialSessionReportRequestDto())
+
+        assertNull(result.report)
+        assertEquals(emptyMap<String, Any?>(), result.reports[0].report)
+    }
 }

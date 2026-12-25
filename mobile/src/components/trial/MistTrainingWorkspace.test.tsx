@@ -2002,4 +2002,81 @@ describe('MistTrainingWorkspace', () => {
     const serialized = JSON.stringify(allCalls);
     expect(serialized).not.toContain(secretStudentText);
   });
+
+  it('shows success snackbar and renders report card when requestTrialReport returns wrapped { items: [...] } report', async () => {
+    const reportedSession: TrialPracticeSessionDto = {
+      ...baseSession,
+      state: 'COMPLETED',
+      report: {
+        items: [
+          { strengths_01: '表达清晰自然' },
+          {
+            dimension: '事实引用与逻辑说服',
+            justification: '能够围绕共同目标沟通',
+            suggestion: '可补充具体时间节点',
+            score: 8,
+          },
+        ],
+      },
+    };
+    vi.spyOn(intakeApi, 'requestTrialReport').mockResolvedValueOnce(reportedSession);
+
+    renderWorkspace();
+
+    fireEvent.click(screen.getByLabelText('结束'));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog', { name: '结束本次练习' })).getByText('确认结束')
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('已生成复盘报告')).toBeDefined();
+    });
+    expect(screen.getByText('表达清晰自然')).toBeDefined();
+    expect(screen.getByText('事实引用与逻辑说服')).toBeDefined();
+  });
+
+  it('shows warning snackbar instead of success message when requestTrialReport returns null or empty report', async () => {
+    const nullReportSession: TrialPracticeSessionDto = {
+      ...baseSession,
+      state: 'COMPLETED',
+      report: null,
+    };
+    vi.spyOn(intakeApi, 'requestTrialReport').mockResolvedValueOnce(nullReportSession);
+
+    const { unmount } = renderWorkspace();
+
+    fireEvent.click(screen.getByLabelText('结束'));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog', { name: '结束本次练习' })).getByText('确认结束')
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('本次对话暂未生成可展示的复盘报告，你可以稍后重试或继续。')
+      ).toBeDefined();
+    });
+    expect(screen.queryByText('已生成复盘报告')).toBeNull();
+    unmount();
+
+    const emptyWrappedReportSession: TrialPracticeSessionDto = {
+      ...baseSession,
+      state: 'COMPLETED',
+      report: { items: [] },
+    };
+    vi.spyOn(intakeApi, 'requestTrialReport').mockResolvedValueOnce(emptyWrappedReportSession);
+
+    renderWorkspace();
+
+    fireEvent.click(screen.getByLabelText('结束'));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog', { name: '结束本次练习' })).getByText('确认结束')
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('本次对话暂未生成可展示的复盘报告，你可以稍后重试或继续。')
+      ).toBeDefined();
+    });
+    expect(screen.queryByText('已生成复盘报告')).toBeNull();
+  });
 });

@@ -110,6 +110,7 @@ class TrialSessionService(
     private val transcriptListType = object : TypeReference<List<TrialSessionTranscriptTurnDto>>() {}
     private val coachingListType = object : TypeReference<List<TrialSessionCoachingEntryDto>>() {}
     private val reportMapType = object : TypeReference<Map<String, Any?>>() {}
+    private val anyListType = object : TypeReference<List<Any?>>() {}
     private val intListType = object : TypeReference<List<Int>>() {}
     private val pushZoneId: ZoneId = ZoneId.of(pushZone)
 
@@ -1655,7 +1656,24 @@ class TrialSessionService(
 
     private fun parseReportNode(json: String?): Map<String, Any?>? {
         if (json.isNullOrBlank()) return null
-        return runCatching { objectMapper.readValue(json, reportMapType) }.getOrNull()
+        return try {
+            val node = objectMapper.readTree(json)
+            when {
+                node == null || node.isNull -> {
+                    logger.warn("Failed to parse report_json (type={})", node?.nodeType ?: "null")
+                    null
+                }
+                node.isObject -> objectMapper.convertValue(node, reportMapType)
+                node.isArray -> mapOf("items" to objectMapper.convertValue(node, anyListType))
+                else -> {
+                    logger.warn("Failed to parse report_json (type={})", node.nodeType)
+                    null
+                }
+            }
+        } catch (ex: Exception) {
+            logger.warn("Failed to parse report_json (type={})", ex::class.simpleName)
+            null
+        }
     }
 
     private fun TrialSessionReportEntity.toDto(): TrialSessionReportDto {
