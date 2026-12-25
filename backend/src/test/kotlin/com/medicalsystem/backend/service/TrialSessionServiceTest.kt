@@ -2112,4 +2112,259 @@ class TrialSessionServiceTest {
         assertNotNull(timeline.todayDailyMeasure)
         assertTrue(timeline.dailyMeasureAvailable)
     }
+
+    @Test
+    fun `getTimeline returns summed repracticeCount across root and repractice sessions`() {
+        val studentId = 2001L
+        val studyCode = "MIST-2001"
+        val enrollment = TrialEnrollmentEntity(
+            id = 2001L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            startDate = today.minusDays(2),
+            active = true
+        )
+        val rootSession = TrialPracticeSessionEntity(
+            id = 10L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            rootSessionId = null,
+            attemptNumber = 1,
+            state = TrialSessionState.COMPLETED,
+            repracticeCount = 1,
+            createdAt = today.atTime(2, 0),
+            updatedAt = today.atTime(2, 10)
+        )
+        val repracticeSession = TrialPracticeSessionEntity(
+            id = 11L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            rootSessionId = 10L,
+            attemptNumber = 2,
+            state = TrialSessionState.ACTIVE,
+            repracticeCount = 0,
+            createdAt = today.atTime(3, 0),
+            updatedAt = today.atTime(3, 5)
+        )
+
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        whenever(candidateRepository.findByStudentId(studentId)).thenReturn(null)
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrue(studentId)).thenReturn(enrollment)
+        whenever(sessionRepository.findByStudentIdOrderByPracticeNumberAscCreatedAtAscIdAsc(studentId))
+            .thenReturn(listOf(rootSession, repracticeSession))
+        whenever(reportRepository.findByRootSessionIdInOrderByAttemptNumberAscCreatedAtAscIdAsc(listOf(10L)))
+            .thenReturn(emptyList())
+        whenever(scriptCatalog.getAllControlScripts()).thenReturn(sampleScripts)
+        whenever(behavioralTaskRepository.findByStudentIdOrderBySubmittedAtAsc(studentId)).thenReturn(emptyList())
+        whenever(dailyShortMeasureRepository.findByStudentIdOrderByLogDateDesc(studentId)).thenReturn(emptyList())
+        whenever(assignmentJpaRepository.findByStudentId(studentId)).thenReturn(emptyList())
+
+        val timeline = service.getTimeline(studentId)
+        val slotSession = timeline.practiceSlots[0].session
+
+        assertNotNull(slotSession)
+        assertEquals(11L, slotSession!!.id)
+        assertEquals(10L, slotSession.rootSessionId)
+        assertEquals(2, slotSession.attemptNumber)
+        assertEquals(1, slotSession.repracticeCount)
+    }
+
+    @Test
+    fun `startSession forceNew returns summed repracticeCount from root session group`() {
+        val studentId = 2002L
+        val studyCode = "MIST-2002"
+        val enrollment = TrialEnrollmentEntity(
+            id = 2002L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            startDate = today.minusDays(2),
+            active = true
+        )
+        val rootSession = TrialPracticeSessionEntity(
+            id = 10L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            rootSessionId = null,
+            attemptNumber = 1,
+            state = TrialSessionState.COMPLETED,
+            repracticeCount = 1,
+            createdAt = today.atTime(2, 0),
+            updatedAt = today.atTime(2, 10)
+        )
+
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrueForUpdate(studentId)).thenReturn(enrollment)
+        whenever(
+            sessionRepository.findFirstByStudentIdAndPracticeNumberAndStateNotOrderByCreatedAtDescIdDesc(
+                studentId,
+                1,
+                TrialSessionState.ABANDONED
+            )
+        ).thenReturn(rootSession)
+        whenever(sessionRepository.findById(10L)).thenReturn(Optional.of(rootSession))
+        whenever(sessionRepository.findByStudentIdAndPracticeNumberOrderByCreatedAtDesc(studentId, 1))
+            .thenReturn(listOf(rootSession))
+        whenever(scriptCatalog.getControlScriptByPractice(1)).thenReturn(sampleScripts[0])
+        whenever(sessionRepository.saveAndFlush(any())).thenAnswer { invocation ->
+            val entity = invocation.getArgument<TrialPracticeSessionEntity>(0)
+            entity.copyWithIdForTest(11L)
+        }
+        whenever(reportRepository.findByRootSessionIdOrderByAttemptNumberAscCreatedAtAscIdAsc(10L))
+            .thenReturn(emptyList())
+
+        val created = service.startSession(
+            studentId = studentId,
+            request = TrialSessionStartRequestDto(
+                practiceNumber = 1,
+                forceNew = true,
+                rootSessionId = 10L
+            )
+        )
+
+        assertEquals(11L, created.id)
+        assertEquals(10L, created.rootSessionId)
+        assertEquals(2, created.attemptNumber)
+        assertEquals(1, created.repracticeCount)
+    }
+
+    @Test
+    fun `recordRepractice on attempt 2 returns summed repracticeCount across root and attempt 2`() {
+        val studentId = 2003L
+        val studyCode = "MIST-2003"
+        val rootSession = TrialPracticeSessionEntity(
+            id = 10L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            rootSessionId = null,
+            attemptNumber = 1,
+            state = TrialSessionState.COMPLETED,
+            repracticeCount = 1,
+            createdAt = today.atTime(2, 0),
+            updatedAt = today.atTime(2, 10)
+        )
+        val attempt2 = TrialPracticeSessionEntity(
+            id = 11L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            rootSessionId = 10L,
+            attemptNumber = 2,
+            state = TrialSessionState.COMPLETED,
+            repracticeCount = 0,
+            createdAt = today.atTime(3, 0),
+            updatedAt = today.atTime(3, 10)
+        )
+
+        whenever(sessionRepository.findById(11L)).thenReturn(Optional.of(attempt2))
+        whenever(sessionRepository.saveAndFlush(any())).thenAnswer { it.arguments[0] }
+        whenever(
+            practiceLogRepository.findByStudyCodeAndSessionDateAndPracticeNumber(
+                any(),
+                any(),
+                any()
+            )
+        ).thenReturn(null)
+        whenever(
+            sessionRepository.findByStudentIdAndSessionDateAndPracticeNumberAndStateNotOrderByCreatedAtAscIdAsc(
+                any(),
+                any(),
+                any(),
+                any()
+            )
+        ).thenReturn(listOf(rootSession, attempt2))
+        whenever(sessionRepository.findByStudentIdAndPracticeNumberOrderByCreatedAtDesc(studentId, 1))
+            .thenReturn(listOf(attempt2, rootSession))
+        whenever(reportRepository.findByRootSessionIdOrderByAttemptNumberAscCreatedAtAscIdAsc(10L))
+            .thenReturn(emptyList())
+
+        val result = service.recordRepractice(
+            studentId = studentId,
+            sessionId = 11L,
+            request = TrialSessionRepracticeRequestDto(repracticeOutcome = "IMPROVED")
+        )
+
+        assertEquals(11L, result.id)
+        assertEquals(1, attempt2.repracticeCount)
+        assertEquals(2, result.repracticeCount)
+    }
+
+    @Test
+    fun `getTimeline keeps repracticeCount null for CONTROL static reading arm`() {
+        val studentId = 2004L
+        val studyCode = "CTRL-2004"
+        val enrollment = TrialEnrollmentEntity(
+            id = 2004L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.CONTROL,
+            startDate = today.minusDays(2),
+            active = true
+        )
+        val controlSession = TrialPracticeSessionEntity(
+            id = 20L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.CONTROL,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = "静态阅读任务一",
+            rootSessionId = null,
+            attemptNumber = 1,
+            state = TrialSessionState.ACTIVE,
+            repracticeCount = 2
+        )
+
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        whenever(candidateRepository.findByStudentId(studentId)).thenReturn(null)
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrue(studentId)).thenReturn(enrollment)
+        whenever(sessionRepository.findByStudentIdOrderByPracticeNumberAscCreatedAtAscIdAsc(studentId))
+            .thenReturn(listOf(controlSession))
+        whenever(reportRepository.findByRootSessionIdInOrderByAttemptNumberAscCreatedAtAscIdAsc(listOf(20L)))
+            .thenReturn(emptyList())
+        whenever(scriptCatalog.getAllControlScripts()).thenReturn(sampleScripts)
+        whenever(scriptCatalog.getControlScriptByPractice(1)).thenReturn(sampleScripts[0])
+        whenever(behavioralTaskRepository.findByStudentIdOrderBySubmittedAtAsc(studentId)).thenReturn(emptyList())
+        whenever(dailyShortMeasureRepository.findByStudentIdOrderByLogDateDesc(studentId)).thenReturn(emptyList())
+        whenever(assignmentJpaRepository.findByStudentId(studentId)).thenReturn(emptyList())
+
+        val timeline = service.getTimeline(studentId)
+        val slotSession = timeline.practiceSlots[0].session
+
+        assertNotNull(slotSession)
+        assertNull(slotSession!!.repracticeCount)
+    }
+
+    private fun TrialPracticeSessionEntity.copyWithIdForTest(newId: Long): TrialPracticeSessionEntity {
+        val field = TrialPracticeSessionEntity::class.java.getDeclaredField("id")
+        field.isAccessible = true
+        field.set(this, newId)
+        return this
+    }
 }

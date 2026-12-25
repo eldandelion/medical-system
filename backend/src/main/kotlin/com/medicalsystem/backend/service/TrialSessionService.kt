@@ -220,11 +220,13 @@ class TrialSessionService(
                     val groupSessions = allSessions.filter { (it.rootSessionId ?: it.id) == rootId }
                     val preloadedReports = reportsByRootId[rootId].orEmpty().map { it.toDto() }
                     val (effectivePostMood, effectivePostBurden) = resolveEffectivePostRatings(entity, groupSessions)
+                    val effectiveRepracticeCount = resolveEffectiveRepracticeCount(entity, groupSessions)
                     entity.toDto(
                         includeControlScript = true,
                         preloadedReports = preloadedReports,
                         postMoodOverride = effectivePostMood,
-                        postBurdenOverride = effectivePostBurden
+                        postBurdenOverride = effectivePostBurden,
+                        repracticeCountOverride = effectiveRepracticeCount
                     )
                 }
                 val timepoint = PRACTICE_DAY_TO_TIMEPOINT[dayNumber]
@@ -1390,6 +1392,21 @@ class TrialSessionService(
         return canonicalRootId to nextAttempt
     }
 
+    private fun resolveEffectiveRepracticeCount(
+        session: TrialPracticeSessionEntity,
+        groupSessions: List<TrialPracticeSessionEntity>
+    ): Int {
+        if (groupSessions.isEmpty()) {
+            return session.repracticeCount.coerceAtLeast(0)
+        }
+        val effectiveGroup = if (session.id != null && groupSessions.none { it.id == session.id }) {
+            groupSessions + session
+        } else {
+            groupSessions
+        }
+        return effectiveGroup.sumOf { it.repracticeCount.coerceAtLeast(0) }
+    }
+
     private fun resolveEffectivePostRatings(
         session: TrialPracticeSessionEntity,
         groupSessions: List<TrialPracticeSessionEntity>
@@ -1694,7 +1711,8 @@ class TrialSessionService(
         includeControlScript: Boolean,
         preloadedReports: List<TrialSessionReportDto>? = null,
         postMoodOverride: Int? = postMood,
-        postBurdenOverride: Int? = postBurden
+        postBurdenOverride: Int? = postBurden,
+        repracticeCountOverride: Int? = null
     ): TrialPracticeSessionDto {
         val isControl = trialArm == TrialArm.CONTROL
         val script = if (includeControlScript && isControl) {
@@ -1729,6 +1747,17 @@ class TrialSessionService(
         val resolvedReports = preloadedReports ?: reportRepository
             .findByRootSessionIdOrderByAttemptNumberAscCreatedAtAscIdAsc(resolvedRootId)
             .map { it.toDto() }
+        val effectiveRepracticeCount = if (isControl) {
+            null
+        } else {
+            repracticeCountOverride ?: run {
+                val groupSessions = sessionRepository.findByStudentIdAndPracticeNumberOrderByCreatedAtDesc(
+                    studentId,
+                    practiceNumber
+                ).filter { (it.rootSessionId ?: it.id) == resolvedRootId }
+                resolveEffectiveRepracticeCount(this, groupSessions)
+            }
+        }
         return TrialPracticeSessionDto(
             id = id!!,
             studyCode = studyCode,
@@ -1747,7 +1776,7 @@ class TrialSessionService(
             reports = resolvedReports,
             firstResponse = firstResponse,
             promptAdopted = promptAdopted,
-            repracticeCount = if (isControl) null else repracticeCount,
+            repracticeCount = effectiveRepracticeCount,
             repracticeOutcome = repracticeOutcome,
             activeSeconds = activeSeconds,
             technicalIssueSeconds = technicalIssueSeconds,
