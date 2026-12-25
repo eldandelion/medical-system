@@ -313,6 +313,7 @@ class TrialSessionService(
 
             val allMeasures = dailyShortMeasureRepository.findByStudentIdOrderByLogDateDesc(studentId)
             val todayMeasure = allMeasures.firstOrNull { it.logDate == currentDate }?.toDailyDto()
+            val dailyMeasureAvailable = todayMeasure != null || (enrollment != null && rawDaysSinceStart in 1..7)
 
             val baselineAssessments = BASELINE_SCALE_CODES.map { code ->
                 val match = allAssignments.firstOrNull {
@@ -359,6 +360,7 @@ class TrialSessionService(
                 practiceSlots = practiceSlots,
                 behavioralTasks = behavioralTasks,
                 todayDailyMeasure = todayMeasure,
+                dailyMeasureAvailable = dailyMeasureAvailable,
                 dailyMeasuresCompleted = allMeasures.count { it.status == DailyMeasureStatus.COMPLETED },
                 dailyMeasuresAssigned = allMeasures.size,
                 baselineAssessments = baselineAssessments,

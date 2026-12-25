@@ -750,6 +750,7 @@ export interface TrialTimelineDto {
   practiceSlots: TrialTimelinePracticeSlotDto[];
   behavioralTasks: TrialTimelineBehavioralTaskSlotDto[];
   todayDailyMeasure?: TrialDailyLogDto | null;
+  dailyMeasureAvailable?: boolean;
   dailyMeasuresCompleted: number;
   dailyMeasuresAssigned: number;
   baselineAssessments: TrialTimelineAssessmentStatusDto[];

@@ -333,12 +333,17 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
     void refreshData();
   }, [refreshData, student?.studentNumber, token]);
 
+  const isDailyMeasureUnavailable =
+    timeline?.dailyMeasureAvailable === false && !todayMeasure;
+
   useEffect(() => {
     if (openDailyMeasureOnMount && !loading) {
-      setDailyMeasureOpen(true);
+      if (!isDailyMeasureUnavailable) {
+        setDailyMeasureOpen(true);
+      }
       onDailyMeasureHandled?.();
     }
-  }, [openDailyMeasureOnMount, loading, onDailyMeasureHandled]);
+  }, [openDailyMeasureOnMount, loading, isDailyMeasureUnavailable, onDailyMeasureHandled]);
 
   const handleLaunchSlot = (slot: TrialTimelinePracticeSlotDto) => {
     if (!slot.unlocked || startingSlotDay !== null) return;
@@ -584,7 +589,11 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
               今日心情与沟通记录
             </h4>
             <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)] mt-0.5 flex items-center gap-1.5">
-              <span>每日短测（共5道题，约1分钟）</span>
+              <span>
+                {isDailyMeasureUnavailable
+                  ? '当前不在第 1–7 天每日记录窗口内'
+                  : '每日短测（共5道题，约1分钟）'}
+              </span>
               {isTodaySkipped && <span className="font-medium shrink-0">已跳过</span>}
             </p>
           </div>
@@ -595,6 +604,12 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
                 label="查看记录"
                 className="h-10 min-h-[40px] px-4 text-xs font-medium rounded-full opacity-80"
                 onClick={() => setDailyMeasureOpen(true)}
+              />
+            ) : isDailyMeasureUnavailable ? (
+              <OutlinedButton
+                label="暂不可用"
+                className="h-10 min-h-[40px] px-4 text-xs font-medium rounded-full opacity-80"
+                disabled
               />
             ) : (
               <PrimaryButton

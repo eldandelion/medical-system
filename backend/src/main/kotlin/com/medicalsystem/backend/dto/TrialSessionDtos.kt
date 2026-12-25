@@ -247,6 +247,7 @@ data class TrialTimelineDto(
     val practiceSlots: List<TrialTimelinePracticeSlotDto>,
     val behavioralTasks: List<TrialTimelineBehavioralTaskSlotDto>,
     val todayDailyMeasure: TrialDailyLogDto? = null,
+    val dailyMeasureAvailable: Boolean = false,
     val dailyMeasuresCompleted: Int = 0,
     val dailyMeasuresAssigned: Int = 0,
     val baselineAssessments: List<TrialTimelineAssessmentStatusDto> = emptyList(),

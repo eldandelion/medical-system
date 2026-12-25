@@ -2186,4 +2186,85 @@ describe('TrialHubPage', () => {
     expect(within(dialog).getByText('7')).toBeDefined();
     expect(within(dialog).queryByText('未选择')).toBeNull();
   });
+
+  it('disables the daily measure card with out-of-window hint when dailyMeasureAvailable is false and todayDailyMeasure is null', async () => {
+    (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...randomizedTimeline,
+      currentTrialDay: 7,
+      dailyMeasureAvailable: false,
+      todayDailyMeasure: null,
+    });
+    (intakeApi.getTodayDailyMeasure as ReturnType<typeof vi.fn>).mockResolvedValue(null);
+    (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
+
+    render(<TrialHubPage />);
+
+    const dailySection = await screen.findByLabelText('今日每日短测');
+    expect(within(dailySection).getByText('当前不在第 1–7 天每日记录窗口内')).toBeDefined();
+    expect(within(dailySection).queryByText('开始填写')).toBeNull();
+
+    const disabledBtn = within(dailySection).getByText('暂不可用').closest('md-outlined-button');
+    expect(disabledBtn).not.toBeNull();
+    expect(disabledBtn?.hasAttribute('disabled')).toBe(true);
+
+    fireEvent.click(disabledBtn as HTMLElement);
+    expect(screen.queryByRole('dialog', { name: '每日短测记录' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: '今日心情与沟通记录' })).toBeNull();
+  });
+
+  it('keeps daily measure action enabled and opens the dialog when dailyMeasureAvailable is true or omitted', async () => {
+    for (const availability of [true, undefined]) {
+      vi.clearAllMocks();
+      const timelinePayload: TrialTimelineDto = {
+        ...randomizedTimeline,
+        todayDailyMeasure: null,
+        ...(availability === undefined ? {} : { dailyMeasureAvailable: availability }),
+      };
+      (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue(timelinePayload);
+      (intakeApi.getTodayDailyMeasure as ReturnType<typeof vi.fn>).mockResolvedValue(null);
+      (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
+
+      const { unmount } = render(
+        <SnackbarProvider>
+          <TrialHubPage />
+        </SnackbarProvider>
+      );
+
+      const dailySection = await screen.findByLabelText('今日每日短测');
+      const startBtn = within(dailySection).getByText('开始填写').closest('md-filled-button');
+      expect(startBtn).not.toBeNull();
+      expect(startBtn?.hasAttribute('disabled')).toBe(false);
+
+      fireEvent.click(startBtn as HTMLElement);
+      expect(await screen.findByRole('dialog')).toBeDefined();
+      unmount();
+    }
+  });
+
+  it('does not auto-open DailyShortMeasureSheet on mount when dailyMeasureAvailable is false and todayDailyMeasure is null', async () => {
+    const onDailyMeasureHandled = vi.fn();
+    (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...randomizedTimeline,
+      currentTrialDay: 7,
+      dailyMeasureAvailable: false,
+      todayDailyMeasure: null,
+    });
+    (intakeApi.getTodayDailyMeasure as ReturnType<typeof vi.fn>).mockResolvedValue(null);
+    (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
+
+    render(
+      <SnackbarProvider>
+        <TrialHubPage
+          openDailyMeasureOnMount
+          onDailyMeasureHandled={onDailyMeasureHandled}
+        />
+      </SnackbarProvider>
+    );
+
+    await screen.findByLabelText('今日每日短测');
+    await waitFor(() => {
+      expect(onDailyMeasureHandled).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
 });

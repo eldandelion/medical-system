@@ -12,6 +12,7 @@ import com.medicalsystem.backend.dto.TrialSessionRepracticeRequestDto
 import com.medicalsystem.backend.dto.TrialSessionStartRequestDto
 import com.medicalsystem.backend.dto.TrialSessionTurnRequestDto
 import com.medicalsystem.backend.entity.AssessmentAssignmentEntity
+import com.medicalsystem.backend.entity.DailyShortMeasureEntity
 import com.medicalsystem.backend.entity.StudentEntity
 import com.medicalsystem.backend.entity.TrialEnrollmentEntity
 import com.medicalsystem.backend.entity.TrialPracticeSessionEntity
@@ -41,9 +42,11 @@ import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.isNull
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -1977,5 +1980,136 @@ class TrialSessionServiceTest {
 
         assertNull(result.report)
         assertEquals(emptyMap<String, Any?>(), result.reports[0].report)
+    }
+
+    @Test
+    fun `getTimeline reports dailyMeasureAvailable false when rawDaysSinceStart is 8 and todayDailyMeasure is null`() {
+        val studentId = 1901L
+        val studyCode = "MIST-1901"
+        val enrollment = TrialEnrollmentEntity(
+            id = 1901L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            startDate = today.minusDays(8),
+            active = true
+        )
+
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        whenever(candidateRepository.findByStudentId(studentId)).thenReturn(null)
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrue(studentId)).thenReturn(enrollment)
+        whenever(sessionRepository.findByStudentIdOrderByPracticeNumberAscCreatedAtAscIdAsc(studentId))
+            .thenReturn(emptyList())
+        whenever(scriptCatalog.getAllControlScripts()).thenReturn(sampleScripts)
+        whenever(behavioralTaskRepository.findByStudentIdOrderBySubmittedAtAsc(studentId)).thenReturn(emptyList())
+        whenever(dailyShortMeasureRepository.findByStudentIdOrderByLogDateDesc(studentId)).thenReturn(emptyList())
+        whenever(assignmentJpaRepository.findByStudentId(studentId)).thenReturn(emptyList())
+
+        val timeline = service.getTimeline(studentId)
+
+        assertEquals(7, timeline.currentTrialDay)
+        assertTrue(timeline.endpointUnlocked)
+        assertNull(timeline.todayDailyMeasure)
+        assertFalse(timeline.dailyMeasureAvailable)
+    }
+
+    @Test
+    fun `getTimeline reports dailyMeasureAvailable false when rawDaysSinceStart is 0 and todayDailyMeasure is null`() {
+        val studentId = 1902L
+        val studyCode = "MIST-1902"
+        val enrollment = TrialEnrollmentEntity(
+            id = 1902L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            startDate = today,
+            active = true
+        )
+
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        whenever(candidateRepository.findByStudentId(studentId)).thenReturn(null)
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrue(studentId)).thenReturn(enrollment)
+        whenever(sessionRepository.findByStudentIdOrderByPracticeNumberAscCreatedAtAscIdAsc(studentId))
+            .thenReturn(emptyList())
+        whenever(scriptCatalog.getAllControlScripts()).thenReturn(sampleScripts)
+        whenever(behavioralTaskRepository.findByStudentIdOrderBySubmittedAtAsc(studentId)).thenReturn(emptyList())
+        whenever(dailyShortMeasureRepository.findByStudentIdOrderByLogDateDesc(studentId)).thenReturn(emptyList())
+        whenever(assignmentJpaRepository.findByStudentId(studentId)).thenReturn(emptyList())
+
+        val timeline = service.getTimeline(studentId)
+
+        assertNull(timeline.todayDailyMeasure)
+        assertFalse(timeline.dailyMeasureAvailable)
+    }
+
+    @Test
+    fun `getTimeline reports dailyMeasureAvailable true when rawDaysSinceStart is 3 and todayDailyMeasure is null`() {
+        val studentId = 1903L
+        val studyCode = "MIST-1903"
+        val enrollment = TrialEnrollmentEntity(
+            id = 1903L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            startDate = today.minusDays(3),
+            active = true
+        )
+
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        whenever(candidateRepository.findByStudentId(studentId)).thenReturn(null)
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrue(studentId)).thenReturn(enrollment)
+        whenever(sessionRepository.findByStudentIdOrderByPracticeNumberAscCreatedAtAscIdAsc(studentId))
+            .thenReturn(emptyList())
+        whenever(scriptCatalog.getAllControlScripts()).thenReturn(sampleScripts)
+        whenever(behavioralTaskRepository.findByStudentIdOrderBySubmittedAtAsc(studentId)).thenReturn(emptyList())
+        whenever(dailyShortMeasureRepository.findByStudentIdOrderByLogDateDesc(studentId)).thenReturn(emptyList())
+        whenever(assignmentJpaRepository.findByStudentId(studentId)).thenReturn(emptyList())
+
+        val timeline = service.getTimeline(studentId)
+
+        assertEquals(3, timeline.currentTrialDay)
+        assertNull(timeline.todayDailyMeasure)
+        assertTrue(timeline.dailyMeasureAvailable)
+    }
+
+    @Test
+    fun `getTimeline reports dailyMeasureAvailable true when rawDaysSinceStart is 8 and todayDailyMeasure exists`() {
+        val studentId = 1904L
+        val studyCode = "MIST-1904"
+        val enrollment = TrialEnrollmentEntity(
+            id = 1904L,
+            studentId = studentId,
+            studyCode = studyCode,
+            trialArm = TrialArm.MIST,
+            startDate = today.minusDays(8),
+            active = true
+        )
+        val todayMeasure = DailyShortMeasureEntity(
+            id = 19040L,
+            studentId = studentId,
+            enrollmentId = enrollment.id!!,
+            logDate = today,
+            trialDay = 7,
+            trialArm = TrialArm.MIST,
+            studyCode = studyCode
+        )
+
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        whenever(candidateRepository.findByStudentId(studentId)).thenReturn(null)
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrue(studentId)).thenReturn(enrollment)
+        whenever(sessionRepository.findByStudentIdOrderByPracticeNumberAscCreatedAtAscIdAsc(studentId))
+            .thenReturn(emptyList())
+        whenever(scriptCatalog.getAllControlScripts()).thenReturn(sampleScripts)
+        whenever(behavioralTaskRepository.findByStudentIdOrderBySubmittedAtAsc(studentId)).thenReturn(emptyList())
+        whenever(dailyShortMeasureRepository.findByStudentIdOrderByLogDateDesc(studentId))
+            .thenReturn(listOf(todayMeasure))
+        whenever(assignmentJpaRepository.findByStudentId(studentId)).thenReturn(emptyList())
+
+        val timeline = service.getTimeline(studentId)
+
+        assertEquals(7, timeline.currentTrialDay)
+        assertTrue(timeline.endpointUnlocked)
+        assertNotNull(timeline.todayDailyMeasure)
+        assertTrue(timeline.dailyMeasureAvailable)
     }
 }
