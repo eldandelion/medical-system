@@ -27,7 +27,6 @@ import { TrialHelpModal } from '../components/trial/TrialHelpModal';
 import { TrialIntroScreen } from '../components/trial/TrialIntroScreen';
 import { TrialOnboardingWizard } from '../components/trial/TrialOnboardingWizard';
 import { TrialPostSessionSurveyScreen } from '../components/trial/TrialPostSessionFlow';
-import { TrialPostSessionRecoveryModal } from '../components/trial/TrialPostSessionRecoveryModal';
 import { createIdempotencyKey } from '../components/trial/trialSessionShared';
 import { useOptionalAuth } from '../contexts/AuthContext';
 import { useSubmissionErrorSnackbar } from '../hooks/useSubmissionErrorSnackbar';
@@ -301,7 +300,6 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
   const [startingSlotDay, setStartingSlotDay] = useState<number | null>(null);
   const [activeBehavioralTimepoint, setActiveBehavioralTimepoint] =
     useState<BehavioralTaskTimepoint | null>(null);
-  const [recoverySession, setRecoverySession] = useState<TrialPracticeSessionDto | null>(null);
   const [activePostSessionDay, setActivePostSessionDay] = useState<number | null>(null);
   const [activeTrialScale, setActiveTrialScale] = useState<{
     scaleCode: string;
@@ -736,24 +734,17 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
             const isStarting = startingSlotDay === slot.dayNumber;
             const isPracticeEnded = isPracticeSessionEnded(sessionState);
             const isReadingSlot = slotArm === 'CONTROL' || slot.readingSlot != null;
-            const isRatingsDone = session?.postMood != null && session?.postBurden != null;
             const isPostCheckDone = slot.postSessionAssessment?.status === 'COMPLETED';
             const isPostCheckSkipped = slot.postSessionAssessment?.status === 'SKIPPED';
             const practiceRow = isReadingSlot
               ? getReadingRowState(sessionState, isStarting)
               : getPracticeRowState(sessionState, isStarting);
-            const ratingsRow = getFollowUpRowState({
-              unlocked: slot.unlocked,
-              isPracticeEnded,
-              isDone: isRatingsDone,
-            });
             const postCheckRow = getFollowUpRowState({
               unlocked: slot.unlocked,
               isPracticeEnded,
               isDone: isPostCheckDone,
               isSkipped: isPostCheckSkipped,
             });
-            const postCheckTimepoint = `DAY_${slot.dayNumber}` as 'DAY_2' | 'DAY_4' | 'DAY_6';
 
             const slotItems: GroupedInfoItemProps[] = isReadingSlot
               ? [
@@ -806,37 +797,16 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
                     ),
                   },
                   {
-                    id: `post-ratings-${slot.practiceNumber}`,
+                    id: `post-session-${slot.practiceNumber}`,
                     icon: 'mood',
-                    label: '练习后感受记录',
-                    value: ratingsRow.statusLabel,
-                    trailing: (
-                      <OutlinedButton
-                        label={ratingsRow.actionLabel}
-                        className="h-8 min-h-[32px] px-3 text-xs rounded-full"
-                        disabled={ratingsRow.disabled}
-                        onClick={() => {
-                          if (session) setRecoverySession(session);
-                        }}
-                      />
-                    ),
-                  },
-                  {
-                    id: `post-check-${slot.practiceNumber}`,
-                    icon: 'fact_check',
-                    label: '干预后即时体验评估',
+                    label: '活动后感受记录',
                     value: postCheckRow.statusLabel,
                     trailing: (
                       <OutlinedButton
                         label={postCheckRow.actionLabel}
                         className="h-8 min-h-[32px] px-3 text-xs rounded-full"
                         disabled={postCheckRow.disabled}
-                        onClick={() =>
-                          setActiveTrialScale({
-                            scaleCode: 'trial_post_session_check',
-                            timepoint: postCheckTimepoint,
-                          })
-                        }
+                        onClick={() => setActivePostSessionDay(slot.dayNumber)}
                       />
                     ),
                   },
@@ -949,22 +919,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
         />
       )}
 
-      {/* Post-Session Feelings Recovery Modal */}
-      {recoverySession && (
-        <TrialPostSessionRecoveryModal
-          session={recoverySession}
-          onClose={() => {
-            setRecoverySession(null);
-            void refreshData();
-          }}
-          onCompleted={() => {
-            setRecoverySession(null);
-            void refreshData();
-          }}
-        />
-      )}
-
-      {/* Unified Post-Session Survey Overlay (for reading arm) */}
+      {/* Unified Post-Session Survey Overlay */}
       {activePostSessionDay !== null && (
         <div className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex flex-col overflow-hidden">
           <TrialPostSessionSurveyScreen

@@ -14,10 +14,8 @@ import {
   TrialSessionAction,
   TrialSessionCoachingEntryDto,
 } from '../../api/intakeApi';
-import { useOptionalAuth } from '../../contexts/AuthContext';
 import { useSnackbar } from '../../contexts/SnackbarContext';
 import { useSubmissionErrorSnackbar } from '../../hooks/useSubmissionErrorSnackbar';
-import { QuestionnairePlayerPage } from '../../pages/QuestionnairePlayerPage';
 import { PrimaryButton } from '../common/Buttons';
 import { GroupedInfoList } from '../common/GroupedInfoList';
 import { SubmissionBlockingOverlay } from '../common/SubmissionBlockingOverlay';
@@ -25,10 +23,8 @@ import { TrialHelpSheet } from './TrialHelpSheet';
 import {
   MistReportCard,
   parseMistReport,
-  resolvePostSessionNextPhase,
   TrialNextStepScreen,
-  TrialPostBurdenScreen,
-  TrialPostMoodScreen,
+  TrialPostSessionSurveyScreen,
   TrialSessionPhase,
   TrialSuccessScreen,
 } from './TrialPostSessionFlow';
@@ -120,15 +116,12 @@ const CoachingCueCard: React.FC<CoachingCueCardProps> = ({
 
 export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
   session: initialSession,
-  studentNumber,
   initialPostCheckCompleted = false,
   onBack,
   onSessionUpdated,
 }) => {
-  const auth = useOptionalAuth();
   const { showSnackbar } = useSnackbar();
   const { showSubmitError, clearSubmitError } = useSubmissionErrorSnackbar();
-  const resolvedStudentNumber = studentNumber || auth?.student?.studentNumber || '';
 
   const [session, setSession] = useState<TrialPracticeSessionDto>(initialSession);
   const [phase, setPhase] = useState<TrialSessionPhase>(
@@ -153,9 +146,6 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
   const [repracticing, setRepracticing] = useState(false);
   const [repracticeNote, setRepracticeNote] = useState('');
 
-  const [postMood, setPostMood] = useState<number>(initialSession.postMood ?? 6);
-  const [postBurden, setPostBurden] = useState<number>(initialSession.postBurden ?? 2);
-  const [savingRatings, setSavingRatings] = useState(false);
   const [postCheckCompleted, setPostCheckCompleted] = useState(initialPostCheckCompleted);
   const [helpSheetOpen, setHelpSheetOpen] = useState(false);
 
@@ -163,8 +153,6 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
   const repracticeRecordedForSessionIdRef = useRef<number | null>(null);
   const latestRetryFailedTurnRef = useRef<() => Promise<void>>(async () => {});
   const latestRequestReportRef = useRef<() => Promise<void>>(async () => {});
-  const latestSavePostMoodRef = useRef<() => Promise<void>>(async () => {});
-  const latestSavePostBurdenRef = useRef<() => Promise<void>>(async () => {});
   const latestRepracticeRef = useRef<() => Promise<void>>(async () => {});
   const latestStateActionRef = useRef<(action: TrialSessionAction) => Promise<void>>(
     async () => {}
@@ -196,8 +184,6 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
     setPendingUserText(null);
     setFailedTurn(null);
     reportIdempotencyKeyRef.current = null;
-    setPostMood(nextSession.postMood ?? 6);
-    setPostBurden(nextSession.postBurden ?? 2);
     setRepracticeNote('');
     repracticeRecordedForSessionIdRef.current = null;
     setHelpSheetOpen(false);
@@ -507,81 +493,13 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
   };
   latestPauseAndBackRef.current = handlePauseAndBack;
 
-  const handleSavePostMood = async () => {
-    if (savingRatings) return;
-    clearSubmitError();
-    setSavingRatings(true);
-    try {
-      const updated = await runTrackedRequest(() =>
-        intakeApi.updateTrialSessionState(session.id, {
-          action: session.state === 'ABANDONED' ? 'ABANDON' : 'COMPLETE',
-          postMood,
-          activeSeconds,
-          technicalIssueSeconds,
-          clientEventAt: new Date().toISOString(),
-        })
-      );
-      applySessionUpdate(updated);
-      showSnackbar({ message: '已保存练习后心情评分', icon: 'check_circle' });
-      const nextPhase = resolvePostSessionNextPhase(updated, postCheckCompleted);
-      if (nextPhase) {
-        setPhase(nextPhase);
-      } else {
-        onBack();
-      }
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : '保存心情评分失败';
-      showSubmitError(message, () => {
-        void latestSavePostMoodRef.current();
-      });
-    } finally {
-      setSavingRatings(false);
-    }
-  };
-  latestSavePostMoodRef.current = handleSavePostMood;
-
-  const handleSavePostBurden = async () => {
-    if (savingRatings) return;
-    clearSubmitError();
-    setSavingRatings(true);
-    try {
-      const updated = await runTrackedRequest(() =>
-        intakeApi.updateTrialSessionState(session.id, {
-          action: session.state === 'ABANDONED' ? 'ABANDON' : 'COMPLETE',
-          postBurden,
-          activeSeconds,
-          technicalIssueSeconds,
-          clientEventAt: new Date().toISOString(),
-        })
-      );
-      applySessionUpdate(updated);
-      showSnackbar({ message: '已保存主观心理负担评分', icon: 'check_circle' });
-      const nextPhase = resolvePostSessionNextPhase(updated, postCheckCompleted);
-      if (nextPhase) {
-        setPhase(nextPhase);
-      } else {
-        onBack();
-      }
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : '保存负担评分失败';
-      showSubmitError(message, () => {
-        void latestSavePostBurdenRef.current();
-      });
-    } finally {
-      setSavingRatings(false);
-    }
-  };
-  latestSavePostBurdenRef.current = handleSavePostBurden;
-
-  const selfAssessmentCompleted =
-    resolvePostSessionNextPhase(session, postCheckCompleted) === null;
+  const selfAssessmentCompleted = postCheckCompleted;
 
   const handleFinishNextStep = () => {
-    const nextPhase = resolvePostSessionNextPhase(session, postCheckCompleted);
-    if (nextPhase) {
-      setPhase(nextPhase);
-    } else {
+    if (postCheckCompleted) {
       onBack();
+    } else {
+      setPhase('post_session');
     }
   };
 
@@ -909,35 +827,14 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
             </p>
           ) : null}
         </TrialSuccessScreen>
-      ) : phase === 'post_mood' ? (
-        <TrialPostMoodScreen
+      ) : phase === 'post_session' ? (
+        <TrialPostSessionSurveyScreen
           trialDay={session.trialDay}
-          postMood={postMood}
-          onPostMoodChange={setPostMood}
-          saving={savingRatings}
-          onSaveAndContinue={() => void handleSavePostMood()}
-        />
-      ) : phase === 'post_burden' ? (
-        <TrialPostBurdenScreen
-          trialDay={session.trialDay}
-          postBurden={postBurden}
-          onPostBurdenChange={setPostBurden}
-          saving={savingRatings}
-          onSaveAndContinue={() => void handleSavePostBurden()}
-        />
-      ) : phase === 'post_check' ? (
-        <QuestionnairePlayerPage
-          scaleCode="trial_post_session_check"
-          studentNumber={resolvedStudentNumber}
-          trialTimepoint={`DAY_${session.trialDay}`}
-          disableExit
-          alwaysShowIntro
-          onClose={(completed) => {
-            if (completed) {
-              setPostCheckCompleted(true);
-              onBack();
-            }
+          onComplete={() => {
+            setPostCheckCompleted(true);
+            onBack();
           }}
+          onCancel={onBack}
         />
       ) : (
         <TrialNextStepScreen
@@ -959,7 +856,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
       )}
 
       <SubmissionBlockingOverlay
-        open={loadingReport || savingRatings || repracticing || stateUpdating}
+        open={loadingReport || repracticing || stateUpdating}
       />
     </div>
   );

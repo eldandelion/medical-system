@@ -27,6 +27,7 @@ export type TrialSessionPhase =
   | 'post_mood'
   | 'post_burden'
   | 'post_check'
+  | 'post_session'
   | 'next_step';
 
 export function resolvePostSessionNextPhase(
