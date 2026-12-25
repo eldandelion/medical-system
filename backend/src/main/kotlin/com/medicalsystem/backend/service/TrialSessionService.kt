@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.medicalsystem.backend.client.MistClientPort
 import com.medicalsystem.backend.client.MistRiskSignal
+import com.medicalsystem.backend.client.MistUpstreamException
 import com.medicalsystem.backend.config.TrialScriptCatalog
 import com.medicalsystem.backend.dto.TrialDailyLogDto
 import com.medicalsystem.backend.dto.TrialPracticeSessionDto
@@ -55,17 +56,22 @@ import com.medicalsystem.backend.repository.TrialPracticeSessionJpaRepository
 import com.medicalsystem.backend.repository.TrialReadingEventJpaRepository
 import com.medicalsystem.backend.repository.TrialSessionReportJpaRepository
 import com.medicalsystem.backend.repository.UserJpaRepository
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
+import java.net.http.HttpTimeoutException
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.UUID
+import java.util.concurrent.TimeoutException
 
 /**
  * Orchestrates the 7-day trial timeline and MIST / Control practice sessions.
@@ -97,6 +103,7 @@ class TrialSessionService(
     private val clock: Clock = Clock.systemDefaultZone(),
     private val readingEventRepository: TrialReadingEventJpaRepository? = null
 ) {
+    private val logger = LoggerFactory.getLogger(TrialSessionService::class.java)
     private val txTemplate = TransactionTemplate(transactionManager)
     private val readOnlyTxTemplate = TransactionTemplate(transactionManager).apply { isReadOnly = true }
     private val objectMapper: ObjectMapper = jacksonObjectMapper()
@@ -117,6 +124,8 @@ class TrialSessionService(
         const val ERROR_SESSION_NOT_ACTIVE = "TRIAL_SESSION_NOT_ACTIVE"
         const val ERROR_NO_DIALOGUE_YET = "TRIAL_NO_DIALOGUE_YET"
         const val ERROR_INVALID_TURN_INPUT = "INVALID_TURN_INPUT"
+        const val ERROR_INVALID_IDEMPOTENCY_KEY = "INVALID_IDEMPOTENCY_KEY"
+        const val ERROR_IDEMPOTENCY_KEY_CONFLICT = "IDEMPOTENCY_KEY_CONFLICT"
         const val ERROR_INVALID_STATE_TRANSITION = "INVALID_SESSION_STATE_TRANSITION"
         const val ERROR_INVALID_POST_RATING = "INVALID_POST_RATING"
         const val ERROR_ROOT_SESSION_MISMATCH = "TRIAL_ROOT_SESSION_MISMATCH"
@@ -151,6 +160,7 @@ class TrialSessionService(
 
         private const val SIGNAL_SELF_HARM = "MIST_SELF_HARM_MENTION"
         private const val SIGNAL_DISTRESS = "MIST_DISTRESS"
+        private val IDEMPOTENCY_KEY_PATTERN = Regex("^[A-Za-z0-9._:-]{1,128}$")
     }
 
     private fun now(): LocalDateTime = LocalDateTime.now(clock.withZone(pushZoneId))
@@ -495,137 +505,260 @@ class TrialSessionService(
             val effectiveUserText: String,
             val presetOptionId: String?,
             val nextTurnNumber: Int,
-            val trialDay: Int
+            val trialDay: Int,
+            val replayedSession: TrialPracticeSessionDto? = null
         )
 
-        val ctx = readOnlyTxTemplate.execute {
-            val session = loadOwnedSession(studentId, sessionId)
-            if (session.trialArm == TrialArm.CONTROL) {
-                throw ConflictException(ERROR_ACTION_NOT_APPLICABLE_FOR_READING_ARM)
-            }
-            requireActiveSession(session)
+        data class TurnWriteResult(
+            val dto: TrialPracticeSessionDto,
+            val replayed: Boolean,
+            val turnNumber: Int
+        )
 
-            val script = scriptCatalog.getControlScriptByPractice(session.practiceNumber)
-            val resolvedPreset = request.presetOptionId?.trim()?.takeIf { it.isNotEmpty() }?.let { optId ->
-                script?.presetReplyOptions?.firstOrNull { it.id == optId }
+        val startNanos = System.nanoTime()
+        val normalizedIdempotencyKey = normalizeAndValidateIdempotencyKey(request.idempotencyKey)
+        var logTrialDay: Int? = null
+        var logTurnNumber: Int? = null
+
+        try {
+            val ctx = readOnlyTxTemplate.execute {
+                val session = loadOwnedSession(studentId, sessionId)
+                if (session.trialArm == TrialArm.CONTROL) {
+                    throw ConflictException(ERROR_ACTION_NOT_APPLICABLE_FOR_READING_ARM)
+                }
+                requireActiveSession(session)
+
+                logTrialDay = session.trialDay
+                val currentTurns = parseTranscript(session.transcriptJson)
+                val script = scriptCatalog.getControlScriptByPractice(session.practiceNumber)
+                val resolvedPreset = request.presetOptionId?.trim()?.takeIf { it.isNotEmpty() }?.let { optId ->
+                    script?.presetReplyOptions?.firstOrNull { it.id == optId }
+                        ?: throw ValidationException(ERROR_INVALID_TURN_INPUT)
+                }
+                val effectiveText = request.userText?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: resolvedPreset?.text
                     ?: throw ValidationException(ERROR_INVALID_TURN_INPUT)
+
+                val matchingTurn = normalizedIdempotencyKey?.let { key ->
+                    currentTurns.firstOrNull { it.idempotencyKey == key }
+                }
+                if (matchingTurn != null) {
+                    if (matchingTurn.userText != effectiveText) {
+                        throw ConflictException(ERROR_IDEMPOTENCY_KEY_CONFLICT)
+                    }
+                    logTurnNumber = currentTurns.size
+                    return@execute TurnReadContext(
+                        studyCode = session.studyCode,
+                        trialArm = session.trialArm,
+                        scenarioTitle = session.scenarioTitle,
+                        mistConversationId = session.mistConversationId,
+                        effectiveUserText = effectiveText,
+                        presetOptionId = resolvedPreset?.id,
+                        nextTurnNumber = currentTurns.size,
+                        trialDay = session.trialDay,
+                        replayedSession = session.toDto(includeControlScript = true)
+                    )
+                }
+
+                logTurnNumber = currentTurns.size + 1
+                TurnReadContext(
+                    studyCode = session.studyCode,
+                    trialArm = session.trialArm,
+                    scenarioTitle = session.scenarioTitle,
+                    mistConversationId = session.mistConversationId,
+                    effectiveUserText = effectiveText,
+                    presetOptionId = resolvedPreset?.id,
+                    nextTurnNumber = currentTurns.size + 1,
+                    trialDay = session.trialDay
+                )
             }
-            val effectiveText = request.userText?.trim()?.takeIf { it.isNotEmpty() }
-                ?: resolvedPreset?.text
-                ?: throw ValidationException(ERROR_INVALID_TURN_INPUT)
 
-            val currentTurns = parseTranscript(session.transcriptJson)
-            TurnReadContext(
-                studyCode = session.studyCode,
-                trialArm = session.trialArm,
-                scenarioTitle = session.scenarioTitle,
-                mistConversationId = session.mistConversationId,
-                effectiveUserText = effectiveText,
-                presetOptionId = resolvedPreset?.id,
-                nextTurnNumber = currentTurns.size + 1,
-                trialDay = session.trialDay
-            )
-        }
-
-        var newConversationId: String? = ctx.mistConversationId
-        val newTurn: TrialSessionTranscriptTurnDto
-        val detectedSignals = linkedMapOf<String, MistRiskSignal>()
-
-        if (ctx.trialArm == TrialArm.MIST) {
-            val idempotencyKey = request.idempotencyKey?.trim()?.takeIf { it.isNotEmpty() }
-                ?: UUID.randomUUID().toString()
-            val mistResult = mistClient.sendChatMessage(
-                custom = 1,
-                title = if (ctx.mistConversationId.isNullOrBlank()) ctx.scenarioTitle else null,
-                query = ctx.effectiveUserText,
-                conversationId = ctx.mistConversationId,
-                userAlias = ctx.studyCode,
-                idempotencyKey = idempotencyKey
-            )
-            newConversationId = mistResult.conversationId
-            val data = mistResult.data
-            val npcReply = data.get("bot")?.takeIf { !it.isNull }?.asText().orEmpty()
-            val mistTurnNumber = data.get("轮次")?.takeIf { it.isInt }?.asInt() ?: ctx.nextTurnNumber
-            newTurn = TrialSessionTranscriptTurnDto(
-                turnNumber = mistTurnNumber,
-                userText = ctx.effectiveUserText,
-                npcText = npcReply,
-                userStrategy = data.get("user_strategy")?.takeIf { !it.isNull }?.asText(),
-                strategySort = data.get("strategy_sort")?.takeIf { !it.isNull }?.asText(),
-                botEmotion = data.get("bot_emotion")?.takeIf { !it.isNull }?.asText(),
-                promptVersion = mistResult.metadata.promptVersion,
-                presetOptionId = ctx.presetOptionId,
-                timestamp = now().toString()
-            )
-            mistResult.metadata.riskSignals.forEach { sig ->
-                detectedSignals.putIfAbsent(sig.signalType.trim().uppercase(), sig)
+            ctx.replayedSession?.let { replayed ->
+                logger.info(
+                    "submitTurn completed trialDay={} sessionId={} turnNumber={} errorCategory={} latencyMs={} outcome={}",
+                    ctx.trialDay,
+                    sessionId,
+                    replayed.transcript.size,
+                    "none",
+                    elapsedMs(startNanos),
+                    "replayed"
+                )
+                return replayed
             }
-            if (detectedSignals.isEmpty()) {
+
+            var newConversationId: String? = ctx.mistConversationId
+            val newTurn: TrialSessionTranscriptTurnDto
+            val detectedSignals = linkedMapOf<String, MistRiskSignal>()
+
+            if (ctx.trialArm == TrialArm.MIST) {
+                val upstreamIdempotencyKey = scopeUpstreamIdempotencyKey(sessionId, normalizedIdempotencyKey)
+                val mistResult = mistClient.sendChatMessage(
+                    custom = 1,
+                    title = if (ctx.mistConversationId.isNullOrBlank()) ctx.scenarioTitle else null,
+                    query = ctx.effectiveUserText,
+                    conversationId = ctx.mistConversationId,
+                    userAlias = ctx.studyCode,
+                    idempotencyKey = upstreamIdempotencyKey
+                )
+                newConversationId = mistResult.conversationId
+                val data = mistResult.data
+                val npcReply = data.get("bot")?.takeIf { !it.isNull }?.asText().orEmpty()
+                val mistTurnNumber = data.get("轮次")?.takeIf { it.isInt }?.asInt() ?: ctx.nextTurnNumber
+                logTurnNumber = mistTurnNumber
+                newTurn = TrialSessionTranscriptTurnDto(
+                    turnNumber = mistTurnNumber,
+                    userText = ctx.effectiveUserText,
+                    npcText = npcReply,
+                    userStrategy = data.get("user_strategy")?.takeIf { !it.isNull }?.asText(),
+                    strategySort = data.get("strategy_sort")?.takeIf { !it.isNull }?.asText(),
+                    botEmotion = data.get("bot_emotion")?.takeIf { !it.isNull }?.asText(),
+                    promptVersion = mistResult.metadata.promptVersion,
+                    presetOptionId = ctx.presetOptionId,
+                    timestamp = now().toString(),
+                    idempotencyKey = normalizedIdempotencyKey
+                )
+                mistResult.metadata.riskSignals.forEach { sig ->
+                    detectedSignals.putIfAbsent(sig.signalType.trim().uppercase(), sig)
+                }
+                if (detectedSignals.isEmpty()) {
+                    screenChineseRiskKeywords(ctx.effectiveUserText).forEach { sig ->
+                        detectedSignals.putIfAbsent(sig.signalType, sig)
+                    }
+                }
+            } else {
+                val script = scriptCatalog.getControlScriptByDay(ctx.trialDay)
+                val npcTurn = script?.npcTurns?.firstOrNull { it.turnNumber == ctx.nextTurnNumber }
+                    ?: script?.npcTurns?.lastOrNull()
+                newTurn = TrialSessionTranscriptTurnDto(
+                    turnNumber = ctx.nextTurnNumber,
+                    userText = ctx.effectiveUserText,
+                    npcText = npcTurn?.npcText ?: "谢谢你的分享，我们可以按这个方向继续推进。",
+                    presetOptionId = ctx.presetOptionId,
+                    timestamp = now().toString(),
+                    idempotencyKey = normalizedIdempotencyKey
+                )
                 screenChineseRiskKeywords(ctx.effectiveUserText).forEach { sig ->
                     detectedSignals.putIfAbsent(sig.signalType, sig)
                 }
-            }
-        } else {
-            val script = scriptCatalog.getControlScriptByDay(ctx.trialDay)
-            val npcTurn = script?.npcTurns?.firstOrNull { it.turnNumber == ctx.nextTurnNumber }
-                ?: script?.npcTurns?.lastOrNull()
-            newTurn = TrialSessionTranscriptTurnDto(
-                turnNumber = ctx.nextTurnNumber,
-                userText = ctx.effectiveUserText,
-                npcText = npcTurn?.npcText ?: "谢谢你的分享，我们可以按这个方向继续推进。",
-                presetOptionId = ctx.presetOptionId,
-                timestamp = now().toString()
-            )
-            screenChineseRiskKeywords(ctx.effectiveUserText).forEach { sig ->
-                detectedSignals.putIfAbsent(sig.signalType, sig)
-            }
-            request.firstResponse?.let { text ->
-                screenChineseRiskKeywords(text).forEach { sig ->
-                    detectedSignals.putIfAbsent(sig.signalType, sig)
+                request.firstResponse?.let { text ->
+                    screenChineseRiskKeywords(text).forEach { sig ->
+                        detectedSignals.putIfAbsent(sig.signalType, sig)
+                    }
                 }
             }
-        }
 
-        val savedDto = txTemplate.execute {
-            val session = loadOwnedSession(studentId, sessionId)
-            requireActiveSession(session)
+            val writeResult = txTemplate.execute {
+                val session = loadOwnedSession(studentId, sessionId, forUpdate = true)
+                requireActiveSession(session)
 
-            val turns = parseTranscript(session.transcriptJson).toMutableList()
-            turns.add(newTurn)
-            session.transcriptJson = objectMapper.writeValueAsString(turns)
-            if (!newConversationId.isNullOrBlank()) {
-                session.mistConversationId = newConversationId
+                val turns = parseTranscript(session.transcriptJson).toMutableList()
+                val matchingTurn = normalizedIdempotencyKey?.let { key ->
+                    turns.firstOrNull { it.idempotencyKey == key }
+                }
+                if (matchingTurn != null) {
+                    if (matchingTurn.userText != ctx.effectiveUserText) {
+                        throw ConflictException(ERROR_IDEMPOTENCY_KEY_CONFLICT)
+                    }
+                    return@execute TurnWriteResult(
+                        dto = session.toDto(includeControlScript = true),
+                        replayed = true,
+                        turnNumber = turns.size
+                    )
+                }
+
+                turns.add(newTurn)
+                session.transcriptJson = objectMapper.writeValueAsString(turns)
+                if (!newConversationId.isNullOrBlank()) {
+                    session.mistConversationId = newConversationId
+                }
+                if (!request.firstResponse.isNullOrBlank()) {
+                    session.firstResponse = request.firstResponse.trim()
+                } else if (session.firstResponse == null && turns.size == 1) {
+                    session.firstResponse = ctx.effectiveUserText
+                }
+                request.promptAdopted?.let { session.promptAdopted = it }
+
+                applyTimingUpdates(
+                    session = session,
+                    activeSeconds = request.activeSeconds,
+                    activeSecondsDelta = request.activeSecondsDelta,
+                    technicalIssueSeconds = request.technicalIssueSeconds,
+                    technicalIssueSecondsDelta = request.technicalIssueSecondsDelta,
+                    clientEventAt = request.clientEventAt
+                )
+                session.updatedAt = now()
+
+                val persisted = sessionRepository.saveAndFlush(session)
+                syncPracticeSessionLog(persisted, effectiveTurns = turns.size)
+                TurnWriteResult(
+                    dto = persisted.toDto(includeControlScript = true),
+                    replayed = false,
+                    turnNumber = newTurn.turnNumber
+                )
             }
-            if (!request.firstResponse.isNullOrBlank()) {
-                session.firstResponse = request.firstResponse.trim()
-            } else if (session.firstResponse == null && turns.size == 1) {
-                session.firstResponse = ctx.effectiveUserText
-            }
-            request.promptAdopted?.let { session.promptAdopted = it }
 
-            applyTimingUpdates(
-                session = session,
-                activeSeconds = request.activeSeconds,
-                activeSecondsDelta = request.activeSecondsDelta,
-                technicalIssueSeconds = request.technicalIssueSeconds,
-                technicalIssueSecondsDelta = request.technicalIssueSecondsDelta,
-                clientEventAt = request.clientEventAt
+            if (!writeResult.replayed) {
+                dispatchRiskSignalsPostCommit(
+                    sessionId = writeResult.dto.id,
+                    studyCode = writeResult.dto.studyCode,
+                    turnNumber = writeResult.turnNumber,
+                    signals = detectedSignals.values.toList()
+                )
+            }
+
+            logger.info(
+                "submitTurn completed trialDay={} sessionId={} turnNumber={} errorCategory={} latencyMs={} outcome={}",
+                ctx.trialDay,
+                sessionId,
+                writeResult.turnNumber,
+                "none",
+                elapsedMs(startNanos),
+                if (writeResult.replayed) "replayed" else "success"
             )
-            session.updatedAt = now()
 
-            val persisted = sessionRepository.saveAndFlush(session)
-            syncPracticeSessionLog(persisted, effectiveTurns = turns.size)
-            persisted.toDto(includeControlScript = true)
+            return writeResult.dto
+        } catch (ex: Exception) {
+            logger.warn(
+                "submitTurn failed trialDay={} sessionId={} turnNumber={} errorCategory={} latencyMs={} outcome={}",
+                logTrialDay,
+                sessionId,
+                logTurnNumber,
+                classifySubmitTurnError(ex),
+                elapsedMs(startNanos),
+                "failed"
+            )
+            throw ex
         }
+    }
 
-        dispatchRiskSignalsPostCommit(
-            sessionId = savedDto.id,
-            studyCode = savedDto.studyCode,
-            turnNumber = newTurn.turnNumber,
-            signals = detectedSignals.values.toList()
-        )
+    private fun elapsedMs(startNanos: Long): Long = (System.nanoTime() - startNanos) / 1_000_000L
 
-        return savedDto
+    private fun normalizeAndValidateIdempotencyKey(raw: String?): String? {
+        val trimmed = raw?.trim() ?: return null
+        if (trimmed.isEmpty()) return null
+        if (!IDEMPOTENCY_KEY_PATTERN.matches(trimmed)) {
+            throw ValidationException(ERROR_INVALID_IDEMPOTENCY_KEY)
+        }
+        return trimmed
+    }
+
+    private fun scopeUpstreamIdempotencyKey(sessionId: Long, normalizedKey: String?): String {
+        if (normalizedKey == null) return UUID.randomUUID().toString()
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest("s$sessionId:$normalizedKey".toByteArray(StandardCharsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    internal fun classifySubmitTurnError(ex: Throwable): String {
+        return when {
+            ex is HttpTimeoutException || ex is TimeoutException -> "timeout"
+            ex is MistUpstreamException && (
+                ex.code == "mist_timeout" || ex.code == "model_timeout" || ex.statusCode == 504
+                ) -> "timeout"
+            ex is ConflictException -> "conflict"
+            ex is MistUpstreamException -> "upstream"
+            else -> "unknown"
+        }
     }
 
     fun requestCoaching(
@@ -663,7 +796,7 @@ class TrialSessionService(
         val entry = if (ctx.trialArm == TrialArm.MIST) {
             val convId = ctx.mistConversationId?.takeIf { it.isNotBlank() }
                 ?: throw ConflictException(ERROR_NO_DIALOGUE_YET)
-            val idempotencyKey = request.idempotencyKey?.trim()?.takeIf { it.isNotEmpty() }
+            val idempotencyKey = normalizeAndValidateIdempotencyKey(request.idempotencyKey)
                 ?: UUID.randomUUID().toString()
             val mistResult = mistClient.sendChatMessage(
                 custom = 2,
@@ -775,7 +908,7 @@ class TrialSessionService(
         } else if (ctx.trialArm == TrialArm.MIST) {
             val convId = ctx.mistConversationId?.takeIf { it.isNotBlank() }
                 ?: throw ConflictException(ERROR_NO_DIALOGUE_YET)
-            val idempotencyKey = request.idempotencyKey?.trim()?.takeIf { it.isNotEmpty() }
+            val idempotencyKey = normalizeAndValidateIdempotencyKey(request.idempotencyKey)
                 ?: UUID.randomUUID().toString()
             val mistResult = mistClient.sendChatMessage(
                 custom = 3,

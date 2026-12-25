@@ -863,6 +863,87 @@ export interface TrialHelpRequestDto {
 const TOKEN_KEY = 'mobile_intake_token';
 
 export const TRIAL_SESSION_REQUEST_TIMEOUT_MS = 60_000;
+export const TRIAL_TURN_REQUEST_TIMEOUT_MS = 150_000;
+
+export type TrialTurnErrorCategory = 'delivery' | 'timeout' | 'conflict' | 'upstream' | 'unknown';
+
+export interface ClassifiedTrialTurnError {
+  category: TrialTurnErrorCategory;
+  message: string;
+}
+
+const TRIAL_TURN_TIMEOUT_MESSAGE =
+  '发送状态暂时无法确认。你的消息已保留，可以重试，也可以暂停后再回来。';
+const TRIAL_TURN_DELIVERY_MESSAGE =
+  '网络连接异常，消息可能未能送达。你的消息已保留，请检查网络后重试。';
+const TRIAL_TURN_CONFLICT_MESSAGE =
+  '上一条请求可能仍在处理中，请稍候片刻再重试。你的消息已保留。';
+const TRIAL_TURN_UPSTREAM_MESSAGE =
+  'AI 服务暂时不可用，请稍后重试。你的消息已保留。';
+const TRIAL_TURN_UNKNOWN_MESSAGE =
+  '发送暂时失败，请稍后重试。你的消息已保留。';
+
+export function classifyTrialTurnError(err: unknown): ClassifiedTrialTurnError {
+  const status = err instanceof ApiError ? err.status : undefined;
+  const rawMessage =
+    err instanceof Error
+      ? err.message
+      : typeof err === 'object' && err !== null && 'message' in err && typeof (err as { message: unknown }).message === 'string'
+        ? (err as { message: string }).message
+        : '';
+  const lowerMessage = rawMessage.toLowerCase();
+  const errorName =
+    err instanceof Error
+      ? err.name
+      : typeof err === 'object' && err !== null && 'name' in err && typeof (err as { name: unknown }).name === 'string'
+        ? (err as { name: string }).name
+        : '';
+
+  if (
+    errorName === 'AbortError' ||
+    lowerMessage.includes('model_timeout') ||
+    lowerMessage.includes('mist_timeout') ||
+    lowerMessage.includes('mist timeout') ||
+    lowerMessage.includes('请求超时') ||
+    lowerMessage.includes('aborted')
+  ) {
+    return { category: 'timeout', message: TRIAL_TURN_TIMEOUT_MESSAGE };
+  }
+
+  if (
+    status === 409 ||
+    lowerMessage.includes('conversation_conflict') ||
+    lowerMessage.includes('idempotency_conflict')
+  ) {
+    return { category: 'conflict', message: TRIAL_TURN_CONFLICT_MESSAGE };
+  }
+
+  if (
+    status === 502 ||
+    status === 503 ||
+    status === 504 ||
+    lowerMessage.includes('model_unavailable') ||
+    lowerMessage.includes('mist_unavailable') ||
+    lowerMessage.includes('invalid_model_output') ||
+    lowerMessage.includes('invalid_upstream_response') ||
+    lowerMessage.includes('llm_unconfigured')
+  ) {
+    return { category: 'upstream', message: TRIAL_TURN_UPSTREAM_MESSAGE };
+  }
+
+  if (
+    status === undefined &&
+    (err instanceof TypeError ||
+      lowerMessage.includes('failed to fetch') ||
+      lowerMessage.includes('networkerror') ||
+      lowerMessage.includes('load failed') ||
+      lowerMessage.includes('network request failed'))
+  ) {
+    return { category: 'delivery', message: TRIAL_TURN_DELIVERY_MESSAGE };
+  }
+
+  return { category: 'unknown', message: TRIAL_TURN_UNKNOWN_MESSAGE };
+}
 
 type RequestOptions = RequestInit & { timeoutMs?: number };
 
@@ -1133,7 +1214,7 @@ export const intakeApi = {
     request<TrialPracticeSessionDto>(`/api/trial/sessions/${sessionId}/turn`, {
       method: 'POST',
       body: JSON.stringify(payload),
-      timeoutMs: TRIAL_SESSION_REQUEST_TIMEOUT_MS,
+      timeoutMs: TRIAL_TURN_REQUEST_TIMEOUT_MS,
     }),
 
   requestTrialCoaching: (sessionId: number, payload?: TrialSessionCoachingRequestDto) =>

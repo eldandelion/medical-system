@@ -5,10 +5,12 @@ import com.medicalsystem.backend.config.ControlNpcTurn
 import com.medicalsystem.backend.config.ControlPresetOption
 import com.medicalsystem.backend.config.ControlRepracticeStep
 import com.medicalsystem.backend.config.ControlScriptScenario
+import com.medicalsystem.backend.config.MistClientProperties
 import com.medicalsystem.backend.config.TrialScriptCatalog
 import com.medicalsystem.backend.dto.TrialSessionReportRequestDto
 import com.medicalsystem.backend.dto.TrialSessionRepracticeRequestDto
 import com.medicalsystem.backend.dto.TrialSessionStartRequestDto
+import com.medicalsystem.backend.dto.TrialSessionTurnRequestDto
 import com.medicalsystem.backend.entity.AssessmentAssignmentEntity
 import com.medicalsystem.backend.entity.StudentEntity
 import com.medicalsystem.backend.entity.TrialEnrollmentEntity
@@ -33,6 +35,7 @@ import com.medicalsystem.backend.repository.TrialSessionReportJpaRepository
 import com.medicalsystem.backend.repository.UserJpaRepository
 import com.medicalsystem.backend.client.MistChatMetadata
 import com.medicalsystem.backend.client.MistChatResult
+import com.medicalsystem.backend.client.MistUpstreamException
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.eq
@@ -1469,5 +1472,309 @@ class TrialSessionServiceTest {
         org.junit.jupiter.api.Assertions.assertTrue(
             savedCaptor.allValues.all { it.trialTimepoint == TrialCandidateService.TIMEPOINT_ENDPOINT }
         )
+    }
+
+    @Test
+    fun `submitTurn replay with existing idempotencyKey returns session without calling mist or appending duplicate turn`() {
+        val studentId = 1701L
+        val sessionId = 7701L
+        val idempotencyKey = "idem-turn-1"
+        val existingTranscript = jacksonObjectMapper().writeValueAsString(
+            listOf(
+                mapOf(
+                    "turnNumber" to 1,
+                    "userText" to "你好，今晚实验报告截止。",
+                    "npcText" to "那我们明天再对齐。",
+                    "idempotencyKey" to idempotencyKey,
+                    "timestamp" to "2026-06-10T12:00:00"
+                )
+            )
+        )
+        val session = TrialPracticeSessionEntity(
+            id = sessionId,
+            studentId = studentId,
+            studyCode = "MIST-1701",
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            state = TrialSessionState.ACTIVE,
+            mistConversationId = "conv-1701",
+            transcriptJson = existingTranscript
+        )
+
+        whenever(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session))
+        whenever(reportRepository.findByRootSessionIdOrderByAttemptNumberAscCreatedAtAscIdAsc(sessionId))
+            .thenReturn(emptyList())
+
+        val result = service.submitTurn(
+            studentId = studentId,
+            sessionId = sessionId,
+            request = TrialSessionTurnRequestDto(
+                userText = "你好，今晚实验报告截止。",
+                idempotencyKey = idempotencyKey
+            )
+        )
+
+        assertEquals(1, result.transcript.size)
+        assertEquals(1, result.transcript[0].turnNumber)
+        verify(mistClient, never()).sendChatMessage(
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any()
+        )
+        verify(sessionRepository, never()).saveAndFlush(any())
+    }
+
+    @Test
+    fun `submitTurn does not append duplicate turn when idempotencyKey appears before write tx`() {
+        val studentId = 1702L
+        val sessionId = 7702L
+        val idempotencyKey = "idem-race-1"
+        val initialSession = TrialPracticeSessionEntity(
+            id = sessionId,
+            studentId = studentId,
+            studyCode = "MIST-1702",
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            state = TrialSessionState.ACTIVE,
+            mistConversationId = "conv-1702",
+            transcriptJson = "[]"
+        )
+        val committedSession = TrialPracticeSessionEntity(
+            id = sessionId,
+            studentId = studentId,
+            studyCode = "MIST-1702",
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            state = TrialSessionState.ACTIVE,
+            mistConversationId = "conv-1702",
+            transcriptJson = jacksonObjectMapper().writeValueAsString(
+                listOf(
+                    mapOf(
+                        "turnNumber" to 1,
+                        "userText" to "我今晚要赶报告。",
+                        "npcText" to "好的，理解。",
+                        "idempotencyKey" to idempotencyKey,
+                        "timestamp" to "2026-06-10T12:01:00"
+                    )
+                )
+            )
+        )
+
+        // First read sees empty transcript; second read (write tx, locked) sees key already committed
+        whenever(sessionRepository.findById(sessionId))
+            .thenReturn(Optional.of(initialSession))
+        whenever(sessionRepository.findByIdForUpdate(sessionId))
+            .thenReturn(Optional.of(committedSession))
+        whenever(scriptCatalog.getControlScriptByPractice(1)).thenReturn(sampleScripts[0])
+        whenever(reportRepository.findByRootSessionIdOrderByAttemptNumberAscCreatedAtAscIdAsc(sessionId))
+            .thenReturn(emptyList())
+        val upstreamKeyCaptor = argumentCaptor<String>()
+        whenever(
+            mistClient.sendChatMessage(
+                custom = eq(1),
+                title = isNull(),
+                query = eq("我今晚要赶报告。"),
+                conversationId = eq("conv-1702"),
+                userAlias = eq("MIST-1702"),
+                idempotencyKey = upstreamKeyCaptor.capture()
+            )
+        ).thenReturn(
+            MistChatResult(
+                conversationId = "conv-1702",
+                messageId = "msg-1",
+                data = jacksonObjectMapper().readTree("""{"bot":"好的，理解。","轮次":1}"""),
+                metadata = MistChatMetadata()
+            )
+        )
+
+        val result = service.submitTurn(
+            studentId = studentId,
+            sessionId = sessionId,
+            request = TrialSessionTurnRequestDto(
+                userText = "我今晚要赶报告。",
+                idempotencyKey = idempotencyKey
+            )
+        )
+
+        assertEquals(1, result.transcript.size)
+        verify(sessionRepository).findByIdForUpdate(sessionId)
+        verify(sessionRepository, never()).saveAndFlush(any())
+        val sentKey = upstreamKeyCaptor.firstValue
+        org.junit.jupiter.api.Assertions.assertTrue(sentKey.length in 1..128)
+        org.junit.jupiter.api.Assertions.assertNotEquals(idempotencyKey, sentKey)
+    }
+
+    @Test
+    fun `submitTurn rejects invalid idempotencyKey containing CRLF, control chars, or exceeding 128 chars`() {
+        val invalidKeys = listOf(
+            "bad\r\nkey",
+            "bad\u0000key",
+            "bad key with spaces",
+            "中文键",
+            "a".repeat(129)
+        )
+
+        for (invalidKey in invalidKeys) {
+            val ex = assertThrows(ValidationException::class.java) {
+                service.submitTurn(
+                    studentId = 1703L,
+                    sessionId = 7703L,
+                    request = TrialSessionTurnRequestDto(
+                        userText = "你好",
+                        idempotencyKey = invalidKey
+                    )
+                )
+            }
+            assertEquals("INVALID_IDEMPOTENCY_KEY", ex.message)
+        }
+
+        verify(sessionRepository, never()).findById(any())
+        verify(mistClient, never()).sendChatMessage(any(), any(), any(), any(), any(), any())
+    }
+
+    @Test
+    fun `submitTurn throws ConflictException when idempotencyKey is reused with different userText`() {
+        val studentId = 1704L
+        val sessionId = 7704L
+        val idempotencyKey = "idem-conflict-1"
+        val existingTranscript = jacksonObjectMapper().writeValueAsString(
+            listOf(
+                mapOf(
+                    "turnNumber" to 1,
+                    "userText" to "原始消息",
+                    "npcText" to "回复",
+                    "idempotencyKey" to idempotencyKey,
+                    "timestamp" to "2026-06-10T12:00:00"
+                )
+            )
+        )
+        val session = TrialPracticeSessionEntity(
+            id = sessionId,
+            studentId = studentId,
+            studyCode = "MIST-1704",
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            state = TrialSessionState.ACTIVE,
+            mistConversationId = "conv-1704",
+            transcriptJson = existingTranscript
+        )
+
+        whenever(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session))
+        whenever(scriptCatalog.getControlScriptByPractice(1)).thenReturn(sampleScripts[0])
+
+        val ex = assertThrows(ConflictException::class.java) {
+            service.submitTurn(
+                studentId = studentId,
+                sessionId = sessionId,
+                request = TrialSessionTurnRequestDto(
+                    userText = "被篡改的新消息",
+                    idempotencyKey = idempotencyKey
+                )
+            )
+        }
+
+        assertEquals("IDEMPOTENCY_KEY_CONFLICT", ex.message)
+        verify(mistClient, never()).sendChatMessage(any(), any(), any(), any(), any(), any())
+        verify(sessionRepository, never()).saveAndFlush(any())
+    }
+
+    @Test
+    fun `submitTurn forwards session-scoped 64-char hex idempotencyKey to mistClient and stores raw key`() {
+        val studentId = 1705L
+        val sessionId = 7705L
+        val rawKey = "client-key-abc_123"
+        val session = TrialPracticeSessionEntity(
+            id = sessionId,
+            studentId = studentId,
+            studyCode = "MIST-1705",
+            trialArm = TrialArm.MIST,
+            trialDay = 2,
+            practiceNumber = 1,
+            sessionDate = today,
+            scenarioTitle = sampleScripts[0].title,
+            state = TrialSessionState.ACTIVE,
+            mistConversationId = "conv-1705",
+            transcriptJson = "[]"
+        )
+
+        whenever(sessionRepository.findById(sessionId)).thenReturn(Optional.of(session))
+        whenever(sessionRepository.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session))
+        whenever(scriptCatalog.getControlScriptByPractice(1)).thenReturn(sampleScripts[0])
+        whenever(sessionRepository.saveAndFlush(any())).thenAnswer { it.arguments[0] }
+        whenever(
+            practiceLogRepository.findByStudyCodeAndSessionDateAndPracticeNumber(any(), any(), any())
+        ).thenReturn(null)
+        whenever(
+            sessionRepository.findByStudentIdAndSessionDateAndPracticeNumberAndStateNotOrderByCreatedAtAscIdAsc(
+                any(), any(), any(), any()
+            )
+        ).thenReturn(emptyList())
+        whenever(reportRepository.findByRootSessionIdOrderByAttemptNumberAscCreatedAtAscIdAsc(sessionId))
+            .thenReturn(emptyList())
+
+        val upstreamKeyCaptor = argumentCaptor<String>()
+        whenever(
+            mistClient.sendChatMessage(
+                custom = eq(1),
+                title = isNull(),
+                query = eq("测试消息"),
+                conversationId = eq("conv-1705"),
+                userAlias = eq("MIST-1705"),
+                idempotencyKey = upstreamKeyCaptor.capture()
+            )
+        ).thenReturn(
+            MistChatResult(
+                conversationId = "conv-1705",
+                messageId = "msg-5",
+                data = jacksonObjectMapper().readTree("""{"bot":"收到","轮次":1}"""),
+                metadata = MistChatMetadata()
+            )
+        )
+
+        val result = service.submitTurn(
+            studentId = studentId,
+            sessionId = sessionId,
+            request = TrialSessionTurnRequestDto(
+                userText = "测试消息",
+                idempotencyKey = rawKey
+            )
+        )
+
+        val sentKey = upstreamKeyCaptor.firstValue
+        org.junit.jupiter.api.Assertions.assertTrue(sentKey.matches(Regex("^[0-9a-f]{64}$")))
+        org.junit.jupiter.api.Assertions.assertNotEquals(rawKey, sentKey)
+        assertEquals(rawKey, result.transcript[0].idempotencyKey)
+        verify(sessionRepository).findByIdForUpdate(sessionId)
+    }
+
+    @Test
+    fun `classifySubmitTurnError classifies model_timeout as timeout`() {
+        val modelTimeout = MistUpstreamException(
+            statusCode = 502,
+            code = "model_timeout",
+            message = "upstream model timed out"
+        )
+        assertEquals("timeout", service.classifySubmitTurnError(modelTimeout))
+    }
+
+    @Test
+    fun `MistClientProperties defaults requestTimeoutMs to 180000`() {
+        val props = MistClientProperties()
+        assertEquals(180_000L, props.requestTimeoutMs)
     }
 }

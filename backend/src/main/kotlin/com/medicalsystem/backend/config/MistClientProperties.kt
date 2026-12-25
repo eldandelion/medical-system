@@ -11,7 +11,7 @@ data class MistClientProperties(
     var baseUrl: String = "http://mist:8765",
     var apiKey: String = "",
     var connectTimeoutMs: Long = 10_000L,
-    var requestTimeoutMs: Long = 900_000L
+    var requestTimeoutMs: Long = 180_000L
 ) {
     var key: String
         get() = apiKey

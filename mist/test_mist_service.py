@@ -14,7 +14,9 @@ from build_mist import load_catalog
 from mist_runtime import (
     BASE_URL, EMOTIONS, FEEDBACK_FIELDS, MODEL, PROMPT_VERSION, STRATEGIES, THINKING_EFFORT, TOM_FIELDS, dumps,
 )
-from mist_service import AxonHub, build_parser, create_app, main, resolve_axonhub_key
+from mist_service import (
+    ApiError, AxonHub, build_parser, create_app, dialogue_stage, main, resolve_axonhub_key, resolve_llm_stage_timeout,
+)
 from mist_store import SessionStore, WriteConflict
 from mist_workflow_prompts import ROLE_NODES, STAGE_NODES, load_workflow_prompts, stage_judge_payload
 from test_mist import FEEDBACK, envelope, report_result, role_result
@@ -250,7 +252,8 @@ class MistServiceTest(unittest.TestCase):
             db.execute("UPDATE completed_requests SET response = ?", (dumps(legacy_response),))
         replay = self.post(1, query="我们聊聊这次汇报。", key="turn-1").json()
         self.assertEqual(committed, replay)
-        self.assertEqual(len(self.calls), 6)
+        # 2 calls on the initial transient 503 (attempt 1 + 1 retry) + 5 dialogue stage calls; replay adds 0.
+        self.assertEqual(len(self.calls), 7)
         mismatch = self.post(1, query="新的一轮。", key="turn-1")
         self.assertEqual((mismatch.status_code, mismatch.json()["code"]), (409, "idempotency_conflict"))
         session = self.store.load(committed["conversation_id"], "tester")
@@ -405,6 +408,225 @@ class MistServiceTest(unittest.TestCase):
             )
             self.assertEqual(chat.status_code, 503)
             self.assertEqual(chat.json()["code"], "llm_unconfigured")
+
+
+class AxonHubHardeningTest(unittest.TestCase):
+    def _make_payload(self, secret_text="敏感学生对话内容_SECRET_PII"):
+        return dumps({
+            "model": MODEL,
+            "messages": [{"role": "user", "content": secret_text}],
+        })
+
+    def _make_hub(self, handler):
+        client = httpx.Client(transport=httpx.MockTransport(handler))
+        self.addCleanup(client.close)
+        return AxonHub(client, "upstream-test-token")
+
+    def test_single_transient_request_error_retries_once_and_succeeds(self):
+        attempts = 0
+        expected_body = envelope({"ok": True})
+
+        def handler(_request):
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise httpx.ConnectError("transient network blip")
+            return httpx.Response(200, content=expected_body)
+
+        hub = self._make_hub(handler)
+        secret = "敏感学生对话内容_SECRET_PII"
+        with mock.patch("mist_service.LOGGER") as mocked_logger, \
+                mock.patch("mist_service.time.sleep") as mocked_sleep:
+            status, body = hub(self._make_payload(secret), phase="perception")
+
+        self.assertEqual(attempts, 2)
+        self.assertEqual(status, 200)
+        self.assertEqual(body, expected_body)
+        mocked_sleep.assert_called_once_with(0.5)
+        log_text = " ".join(str(call) for call in mocked_logger.method_calls)
+        self.assertIn("perception", log_text)
+        self.assertIn("ConnectError", log_text)
+        self.assertIn("attempt", log_text)
+        self.assertIn("latency_ms", log_text)
+        self.assertNotIn(secret, log_text)
+
+    def test_single_transient_timeout_retries_once_and_succeeds(self):
+        attempts = 0
+        expected_body = envelope({"ok": True})
+
+        def handler(_request):
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise httpx.ReadTimeout("upstream slow")
+            return httpx.Response(200, content=expected_body)
+
+        hub = self._make_hub(handler)
+        secret = "学生隐私自述_TIMEOUT_PII"
+        with mock.patch("mist_service.LOGGER") as mocked_logger, \
+                mock.patch("mist_service.time.sleep") as mocked_sleep:
+            status, body = hub(self._make_payload(secret), phase="reply")
+
+        self.assertEqual(attempts, 2)
+        self.assertEqual(status, 200)
+        self.assertEqual(body, expected_body)
+        mocked_sleep.assert_called_once_with(0.5)
+        log_text = " ".join(str(call) for call in mocked_logger.method_calls)
+        self.assertIn("reply", log_text)
+        self.assertIn("ReadTimeout", log_text)
+        self.assertIn("latency_ms", log_text)
+        self.assertNotIn(secret, log_text)
+
+    def test_two_consecutive_timeouts_fail_with_model_timeout(self):
+        attempts = 0
+
+        def handler(_request):
+            nonlocal attempts
+            attempts += 1
+            raise httpx.ReadTimeout("upstream down")
+
+        hub = self._make_hub(handler)
+        secret = "学生隐私自述_DOUBLE_TIMEOUT"
+        with mock.patch("mist_service.LOGGER") as mocked_logger, \
+                mock.patch("mist_service.time.sleep") as mocked_sleep:
+            with self.assertRaises(ApiError) as ctx:
+                hub(self._make_payload(secret), phase="reflection")
+
+        self.assertEqual(attempts, 2)
+        self.assertEqual((ctx.exception.status_code, ctx.exception.code), (504, "model_timeout"))
+        mocked_sleep.assert_called_once_with(0.5)
+        log_text = " ".join(str(call) for call in mocked_logger.method_calls)
+        self.assertIn("reflection", log_text)
+        self.assertIn("ReadTimeout", log_text)
+        self.assertIn("latency_ms", log_text)
+        self.assertNotIn(secret, log_text)
+
+    def test_two_consecutive_request_errors_fail_with_model_unavailable(self):
+        attempts = 0
+
+        def handler(_request):
+            nonlocal attempts
+            attempts += 1
+            raise httpx.ConnectError("connection refused")
+
+        hub = self._make_hub(handler)
+        secret = "学生隐私自述_DOUBLE_CONN"
+        with mock.patch("mist_service.LOGGER") as mocked_logger, \
+                mock.patch("mist_service.time.sleep") as mocked_sleep:
+            with self.assertRaises(ApiError) as ctx:
+                hub(self._make_payload(secret), phase="strategy_class")
+
+        self.assertEqual(attempts, 2)
+        self.assertEqual((ctx.exception.status_code, ctx.exception.code), (502, "model_unavailable"))
+        mocked_sleep.assert_called_once_with(0.5)
+        log_text = " ".join(str(call) for call in mocked_logger.method_calls)
+        self.assertIn("strategy_class", log_text)
+        self.assertIn("ConnectError", log_text)
+        self.assertIn("latency_ms", log_text)
+        self.assertNotIn(secret, log_text)
+
+    def test_non_retryable_client_error_not_retried(self):
+        for status_code in (400, 401):
+            with self.subTest(status_code=status_code):
+                attempts = 0
+
+                def handler(_request, code=status_code):
+                    nonlocal attempts
+                    attempts += 1
+                    return httpx.Response(code, json={"error": "bad request"})
+
+                hub = self._make_hub(handler)
+                secret = f"学生隐私_{status_code}"
+                with mock.patch("mist_service.LOGGER") as mocked_logger, \
+                        mock.patch("mist_service.time.sleep") as mocked_sleep:
+                    status, body = hub(self._make_payload(secret), phase="perception")
+
+                self.assertEqual(attempts, 1)
+                self.assertEqual((status, body), (status_code, ""))
+                mocked_sleep.assert_not_called()
+                log_text = " ".join(str(call) for call in mocked_logger.method_calls)
+                self.assertIn(f"HTTP_{status_code}", log_text)
+                self.assertIn("latency_ms", log_text)
+                self.assertNotIn(secret, log_text)
+
+    def test_single_transient_http_status_retries_once_and_succeeds(self):
+        for status_code in (429, 503):
+            with self.subTest(status_code=status_code):
+                attempts = 0
+                expected_body = envelope({"ok": True})
+
+                def handler(_request, code=status_code):
+                    nonlocal attempts
+                    attempts += 1
+                    if attempts == 1:
+                        return httpx.Response(code, json={"error": "temporary"})
+                    return httpx.Response(200, content=expected_body)
+
+                hub = self._make_hub(handler)
+                with mock.patch("mist_service.LOGGER") as mocked_logger, \
+                        mock.patch("mist_service.time.sleep") as mocked_sleep:
+                    status, body = hub(self._make_payload(), phase="strategy_selection")
+
+                self.assertEqual(attempts, 2)
+                self.assertEqual(status, 200)
+                self.assertEqual(body, expected_body)
+                mocked_sleep.assert_called_once_with(0.5)
+                log_text = " ".join(str(call) for call in mocked_logger.method_calls)
+                self.assertIn(f"HTTP_{status_code}", log_text)
+                self.assertIn("strategy_selection", log_text)
+
+    def test_two_consecutive_transient_http_503_stop_after_two_attempts_and_raise_api_error(self):
+        attempts = 0
+
+        def handler(_request):
+            nonlocal attempts
+            attempts += 1
+            return httpx.Response(503, json={"error": "temporary"})
+
+        hub = self._make_hub(handler)
+        with mock.patch("mist_service.LOGGER") as mocked_logger, \
+                mock.patch("mist_service.time.sleep") as mocked_sleep:
+            with self.assertRaises(ApiError) as ctx:
+                dialogue_stage(hub, self._make_payload(), "perception", lambda data: data)
+
+        self.assertEqual(attempts, 2)
+        self.assertEqual((ctx.exception.status_code, ctx.exception.code), (502, "model_request_failed"))
+        mocked_sleep.assert_called_once_with(0.5)
+        log_text = " ".join(str(call) for call in mocked_logger.method_calls)
+        self.assertIn("HTTP_503", log_text)
+        self.assertIn("perception", log_text)
+
+    def test_tls_certificate_error_not_retried(self):
+        attempts = 0
+
+        def handler(_request):
+            nonlocal attempts
+            attempts += 1
+            raise httpx.ConnectError("SSL: CERTIFICATE_VERIFY_FAILED")
+
+        hub = self._make_hub(handler)
+        with mock.patch("mist_service.LOGGER"), mock.patch("mist_service.time.sleep") as mocked_sleep:
+            with self.assertRaises(ApiError) as ctx:
+                hub(self._make_payload(), phase="perception")
+
+        self.assertEqual(attempts, 1)
+        self.assertEqual((ctx.exception.status_code, ctx.exception.code), (502, "model_tls_error"))
+        mocked_sleep.assert_not_called()
+
+    def test_resolve_llm_stage_timeout_env_var(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("MIST_LLM_STAGE_TIMEOUT_SECONDS", None)
+            self.assertEqual(resolve_llm_stage_timeout(), 45.0)
+        with mock.patch.dict(os.environ, {"MIST_LLM_STAGE_TIMEOUT_SECONDS": "30"}, clear=False):
+            self.assertEqual(resolve_llm_stage_timeout(), 30.0)
+        with mock.patch.dict(os.environ, {"MIST_LLM_STAGE_TIMEOUT_SECONDS": "50.5"}, clear=False):
+            self.assertEqual(resolve_llm_stage_timeout(), 50.5)
+        for bad in ("0", "-5", "abc", "nan", "inf", "-inf", "301"):
+            with self.subTest(bad=bad), mock.patch.dict(
+                os.environ, {"MIST_LLM_STAGE_TIMEOUT_SECONDS": bad}, clear=False
+            ):
+                with self.assertRaises(ValueError):
+                    resolve_llm_stage_timeout()
 
 
 if __name__ == "__main__":

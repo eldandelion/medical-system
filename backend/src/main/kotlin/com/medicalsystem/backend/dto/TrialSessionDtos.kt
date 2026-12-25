@@ -144,7 +144,8 @@ data class TrialSessionTranscriptTurnDto(
     val botEmotion: String? = null,
     val promptVersion: String? = null,
     val presetOptionId: String? = null,
-    val timestamp: String
+    val timestamp: String,
+    val idempotencyKey: String? = null
 )
 
 data class TrialSessionCoachingEntryDto(

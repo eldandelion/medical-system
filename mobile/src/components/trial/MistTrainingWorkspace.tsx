@@ -8,6 +8,7 @@
 
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  classifyTrialTurnError,
   intakeApi,
   TrialPracticeSessionDto,
   TrialSessionAction,
@@ -143,6 +144,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
     promptAdopted: boolean;
     idempotencyKey: string;
     error: string;
+    attemptCount: number;
   } | null>(null);
 
   const [loadingCoaching, setLoadingCoaching] = useState(false);
@@ -159,6 +161,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
 
   const reportIdempotencyKeyRef = useRef<string | null>(null);
   const repracticeRecordedForSessionIdRef = useRef<number | null>(null);
+  const latestRetryFailedTurnRef = useRef<() => Promise<void>>(async () => {});
   const latestRequestReportRef = useRef<() => Promise<void>>(async () => {});
   const latestSavePostMoodRef = useRef<() => Promise<void>>(async () => {});
   const latestSavePostBurdenRef = useRef<() => Promise<void>>(async () => {});
@@ -247,11 +250,15 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
   const sendTurnInternal = async (
     text: string,
     adopted: boolean,
-    idempotencyKey: string
+    idempotencyKey: string,
+    previousFailures = 0
   ) => {
     setSendingTurn(true);
     setPendingUserText(text);
     setFailedTurn(null);
+    clearSubmitError();
+    const startedAt = Date.now();
+    const nextTurnNumber = session.transcript.length + 1;
     try {
       const updated = await runTrackedRequest(() =>
         intakeApi.submitTrialTurn(session.id, {
@@ -264,18 +271,47 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
           idempotencyKey,
         })
       );
+      if (previousFailures > 0) {
+        console.warn('[MistTrainingWorkspace] turn_retry_succeeded', {
+          trialDay: session.trialDay,
+          sessionId: session.id,
+          turnNumber: nextTurnNumber,
+          errorCategory: null,
+          latencyMs: Date.now() - startedAt,
+          retryCount: previousFailures,
+          outcome: 'succeeded',
+        });
+      }
       applySessionUpdate(updated);
       setInputText('');
       setPromptAdopted(false);
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : '发送回复失败，请重试';
+      const classified = classifyTrialTurnError(err);
+      const attemptCount = previousFailures + 1;
+      const logPayload = {
+        trialDay: session.trialDay,
+        sessionId: session.id,
+        turnNumber: nextTurnNumber,
+        errorCategory: classified.category,
+        latencyMs: Date.now() - startedAt,
+        retryCount: previousFailures,
+        outcome: 'failed',
+      };
+      if (attemptCount >= 2) {
+        console.error('[MistTrainingWorkspace] turn_send_failed', logPayload);
+      } else {
+        console.warn('[MistTrainingWorkspace] turn_send_failed', logPayload);
+      }
       setFailedTurn({
         text,
         promptAdopted: adopted,
         idempotencyKey,
-        error: message,
+        error: classified.message,
+        attemptCount,
       });
-      showSnackbar({ message, variant: 'error', icon: 'error' });
+      showSubmitError(classified.message, () => {
+        void latestRetryFailedTurnRef.current();
+      });
     } finally {
       setSendingTurn(false);
       setPendingUserText(null);
@@ -285,8 +321,13 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
   const handleSendTurn = async () => {
     const trimmed = inputText.trim();
     if (!trimmed || sendingTurn || loadingReport || !isActive) return;
-    const key = createIdempotencyKey();
-    await sendTurnInternal(trimmed, promptAdopted, key);
+    const isSameFailedTurn =
+      failedTurn !== null &&
+      trimmed === failedTurn.text &&
+      promptAdopted === failedTurn.promptAdopted;
+    const key = isSameFailedTurn ? failedTurn.idempotencyKey : createIdempotencyKey();
+    const previousFailures = isSameFailedTurn ? failedTurn.attemptCount : 0;
+    await sendTurnInternal(trimmed, promptAdopted, key, previousFailures);
   };
 
   const handleRetryFailedTurn = async () => {
@@ -294,9 +335,11 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
     await sendTurnInternal(
       failedTurn.text,
       failedTurn.promptAdopted,
-      failedTurn.idempotencyKey
+      failedTurn.idempotencyKey,
+      failedTurn.attemptCount
     );
   };
+  latestRetryFailedTurnRef.current = handleRetryFailedTurn;
 
   const handleRequestCoaching = async () => {
     if (loadingCoaching || loadingReport || !isActive || !hasDialogue) return;
@@ -788,6 +831,26 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
                           onClick={() => void handleRetryFailedTurn()}
                         />
                       </div>
+                      {failedTurn.attemptCount >= 2 && (
+                        <div className="pt-1 flex flex-wrap items-center gap-2">
+                          <span className="opacity-85">已连续失败 {failedTurn.attemptCount} 次，您也可以：</span>
+                          <md-outlined-button
+                            type="button"
+                            disabled={stateUpdating || loadingReport}
+                            onClick={() => void handlePauseAndBack()}
+                          >
+                            <md-icon slot="icon">pause_circle</md-icon>
+                            暂停并返回
+                          </md-outlined-button>
+                          <md-text-button
+                            type="button"
+                            onClick={() => setHelpSheetOpen(true)}
+                          >
+                            <md-icon slot="icon">support_agent</md-icon>
+                            人工求助
+                          </md-text-button>
+                        </div>
+                      )}
                     </div>
                   )}
                 </section>

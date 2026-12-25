@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import logging
+import math
 import os
 import ssl
 import subprocess
@@ -37,6 +38,10 @@ from mist_workflow_prompts import (
 
 
 LOGGER = logging.getLogger("uvicorn.error")
+DEFAULT_LLM_STAGE_TIMEOUT_SECONDS = 45.0
+DEFAULT_LLM_CONNECT_TIMEOUT_SECONDS = 10.0
+DEFAULT_LLM_RETRY_BACKOFF_SECONDS = 0.5
+LLM_STAGE_TIMEOUT_ENV = "MIST_LLM_STAGE_TIMEOUT_SECONDS"
 SYSTEM_CA_BUNDLES = (
     Path("/etc/pki/tls/certs/ca-bundle.crt"),
     Path("/etc/ssl/certs/ca-certificates.crt"),
@@ -86,59 +91,110 @@ def axonhub_tls_context():
     return context
 
 
+def is_transient_http_status(status_code: int) -> bool:
+    return status_code == 429 or 500 <= status_code < 600
+
+
+def resolve_llm_stage_timeout() -> float:
+    raw = os.getenv(LLM_STAGE_TIMEOUT_ENV, "").strip()
+    if not raw:
+        return DEFAULT_LLM_STAGE_TIMEOUT_SECONDS
+    value = float(raw)
+    if not math.isfinite(value) or value <= 0 or value > 300:
+        raise ValueError(f"{LLM_STAGE_TIMEOUT_ENV} must be a finite number in (0, 300]")
+    return value
+
+
 class AxonHub:
-    def __init__(self, client: httpx.Client, api_key: str, base_url: str = BASE_URL, model: str = MODEL):
+    def __init__(
+        self,
+        client: httpx.Client,
+        api_key: str,
+        base_url: str = BASE_URL,
+        model: str = MODEL,
+        retry_backoff_seconds: float = DEFAULT_LLM_RETRY_BACKOFF_SECONDS,
+    ):
         self.client = client
         self.api_key = api_key
         self.base_url = base_url.rstrip("/")
         self.model = model
+        self.retry_backoff_seconds = retry_backoff_seconds
 
-    def __call__(self, payload):
+    def _log_stage_event(self, event: str, phase: str, error_label: str, attempt: int, started: float):
+        latency_ms = int((time.monotonic() - started) * 1000)
+        LOGGER.warning(
+            "AxonHub stage %s (phase=%s, error=%s, attempt=%s, latency_ms=%s)",
+            event, phase, error_label, attempt, latency_ms,
+        )
+
+    def __call__(self, payload, phase: str = "unknown"):
         if self.model != MODEL:
             parsed = json.loads(payload)
             parsed["model"] = self.model
             payload = dumps(parsed)
-        try:
-            with self.client.stream(
-                "POST",
-                f"{self.base_url}/chat/completions",
-                content=payload.encode("utf-8"),
-                headers={
-                    "Content-Type": "application/json",
-                    "Accept": "text/event-stream, application/json",
-                    "Authorization": f"Bearer {self.api_key}",
-                },
-                follow_redirects=False,
-            ) as response:
-                if not response.is_success:
-                    return response.status_code, ""
-                content_type = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
-                if content_type == "text/event-stream":
-                    lines = []
-                    for line in response.iter_lines():
-                        lines.append(line)
-                        if line.startswith("data:") and line[5:].strip() == "[DONE]":
-                            break
-                    body = "\n".join(lines)
-                else:
-                    response.read()
-                    body = response.text
-                return response.status_code, body
-        except httpx.TimeoutException:
-            raise ApiError(504, "model_timeout", "AxonHub 请求超时，本轮未保存。") from None
-        except httpx.RequestError as error:
-            if "CERTIFICATE_VERIFY_FAILED" in str(error):
-                LOGGER.warning("AxonHub TLS certificate verification failed")
-                raise ApiError(502, "model_tls_error", "无法验证 AxonHub 的证书，本轮未保存。") from None
-            LOGGER.warning("AxonHub transport failed (%s)", type(error).__name__)
-            raise ApiError(502, "model_unavailable", "无法连接 AxonHub，本轮未保存。") from None
+        encoded = payload.encode("utf-8")
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "text/event-stream, application/json",
+            "Authorization": f"Bearer {self.api_key}",
+        }
+        url = f"{self.base_url}/chat/completions"
+        for attempt in (1, 2):
+            started = time.monotonic()
+            try:
+                with self.client.stream(
+                    "POST",
+                    url,
+                    content=encoded,
+                    headers=headers,
+                    follow_redirects=False,
+                ) as response:
+                    if not response.is_success:
+                        error_label = f"HTTP_{response.status_code}"
+                        if is_transient_http_status(response.status_code) and attempt == 1:
+                            self._log_stage_event("retry", phase, error_label, attempt, started)
+                            time.sleep(self.retry_backoff_seconds)
+                            continue
+                        self._log_stage_event("failed", phase, error_label, attempt, started)
+                        return response.status_code, ""
+                    content_type = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+                    if content_type == "text/event-stream":
+                        lines = []
+                        for line in response.iter_lines():
+                            lines.append(line)
+                            if line.startswith("data:") and line[5:].strip() == "[DONE]":
+                                break
+                        body = "\n".join(lines)
+                    else:
+                        response.read()
+                        body = response.text
+                    return response.status_code, body
+            except httpx.TimeoutException as error:
+                error_name = type(error).__name__
+                if attempt == 1:
+                    self._log_stage_event("retry", phase, error_name, attempt, started)
+                    time.sleep(self.retry_backoff_seconds)
+                    continue
+                self._log_stage_event("failed", phase, error_name, attempt, started)
+                raise ApiError(504, "model_timeout", "AxonHub 请求超时，本轮未保存。") from None
+            except httpx.RequestError as error:
+                if "CERTIFICATE_VERIFY_FAILED" in str(error):
+                    self._log_stage_event("failed", phase, "model_tls_error", attempt, started)
+                    raise ApiError(502, "model_tls_error", "无法验证 AxonHub 的证书，本轮未保存。") from None
+                error_name = type(error).__name__
+                if attempt == 1:
+                    self._log_stage_event("retry", phase, error_name, attempt, started)
+                    time.sleep(self.retry_backoff_seconds)
+                    continue
+                self._log_stage_event("failed", phase, error_name, attempt, started)
+                raise ApiError(502, "model_unavailable", "无法连接 AxonHub，本轮未保存。") from None
 
 
 def model_result(model, payload, phase, process):
     payload = json.loads(payload)
     payload["stream"] = True
     for attempt in (1, 2):
-        status, body = model(dumps(payload))
+        status, body = model(dumps(payload), phase=phase)
         result = process(status, body)
         answer = json.loads(result["answer"])
         error = answer.get("error") if isinstance(answer, dict) else None
@@ -413,7 +469,11 @@ def main(argv=None):
 
     base_url = os.getenv("MIST_LLM_BASE_URL", "").strip() or BASE_URL
     model = os.getenv("MIST_LLM_MODEL", "").strip() or MODEL
-    with httpx.Client(timeout=httpx.Timeout(75.0, connect=10.0), verify=axonhub_tls_context()) as client:
+    stage_timeout = resolve_llm_stage_timeout()
+    with httpx.Client(
+        timeout=httpx.Timeout(stage_timeout, connect=DEFAULT_LLM_CONNECT_TIMEOUT_SECONDS),
+        verify=axonhub_tls_context(),
+    ) as client:
         app = create_app(AxonHub(client, axonhub_key, base_url=base_url, model=model), store, catalog, api_key)
         uvicorn.run(app, host=args.host, port=args.port)
     return 0

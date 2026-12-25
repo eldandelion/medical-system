@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { MistTrainingWorkspace } from './MistTrainingWorkspace';
 import { SnackbarProvider } from '../../contexts/SnackbarContext';
-import { intakeApi, TrialPracticeSessionDto } from '../../api/intakeApi';
+import { ApiError, intakeApi, TrialPracticeSessionDto } from '../../api/intakeApi';
 
 vi.mock('../../pages/QuestionnairePlayerPage', () => ({
   QuestionnairePlayerPage: (props: {
@@ -297,12 +297,12 @@ describe('MistTrainingWorkspace', () => {
     });
 
     await act(async () => {
-      deferred.reject(new Error('网络中断'));
+      deferred.reject(new TypeError('Failed to fetch'));
       await Promise.resolve();
       await Promise.resolve();
     });
 
-    expect(screen.getByText(/发送失败：网络中断/)).toBeDefined();
+    expect(screen.getByText(/发送失败：.*网络/)).toBeDefined();
     expect(screen.queryByTestId('tech-wait-timer')).toBeNull();
     expect(screen.getByTestId('active-timer').textContent).toContain('00:10');
   });
@@ -343,8 +343,13 @@ describe('MistTrainingWorkspace', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText(/发送失败：MIST timeout/)).toBeDefined();
+      expect(
+        screen.getByText(
+          /发送失败：发送状态暂时无法确认。你的消息已保留，可以重试，也可以暂停后再回来。/
+        )
+      ).toBeDefined();
     });
+    expect(screen.queryByText(/MIST timeout/)).toBeNull();
 
     fireEvent.click(screen.getByText('重试发送'));
 
@@ -1840,5 +1845,161 @@ describe('MistTrainingWorkspace', () => {
       expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
       expect(onBack).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('reuses failedTurn idempotencyKey when clicking main Send button with the same retained text', async () => {
+    const turnSpy = vi
+      .spyOn(intakeApi, 'submitTrialTurn')
+      .mockRejectedValueOnce(new DOMException('Aborted', 'AbortError'))
+      .mockResolvedValueOnce({
+        ...baseSession,
+        transcript: [
+          ...baseSession.transcript,
+          {
+            turnNumber: 2,
+            userText: '可以加我一个吗？',
+            npcText: '没问题！',
+            timestamp: '2026-12-15T10:02:00Z',
+          },
+        ],
+      });
+
+    renderWorkspace();
+
+    const textField = screen.getByLabelText('您的练习反思');
+    changeInput(textField, '可以加我一个吗？');
+    fireEvent.click(screen.getByLabelText('发送'));
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/发送状态暂时无法确认/).length).toBeGreaterThan(0);
+    });
+
+    // Click main Send button instead of inline retry button
+    fireEvent.click(screen.getByLabelText('发送'));
+
+    await waitFor(() => {
+      expect(turnSpy).toHaveBeenCalledTimes(2);
+    });
+    const firstKey = turnSpy.mock.calls[0][1].idempotencyKey;
+    const secondKey = turnSpy.mock.calls[1][1].idempotencyKey;
+    expect(firstKey).toBeTruthy();
+    expect(secondKey).toBe(firstKey);
+  });
+
+  it('shows friendly classified messages for conflict and upstream errors without leaking raw machine codes', async () => {
+    const turnSpy = vi
+      .spyOn(intakeApi, 'submitTrialTurn')
+      .mockRejectedValueOnce(new ApiError('conversation_conflict', 409))
+      .mockRejectedValueOnce(new ApiError('invalid_model_output', 502));
+
+    renderWorkspace();
+
+    const textField = screen.getByLabelText('您的练习反思');
+    changeInput(textField, '我想了解一下分工');
+    fireEvent.click(screen.getByLabelText('发送'));
+
+    await waitFor(() => {
+      expect(screen.getByText(/发送失败：.*处理|稍后/)).toBeDefined();
+    });
+    expect(screen.queryByText(/conversation_conflict/)).toBeNull();
+
+    // Retry and hit upstream invalid_model_output
+    fireEvent.click(screen.getByText('重试发送'));
+
+    await waitFor(() => {
+      expect(turnSpy).toHaveBeenCalledTimes(2);
+      expect(screen.getByText(/发送失败：/)).toBeDefined();
+    });
+    expect(screen.queryByText(/invalid_model_output/)).toBeNull();
+  });
+
+  it('shows 暂停并返回 and 人工求助 actions after 2 consecutive failures and wires them to pause flow and help sheet', async () => {
+    const onBack = vi.fn();
+    vi.spyOn(intakeApi, 'submitTrialTurn')
+      .mockRejectedValueOnce(new ApiError('model_unavailable', 503))
+      .mockRejectedValueOnce(new ApiError('model_unavailable', 503));
+    const stateSpy = vi
+      .spyOn(intakeApi, 'updateTrialSessionState')
+      .mockResolvedValueOnce({ ...baseSession, state: 'PAUSED' });
+
+    renderWorkspace(baseSession, onBack);
+
+    const textField = screen.getByLabelText('您的练习反思');
+    changeInput(textField, '可以加我一个吗？');
+    fireEvent.click(screen.getByLabelText('发送'));
+
+    // First failure: repeated-failure actions should not appear yet
+    await waitFor(() => {
+      expect(screen.getByText('重试发送')).toBeDefined();
+    });
+    expect(screen.queryByText('暂停并返回')).toBeNull();
+    expect(screen.queryByText('人工求助')).toBeNull();
+
+    // Second consecutive failure: 暂停并返回 and 人工求助 appear
+    fireEvent.click(screen.getByText('重试发送'));
+    await waitFor(() => {
+      expect(screen.getByText('暂停并返回')).toBeDefined();
+      expect(screen.getByText('人工求助')).toBeDefined();
+    });
+
+    // Clicking 人工求助 opens the help sheet dialog
+    fireEvent.click(screen.getByText('人工求助'));
+    expect(screen.getByRole('dialog', { name: '帮助' })).toBeDefined();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: '帮助' })).toBeNull();
+    });
+
+    // Clicking 暂停并返回 pauses the session and calls onBack
+    fireEvent.click(screen.getByText('暂停并返回'));
+    await waitFor(() => {
+      expect(stateSpy).toHaveBeenCalledWith(
+        101,
+        expect.objectContaining({ action: 'PAUSE' })
+      );
+      expect(onBack).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('emits structured non-PII diagnostic logs on send failure without student message text', async () => {
+    const secretStudentText = '这是一段私密的学生对话内容_DO_NOT_LOG_12345';
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(intakeApi, 'submitTrialTurn').mockRejectedValueOnce(
+      new ApiError('invalid_model_output', 502)
+    );
+
+    renderWorkspace();
+
+    const textField = screen.getByLabelText('您的练习反思');
+    changeInput(textField, secretStudentText);
+    fireEvent.click(screen.getByLabelText('发送'));
+
+    await waitFor(() => {
+      expect(screen.getByText(/发送失败：/)).toBeDefined();
+    });
+
+    const allCalls = [...warnSpy.mock.calls, ...errorSpy.mock.calls];
+    expect(allCalls.length).toBeGreaterThan(0);
+
+    const payload = allCalls
+      .flat()
+      .find(
+        (arg): arg is Record<string, unknown> =>
+          typeof arg === 'object' && arg !== null && 'errorCategory' in arg
+      );
+    expect(payload).toBeDefined();
+    expect(payload).toMatchObject({
+      trialDay: 2,
+      sessionId: 101,
+      turnNumber: 2,
+      errorCategory: 'upstream',
+      retryCount: 0,
+      outcome: 'failed',
+    });
+    expect(typeof payload?.latencyMs).toBe('number');
+
+    const serialized = JSON.stringify(allCalls);
+    expect(serialized).not.toContain(secretStudentText);
   });
 });
