@@ -10,6 +10,10 @@ RUN npm ci
 # Copy the rest of the application code
 COPY . .
 
+# Opt-in build flag for dev-only trial reset tools (fail-closed: false by default)
+ARG VITE_ENABLE_TRIAL_DEV_TOOLS=false
+ENV VITE_ENABLE_TRIAL_DEV_TOOLS=${VITE_ENABLE_TRIAL_DEV_TOOLS}
+
 # Build the application for production
 RUN npm run build
 

@@ -24,6 +24,8 @@ services:
     build:
       context: ./mobile
       dockerfile: Dockerfile
+      args:
+        VITE_ENABLE_TRIAL_DEV_TOOLS: ${VITE_ENABLE_TRIAL_DEV_TOOLS:-false}
     container_name: medical-system-mobile
     ports:
       - "3005:80"
@@ -87,6 +89,7 @@ services:
       - MIST_API_KEY=${MIST_API_KEY:-}
       - MEDICAL_EXTERNAL_API_KEY=${MEDICAL_EXTERNAL_API_KEY:-}
       - TRIAL_STRICT_DAY_LOCK=${TRIAL_STRICT_DAY_LOCK:-false}
+      - TRIAL_DEV_TOOLS_ENABLED=${TRIAL_DEV_TOOLS_ENABLED:-false}
     networks:
       - app-network
 

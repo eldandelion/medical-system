@@ -370,7 +370,7 @@ export interface ProfilePageProps {
 export const ProfilePage: React.FC<ProfilePageProps> = ({
   onClose,
   onTrialProgressReset,
-  devToolsEnabled = import.meta.env.DEV,
+  devToolsEnabled = import.meta.env.DEV || import.meta.env.VITE_ENABLE_TRIAL_DEV_TOOLS === 'true',
 }) => {
   const { student, token, role, logout } = useAuth();
   const [selectedStaffRole, setSelectedStaffRole] = useState<'headCounsellor' | 'assignedTeacher' | null>(null);
@@ -386,7 +386,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
   const normalizedRole = role?.trim().toUpperCase();
   const isStudentProfile = !normalizedRole || normalizedRole === 'STUDENT';
-  const showDevTools = import.meta.env.DEV && devToolsEnabled && isStudentProfile;
+  const showDevTools = (import.meta.env.DEV || import.meta.env.VITE_ENABLE_TRIAL_DEV_TOOLS === 'true') && devToolsEnabled && isStudentProfile;
   const { profile, staffUserProfile } = useProfileData(student?.studentNumber, token, Boolean(student), isStudentProfile);
 
   if (!student) return null;

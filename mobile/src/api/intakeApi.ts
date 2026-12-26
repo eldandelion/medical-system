@@ -1344,7 +1344,7 @@ export const intakeApi = {
 
   // Dev-only trial reset (Option B)
   resetTrialProgressDev: () => {
-    if (!import.meta.env.DEV) {
+    if (!import.meta.env.DEV && import.meta.env.VITE_ENABLE_TRIAL_DEV_TOOLS !== 'true') {
       return Promise.reject(new ApiError('Not available in production', 404));
     }
     return request<TrialDevResetProgressResponseDto>('/api/trial/dev/reset-progress', {

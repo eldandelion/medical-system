@@ -248,6 +248,8 @@ jobs:
           push: true
           provenance: false
           sbom: false
+          build-args: |
+            VITE_ENABLE_TRIAL_DEV_TOOLS=${{ vars.VITE_ENABLE_TRIAL_DEV_TOOLS || 'false' }}
           tags: |
             crpi-94whiojrmibrfhj8.cn-shanghai.personal.cr.aliyuncs.com/medical-system/medical-system-${{ matrix.service }}:latest
             crpi-94whiojrmibrfhj8.cn-shanghai.personal.cr.aliyuncs.com/medical-system/medical-system-${{ matrix.service }}:${{ github.sha }}
