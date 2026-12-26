@@ -38,11 +38,20 @@ class ScaleController(
             return ResponseEntity.ok(emptyList())
         }
 
-        val batteryCodes = assignments.map { it.batteryCode }.distinct()
+        val groupedAssignments = assignments
+            .groupBy { it.batteryCode to it.trialTimepoint }
+            .entries
+            .sortedWith(
+                compareByDescending<Map.Entry<Pair<String, String?>, List<AssessmentAssignmentEntity>>> { (_, list) ->
+                    list.any { it.status == AssessmentStatus.PENDING }
+                }.thenByDescending { (_, list) ->
+                    list.maxOfOrNull { it.assignedAt }
+                }
+            )
 
-        val summaries = batteryCodes.mapNotNull { batteryCode ->
+        val summaries = groupedAssignments.mapNotNull { (key, matching) ->
+            val (batteryCode, trialTimepoint) = key
             val scale = catalogLoader.getScaleDetail(batteryCode) ?: return@mapNotNull null
-            val matching = assignments.filter { it.batteryCode == batteryCode }
             // Prefer an active PENDING assignment (e.g. re-assigned after a prior completion) over older completed rows.
             val assignment = matching.filter { it.status == AssessmentStatus.PENDING }
                 .maxByOrNull { it.assignedAt }
@@ -79,7 +88,8 @@ class ScaleController(
                 estimatedMinutes = scale.estimatedMinutes,
                 status = status,
                 answeredCount = answeredCount,
-                completionPercentage = percentage
+                completionPercentage = percentage,
+                trialTimepoint = trialTimepoint
             )
         }
 
@@ -150,11 +160,16 @@ class ScaleController(
     @GetMapping("/{code}/submission")
     fun getSubmission(
         @PathVariable code: String,
+        @RequestParam(required = false) timepoint: String? = null,
         @CurrentUser user: User?
     ): ResponseEntity<Map<String, Any>> {
         val currentUser = user ?: throw UnauthorizedException("Unauthorized")
         val assignment = assignmentJpaRepository.findByStudentId(currentUser.id)
-            .filter { it.batteryCode == code && it.status == AssessmentStatus.COMPLETED }
+            .filter {
+                it.batteryCode == code &&
+                    it.status == AssessmentStatus.COMPLETED &&
+                    (timepoint == null || it.trialTimepoint == timepoint)
+            }
             .maxByOrNull { it.completedAt ?: it.assignedAt }
             ?: return ResponseEntity.notFound().build()
 
@@ -170,12 +185,13 @@ class ScaleController(
         } ?: emptyMap()
 
         return ResponseEntity.ok(
-            mapOf(
-                "scaleCode" to code,
-                "status" to "COMPLETED",
-                "completedAt" to (assignment.completedAt?.toString() ?: LocalDateTime.now().toString()),
-                "answers" to parsedAnswers
-            )
+            buildMap {
+                put("scaleCode", code)
+                put("status", "COMPLETED")
+                put("completedAt", assignment.completedAt?.toString() ?: LocalDateTime.now().toString())
+                put("answers", parsedAnswers)
+                assignment.trialTimepoint?.let { put("trialTimepoint", it) }
+            }
         )
     }
 

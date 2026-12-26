@@ -3,10 +3,21 @@ import { PrimaryButton, OutlinedButton } from '../common/Buttons';
 import { ScaleSummaryDto } from '../../api/intakeApi';
 import { calculateScaleProgress } from '../../utils/progressUtils';
 
+const TRIAL_TIMEPOINT_LABELS: Record<string, string> = {
+  BASELINE: '基线',
+  ENDPOINT: '终点',
+  DAY_2: '第 2 天',
+  DAY_4: '第 4 天',
+  DAY_6: '第 6 天',
+};
+
+export const formatTrialTimepointLabel = (timepoint?: string | null): string | null =>
+  timepoint ? (TRIAL_TIMEPOINT_LABELS[timepoint] ?? null) : null;
+
 interface AssessmentCardProps {
   scale: ScaleSummaryDto;
   onStart: (code: string) => void;
-  onView?: (code: string) => void;
+  onView?: (code: string, timepoint?: string | null) => void;
 }
 
 export const AssessmentCard: React.FC<AssessmentCardProps> = ({
@@ -22,6 +33,7 @@ export const AssessmentCard: React.FC<AssessmentCardProps> = ({
   const countLabel = isEndpointFeedback
     ? '4 组问题，共 6 步'
     : `${scale.questionCount} 题`;
+  const timepointLabel = formatTrialTimepointLabel(scale.trialTimepoint);
 
   const { percentage, clampedAnswered, total } = calculateScaleProgress(
     scale.answeredCount,
@@ -49,6 +61,11 @@ export const AssessmentCard: React.FC<AssessmentCardProps> = ({
           >
             {isUnified ? '综合心身普查' : isDemographic ? '必填档案' : '心理测评'}
           </span>
+          {timepointLabel && (
+            <span className="text-xs px-2.5 py-0.5 rounded-full font-medium bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]">
+              {timepointLabel}
+            </span>
+          )}
         </div>
 
         <span className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
@@ -101,7 +118,11 @@ export const AssessmentCard: React.FC<AssessmentCardProps> = ({
           <OutlinedButton
             label="查看已提交"
             className="h-10 px-4 text-xs font-medium"
-            onClick={() => onView?.(scale.code)}
+            onClick={() =>
+              scale.trialTimepoint
+                ? onView?.(scale.code, scale.trialTimepoint)
+                : onView?.(scale.code)
+            }
           />
         ) : (
           <PrimaryButton

@@ -9,7 +9,8 @@ data class ScaleSummaryDto(
     val estimatedMinutes: Int,
     val status: String,
     val answeredCount: Int? = null,
-    val completionPercentage: Int? = null
+    val completionPercentage: Int? = null,
+    val trialTimepoint: String? = null
 )
 
 data class SubmitScaleRequest(

@@ -153,4 +153,36 @@ describe('AssessmentCard', () => {
     expect(screen.getByText(/约 3 分钟 • 4 组问题，共 6 步/)).toBeDefined();
     expect(screen.queryByText(/• 4 题/)).toBeNull();
   });
+
+  it('renders trialTimepoint chip and forwards timepoint to onView (QA-17)', () => {
+    const handleView = vi.fn();
+    const baselineScale: ScaleSummaryDto = {
+      code: 'lsas_sr',
+      title: 'LSAS-SR 社交焦虑量表',
+      description: '社交焦虑评估',
+      questionCount: 48,
+      estimatedMinutes: 8,
+      status: 'COMPLETED',
+      answeredCount: 48,
+      completionPercentage: 100,
+      trialTimepoint: 'BASELINE',
+    };
+
+    const { rerender } = render(
+      <AssessmentCard scale={baselineScale} onStart={vi.fn()} onView={handleView} />
+    );
+
+    expect(screen.getByText('基线')).toBeDefined();
+    fireEvent.click(screen.getByText('查看已提交'));
+    expect(handleView).toHaveBeenCalledWith('lsas_sr', 'BASELINE');
+
+    rerender(
+      <AssessmentCard
+        scale={{ ...baselineScale, trialTimepoint: 'ENDPOINT' }}
+        onStart={vi.fn()}
+        onView={handleView}
+      />
+    );
+    expect(screen.getByText('终点')).toBeDefined();
+  });
 });

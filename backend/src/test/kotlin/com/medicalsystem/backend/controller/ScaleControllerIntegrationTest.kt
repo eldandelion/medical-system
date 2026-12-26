@@ -398,4 +398,56 @@ class ScaleControllerIntegrationTest {
         )
             .andExpect(status().isConflict)
     }
+
+    @Test
+    fun `listScales separates BASELINE and ENDPOINT assignments and getSubmission filters by timepoint (QA-17)`() {
+        assessmentAssignmentJpaRepository.deleteAll()
+
+        val baselineAnswers = mapOf("lsas_01_fear" to 3, "lsas_01_avoidance" to 2)
+        val endpointAnswers = mapOf("lsas_01_fear" to 1, "lsas_01_avoidance" to 0)
+        val now = java.time.LocalDateTime.now()
+
+        assessmentAssignmentJpaRepository.save(
+            AssessmentAssignmentEntity(
+                student = studentEntity,
+                assignedByUser = studentUser,
+                batteryCode = "lsas_sr",
+                status = AssessmentStatus.COMPLETED,
+                assignedAt = now.minusDays(7),
+                completedAt = now.minusDays(7),
+                answersJson = objectMapper.writeValueAsString(baselineAnswers),
+                trialTimepoint = "BASELINE"
+            )
+        )
+        assessmentAssignmentJpaRepository.save(
+            AssessmentAssignmentEntity(
+                student = studentEntity,
+                assignedByUser = studentUser,
+                batteryCode = "lsas_sr",
+                status = AssessmentStatus.COMPLETED,
+                assignedAt = now,
+                completedAt = now,
+                answersJson = objectMapper.writeValueAsString(endpointAnswers),
+                trialTimepoint = "ENDPOINT"
+            )
+        )
+
+        mockMvc.perform(get("/api/scales"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[0].code").value("lsas_sr"))
+            .andExpect(jsonPath("$[0].trialTimepoint").value("ENDPOINT"))
+            .andExpect(jsonPath("$[1].code").value("lsas_sr"))
+            .andExpect(jsonPath("$[1].trialTimepoint").value("BASELINE"))
+
+        mockMvc.perform(get("/api/scales/lsas_sr/submission").param("timepoint", "BASELINE"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.trialTimepoint").value("BASELINE"))
+            .andExpect(jsonPath("$.answers.lsas_01_fear").value(3))
+
+        mockMvc.perform(get("/api/scales/lsas_sr/submission").param("timepoint", "ENDPOINT"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.trialTimepoint").value("ENDPOINT"))
+            .andExpect(jsonPath("$.answers.lsas_01_fear").value(1))
+    }
 }

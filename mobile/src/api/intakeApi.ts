@@ -68,6 +68,7 @@ export interface ScaleSummaryDto {
   status: AssessmentStatus;
   answeredCount?: number;
   completionPercentage?: number;
+  trialTimepoint?: string | null;
 }
 
 export interface ScaleDraftDto {
@@ -1111,9 +1112,17 @@ export const intakeApi = {
       body: JSON.stringify({ answers }),
     }),
 
-  getSubmission: (code: string) =>
-    request<{ scaleCode: string; status: string; completedAt: string; answers: Record<string, any> }>(
-      `/api/scales/${code}/submission`
+  getSubmission: (code: string, timepoint?: string | null) =>
+    request<{
+      scaleCode: string;
+      status: string;
+      completedAt: string;
+      answers: Record<string, any>;
+      trialTimepoint?: string | null;
+    }>(
+      timepoint
+        ? `/api/scales/${code}/submission?timepoint=${encodeURIComponent(timepoint)}`
+        : `/api/scales/${code}/submission`
     ),
 
   // In-session drafts

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence } from 'motion/react';
 import { intakeApi, ScaleSummaryDto, TrialOnboardingStatusDto } from '../api/intakeApi';
-import { AssessmentCard } from '../components/assessments/AssessmentCard';
+import { AssessmentCard, formatTrialTimepointLabel } from '../components/assessments/AssessmentCard';
 import { QuestionnairePlayerPage } from './QuestionnairePlayerPage';
 import { TrialOnboardingWizard } from '../components/trial/TrialOnboardingWizard';
 import { useAuth } from '../contexts/AuthContext';
@@ -124,12 +124,12 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
     fetchScales();
   };
 
-  const handleViewSubmission = async (code: string) => {
+  const handleViewSubmission = async (code: string, timepoint?: string | null) => {
     setViewingScaleCode(code);
     setLoadingSubmission(true);
     viewDialogRef.current?.show();
     try {
-      const data = await intakeApi.getSubmission(code);
+      const data = await intakeApi.getSubmission(code, timepoint);
       setSubmissionData(data);
     } catch (err: any) {
       console.warn('Failed to get submission details:', err);
@@ -282,7 +282,7 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
         <div className="space-y-3.5">
           {filteredScales.map((scale) => (
             <AssessmentCard
-              key={scale.code}
+              key={scale.trialTimepoint ? `${scale.code}:${scale.trialTimepoint}` : scale.code}
               scale={scale}
               onStart={handleStartScale}
               onView={handleViewSubmission}
@@ -316,6 +316,12 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
                       <span className="font-semibold text-[var(--md-sys-color-on-surface)]">问卷标识：</span>{' '}
                       {submissionData.scaleCode}
                     </p>
+                    {formatTrialTimepointLabel(submissionData.trialTimepoint) && (
+                      <p>
+                        <span className="font-semibold text-[var(--md-sys-color-on-surface)]">测量时点：</span>{' '}
+                        {formatTrialTimepointLabel(submissionData.trialTimepoint)}
+                      </p>
+                    )}
                     <p>
                       <span className="font-semibold text-[var(--md-sys-color-on-surface)]">提交状态：</span>{' '}
                       <span className="text-[var(--md-sys-color-primary)] font-medium">已完成</span>
