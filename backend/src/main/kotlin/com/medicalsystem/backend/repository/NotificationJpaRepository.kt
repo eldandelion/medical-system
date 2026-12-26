@@ -21,4 +21,6 @@ interface NotificationJpaRepository : JpaRepository<NotificationEntity, Long> {
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE NotificationEntity n SET n.isRead = true WHERE n.userId = :userId AND n.isRead = false")
     fun markAllAsReadByUserId(@Param("userId") userId: Long): Int
+
+    fun deleteByUserIdAndActionType(userId: Long, actionType: NotificationActionType): Int
 }

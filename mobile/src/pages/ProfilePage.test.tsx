@@ -3,7 +3,7 @@ import { render, screen, waitFor, cleanup, fireEvent, within } from '@testing-li
 import { ProfilePage } from './ProfilePage';
 import { AuthProvider } from '../contexts/AuthContext';
 import { SnackbarProvider } from '../contexts/SnackbarContext';
-import { intakeApi, tokenStorage } from '../api/intakeApi';
+import { intakeApi, tokenStorage, ApiError, type TrialDevResetProgressResponseDto } from '../api/intakeApi';
 
 describe('ProfilePage', () => {
   const writeTextMock = vi.fn().mockResolvedValue(undefined);
@@ -354,5 +354,208 @@ describe('ProfilePage', () => {
 
     fireEvent.click(screen.getByText('退出登录'));
     expect(screen.getByText('退出登录后，再次进入需输入学号与密码重新验证。')).toBeDefined();
+  });
+
+  describe('Dev tools reset progress (Option B)', () => {
+    const mockResetResponse: TrialDevResetProgressResponseDto = {
+      reset: true,
+      studentId: 3,
+      studyCode: 'MIST-001',
+      trialArm: 'MIST',
+      deletedCounts: {
+        readingEvents: 0,
+        sessionReports: 1,
+        practiceSessions: 2,
+        practiceSessionLogs: 4,
+        dailyShortMeasures: 3,
+        behavioralTasks: 1,
+        behavioralBlindRatings: 0,
+        trialAssignments: 2,
+        scaleDrafts: 1,
+        dailyMeasureNotifications: 1,
+        randomizationSlotsReleased: 1,
+        enrollments: 1,
+        candidates: 1,
+        identityMappings: 1,
+        researchSubjects: 1,
+      },
+    };
+
+    const seedLocalStorage = () => {
+      localStorage.setItem('mobile_intake_token', 'test-token');
+      localStorage.setItem('mh_role', 'STUDENT');
+      localStorage.setItem('app-theme', 'dark');
+      localStorage.setItem('unrelated_key', 'keep');
+      localStorage.setItem('mist_strategy_tip_dismissed:day1', 'true');
+      localStorage.setItem('trial_session_timer_10', '123');
+      localStorage.setItem('trial_reading_journal_day1', '[]');
+      localStorage.setItem('intake_draft_8209220532_lsas_sr_BASELINE', '{}');
+      localStorage.setItem('intake_draft_8209220532_phq_9', '{"q1":1}');
+    };
+
+    it('renders 开发调试工具 card for STUDENT when devToolsEnabled is true', async () => {
+      render(
+        <SnackbarProvider>
+          <AuthProvider>
+            <ProfilePage devToolsEnabled={true} />
+          </AuthProvider>
+        </SnackbarProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('开发调试工具')).toBeDefined();
+      });
+      expect(screen.getByText('DEV')).toBeDefined();
+      expect(screen.getByText('重置学习进度')).toBeDefined();
+
+      const page = screen.getByRole('dialog', { name: '个人信息' });
+      const text = page.textContent ?? '';
+      expect(text.indexOf('医疗与数据安全须知')).toBeLessThan(text.indexOf('开发调试工具'));
+      expect(text.indexOf('开发调试工具')).toBeLessThan(text.indexOf('退出登录'));
+    });
+
+    it('hides 开发调试工具 card when devToolsEnabled is false', async () => {
+      render(
+        <SnackbarProvider>
+          <AuthProvider>
+            <ProfilePage devToolsEnabled={false} />
+          </AuthProvider>
+        </SnackbarProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('退出登录')).toBeDefined();
+      });
+      expect(screen.queryByText('开发调试工具')).toBeNull();
+      expect(screen.queryByText('重置学习进度')).toBeNull();
+    });
+
+    it('hides 开发调试工具 card for staff role even when devToolsEnabled is true', async () => {
+      localStorage.setItem('mh_role', 'TEACHER');
+      vi.spyOn(intakeApi, 'getUserProfile').mockResolvedValue({
+        id: 2,
+        name: '艾米丽·沃森',
+        role: 'TEACHER',
+        email: 'emily@univ.edu.cn',
+      });
+
+      render(
+        <SnackbarProvider>
+          <AuthProvider>
+            <ProfilePage devToolsEnabled={true} />
+          </AuthProvider>
+        </SnackbarProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('退出登录')).toBeDefined();
+      });
+      expect(screen.queryByText('开发调试工具')).toBeNull();
+      expect(screen.queryByText('重置学习进度')).toBeNull();
+    });
+
+    it('opens confirmation dialog on click and cancel does not call API or clear storage', async () => {
+      seedLocalStorage();
+      const resetSpy = vi.spyOn(intakeApi, 'resetTrialProgressDev').mockResolvedValue(mockResetResponse);
+      const onReset = vi.fn();
+
+      render(
+        <SnackbarProvider>
+          <AuthProvider>
+            <ProfilePage devToolsEnabled={true} onTrialProgressReset={onReset} />
+          </AuthProvider>
+        </SnackbarProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('重置学习进度')).toBeDefined();
+      });
+
+      fireEvent.click(screen.getByText('重置学习进度'));
+      expect(screen.getByText('确认重置全部试验进度？')).toBeDefined();
+
+      const confirmDialog = screen.getByText('确认重置全部试验进度？').closest('md-dialog') as HTMLElement;
+      expect(confirmDialog).not.toBeNull();
+
+      fireEvent.click(within(confirmDialog).getByText('取消'));
+      expect(resetSpy).not.toHaveBeenCalled();
+      expect(onReset).not.toHaveBeenCalled();
+      expect(localStorage.getItem('intake_draft_8209220532_lsas_sr_BASELINE')).toBe('{}');
+      expect(localStorage.getItem('mobile_intake_token')).toBe('test-token');
+    });
+
+    it('calls API, clears only trial localStorage keys, shows success snackbar, and invokes callback on confirm', async () => {
+      seedLocalStorage();
+      const resetSpy = vi.spyOn(intakeApi, 'resetTrialProgressDev').mockResolvedValue(mockResetResponse);
+      const onReset = vi.fn();
+
+      render(
+        <SnackbarProvider>
+          <AuthProvider>
+            <ProfilePage devToolsEnabled={true} onTrialProgressReset={onReset} />
+          </AuthProvider>
+        </SnackbarProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('重置学习进度')).toBeDefined();
+      });
+
+      fireEvent.click(screen.getByText('重置学习进度'));
+      const confirmDialog = screen.getByText('确认重置全部试验进度？').closest('md-dialog') as HTMLElement;
+      fireEvent.click(within(confirmDialog).getByText('确认重置'));
+
+      await waitFor(() => {
+        expect(resetSpy).toHaveBeenCalledTimes(1);
+        expect(onReset).toHaveBeenCalledTimes(1);
+        expect(screen.getByText('学习进度已重置，可重新开始入组流程')).toBeDefined();
+      });
+
+      expect(localStorage.getItem('mist_strategy_tip_dismissed:day1')).toBeNull();
+      expect(localStorage.getItem('trial_session_timer_10')).toBeNull();
+      expect(localStorage.getItem('trial_reading_journal_day1')).toBeNull();
+      expect(localStorage.getItem('intake_draft_8209220532_lsas_sr_BASELINE')).toBeNull();
+      expect(localStorage.getItem('intake_draft_8209220532_phq_9')).toBe('{"q1":1}');
+
+      expect(localStorage.getItem('mobile_intake_token')).toBe('test-token');
+      expect(localStorage.getItem('mh_role')).toBe('STUDENT');
+      expect(localStorage.getItem('app-theme')).toBe('dark');
+      expect(localStorage.getItem('unrelated_key')).toBe('keep');
+    });
+
+    it.each([
+      { name: '404', error: new ApiError('Not found', 404), expected: '后端未启用开发调试重置接口' },
+      { name: '403', error: new ApiError('Forbidden', 403), expected: '仅学生账号支持重置学习进度' },
+      { name: 'network error', error: new Error('Failed to fetch'), expected: '重置学习进度失败，请稍后重试' },
+    ])('shows localized snackbar on $name without clearing storage or calling callback', async ({ error, expected }) => {
+      seedLocalStorage();
+      vi.spyOn(intakeApi, 'resetTrialProgressDev').mockRejectedValue(error);
+      const onReset = vi.fn();
+
+      render(
+        <SnackbarProvider>
+          <AuthProvider>
+            <ProfilePage devToolsEnabled={true} onTrialProgressReset={onReset} />
+          </AuthProvider>
+        </SnackbarProvider>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('重置学习进度')).toBeDefined();
+      });
+
+      fireEvent.click(screen.getByText('重置学习进度'));
+      const confirmDialog = screen.getByText('确认重置全部试验进度？').closest('md-dialog') as HTMLElement;
+      fireEvent.click(within(confirmDialog).getByText('确认重置'));
+
+      await waitFor(() => {
+        expect(screen.getByText(expected)).toBeDefined();
+      });
+
+      expect(onReset).not.toHaveBeenCalled();
+      expect(localStorage.getItem('intake_draft_8209220532_lsas_sr_BASELINE')).toBe('{}');
+      expect(localStorage.getItem('trial_session_timer_10')).toBe('123');
+      expect(localStorage.getItem('mobile_intake_token')).toBe('test-token');
+    });
   });
 });

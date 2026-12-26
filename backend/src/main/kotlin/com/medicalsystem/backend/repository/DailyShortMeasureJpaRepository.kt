@@ -11,6 +11,7 @@ interface DailyShortMeasureJpaRepository : JpaRepository<DailyShortMeasureEntity
     fun findByStudentIdOrderByLogDateDesc(studentId: Long): List<DailyShortMeasureEntity>
     fun findByStudyCode(studyCode: String): List<DailyShortMeasureEntity>
     fun findByEnrollmentIdOrderByLogDateAsc(enrollmentId: Long): List<DailyShortMeasureEntity>
+    fun deleteByStudentId(studentId: Long): Int
 
     @Query("SELECT m.studentId FROM DailyShortMeasureEntity m WHERE m.logDate = :logDate")
     fun findStudentIdsByLogDate(logDate: LocalDate): Set<Long>

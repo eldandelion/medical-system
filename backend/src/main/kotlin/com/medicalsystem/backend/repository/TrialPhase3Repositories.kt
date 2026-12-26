@@ -49,6 +49,7 @@ interface TrialPracticeSessionJpaRepository : JpaRepository<TrialPracticeSession
         state: TrialSessionState
     ): List<TrialPracticeSessionEntity>
     fun findAllByOrderByUpdatedAtDesc(): List<TrialPracticeSessionEntity>
+    fun deleteByStudentId(studentId: Long): Int
 }
 
 interface BehavioralTaskJpaRepository : JpaRepository<BehavioralTaskEntity, Long> {
@@ -57,6 +58,7 @@ interface BehavioralTaskJpaRepository : JpaRepository<BehavioralTaskEntity, Long
     fun findByBlindToken(blindToken: String): BehavioralTaskEntity?
     fun findAllByOrderBySubmittedAtAsc(): List<BehavioralTaskEntity>
     fun existsByBlindToken(blindToken: String): Boolean
+    fun deleteByStudentId(studentId: Long): Int
 }
 
 interface BehavioralBlindRatingJpaRepository : JpaRepository<BehavioralBlindRatingEntity, Long> {
@@ -65,6 +67,7 @@ interface BehavioralBlindRatingJpaRepository : JpaRepository<BehavioralBlindRati
     fun findByTaskIdAndRaterUserId(taskId: Long, raterUserId: Long): BehavioralBlindRatingEntity?
     fun findByRaterUserIdOrderByRatedAtDesc(raterUserId: Long): List<BehavioralBlindRatingEntity>
     fun countByTaskId(taskId: Long): Long
+    fun deleteByTaskIdIn(taskIds: Collection<Long>): Int
 }
 
 interface TrialHelpRequestJpaRepository : JpaRepository<TrialHelpRequestEntity, Long> {
@@ -85,4 +88,5 @@ interface TrialSessionReportJpaRepository : JpaRepository<TrialSessionReportEnti
     fun findByRootSessionIdInOrderByAttemptNumberAscCreatedAtAscIdAsc(
         rootSessionIds: Collection<Long>
     ): List<TrialSessionReportEntity>
+    fun deleteByStudentId(studentId: Long): Int
 }

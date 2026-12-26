@@ -10,4 +10,5 @@ interface TrialRandomizationSlotJpaRepository : JpaRepository<TrialRandomization
     ): TrialRandomizationSlotEntity?
     fun findTopByOrderByBlockIndexDesc(): TrialRandomizationSlotEntity?
     fun findByBlockIndexOrderBySlotIndexAsc(blockIndex: Int): List<TrialRandomizationSlotEntity>
+    fun findByAssignedCandidateId(candidateId: Long): List<TrialRandomizationSlotEntity>
 }

@@ -18,6 +18,8 @@ interface PracticeSessionLogJpaRepository : JpaRepository<PracticeSessionLogEnti
 
     fun countByStudyCode(studyCode: String): Long
 
+    fun deleteByStudyCodeIn(studyCodes: Collection<String>): Int
+
     /** 全量聚合视图：按 studyCode 汇总练习次数、活跃秒数、故障秒数、有效轮次、重练次数及故障次数 */
     @Query(
         """

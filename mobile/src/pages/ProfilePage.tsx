@@ -3,12 +3,13 @@ import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import { useAuth } from '../contexts/AuthContext';
 import { useSnackbar } from '../contexts/SnackbarContext';
-import { intakeApi, StudentDto, StudentProfileDto, UserProfileDto } from '../api/intakeApi';
+import { intakeApi, ApiError, StudentDto, StudentProfileDto, UserProfileDto } from '../api/intakeApi';
 import { OutlinedButton, PrimaryButton } from '../components/common/Buttons';
 import { ProfileAvatar, getProfileAvatarInitial } from '../components/common/ProfileAvatar';
 import { StaffContactDialog } from '../components/profile/StaffContactDialog';
 import { setCenteredDialogAnimation } from '../utils/dialogAnimation';
 import { formatStaffContact } from '../utils/staffContact';
+import { clearTrialLocalStorage } from '../utils/trialDevStorage';
 import type { MdDialog } from '@material/web/dialog/dialog';
 
 interface ProfileInfoRow {
@@ -149,6 +150,69 @@ function PrivacyStatementCard() {
   );
 }
 
+function DevToolsCard({ onOpenResetDialog }: { onOpenResetDialog: () => void }) {
+  return (
+    <div className="p-5 rounded-2xl bg-[var(--md-sys-color-surface-container-low)] space-y-3">
+      <div className="flex items-center gap-2">
+        <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold tracking-wider bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]">
+          DEV
+        </span>
+        <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--md-sys-color-on-surface)]">
+          开发调试工具
+        </h4>
+      </div>
+      <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
+        仅在开发模式下可见。将当前账号的试验进度完全重置回知情同意前状态，便于重新测试完整入组与训练流程。
+      </p>
+      <OutlinedButton
+        label="重置学习进度"
+        icon="restart_alt"
+        className="w-full h-11 text-sm"
+        onClick={onOpenResetDialog}
+      />
+    </div>
+  );
+}
+
+function ResetProgressConfirmationDialog({
+  dialogRefCallback,
+  isSubmitting,
+  onCancel,
+  onConfirm,
+}: {
+  dialogRefCallback: (node: MdDialog | null) => void;
+  isSubmitting: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  if (typeof document === 'undefined') return null;
+  return createPortal(
+    <md-dialog ref={dialogRefCallback} style={LOGOUT_DIALOG_STYLE}>
+      <div slot="headline" className="px-6 pt-6 pb-2 text-xl font-bold text-[var(--md-sys-color-on-surface)]">
+        确认重置全部试验进度？
+      </div>
+      <div slot="content" className="px-6 py-2 text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+        此操作将清空当前账号的知情同意、筛选基线、随机分组、全部练习记录与报告、每日简短测评、行为任务、课后/终点问卷以及本地草稿与计时器，并将账号退回至知情同意前的入组引导状态。当前登录状态与主题设置将会保留。
+      </div>
+      <div slot="actions" className="px-6 pb-6 pt-3 flex items-center justify-end gap-3">
+        <OutlinedButton
+          label="取消"
+          className="h-10 min-h-[40px] px-5 text-sm"
+          disabled={isSubmitting}
+          onClick={onCancel}
+        />
+        <PrimaryButton
+          label={isSubmitting ? '重置中...' : '确认重置'}
+          className="h-10 min-h-[40px] px-5 text-sm"
+          disabled={isSubmitting}
+          onClick={onConfirm}
+        />
+      </div>
+    </md-dialog>,
+    document.body
+  );
+}
+
 function LogoutConfirmationDialog({
   dialogRefCallback,
   isStudentProfile,
@@ -247,18 +311,82 @@ function useLogoutDialog(logout: () => void) {
   return { setLogoutDialogRef, openDialog, closeDialog, confirmLogout };
 }
 
-export interface ProfilePageProps {
-  onClose?: () => void;
+function getResetProgressErrorMessage(err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.status === 404) return '后端未启用开发调试重置接口';
+    if (err.status === 403) return '仅学生账号支持重置学习进度';
+  }
+  return '重置学习进度失败，请稍后重试';
 }
 
-export const ProfilePage: React.FC<ProfilePageProps> = ({ onClose }) => {
+function useResetProgressDialog(onTrialProgressReset?: () => void) {
+  const { showSnackbar } = useSnackbar();
+  const dialogRef = useRef<MdDialog>(null);
+  const [isResetting, setIsResetting] = useState(false);
+
+  const setDialogRef = useCallback((node: MdDialog | null) => {
+    (dialogRef as React.MutableRefObject<MdDialog | null>).current = node;
+    if (node) setCenteredDialogAnimation(node);
+  }, []);
+
+  const openDialog = useCallback(() => dialogRef.current?.show(), []);
+  const closeDialog = useCallback(() => {
+    if (!isResetting) dialogRef.current?.close();
+  }, [isResetting]);
+
+  const confirmReset = useCallback(async () => {
+    if (isResetting) return;
+    setIsResetting(true);
+    try {
+      await intakeApi.resetTrialProgressDev();
+      clearTrialLocalStorage();
+      dialogRef.current?.close();
+      showSnackbar({
+        message: '学习进度已重置，可重新开始入组流程',
+        variant: 'default',
+        icon: 'check_circle',
+      });
+      onTrialProgressReset?.();
+    } catch (err) {
+      console.warn('Failed to reset trial progress:', err);
+      showSnackbar({
+        message: getResetProgressErrorMessage(err),
+        variant: 'error',
+      });
+    } finally {
+      setIsResetting(false);
+    }
+  }, [isResetting, onTrialProgressReset, showSnackbar]);
+
+  return { setDialogRef, openDialog, closeDialog, confirmReset, isResetting };
+}
+
+export interface ProfilePageProps {
+  onClose?: () => void;
+  onTrialProgressReset?: () => void;
+  devToolsEnabled?: boolean;
+}
+
+export const ProfilePage: React.FC<ProfilePageProps> = ({
+  onClose,
+  onTrialProgressReset,
+  devToolsEnabled = import.meta.env.DEV,
+}) => {
   const { student, token, role, logout } = useAuth();
   const [selectedStaffRole, setSelectedStaffRole] = useState<'headCounsellor' | 'assignedTeacher' | null>(null);
   const handleCloseStaffContact = useCallback(() => setSelectedStaffRole(null), []);
   const { setLogoutDialogRef, openDialog, closeDialog, confirmLogout } = useLogoutDialog(logout);
+  const {
+    setDialogRef: setResetDialogRef,
+    openDialog: openResetDialog,
+    closeDialog: closeResetDialog,
+    confirmReset,
+    isResetting,
+  } = useResetProgressDialog(onTrialProgressReset);
 
   const normalizedRole = role?.trim().toUpperCase();
   const isStudentProfile = !normalizedRole || normalizedRole === 'STUDENT';
+  const showDevTools = import.meta.env.DEV && devToolsEnabled && isStudentProfile;
   const { profile, staffUserProfile } = useProfileData(student?.studentNumber, token, Boolean(student), isStudentProfile);
 
   if (!student) return null;
@@ -308,9 +436,18 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ onClose }) => {
             onClose={handleCloseStaffContact}
           />
           <PrivacyStatementCard />
+          {showDevTools && <DevToolsCard onOpenResetDialog={openResetDialog} />}
           <div className="pt-2 pb-6">
             <OutlinedButton label="退出登录" icon="logout" className="w-full h-12 text-sm text-[var(--md-sys-color-error)]" onClick={openDialog} />
           </div>
+          {showDevTools && (
+            <ResetProgressConfirmationDialog
+              dialogRefCallback={setResetDialogRef}
+              isSubmitting={isResetting}
+              onCancel={closeResetDialog}
+              onConfirm={confirmReset}
+            />
+          )}
           <LogoutConfirmationDialog
             dialogRefCallback={setLogoutDialogRef}
             isStudentProfile={isStudentProfile}

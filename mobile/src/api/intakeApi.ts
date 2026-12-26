@@ -861,6 +861,32 @@ export interface TrialHelpRequestDto {
   resolvedAt?: string | null;
 }
 
+export interface TrialDevResetDeletedCountsDto {
+  readingEvents: number;
+  sessionReports: number;
+  practiceSessions: number;
+  practiceSessionLogs: number;
+  dailyShortMeasures: number;
+  behavioralTasks: number;
+  behavioralBlindRatings: number;
+  trialAssignments: number;
+  scaleDrafts: number;
+  dailyMeasureNotifications: number;
+  randomizationSlotsReleased: number;
+  enrollments: number;
+  candidates: number;
+  identityMappings: number;
+  researchSubjects: number;
+}
+
+export interface TrialDevResetProgressResponseDto {
+  reset: boolean;
+  studentId: number;
+  studyCode: string | null;
+  trialArm: 'MIST' | 'CONTROL' | null;
+  deletedCounts: TrialDevResetDeletedCountsDto;
+}
+
 const TOKEN_KEY = 'mobile_intake_token';
 
 export const TRIAL_SESSION_REQUEST_TIMEOUT_MS = 60_000;
@@ -1315,4 +1341,14 @@ export const intakeApi = {
 
   getMyTrialHelpRequests: () =>
     request<TrialHelpRequestDto[]>('/api/trial/help-requests/mine'),
+
+  // Dev-only trial reset (Option B)
+  resetTrialProgressDev: () => {
+    if (!import.meta.env.DEV) {
+      return Promise.reject(new ApiError('Not available in production', 404));
+    }
+    return request<TrialDevResetProgressResponseDto>('/api/trial/dev/reset-progress', {
+      method: 'POST',
+    });
+  },
 };

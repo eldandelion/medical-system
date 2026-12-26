@@ -45,6 +45,7 @@ export function AppContent() {
     isScrolled: isAssessmentScrolled,
     setIsScrolled: setIsAssessmentScrolled,
     scales,
+    refreshScales,
   } = useAssessments();
   const {
     totalCount: referralTotalCount,
@@ -64,6 +65,7 @@ export function AppContent() {
   const [dailyMeasureDeepLinkOpen, setDailyMeasureDeepLinkOpen] = useState(false);
   const [helpModalOpen, setHelpModalOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [trialResetNonce, setTrialResetNonce] = useState(0);
   const mainRef = useRef<HTMLElement>(null);
   const navBarRef = useRef<HTMLElement | null>(null);
 
@@ -311,6 +313,7 @@ export function AppContent() {
           <TeacherDispatchPage />
         ) : !isTeacher && activeTab === 1 ? (
           <TrialHubPage
+            key={`trial-hub-${trialResetNonce}`}
             openDailyMeasureOnMount={dailyMeasureDeepLinkOpen}
             onDailyMeasureHandled={() => setDailyMeasureDeepLinkOpen(false)}
             onNavigateToAssessments={() => handleTabChange(0)}
@@ -332,7 +335,18 @@ export function AppContent() {
 
       <AnimatePresence>
         {profileOpen && (
-          <ProfilePage key="profile-fullscreen" onClose={() => setProfileOpen(false)} />
+          <ProfilePage
+            key="profile-fullscreen"
+            onClose={() => setProfileOpen(false)}
+            onTrialProgressReset={() => {
+              setTrialResetNonce((prev) => prev + 1);
+              setDailyMeasureDeepLinkOpen(false);
+              setHelpModalOpen(false);
+              void refreshScales();
+              void notificationCtx?.refreshNotifications();
+              setProfileOpen(false);
+            }}
+          />
         )}
       </AnimatePresence>
 

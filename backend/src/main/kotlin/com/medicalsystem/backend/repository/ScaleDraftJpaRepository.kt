@@ -9,5 +9,6 @@ import java.util.Optional
 interface ScaleDraftJpaRepository : JpaRepository<ScaleDraftEntity, Long> {
     fun findByStudentIdAndScaleCode(studentId: Long, scaleCode: String): Optional<ScaleDraftEntity>
     fun deleteByStudentIdAndScaleCode(studentId: Long, scaleCode: String)
+    fun deleteByStudentIdAndScaleCodeIn(studentId: Long, scaleCodes: Collection<String>): Int
     fun existsByStudentIdAndScaleCode(studentId: Long, scaleCode: String): Boolean
 }
