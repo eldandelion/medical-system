@@ -180,7 +180,6 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
 
   const reportIdempotencyKeyRef = useRef<string | null>(null);
   const repracticeRecordedForSessionIdRef = useRef<number | null>(null);
-  const latestRetryFailedTurnRef = useRef<() => Promise<void>>(async () => {});
   const latestRequestReportRef = useRef<() => Promise<void>>(async () => {});
   const latestRepracticeRef = useRef<() => Promise<void>>(async () => {});
   const latestStateActionRef = useRef<(action: TrialSessionAction) => Promise<void>>(
@@ -330,9 +329,6 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
         error: classified.message,
         attemptCount,
       });
-      showSubmitError(classified.message, () => {
-        void latestRetryFailedTurnRef.current();
-      });
     } finally {
       setSendingTurn(false);
       setPendingUserText(null);
@@ -360,7 +356,6 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
       failedTurn.attemptCount
     );
   };
-  latestRetryFailedTurnRef.current = handleRetryFailedTurn;
 
   const handleRequestCoaching = async () => {
     if (loadingCoaching || loadingReport || !isActive || !hasDialogue) return;
@@ -851,7 +846,10 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
                   )}
 
                   {failedTurn && (
-                    <div className="rounded-2xl p-3.5 bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] text-xs space-y-2">
+                    <div
+                      role="alert"
+                      className="rounded-2xl p-3.5 bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] text-xs space-y-2"
+                    >
                       <div className="font-semibold">发送失败：{failedTurn.error}</div>
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate opacity-80">待重试：{failedTurn.text}</span>

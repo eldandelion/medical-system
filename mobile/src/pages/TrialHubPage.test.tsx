@@ -271,8 +271,7 @@ describe('TrialHubPage', () => {
       .closest('.grouped-info-row');
     expectPersonalDetailsRowStyle(baselineTaskRow, 'rounded-t-[20px] rounded-b-[4px]');
     expect(baselineTaskRow?.textContent).toContain('已完成提交');
-    expectRowButtonDisabled(baselineTaskRow, '开始任务', 'md-filled-tonal-button', true);
-    expectTaskIconInheritsOnColor(baselineTaskRow, '开始任务', 'md-filled-tonal-button');
+    expectRowButtonDisabled(baselineTaskRow, '已完成', 'md-outlined-button', true);
 
     const baselineRow = screen.getByText('LSAS-SR 社交焦虑量表').closest('.grouped-info-row');
     expectPersonalDetailsRowStyle(baselineRow, 'rounded-t-[4px] rounded-b-[20px]');

@@ -501,13 +501,21 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
       icon: 'assignment',
       label: baselineBehavioral.title,
       value: isSubmitted ? '已完成提交' : '2 轮情境迁移任务',
-      trailing: (
+      trailing: isSubmitted ? (
+        <OutlinedButton
+          label="已完成"
+          icon="check_circle"
+          className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+          iconSize="16px"
+          disabled
+        />
+      ) : (
         <SecondaryButton
           label="开始任务"
           icon="play_arrow"
           className="h-8 min-h-[32px] px-3 text-xs rounded-full"
           iconSize="16px"
-          disabled={isSubmitted || !baselineBehavioral.unlocked}
+          disabled={!baselineBehavioral.unlocked}
           onClick={() => setActiveBehavioralTimepoint('BASELINE')}
         />
       ),

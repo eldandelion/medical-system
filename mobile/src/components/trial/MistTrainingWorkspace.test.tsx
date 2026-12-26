@@ -352,6 +352,9 @@ describe('MistTrainingWorkspace', () => {
       ).toBeDefined();
     });
     expect(screen.queryByText(/MIST timeout/)).toBeNull();
+    // QA-12: inline failedTurn card announces error accessibly without an overlapping fixed bottom snackbar
+    expect(screen.queryByTestId('snackbar')).toBeNull();
+    expect(screen.getByRole('alert')).toBeDefined();
 
     fireEvent.click(screen.getByText('重试发送'));
 

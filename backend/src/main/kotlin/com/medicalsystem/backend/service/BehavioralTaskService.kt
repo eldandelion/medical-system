@@ -242,7 +242,7 @@ class BehavioralTaskService(
         val submitted = existing != null && existing.status == BehavioralTaskStatus.SUBMITTED
         return BehavioralTaskDefinitionResponseDto(
             timepoint = tp.name,
-            dayNumber = definition.dayNumber,
+            dayNumber = if (tp == BehavioralTaskTimepoint.BASELINE) 1 else 7,
             scenarioCode = existing?.scenarioCode ?: definition.scenarioCode,
             title = definition.title,
             prompt = definition.prompt,
