@@ -421,26 +421,10 @@ async function crawlHeadCounsellor({ page, guard }) {
 async function crawlTrialAdmin({ page, guard }) {
   await clickSidebarTab(page, guard, 'TRIAL_ADMIN', '控制面板');
   await clickSidebarTab(page, guard, 'TRIAL_ADMIN', '通知中心');
-  await clickSidebarTab(page, guard, 'TRIAL_ADMIN', '人员管理');
-  const taLogs = filterPostBootLogs(guard);
-  assert.ok(
-    taLogs.some((l) => l.method === 'GET' && l.pathname.endsWith('/api/doctors') && l.status === 200),
-    'TRIAL_ADMIN 人员管理 did not receive GET /api/doctors 200'
-  );
-  assert.equal(
-    taLogs.some((l) => l.pathname.endsWith('/api/teachers') || l.pathname.includes('/api/teachers/')),
-    false,
-    'TRIAL_ADMIN unexpectedly called /api/teachers'
-  );
-  await clickFirstTableRowAndTabs(page, guard, 'TRIAL_ADMIN:人员管理:detail', [], { requireRow: true });
-  await clickSidebarTab(page, guard, 'TRIAL_ADMIN', '转诊管理');
-  await clickFirstTableRowAndTabs(
-    page,
-    guard,
-    'TRIAL_ADMIN:转诊管理:detail',
-    ['转诊概览', '转诊进度', '量表数据', '诊疗反馈'],
-    { requireRow: true }
-  );
+  await clickSidebarTab(page, guard, 'TRIAL_ADMIN', '试验入组与随机');
+  await clickSidebarTab(page, guard, 'TRIAL_ADMIN', '试验进度与支持');
+  await clickSidebarTab(page, guard, 'TRIAL_ADMIN', '盲法评分队列');
+  await clickSidebarTab(page, guard, 'TRIAL_ADMIN', 'MIST审计与导出');
   await openProfileView(page, guard, 'TRIAL_ADMIN');
 }
 

@@ -220,8 +220,10 @@ describe('BehavioralTaskPlayer', () => {
     });
 
     // Closing reply and completion callout remain visible; onComplete waits for button
-    expect(screen.getByText(revealedTurn1Response.turn2ClosingNpcReply!)).toBeDefined();
-    expect(screen.getByText('情景沟通任务已提交')).toBeDefined();
+    await waitFor(() => {
+      expect(screen.getByText(revealedTurn1Response.turn2ClosingNpcReply!)).toBeDefined();
+      expect(screen.getByText('情景沟通任务已提交')).toBeDefined();
+    });
     expect(onComplete).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: /完成任务/ }));

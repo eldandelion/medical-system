@@ -2013,8 +2013,8 @@ describe('TrialHubPage', () => {
         expect(intakeApi.startTrialSession).toHaveBeenCalledTimes(2);
         expect(intakeApi.startTrialSession).toHaveBeenNthCalledWith(1, 2, 1);
         expect(intakeApi.startTrialSession).toHaveBeenNthCalledWith(2, 2, 1);
+        expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
       });
-      expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
     });
   });
 
