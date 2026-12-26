@@ -568,6 +568,29 @@ describe('TrialHubPage', () => {
     const endpointTaskRow = screen
       .getByText('第 7 天终点行为迁移任务')
       .closest('.grouped-info-row');
+    expect(endpointTaskRow?.textContent).toContain('请先完成 LSAS-SR 量表');
+    expectRowButtonDisabled(endpointTaskRow, '开始任务', 'md-filled-tonal-button', true);
+  });
+
+  it('enables unlocked Day 7 behavioral task once endpoint LSAS-SR is COMPLETED or SKIPPED (QA-07)', async () => {
+    (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...randomizedTimeline,
+      endpointUnlocked: true,
+      endpointAssessments: [
+        { timepoint: 'ENDPOINT', scaleCode: 'lsas_sr', status: 'COMPLETED' },
+        { timepoint: 'ENDPOINT', scaleCode: 'comm_self_efficacy', status: 'NOT_STARTED' },
+        { timepoint: 'ENDPOINT', scaleCode: 'bfne_12', status: 'NOT_STARTED' },
+        { timepoint: 'ENDPOINT', scaleCode: 'trial_endpoint_feedback', status: 'NOT_STARTED' },
+      ],
+    });
+    (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
+
+    render(<TrialHubPage />);
+
+    await screen.findByText('第 7 天 · 终点行为迁移任务与结项评估');
+    const endpointTaskRow = screen
+      .getByText('第 7 天终点行为迁移任务')
+      .closest('.grouped-info-row');
     expect(endpointTaskRow?.textContent).toContain('2 轮情境迁移任务');
     expectRowButtonDisabled(endpointTaskRow, '开始任务', 'md-filled-tonal-button', false);
     expectTaskIconInheritsOnColor(endpointTaskRow, '开始任务', 'md-filled-tonal-button');

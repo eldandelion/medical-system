@@ -490,7 +490,7 @@ export const AuthPage: React.FC = () => {
   const renderLogo = () => (
     <div className="mb-6 select-none">
       <span className="text-[34px] font-extrabold text-[var(--md-sys-color-primary)] tracking-tight font-sans">
-        CSU
+        MIST
       </span>
     </div>
   );
@@ -530,7 +530,7 @@ export const AuthPage: React.FC = () => {
                 </h1>
                 <p className="text-[15px] sm:text-[16px] leading-[24px] text-[var(--md-sys-color-on-surface-variant)] mt-3 mb-6 font-normal">
                   {loginMode === 'password'
-                    ? '使用您的中南大学学号以继续心理普查'
+                    ? '使用您的学号以继续心理测评与训练'
                     : '输入已登记手机号码及短信验证码快捷登录'}
                 </p>
 
@@ -1045,8 +1045,8 @@ export const AuthPage: React.FC = () => {
             </md-menu>
           </div>
           <div className="flex items-center gap-4 text-[11px] text-[var(--md-sys-color-outline)]">
-            <span>中南大学</span>
-            <span>心理普查</span>
+            <span>MIST 沟通训练研究</span>
+            <span>心理测评与训练</span>
           </div>
         </div>
       </div>

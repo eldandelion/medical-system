@@ -142,13 +142,13 @@ describe('StudentApp', () => {
   it('renders AuthPage when not authenticated', () => {
     renderWithProviders({ loading: false, student: null });
     expect(screen.getByText('登录')).toBeDefined();
-    expect(screen.getByText('使用您的中南大学学号以继续心理普查')).toBeDefined();
+    expect(screen.getByText('使用您的学号以继续心理测评与训练')).toBeDefined();
   });
 
   it('renders student top bar and assessments page when authenticated', async () => {
     renderWithProviders({});
 
-    expect(screen.getByText('中南大学 · 心理普查')).toBeDefined();
+    expect(screen.getByText('MIST 沟通训练研究 · 心理普查')).toBeDefined();
     expect(screen.getByText('心身健康普查问卷待填报')).toBeDefined();
     expect(screen.getByText('张三 (8209220532)')).toBeDefined();
 
@@ -225,7 +225,7 @@ describe('StudentApp', () => {
 
       // Click on 自主训练 tab
       fireEvent.click(tabs[1]);
-      await screen.findByText('中南大学 · 自主训练');
+      await screen.findByText('MIST 沟通训练研究 · 自主训练');
       const header = document.querySelector('header')!;
       expect(within(header).getByRole('heading', { level: 1 }).textContent).toBe(
         'MIST 7天社交沟通训练'
@@ -238,17 +238,17 @@ describe('StudentApp', () => {
 
       // Click on 就医转诊 tab
       fireEvent.click(tabs[2]);
-      await screen.findByText('中南大学 · 医疗转诊');
+      await screen.findByText('MIST 沟通训练研究 · 医疗转诊');
       expect(screen.getByText('转诊待排诊')).toBeDefined();
 
       // Click on 消息通知 tab
       fireEvent.click(tabs[3]);
-      await screen.findByText('中南大学 · 消息通知');
+      await screen.findByText('MIST 沟通训练研究 · 消息通知');
       expect(screen.getByText('暂无消息通知')).toBeDefined();
 
       // Click back to 问卷测评 tab
       fireEvent.click(tabs[0]);
-      await screen.findByText('中南大学 · 心理普查');
+      await screen.findByText('MIST 沟通训练研究 · 心理普查');
       expect(screen.getByText('中南大学学生心身健康综合调查问卷')).toBeDefined();
     } finally {
       timelineSpy.mockRestore();
@@ -265,7 +265,7 @@ describe('StudentApp', () => {
     expect(within(header).queryByLabelText('人工求助')).toBeNull();
 
     fireEvent.click(tabs[1]);
-    await screen.findByText('中南大学 · 自主训练');
+    await screen.findByText('MIST 沟通训练研究 · 自主训练');
 
     const helpBtn = within(header).getByLabelText('人工求助');
     expect(helpBtn.tagName.toLowerCase()).toBe('md-outlined-icon-button');
@@ -291,7 +291,7 @@ describe('StudentApp', () => {
 
     // Leaving 自主训练 hides the button
     fireEvent.click(tabs[0]);
-    await screen.findByText('中南大学 · 心理普查');
+    await screen.findByText('MIST 沟通训练研究 · 心理普查');
     expect(within(header).queryByLabelText('人工求助')).toBeNull();
   });
 
@@ -311,7 +311,7 @@ describe('StudentApp', () => {
     expect(labels).not.toContain('个人中心');
 
     fireEvent.click(tabs[1]);
-    await screen.findByText('中南大学 · 自主训练');
+    await screen.findByText('MIST 沟通训练研究 · 自主训练');
 
     const header = document.querySelector('header')!;
     const avatarButton = within(header).getByLabelText('个人中心');
@@ -359,7 +359,7 @@ describe('StudentApp', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: '个人信息' })).toBeNull();
     });
-    expect(screen.getByText('中南大学 · 自主训练')).toBeDefined();
+    expect(screen.getByText('MIST 沟通训练研究 · 自主训练')).toBeDefined();
     expect(screen.getByText('MIST 7天社交沟通训练')).toBeDefined();
 
     profileSpy.mockRestore();
@@ -384,7 +384,7 @@ describe('StudentApp', () => {
 
     view.rerender(buildTree({}));
     expect(screen.queryByRole('dialog', { name: '个人信息' })).toBeNull();
-    expect(screen.getByText('中南大学 · 心理普查')).toBeDefined();
+    expect(screen.getByText('MIST 沟通训练研究 · 心理普查')).toBeDefined();
   });
 
   it('routes OPEN_DAILY_MEASURE notification CTA to Tab 1 and triggers fullscreen daily measure state', async () => {
@@ -403,7 +403,7 @@ describe('StudentApp', () => {
             messageCode: 'DAILY_LOG_REMINDER',
             payload: { dayNumber: 2 },
             isRead: false,
-            createdAt: '2026-12-15T09:00:00',
+            createdAt: new Date().toISOString(),
             actionType: 'OPEN_DAILY_MEASURE',
             actionTargetId: 100,
             isActionAvailable: true,
@@ -432,10 +432,10 @@ describe('StudentApp', () => {
     try {
       const tabs = document.querySelectorAll('md-navigation-tab');
       fireEvent.click(tabs[3]);
-      await screen.findByText('中南大学 · 消息通知');
+      await screen.findByText('MIST 沟通训练研究 · 消息通知');
 
       fireEvent.click(screen.getByText('去填写'));
-      await screen.findByText('中南大学 · 自主训练');
+      await screen.findByText('MIST 沟通训练研究 · 自主训练');
       expect(await screen.findByText('每日短测（共5道题，约1分钟）')).toBeDefined();
       const dailyMeasurePage = await screen.findByRole('dialog', { name: '每日短测记录' });
       expect(dailyMeasurePage.className).toContain('fixed');
@@ -452,7 +452,7 @@ describe('StudentApp', () => {
     const tabs = document.querySelectorAll('md-navigation-tab');
     fireEvent.click(tabs[2]);
 
-    await screen.findByText('中南大学 · 医疗转诊');
+    await screen.findByText('MIST 沟通训练研究 · 医疗转诊');
     expect(screen.getByText('还有 2 项转诊进行中')).toBeDefined();
   });
 
@@ -505,7 +505,7 @@ describe('StudentApp', () => {
 
       fireEvent.click(actionButtons[0]);
       await screen.findByRole('dialog', { name: '7天社交沟通自主训练研究入组向导' });
-      expect(screen.queryByText('中南大学 · 心理普查')).toBeNull();
+      expect(screen.queryByText('MIST 沟通训练研究 · 心理普查')).toBeNull();
     } finally {
       timelineSpy.mockRestore();
       onboardingSpy.mockRestore();

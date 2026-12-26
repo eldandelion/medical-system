@@ -144,3 +144,27 @@ export function formatNotificationTime(isoString: string): string {
   const minutes = String(date.getMinutes()).padStart(2, '0');
   return `${month}月${day}日 ${hours}:${minutes}`;
 }
+
+function toBeijingDateKey(date: Date): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Shanghai',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(date);
+  } catch {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+}
+
+export function isPastNotificationDate(isoString: string, now: Date = new Date()): boolean {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) {
+    return false;
+  }
+  return toBeijingDateKey(date) < toBeijingDateKey(now);
+}

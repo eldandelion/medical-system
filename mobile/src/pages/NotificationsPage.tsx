@@ -13,6 +13,7 @@ import {
   getMobileNotificationText,
   getNotificationCategoryMeta,
   formatNotificationTime,
+  isPastNotificationDate,
 } from '../utils/mobileNotificationText';
 
 export interface NotificationsPageProps {
@@ -195,7 +196,21 @@ export const NotificationsPage: React.FC<NotificationsPageProps> = ({
                         className="mt-3 flex items-center justify-end"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        {item.isActionAvailable !== false ? (
+                        {item.isActionAvailable === false ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]">
+                            <md-icon style={{ '--md-icon-size': '14px' } as React.CSSProperties}>
+                              check_circle
+                            </md-icon>
+                            已完成今日记录
+                          </span>
+                        ) : isPastNotificationDate(item.createdAt) ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]">
+                            <md-icon style={{ '--md-icon-size': '14px' } as React.CSSProperties}>
+                              schedule
+                            </md-icon>
+                            已过期
+                          </span>
+                        ) : (
                           <PrimaryButton
                             label="去填写"
                             icon="edit_note"
@@ -203,13 +218,6 @@ export const NotificationsPage: React.FC<NotificationsPageProps> = ({
                             iconSize="18px"
                             onClick={() => void triggerDailyMeasureCta(item)}
                           />
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]">
-                            <md-icon style={{ '--md-icon-size': '14px' } as React.CSSProperties}>
-                              check_circle
-                            </md-icon>
-                            已完成今日记录
-                          </span>
                         )}
                       </div>
                     )}

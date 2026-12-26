@@ -114,6 +114,8 @@ describe('NotificationsPage', () => {
   });
 
   it('invokes onOpenDailyMeasure and marks read when OPEN_DAILY_MEASURE CTA is clicked', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date('2026-12-15T12:00:00+08:00'));
     const markAsRead = vi.fn().mockResolvedValue(undefined);
     const onOpenDailyMeasure = vi.fn();
     renderPage({ markAsRead }, { onOpenDailyMeasure });
@@ -181,6 +183,54 @@ describe('NotificationsPage', () => {
     expect(screen.getByText('网络超时')).toBeDefined();
     fireEvent.click(screen.getByText('重新加载'));
     expect(refreshNotifications).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders 已过期 instead of 去填写 for past-day DAILY_LOG_REMINDER notifications (QA-06)', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-26T10:00:00+08:00'));
+
+    renderPage({
+      notifications: [
+        {
+          id: 201,
+          userId: 1,
+          messageCode: 'DAILY_LOG_REMINDER',
+          payload: { dayNumber: 1 },
+          isRead: false,
+          createdAt: '2026-12-25T20:00:00+08:00',
+          actionType: 'OPEN_DAILY_MEASURE',
+          actionTargetId: 501,
+          isActionAvailable: true,
+        },
+        {
+          id: 202,
+          userId: 1,
+          messageCode: 'DAILY_LOG_REMINDER',
+          payload: { dayNumber: 2 },
+          isRead: false,
+          createdAt: '2026-12-26T08:00:00+08:00',
+          actionType: 'OPEN_DAILY_MEASURE',
+          actionTargetId: 502,
+          isActionAvailable: true,
+        },
+        {
+          id: 203,
+          userId: 1,
+          messageCode: 'DAILY_LOG_REMINDER',
+          payload: { dayNumber: 2 },
+          isRead: true,
+          createdAt: '2026-12-26T07:00:00+08:00',
+          actionType: 'OPEN_DAILY_MEASURE',
+          actionTargetId: 503,
+          isActionAvailable: false,
+        },
+      ],
+      unreadCount: 2,
+    });
+
+    expect(screen.getByText('已过期')).toBeDefined();
+    expect(screen.getAllByText('去填写')).toHaveLength(1);
+    expect(screen.getByText('已完成今日记录')).toBeDefined();
   });
 });
 

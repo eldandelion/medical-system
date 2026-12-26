@@ -27,9 +27,9 @@ describe('AuthPage', () => {
     );
 
     // CSU Brand Header & Title
-    expect(screen.getByText('CSU')).toBeDefined();
+    expect(screen.getByText('MIST')).toBeDefined();
     expect(screen.getByText('登录')).toBeDefined();
-    expect(screen.getByText('使用您的中南大学学号以继续心理普查')).toBeDefined();
+    expect(screen.getByText('使用您的学号以继续心理测评与训练')).toBeDefined();
 
     // No unnecessary subtitles
     expect(screen.queryByText(/仅需30秒/)).toBeNull();
@@ -218,7 +218,7 @@ describe('AuthPage', () => {
     // From Step 1 -> "改为登录" back to Login
     fireEvent.click(screen.getByText('改为登录'));
     await waitFor(() => {
-      expect(screen.getByText('使用您的中南大学学号以继续心理普查')).toBeDefined();
+      expect(screen.getByText('使用您的学号以继续心理测评与训练')).toBeDefined();
     });
   });
 
@@ -444,7 +444,7 @@ describe('AuthPage', () => {
 
     // Should switch to password login with student number prefilled
     await waitFor(() => {
-      expect(screen.getByText('使用您的中南大学学号以继续心理普查')).toBeDefined();
+      expect(screen.getByText('使用您的学号以继续心理测评与训练')).toBeDefined();
     });
     expect(
       document.querySelector('md-outlined-text-field[label="学号 / 工号"]')?.getAttribute('value')
@@ -614,8 +614,8 @@ describe('AuthPage', () => {
     // Verify university branding is rendered on the same line in the footer
     const footerContainer = themeButton.closest('div.justify-between');
     expect(footerContainer).not.toBeNull();
-    expect(footerContainer?.textContent).toContain('中南大学');
-    expect(footerContainer?.textContent).toContain('心理普查');
+    expect(footerContainer?.textContent).toContain('MIST 沟通训练研究');
+    expect(footerContainer?.textContent).toContain('心理测评与训练');
   });
 
   it('prevents double-click bug by reopening theme menu on a single click after outside dismissal', async () => {

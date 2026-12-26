@@ -203,14 +203,14 @@ export function AppContent() {
                 >
                   <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--md-sys-color-primary)] block leading-tight">
                     {activeTab === 0
-                      ? '中南大学 · 心理普查'
+                      ? 'MIST 沟通训练研究 · 心理普查'
                       : isTeacher && activeTab === 1
-                      ? '中南大学 · 问卷分发'
+                      ? 'MIST 沟通训练研究 · 问卷分发'
                       : !isTeacher && activeTab === 1
-                      ? '中南大学 · 自主训练'
+                      ? 'MIST 沟通训练研究 · 自主训练'
                       : activeTab === referralTabIndex
-                      ? '中南大学 · 医疗转诊'
-                      : '中南大学 · 消息通知'}
+                      ? 'MIST 沟通训练研究 · 医疗转诊'
+                      : 'MIST 沟通训练研究 · 消息通知'}
                   </span>
                   <h1 className="text-base sm:text-lg font-bold text-[var(--md-sys-color-on-surface)] leading-none mt-0.5 truncate">
                     {activeTab === 0 ? (

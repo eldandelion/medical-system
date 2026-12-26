@@ -541,12 +541,23 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
   }
 
   const endpointItems: GroupedInfoItemProps[] = [];
+  const endpointLsasItem = (timeline?.endpointAssessments ?? []).find(
+    (a) => a.scaleCode === 'lsas_sr'
+  );
+  const endpointLsasDone =
+    endpointLsasItem?.status === 'COMPLETED' || endpointLsasItem?.status === 'SKIPPED';
+  const endpointBehavioralLocked = !timeline?.endpointUnlocked || !endpointLsasDone;
   const endpointBehavioralItem: GroupedInfoItemProps | null = endpointBehavioral
     ? {
         id: 'endpointBehavioral',
         icon: 'assignment',
         label: endpointBehavioral.title,
-        value: endpointBehavioral.status === 'SUBMITTED' ? '已完成提交' : '2 轮情境迁移任务',
+        value:
+          endpointBehavioral.status === 'SUBMITTED'
+            ? '已完成提交'
+            : timeline?.endpointUnlocked && !endpointLsasDone
+            ? '请先完成 LSAS-SR 量表'
+            : '2 轮情境迁移任务',
         trailing:
           endpointBehavioral.status === 'SUBMITTED' ? (
             <OutlinedButton
@@ -563,7 +574,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
               icon="play_arrow"
               className="h-8 min-h-[32px] px-3 text-xs rounded-full"
               iconSize="16px"
-              disabled={!timeline?.endpointUnlocked}
+              disabled={endpointBehavioralLocked}
               onClick={() => setActiveBehavioralTimepoint('ENDPOINT')}
             />
           ),

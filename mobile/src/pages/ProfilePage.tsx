@@ -142,9 +142,9 @@ function PrivacyStatementCard() {
         <h4 className="text-xs font-bold uppercase tracking-wider">医疗与数据安全须知</h4>
       </div>
       <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
-        1. 本系统为中南大学心理健康档案采集专用通道，所有测试题目与回答均经过端到端加密传输。<br />
+        1. 本系统为心理健康测评与沟通训练研究专用通道，所有测试题目与回答均经过端到端加密传输。<br />
         2. 为避免给您带来不必要的心理压力，移动端不展示临床量化评分或诊断性标签；数据导入后由专业心理咨询师或校医院精神科医师进行综合评定。<br />
-        3. 如遇突发情绪困扰或紧急求助，请拨打中南大学心理求助热线或联系您的辅导员老师。
+        3. 如遇突发情绪困扰或紧急求助，请拨打研究团队心理求助热线或联系您的辅导员老师。
       </p>
     </div>
   );

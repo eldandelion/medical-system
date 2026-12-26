@@ -795,7 +795,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
                   </p>
 
                   <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] mt-4 leading-relaxed max-w-xs">
-                    您的测评数据已安全加密保存在数据库中，后续将由系统管理员导入学校心理健康管理中心进行综合评估。
+                    您的测评数据已安全加密保存在数据库中，后续将由研究与系统管理员进行综合评估。
                   </p>
                 </div>
               </div>
