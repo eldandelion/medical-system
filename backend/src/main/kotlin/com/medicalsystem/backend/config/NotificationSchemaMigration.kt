@@ -17,8 +17,11 @@ import org.springframework.stereotype.Component
  * Drops stale Hibernate-generated CHECK constraints on enum columns in existing MySQL schemas
  * when new enum values are introduced, because `spring.jpa.hibernate.ddl-auto=update` does not
  * alter existing CHECK constraints. Also widens legacy MySQL ENUM columns when new values are
- * missing. Covers `notifications.message_code`, `notifications.action_type`,
- * `psychometric_tests.test_type`, `practice_session_logs.source`, and `assessment_assignments.status`.
+ * missing and relaxes legacy NOT NULL constraints on columns that became nullable.
+ * Covers `notifications.message_code`, `notifications.action_type`,
+ * `psychometric_tests.test_type`, `practice_session_logs.source`,
+ * `practice_session_logs.effective_turns`, `practice_session_logs.repractice_count`,
+ * and `assessment_assignments.status`.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -34,6 +37,11 @@ class NotificationSchemaMigration(
         val column: String,
         val requiredValue: String,
         val varcharDefinition: String
+    )
+    private data class NullableColumnSpec(
+        val table: String,
+        val column: String,
+        val nullableDefinition: String
     )
 
     private val enumChecks = listOf(
@@ -51,9 +59,15 @@ class NotificationSchemaMigration(
         EnumColumnSpec("practice_session_logs", "source", PracticeLogSource.READING.name, "VARCHAR(16) NOT NULL")
     )
 
+    private val nullableColumns = listOf(
+        NullableColumnSpec("practice_session_logs", "effective_turns", "INT NULL"),
+        NullableColumnSpec("practice_session_logs", "repractice_count", "INT NULL")
+    )
+
     override fun run(args: ApplicationArguments) {
         dropStaleCheckConstraints()
         widenLegacyEnumColumns()
+        relaxLegacyNotNullColumns()
     }
 
     private fun dropStaleCheckConstraints() {
@@ -121,6 +135,40 @@ class NotificationSchemaMigration(
                 }
             } catch (e: Exception) {
                 logger.debug("Skipping MySQL enum-column migration for {}.{}: {}", spec.table, spec.column, e.message)
+            }
+        }
+    }
+
+    private fun relaxLegacyNotNullColumns() {
+        for (spec in nullableColumns) {
+            try {
+                val columns = jdbcTemplate.queryForList(
+                    """
+                    SELECT IS_NULLABLE, COLUMN_TYPE
+                    FROM information_schema.COLUMNS
+                    WHERE TABLE_SCHEMA = DATABASE()
+                      AND TABLE_NAME = ?
+                      AND COLUMN_NAME = ?
+                    """.trimIndent(),
+                    spec.table,
+                    spec.column
+                )
+
+                for (row in columns) {
+                    val isNullable = row["IS_NULLABLE"]?.toString() ?: continue
+                    val columnType = row["COLUMN_TYPE"]?.toString() ?: continue
+                    if (isNullable.equals("NO", ignoreCase = true)) {
+                        logger.info(
+                            "Relaxing legacy MySQL NOT NULL column {}.{} ({}) to {}",
+                            spec.table, spec.column, columnType, spec.nullableDefinition
+                        )
+                        jdbcTemplate.execute(
+                            "ALTER TABLE `${spec.table}` MODIFY COLUMN `${spec.column}` ${spec.nullableDefinition}"
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                logger.debug("Skipping MySQL nullable-column migration for {}.{}: {}", spec.table, spec.column, e.message)
             }
         }
     }

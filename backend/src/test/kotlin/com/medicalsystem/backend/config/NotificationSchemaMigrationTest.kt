@@ -134,4 +134,66 @@ class NotificationSchemaMigrationTest {
             "ALTER TABLE `practice_session_logs` MODIFY COLUMN `source` VARCHAR(16) NOT NULL"
         )
     }
+
+    @Test
+    fun `alters practice_session_logs effective_turns and repractice_count to NULL when NOT NULL`() {
+        whenever(
+            jdbcTemplate.queryForList(
+                contains("IS_NULLABLE"),
+                eq("practice_session_logs"),
+                eq("effective_turns")
+            )
+        ).thenReturn(
+            mutableListOf(mutableMapOf<String, Any?>("IS_NULLABLE" to "NO", "COLUMN_TYPE" to "int"))
+        )
+        whenever(
+            jdbcTemplate.queryForList(
+                contains("IS_NULLABLE"),
+                eq("practice_session_logs"),
+                eq("repractice_count")
+            )
+        ).thenReturn(
+            mutableListOf(mutableMapOf<String, Any?>("IS_NULLABLE" to "NO", "COLUMN_TYPE" to "int"))
+        )
+
+        migration.run(args)
+
+        verify(jdbcTemplate).execute(
+            "ALTER TABLE `practice_session_logs` MODIFY COLUMN `effective_turns` INT NULL"
+        )
+        verify(jdbcTemplate).execute(
+            "ALTER TABLE `practice_session_logs` MODIFY COLUMN `repractice_count` INT NULL"
+        )
+    }
+
+    @Test
+    fun `leaves practice_session_logs effective_turns and repractice_count untouched when already nullable`() {
+        whenever(
+            jdbcTemplate.queryForList(
+                contains("IS_NULLABLE"),
+                eq("practice_session_logs"),
+                eq("effective_turns")
+            )
+        ).thenReturn(
+            mutableListOf(mutableMapOf<String, Any?>("IS_NULLABLE" to "YES", "COLUMN_TYPE" to "int"))
+        )
+        whenever(
+            jdbcTemplate.queryForList(
+                contains("IS_NULLABLE"),
+                eq("practice_session_logs"),
+                eq("repractice_count")
+            )
+        ).thenReturn(
+            mutableListOf(mutableMapOf<String, Any?>("IS_NULLABLE" to "YES", "COLUMN_TYPE" to "int"))
+        )
+
+        migration.run(args)
+
+        verify(jdbcTemplate, never()).execute(
+            "ALTER TABLE `practice_session_logs` MODIFY COLUMN `effective_turns` INT NULL"
+        )
+        verify(jdbcTemplate, never()).execute(
+            "ALTER TABLE `practice_session_logs` MODIFY COLUMN `repractice_count` INT NULL"
+        )
+    }
 }
