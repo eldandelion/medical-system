@@ -1481,7 +1481,8 @@ class TrialSessionAndBlindRatingIntegrationTest {
 
     @Test
     fun `cross-day forceNew starts with repracticeCount 0 and does not double-count aggregateByStudyCode`() {
-        val yesterday = LocalDate.now().minusDays(1)
+        val today = LocalDate.now(java.time.ZoneId.of("Asia/Shanghai"))
+        val yesterday = today.minusDays(1)
         val yesterdayTs = yesterday.atTime(15, 0)
         sessionRepository.saveAndFlush(
             TrialPracticeSessionEntity(
@@ -1545,7 +1546,7 @@ class TrialSessionAndBlindRatingIntegrationTest {
 
         val todayLog = practiceLogRepository.findByStudyCodeAndSessionDateAndPracticeNumber(
             "SUB-MIST-001",
-            LocalDate.now(),
+            today,
             1
         )
         assertNotNull(todayLog)
