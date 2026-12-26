@@ -18,6 +18,7 @@ import com.medicalsystem.backend.service.BehavioralTaskService
 import com.medicalsystem.backend.service.TrialDailyPushService
 import com.medicalsystem.backend.service.TrialExportService
 import com.medicalsystem.backend.service.TrialHelpAndAuditService
+import com.medicalsystem.backend.service.TrialIdentityMapExportService
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
@@ -41,11 +42,13 @@ import org.springframework.web.bind.annotation.RestController
 class TrialResearchOperationsController(
     private val behavioralTaskService: BehavioralTaskService,
     private val trialHelpAndAuditService: TrialHelpAndAuditService,
-    private val trialExportService: TrialExportService
+    private val trialExportService: TrialExportService,
+    private val trialIdentityMapExportService: TrialIdentityMapExportService
 ) {
     companion object {
         val RATER_ROLES = setOf(UserRole.TRIAL_ADMIN, UserRole.HEAD_COUNSELLOR, UserRole.DOCTOR)
         val STAFF_OPERATIONS_ROLES = setOf(UserRole.TRIAL_ADMIN, UserRole.HEAD_COUNSELLOR, UserRole.SYSTEM_ADMIN)
+        val IDENTITY_EXPORT_ROLES = setOf(UserRole.TRIAL_ADMIN, UserRole.HEAD_COUNSELLOR)
         const val ERROR_INVALID_EXPORT_FORMAT = "INVALID_EXPORT_FORMAT"
     }
 
@@ -127,6 +130,29 @@ class TrialResearchOperationsController(
                 .header(HttpHeaders.CONTENT_TYPE, "text/csv; charset=utf-8")
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"mist-trial-export.csv\"")
                 .body(trialExportService.exportCsv())
+            else -> throw ValidationException(ERROR_INVALID_EXPORT_FORMAT)
+        }
+    }
+
+    @GetMapping("/export/identity-map")
+    fun exportIdentityMap(
+        @RequestParam(defaultValue = "csv") format: String,
+        @CurrentUser user: User?
+    ): ResponseEntity<Any> {
+        val currentUser = requireRole(user, IDENTITY_EXPORT_ROLES)
+        return when (format.trim().lowercase()) {
+            "json" -> ResponseEntity.ok()
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .header(HttpHeaders.PRAGMA, "no-cache")
+                .header("X-Content-Type-Options", "nosniff")
+                .body(trialIdentityMapExportService.exportJson(currentUser.id))
+            "csv" -> ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_TYPE, "text/csv; charset=utf-8")
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"mist-trial-identity-map.csv\"")
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .header(HttpHeaders.PRAGMA, "no-cache")
+                .header("X-Content-Type-Options", "nosniff")
+                .body(trialIdentityMapExportService.exportCsv(currentUser.id))
             else -> throw ValidationException(ERROR_INVALID_EXPORT_FORMAT)
         }
     }

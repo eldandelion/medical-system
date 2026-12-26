@@ -67,7 +67,7 @@ class TrialExportService(
     private val clock: Clock = Clock.systemDefaultZone()
 ) {
     companion object {
-        private const val UTF8_BOM = "\uFEFF"
+        internal const val UTF8_BOM = "\uFEFF"
         private const val CSV_NOT_APPLICABLE = "N/A"
         private const val SCALE_LSAS_SR = "lsas_sr"
         private const val SCALE_COMM_SELF_EFFICACY = "comm_self_efficacy"
@@ -85,7 +85,7 @@ class TrialExportService(
             SCALE_BASELINE_COVARIATES,
             SCALE_ENDPOINT_FEEDBACK
         )
-        private val FORMULA_PREFIX_CHARS = setOf('=', '+', '-', '@', '\t', '\r', '\n', '|')
+        internal val FORMULA_PREFIX_CHARS = setOf('=', '+', '-', '@', '\t', '\r', '\n', '|')
         private val ZONE_SHANGHAI = ZoneId.of("Asia/Shanghai")
     }
 
@@ -889,22 +889,25 @@ class TrialExportService(
         return emptyList()
     }
 
-    private fun formatCsvCell(raw: String?, neutralizeFormula: Boolean): String {
-        val base = raw ?: ""
-        val sanitized = if (
-            neutralizeFormula &&
-            base.isNotEmpty() &&
-            (base[0] in FORMULA_PREFIX_CHARS || base.trimStart().firstOrNull() in FORMULA_PREFIX_CHARS)
-        ) {
-            "'$base"
-        } else {
-            base
-        }
-        val needsQuotes = sanitized.any { it == ',' || it == '"' || it == '\n' || it == '\r' }
-        return if (needsQuotes) {
-            "\"" + sanitized.replace("\"", "\"\"") + "\""
-        } else {
-            sanitized
-        }
+    private fun formatCsvCell(raw: String?, neutralizeFormula: Boolean): String =
+        formatCsvCellValue(raw, neutralizeFormula)
+}
+
+internal fun formatCsvCellValue(raw: String?, neutralizeFormula: Boolean): String {
+    val base = raw ?: ""
+    val sanitized = if (
+        neutralizeFormula &&
+        base.isNotEmpty() &&
+        (base[0] in TrialExportService.FORMULA_PREFIX_CHARS || base.trimStart().firstOrNull() in TrialExportService.FORMULA_PREFIX_CHARS)
+    ) {
+        "'$base"
+    } else {
+        base
+    }
+    val needsQuotes = sanitized.any { it == ',' || it == '"' || it == '\n' || it == '\r' }
+    return if (needsQuotes) {
+        "\"" + sanitized.replace("\"", "\"\"") + "\""
+    } else {
+        sanitized
     }
 }

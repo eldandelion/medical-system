@@ -36,6 +36,9 @@ interface StudentJpaRepository : JpaRepository<StudentEntity, Long>, JpaSpecific
     )
     fun findWithMajorById(id: Long): StudentEntity?
 
+    @EntityGraph(attributePaths = ["major", "major.college", "degreeLevel"])
+    fun findAllWithIdentityByIdIn(ids: Collection<Long>): List<StudentEntity>
+
     @EntityGraph(attributePaths = ["major", "demographics.ethnicity", "assignedTeacher"])
     fun findByAssignedTeacherUserId(teacherId: Long): List<StudentEntity>
 

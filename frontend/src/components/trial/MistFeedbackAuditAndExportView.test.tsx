@@ -604,4 +604,46 @@ describe('MistFeedbackAuditAndExportView', () => {
     expect(summaryText).toContain('整体有帮助');
     expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
   });
+
+  it('exports identity map CSV after confirming the audit warning dialog for trial-admin', async () => {
+    const createObjectUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:identity-map');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('/api/research/trial/feedback-audits/sessions')) {
+        return new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/research/trial/export/identity-map?format=csv')) {
+        return new Response('\uFEFFstudyCode,studentNumber\r\nSUB-001,20230001\r\n', {
+          status: 200,
+          headers: { 'Content-Type': 'text/csv; charset=utf-8' },
+        });
+      }
+      return new Response(JSON.stringify({}), { status: 404 });
+    });
+
+    renderView();
+
+    const triggerBtn = await screen.findByTestId('export-identity-map-btn');
+    fireEvent.click(triggerBtn);
+
+    expect(await screen.findByText('高敏身份对照表导出警告')).toBeDefined();
+    expect(screen.getByText('EXPORT_IDENTITY_MAP')).toBeDefined();
+
+    fireEvent.click(screen.getByText('确认导出并写入审计日志'));
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.stringContaining('/api/research/trial/export/identity-map?format=csv'),
+        expect.objectContaining({
+          headers: expect.objectContaining({
+            Authorization: 'Bearer mock_audit_token',
+          }),
+        })
+      );
+    });
+    expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
+  });
 });

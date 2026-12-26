@@ -2,8 +2,12 @@ import * as React from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSnackbar } from '../../contexts/SnackbarContext';
+import { GenericDialog } from '../common/GenericDialog';
+import { TertiaryButton } from '../common/Buttons';
+import { DestructiveButton } from '../common/DestructiveButton';
 import {
   exportTrialCsvBlob,
+  exportTrialIdentityMapCsvBlob,
   exportTrialJson,
   FeedbackAuditPayload,
   getMistAuditSessions,
@@ -156,9 +160,13 @@ export function MistFeedbackAuditAndExportView() {
   const [studyCodeInput, setStudyCodeInput] = React.useState<string>('');
   const [searchedStudyCode, setSearchedStudyCode] = React.useState<string>('');
 
-  const [exportingFormat, setExportingFormat] = React.useState<'json' | 'csv' | null>(null);
+  const [exportingFormat, setExportingFormat] = React.useState<'json' | 'csv' | 'identity-map' | null>(null);
+  const [identityMapDialogOpen, setIdentityMapDialogOpen] = React.useState(false);
   const [exportPreviewBundle, setExportPreviewBundle] =
     React.useState<TrialExportBundleDto | null>(null);
+
+  const canExportIdentityMap =
+    session.role === 'trial-admin' || session.role === 'head-councillor';
 
   const sessionsQuery = useQuery<MistFeedbackAuditSessionDto[]>({
     queryKey: ['/api/research/trial/feedback-audits/sessions', session.token],
@@ -271,6 +279,23 @@ export function MistFeedbackAuditAndExportView() {
     }
   };
 
+  const handleExportIdentityMapCsv = async () => {
+    if (exportingFormat) return;
+    setExportingFormat('identity-map');
+    try {
+      const blob = await exportTrialIdentityMapCsvBlob(session.token);
+      triggerBlobDownload(blob, 'mist_rct_identity_map.csv');
+      setIdentityMapDialogOpen(false);
+      showSnackbar({ message: '已导出盲法身份对照表 CSV（已写入审计日志）' });
+    } catch (err) {
+      showSnackbar({
+        message: err instanceof Error ? err.message : '导出身份对照表失败',
+      });
+    } finally {
+      setExportingFormat(null);
+    }
+  };
+
   return (
     <div className="flex-1 min-h-0 overflow-y-auto p-6 flex flex-col gap-8">
       {/* Anonymized Export Toolbar */}
@@ -296,6 +321,15 @@ export function MistFeedbackAuditAndExportView() {
           >
             {exportingFormat === 'csv' ? '导出中...' : '导出匿名 CSV'}
           </md-outlined-button>
+          {canExportIdentityMap && (
+            <md-outlined-button
+              data-testid="export-identity-map-btn"
+              disabled={exportingFormat !== null}
+              onClick={() => setIdentityMapDialogOpen(true)}
+            >
+              {exportingFormat === 'identity-map' ? '导出中...' : '导出身份对照表 CSV'}
+            </md-outlined-button>
+          )}
         </div>
       </section>
 
@@ -1002,6 +1036,47 @@ export function MistFeedbackAuditAndExportView() {
           </div>
         )}
       </section>
+
+      <GenericDialog
+        open={identityMapDialogOpen}
+        onClose={() => {
+          if (exportingFormat !== 'identity-map') {
+            setIdentityMapDialogOpen(false);
+          }
+        }}
+        title="导出盲法身份对照表"
+        isLoading={exportingFormat === 'identity-map'}
+        actions={
+          <>
+            <TertiaryButton
+              label="取消"
+              noCollapse
+              disabled={exportingFormat === 'identity-map'}
+              onClick={() => setIdentityMapDialogOpen(false)}
+            />
+            <DestructiveButton
+              icon="download"
+              label={exportingFormat === 'identity-map' ? '导出中...' : '确认导出并写入审计日志'}
+              disabled={exportingFormat !== null}
+              onClick={handleExportIdentityMapCsv}
+            />
+          </>
+        }
+      >
+        <div className="flex flex-col gap-4 py-1 text-[14px]">
+          <div className="p-4 rounded-xl bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] flex items-start gap-3">
+            <md-icon className="shrink-0">gpp_maybe</md-icon>
+            <div className="flex flex-col gap-1">
+              <span className="font-semibold">高敏身份对照表导出警告</span>
+              <span className="text-[13px] leading-relaxed">
+                该 CSV 文件包含研究编号（studyCode）、盲法令牌与学生真实姓名、学号、院系及联系方式的对照关系，可通过{' '}
+                <code className="font-mono font-semibold">studyCode</code> 与匿名导出表关联。每次导出都会自动写入不可篡改的{' '}
+                <code className="font-mono font-semibold">EXPORT_IDENTITY_MAP</code> 审计日志，请妥善保管并避免公开传播。
+              </span>
+            </div>
+          </div>
+        </div>
+      </GenericDialog>
     </div>
   );
 }

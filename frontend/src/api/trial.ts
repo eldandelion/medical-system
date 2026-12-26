@@ -606,9 +606,10 @@ export function exportTrialJson(token: string): Promise<TrialExportBundleDto> {
   });
 }
 
-export async function exportTrialCsvBlob(token: string): Promise<Blob> {
-  const url = apiUrl('/api/research/trial/export', { format: 'csv' });
+async function fetchCsvBlob(path: string, token: string, cache?: RequestCache): Promise<Blob> {
+  const url = apiUrl(path, { format: 'csv' });
   const response = await fetch(url, {
+    cache,
     headers: {
       Authorization: `Bearer ${token}`,
     },
@@ -629,4 +630,12 @@ export async function exportTrialCsvBlob(token: string): Promise<Blob> {
   }
 
   return response.blob();
+}
+
+export function exportTrialCsvBlob(token: string): Promise<Blob> {
+  return fetchCsvBlob('/api/research/trial/export', token);
+}
+
+export function exportTrialIdentityMapCsvBlob(token: string): Promise<Blob> {
+  return fetchCsvBlob('/api/research/trial/export/identity-map', token, 'no-store');
 }
