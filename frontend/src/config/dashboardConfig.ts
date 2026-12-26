@@ -57,22 +57,7 @@ export const HEAD_COUNCILLOR_METRICS_CONFIG: MetricConfig[] = [
   }
 ];
 
-export const TRIAL_ADMIN_METRICS_CONFIG: MetricConfig[] = [
-  {
-    icon: "engineering",
-    label: "人员总数",
-    containerColorClass: "bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]",
-    targetPage: "Staff",
-    metricKey: "staffCount"
-  },
-  {
-    icon: "assignment_late",
-    label: "待审核转诊",
-    containerColorClass: "bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]",
-    targetPage: "Referral Management",
-    metricKey: "referralsCount"
-  }
-];
+export const TRIAL_ADMIN_METRICS_CONFIG: MetricConfig[] = [];
 
 export const DOCTOR_METRICS_CONFIG: MetricConfig[] = [
   {

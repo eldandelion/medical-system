@@ -161,14 +161,12 @@ describe('searchActions', () => {
       expect(ctx.navigateToTab).toHaveBeenCalledWith('Referral Management');
     });
 
-    it('provides trial-admin specific navigations and executes onSelect', () => {
+    it('does not provide removed referral management navigation for trial-admin', () => {
       const ctx = createMockContext();
       const navs = getRoleNavigations('trial-admin', ctx);
 
       const triage = navs.find((n) => n.id === 'nav-trial-admin-triage');
-      expect(triage).toBeDefined();
-      triage?.onSelect();
-      expect(ctx.navigateToTab).toHaveBeenCalledWith('Referral Management');
+      expect(triage).toBeUndefined();
     });
 
     it('provides admin specific navigations (users, essentials, shared management tabs) and executes onSelect', () => {

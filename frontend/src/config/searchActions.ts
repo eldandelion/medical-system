@@ -248,22 +248,7 @@ export function getRoleNavigations(role: Role, context: ActionExecutionContext):
   }
 
   // Trial Admin specific pages
-  if (role === 'trial-admin') {
-    navs.push({
-      id: 'nav-trial-admin-triage',
-      type: 'navigation',
-      title: '转诊管理',
-      subtitle: '管理高校流入转诊工单并分配专科医生',
-      keywords: ['分诊', '转诊管理', '医院调度', 'referral', 'triage'],
-      icon: 'local_hospital',
-      badge: '系统导航',
-      allowedRoles: ['trial-admin'],
-      onSelect: () => {
-        context.navigateToTab('Referral Management');
-        context.closeSearch();
-      },
-    });
-  }
+  // Note: Staff and Referral Management tabs are omitted for Trial Admin.
 
   // Admin specific pages
   if (role === 'admin') {

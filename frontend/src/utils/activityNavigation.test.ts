@@ -245,7 +245,7 @@ describe('activityNavigation', () => {
       expect(resolveActivityNavigation(activity, 'head-councillor').tab).toBe('Staff');
     });
 
-    it('routes HOSPITAL_CAPACITY_ALERT to Staff for trial-admin', () => {
+    it('routes HOSPITAL_CAPACITY_ALERT to Notifications for trial-admin', () => {
       const activity: DashboardActivityDto = {
         id: 'cap-1',
         type: 'HOSPITAL_CAPACITY_ALERT',
@@ -253,7 +253,37 @@ describe('activityNavigation', () => {
         referenceId: 66,
       };
 
-      expect(resolveActivityNavigation(activity, 'trial-admin').tab).toBe('Staff');
+      expect(resolveActivityNavigation(activity, 'trial-admin').tab).toBe('Notifications');
+    });
+
+    it('routes REFERRAL_* activities and referral notifications to Notifications for trial-admin', () => {
+      const directReferral: DashboardActivityDto = {
+        id: 'ref-ta-1',
+        type: 'REFERRAL_PENDING_TRIAGE',
+        timestamp: '2026-11-10T10:00:00Z',
+        referenceId: 88,
+      };
+      expect(resolveActivityNavigation(directReferral, 'trial-admin')).toEqual({ tab: 'Notifications' });
+
+      const notifWithReferralId: DashboardActivityDto = {
+        id: 'notif-ta-1',
+        type: 'SYSTEM_NOTIFICATION',
+        timestamp: '2026-11-10T10:00:00Z',
+        referenceId: 501,
+        messageCode: 'REFERRAL_NEEDS_TRIAGE_ADMIN',
+        payload: { referralId: 104 },
+      };
+      expect(resolveActivityNavigation(notifWithReferralId, 'trial-admin')).toEqual({ tab: 'Notifications' });
+
+      const notifWithReferralCode: DashboardActivityDto = {
+        id: 'notif-ta-2',
+        type: 'UNREAD_NOTIFICATION',
+        timestamp: '2026-11-10T10:00:00Z',
+        referenceId: 502,
+        messageCode: 'REFERRAL_INITIATED',
+        payload: {},
+      };
+      expect(resolveActivityNavigation(notifWithReferralCode, 'trial-admin')).toEqual({ tab: 'Notifications' });
     });
 
     it('routes STUDENT_ASSIGNED_TEACHER notification to Students tab with studentId', () => {

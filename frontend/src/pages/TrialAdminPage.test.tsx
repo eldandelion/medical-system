@@ -139,40 +139,8 @@ describe('TrialAdminPage sidebar notification badge', () => {
     });
   });
 
-  it('fetches /api/doctors (never /api/teachers) on 人员管理, shows only linear progress while loading, and opens MedicalStaffDetailsView', async () => {
-    let resolveDoctors!: (value: Response) => void;
-    const doctorsPendingPromise = new Promise<Response>((resolve) => {
-      resolveDoctors = resolve;
-    });
-
-    const mockDoctorsPayload = [
-      {
-        id: 5,
-        name: '李医生',
-        employeeNumber: 'DOC-00001',
-        departmentId: 8,
-        departmentName: '内科',
-        hospitalId: 1,
-        hospitalName: '中南大学湘雅医院',
-        status: 'ACTIVE',
-        phone: '13800138005',
-        email: 'li@univ.edu.cn',
-        activeReferralCount: 2,
-      },
-    ];
-
-    const fetchMock = vi.fn().mockImplementation((url: string) => {
-      if (url.includes('/api/teachers')) {
-        return Promise.resolve(
-          new Response(JSON.stringify({ error: 'Forbidden' }), {
-            status: 403,
-            headers: { 'Content-Type': 'application/json' },
-          })
-        );
-      }
-      if (url.includes('/api/doctors')) {
-        return doctorsPendingPromise;
-      }
+  it('hides 人员管理 and 转诊管理 tabs and dashboard metric links', async () => {
+    global.fetch = vi.fn().mockImplementation((url: string) => {
       if (url.includes('/api/notifications')) {
         return Promise.resolve({
           ok: true,
@@ -211,60 +179,77 @@ describe('TrialAdminPage sidebar notification badge', () => {
       return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
 
-    global.fetch = fetchMock;
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText('试验入组与随机')).toBeDefined();
+    });
+
+    expect(screen.queryByText('人员管理')).toBeNull();
+    expect(screen.queryByText('转诊管理')).toBeNull();
+    expect(screen.queryByText('人员总数')).toBeNull();
+    expect(screen.queryByText('待审核转诊')).toBeNull();
+    expect(screen.queryByPlaceholderText('搜索转诊与人员')).toBeNull();
+  });
+
+  it('renders vertically scrollable containers for all four experiment tabs', async () => {
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/api/notifications')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+      }
+      if (url.includes('/api/dashboard/activity')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ activities: [] }) });
+      }
+      if (url.includes('/api/dashboard')) {
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              metrics: { staffCount: 10, referralsCount: 3 },
+              activities: [],
+            }),
+        });
+      }
+      if (url.includes('/api/research/trial/funnel')) {
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              totalCandidates: 0,
+              countsByStatus: {},
+              mistCount: 0,
+              controlCount: 0,
+            }),
+        });
+      }
+      if (
+        url.includes('/api/research/trial/candidates') ||
+        url.includes('/api/research/trial/progress') ||
+        url.includes('/api/research/trial/help-requests') ||
+        url.includes('/api/research/trial/ratings/queue') ||
+        url.includes('/api/research/trial/feedback-audits/sessions')
+      ) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+    });
 
     renderPage();
 
-    const staffNavItem = await screen.findByText('人员管理');
-    fireEvent.click(staffNavItem);
+    const tabs: Array<{ nav: string; heading: string }> = [
+      { nav: '试验入组与随机', heading: 'RCT 试验队列与 CONSORT 漏斗管理' },
+      { nav: '试验进度与支持', heading: '7 天试验进度与人工支持台' },
+      { nav: '盲法评分队列', heading: '行为任务盲态双人评分队列' },
+      { nav: 'MIST审计与导出', heading: 'MIST 反馈质量审核与匿名数据导出' },
+    ];
 
-    await waitFor(() => {
-      const doctorCalls = fetchMock.mock.calls.filter(([url]) =>
-        String(url).includes('/api/doctors')
-      );
-      expect(doctorCalls.length).toBeGreaterThan(0);
-      const [, init] = doctorCalls[0];
-      expect((init?.headers as Record<string, string>)?.Authorization).toBe(
-        'Bearer mock_trial_admin_token'
-      );
-      expect(document.querySelector('md-linear-progress')).not.toBeNull();
-      expect(document.querySelector('md-circular-progress')).toBeNull();
-    });
-
-    const teacherCallsWhileLoading = fetchMock.mock.calls.filter(([url]) =>
-      String(url).includes('/api/teachers')
-    );
-    expect(teacherCallsWhileLoading).toHaveLength(0);
-
-    resolveDoctors(
-      new Response(JSON.stringify(mockDoctorsPayload), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })
-    );
-
-    await waitFor(() => {
-      expect(screen.getByText('李医生')).toBeDefined();
-      expect(screen.getByText('工号: DOC-00001')).toBeDefined();
-      expect(screen.getByText('内科')).toBeDefined();
-      expect(screen.getByText('2 例在办转诊')).toBeDefined();
-    });
-
-    fireEvent.click(screen.getByText('李医生'));
-
-    await waitFor(() => {
-      expect(screen.queryByText('教师详情')).toBeNull();
-      expect(screen.getByText('中南大学湘雅医院')).toBeDefined();
-      expect(screen.getByText('13800138005')).toBeDefined();
-      expect(screen.getByText('li@univ.edu.cn')).toBeDefined();
-      expect(screen.getByText('DOC-00001 • 内科')).toBeDefined();
-      expect(screen.queryByText('负责学生')).toBeNull();
-      expect(screen.queryByText('分配学生')).toBeNull();
-    });
-
-    const allTeacherCalls = fetchMock.mock.calls.filter(([url]) =>
-      String(url).includes('/api/teachers')
-    );
-    expect(allTeacherCalls).toHaveLength(0);
+    for (const tab of tabs) {
+      fireEvent.click(await screen.findByText(tab.nav));
+      const heading = await screen.findByText(tab.heading);
+      const scrollContainer = heading.closest('.overflow-y-auto');
+      expect(scrollContainer).not.toBeNull();
+      expect(scrollContainer!.className).toContain('flex-1');
+      expect(scrollContainer!.className).toContain('min-h-0');
+    }
   });
 });

@@ -29,6 +29,7 @@ export function resolveActivityNavigation(
 
   // 1. Direct Referral Activities
   if (type.startsWith('REFERRAL_')) {
+    if (role === 'trial-admin') return { tab: 'Notifications' };
     const targetTab = role === 'student' ? 'My Records' : 'Referral Management';
     return {
       tab: targetTab,
@@ -70,6 +71,7 @@ export function resolveActivityNavigation(
   // 4. Notifications (SYSTEM_NOTIFICATION & UNREAD_NOTIFICATION)
   if (type === 'SYSTEM_NOTIFICATION' || type === 'UNREAD_NOTIFICATION') {
     if (referralId != null) {
+      if (role === 'trial-admin') return { tab: 'Notifications' };
       const targetTab = role === 'student' ? 'My Records' : 'Referral Management';
       return {
         tab: targetTab,
@@ -87,6 +89,7 @@ export function resolveActivityNavigation(
     }
 
     if (messageCode?.startsWith('REFERRAL_') || isReferralAction) {
+      if (role === 'trial-admin') return { tab: 'Notifications' };
       const targetTab = role === 'student' ? 'My Records' : 'Referral Management';
       return { tab: targetTab };
     }
@@ -105,7 +108,6 @@ export function resolveActivityNavigation(
 
   // 5. Hospital Capacity Alert
   if (type === 'HOSPITAL_CAPACITY_ALERT') {
-    if (role === 'trial-admin') return { tab: 'Staff' };
     return { tab: 'Notifications' };
   }
 

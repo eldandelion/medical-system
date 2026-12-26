@@ -201,7 +201,7 @@ export function BlindBehavioralRatingView() {
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex-1 min-h-0 overflow-y-auto p-6 flex flex-col gap-6">
       <div className="rounded-2xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] p-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="flex flex-col gap-1">
           <h2 className="text-lg font-semibold text-[var(--md-sys-color-on-surface)]">
