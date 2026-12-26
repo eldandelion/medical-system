@@ -1,5 +1,7 @@
 package com.medicalsystem.backend.config
 
+import com.medicalsystem.backend.entity.PracticeLogSource
+import com.medicalsystem.backend.model.AssessmentStatus
 import com.medicalsystem.backend.model.NotificationActionType
 import com.medicalsystem.backend.model.NotificationMessageCode
 import com.medicalsystem.backend.model.PsychometricTestType
@@ -14,8 +16,9 @@ import org.springframework.stereotype.Component
 /**
  * Drops stale Hibernate-generated CHECK constraints on enum columns in existing MySQL schemas
  * when new enum values are introduced, because `spring.jpa.hibernate.ddl-auto=update` does not
- * alter existing CHECK constraints. Covers `notifications.message_code`, `notifications.action_type`
- * and `psychometric_tests.test_type`.
+ * alter existing CHECK constraints. Also widens legacy MySQL ENUM columns when new values are
+ * missing. Covers `notifications.message_code`, `notifications.action_type`,
+ * `psychometric_tests.test_type`, `practice_session_logs.source`, and `assessment_assignments.status`.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -26,15 +29,34 @@ class NotificationSchemaMigration(
     private val logger = LoggerFactory.getLogger(NotificationSchemaMigration::class.java)
 
     private data class EnumCheckSpec(val table: String, val column: String, val latestValue: String)
+    private data class EnumColumnSpec(
+        val table: String,
+        val column: String,
+        val requiredValue: String,
+        val varcharDefinition: String
+    )
 
     private val enumChecks = listOf(
         EnumCheckSpec("notifications", "message_code", NotificationMessageCode.entries.maxOf { it.code }.toString()),
         EnumCheckSpec("notifications", "action_type", NotificationActionType.entries.maxOf { it.code }.toString()),
         // PsychometricTestTypeConverter stores ordinal + 1
-        EnumCheckSpec("psychometric_tests", "test_type", PsychometricTestType.entries.size.toString())
+        EnumCheckSpec("psychometric_tests", "test_type", PsychometricTestType.entries.size.toString()),
+        // PracticeSessionLogEntity.source uses EnumType.STRING
+        EnumCheckSpec("practice_session_logs", "source", PracticeLogSource.READING.name),
+        // AssessmentAssignmentEntity.status stores 0-based ordinal (SKIPPED = 4)
+        EnumCheckSpec("assessment_assignments", "status", AssessmentStatus.entries.maxOf { it.ordinal }.toString())
+    )
+
+    private val enumColumns = listOf(
+        EnumColumnSpec("practice_session_logs", "source", PracticeLogSource.READING.name, "VARCHAR(16) NOT NULL")
     )
 
     override fun run(args: ApplicationArguments) {
+        dropStaleCheckConstraints()
+        widenLegacyEnumColumns()
+    }
+
+    private fun dropStaleCheckConstraints() {
         for (spec in enumChecks) {
             try {
                 val constraints = jdbcTemplate.queryForList(
@@ -65,6 +87,40 @@ class NotificationSchemaMigration(
             } catch (e: Exception) {
                 // H2 or databases without MySQL information_schema.CHECK_CONSTRAINTS are unaffected
                 logger.debug("Skipping MySQL check-constraint migration for {}: {}", spec.table, e.message)
+            }
+        }
+    }
+
+    private fun widenLegacyEnumColumns() {
+        for (spec in enumColumns) {
+            try {
+                val columns = jdbcTemplate.queryForList(
+                    """
+                    SELECT DATA_TYPE, COLUMN_TYPE
+                    FROM information_schema.COLUMNS
+                    WHERE TABLE_SCHEMA = DATABASE()
+                      AND TABLE_NAME = ?
+                      AND COLUMN_NAME = ?
+                    """.trimIndent(),
+                    spec.table,
+                    spec.column
+                )
+
+                for (row in columns) {
+                    val dataType = row["DATA_TYPE"]?.toString() ?: continue
+                    val columnType = row["COLUMN_TYPE"]?.toString() ?: continue
+                    if (dataType.equals("enum", ignoreCase = true) && !columnType.contains("'${spec.requiredValue}'")) {
+                        logger.info(
+                            "Widening legacy MySQL ENUM column {}.{} ({}) to {}",
+                            spec.table, spec.column, columnType, spec.varcharDefinition
+                        )
+                        jdbcTemplate.execute(
+                            "ALTER TABLE `${spec.table}` MODIFY COLUMN `${spec.column}` ${spec.varcharDefinition}"
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                logger.debug("Skipping MySQL enum-column migration for {}.{}: {}", spec.table, spec.column, e.message)
             }
         }
     }

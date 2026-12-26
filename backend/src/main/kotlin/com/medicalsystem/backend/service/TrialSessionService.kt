@@ -321,7 +321,7 @@ class TrialSessionService(
                 val match = allAssignments.firstOrNull {
                     it.batteryCode.equals(code, ignoreCase = true) &&
                         it.trialTimepoint == TrialCandidateService.TIMEPOINT_BASELINE
-                } ?: allAssignments.firstOrNull { it.batteryCode.equals(code, ignoreCase = true) }
+                }
                 TrialTimelineAssessmentStatusDto(
                     timepoint = TrialCandidateService.TIMEPOINT_BASELINE,
                     scaleCode = code,

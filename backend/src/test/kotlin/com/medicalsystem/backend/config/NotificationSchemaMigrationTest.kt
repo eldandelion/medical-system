@@ -1,8 +1,10 @@
 package com.medicalsystem.backend.config
 
+import com.medicalsystem.backend.model.AssessmentStatus
 import com.medicalsystem.backend.model.NotificationActionType
 import com.medicalsystem.backend.model.PsychometricTestType
 import org.junit.jupiter.api.Test
+import org.mockito.ArgumentMatchers.contains
 import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
@@ -23,6 +25,11 @@ class NotificationSchemaMigrationTest {
         pairs.mapTo(mutableListOf()) { (name, clause) ->
             mutableMapOf<String, Any?>("CONSTRAINT_NAME" to name, "CHECK_CLAUSE" to clause)
         }
+
+    private fun columnRows(dataType: String, columnType: String): MutableList<MutableMap<String, Any?>> =
+        mutableListOf(
+            mutableMapOf<String, Any?>("DATA_TYPE" to dataType, "COLUMN_TYPE" to columnType)
+        )
 
     @Test
     fun `drops stale enum CHECK constraints for notifications and psychometric test types`() {
@@ -67,5 +74,64 @@ class NotificationSchemaMigrationTest {
         verify(jdbcTemplate, times(2)).queryForList(any<String>(), eq("notifications"))
         verify(jdbcTemplate).queryForList(any<String>(), eq("psychometric_tests"))
         verify(jdbcTemplate).execute("ALTER TABLE `psychometric_tests` DROP CHECK `psychometric_tests_chk_1`")
+    }
+
+    @Test
+    fun `drops stale CHECK constraints for practice_session_logs source and assessment_assignments status`() {
+        val maxStatusOrdinal = AssessmentStatus.entries.maxOf { it.ordinal }
+
+        whenever(jdbcTemplate.queryForList(any<String>(), eq("practice_session_logs"))).thenReturn(
+            rows(
+                "practice_session_logs_chk_stale" to "(`source` in (_utf8mb4'MIST',_utf8mb4'MANUAL'))",
+                "practice_session_logs_chk_current" to "(`source` in (_utf8mb4'MIST',_utf8mb4'MANUAL',_utf8mb4'READING'))"
+            )
+        )
+        whenever(jdbcTemplate.queryForList(any<String>(), eq("assessment_assignments"))).thenReturn(
+            rows(
+                "assessment_assignments_chk_stale" to "(`status` between 0 and 3)",
+                "assessment_assignments_chk_current" to "(`status` between 0 and $maxStatusOrdinal)"
+            )
+        )
+
+        migration.run(args)
+
+        verify(jdbcTemplate).execute("ALTER TABLE `practice_session_logs` DROP CHECK `practice_session_logs_chk_stale`")
+        verify(jdbcTemplate, never()).execute("ALTER TABLE `practice_session_logs` DROP CHECK `practice_session_logs_chk_current`")
+        verify(jdbcTemplate).execute("ALTER TABLE `assessment_assignments` DROP CHECK `assessment_assignments_chk_stale`")
+        verify(jdbcTemplate, never()).execute("ALTER TABLE `assessment_assignments` DROP CHECK `assessment_assignments_chk_current`")
+    }
+
+    @Test
+    fun `widens MySQL ENUM practice_session_logs source column when READING is missing`() {
+        whenever(
+            jdbcTemplate.queryForList(
+                contains("information_schema.COLUMNS"),
+                eq("practice_session_logs"),
+                eq("source")
+            )
+        ).thenReturn(columnRows("enum", "enum('MIST','MANUAL')"))
+
+        migration.run(args)
+
+        verify(jdbcTemplate).execute(
+            "ALTER TABLE `practice_session_logs` MODIFY COLUMN `source` VARCHAR(16) NOT NULL"
+        )
+    }
+
+    @Test
+    fun `leaves practice_session_logs source column untouched when ENUM already includes READING or is VARCHAR`() {
+        whenever(
+            jdbcTemplate.queryForList(
+                contains("information_schema.COLUMNS"),
+                eq("practice_session_logs"),
+                eq("source")
+            )
+        ).thenReturn(columnRows("enum", "enum('MIST','MANUAL','READING')"))
+
+        migration.run(args)
+
+        verify(jdbcTemplate, never()).execute(
+            "ALTER TABLE `practice_session_logs` MODIFY COLUMN `source` VARCHAR(16) NOT NULL"
+        )
     }
 }

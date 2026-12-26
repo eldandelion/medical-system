@@ -1478,6 +1478,65 @@ class TrialSessionServiceTest {
     }
 
     @Test
+    fun `getTimeline does not mark Day 1 baseline scales completed when only Day 7 endpoint assignments exist`() {
+        val studentId = 1699L
+        val user = mock<UserEntity>()
+        val student = mock<StudentEntity>()
+        val enrollment = TrialEnrollmentEntity(
+            id = 699L,
+            studentId = studentId,
+            studyCode = "MIST-1699",
+            trialArm = TrialArm.MIST,
+            startDate = today.minusDays(7),
+            active = true
+        )
+        val endpointAssignments = listOf("lsas_sr", "comm_self_efficacy", "bfne_12").mapIndexed { idx, code ->
+            AssessmentAssignmentEntity(
+                id = 900L + idx,
+                student = student,
+                assignedByUser = user,
+                batteryCode = code,
+                status = com.medicalsystem.backend.model.AssessmentStatus.COMPLETED,
+                trialTimepoint = TrialCandidateService.TIMEPOINT_ENDPOINT
+            )
+        }
+
+        whenever(studentRepository.existsById(studentId)).thenReturn(true)
+        whenever(studentRepository.findById(studentId)).thenReturn(Optional.of(student))
+        whenever(userRepository.findById(studentId)).thenReturn(Optional.of(user))
+        whenever(candidateRepository.findByStudentId(studentId)).thenReturn(null)
+        whenever(trialEnrollmentRepository.findByStudentIdAndActiveTrue(studentId)).thenReturn(enrollment)
+        whenever(sessionRepository.findByStudentIdOrderByPracticeNumberAscCreatedAtAscIdAsc(studentId))
+            .thenReturn(emptyList())
+        whenever(scriptCatalog.getAllControlScripts()).thenReturn(sampleScripts)
+        whenever(behavioralTaskRepository.findByStudentIdOrderBySubmittedAtAsc(studentId)).thenReturn(emptyList())
+        whenever(dailyShortMeasureRepository.findByStudentIdOrderByLogDateDesc(studentId)).thenReturn(emptyList())
+        whenever(assignmentJpaRepository.findByStudentId(studentId)).thenReturn(endpointAssignments)
+        for (code in TrialSessionService.ENDPOINT_SCALE_CODES) {
+            whenever(
+                assignmentJpaRepository.findAllByStudentIdAndBatteryCodeAndTrialTimepointOrderByIdAsc(
+                    studentId,
+                    code,
+                    TrialCandidateService.TIMEPOINT_ENDPOINT
+                )
+            ).thenReturn(endpointAssignments.filter { it.batteryCode == code })
+        }
+        whenever(assignmentJpaRepository.save(any<AssessmentAssignmentEntity>())).thenAnswer { it.arguments[0] }
+
+        val timeline = service.getTimeline(studentId)
+
+        val baselineByCode = timeline.baselineAssessments.associateBy { it.scaleCode }
+        for (code in listOf("lsas_sr", "comm_self_efficacy", "bfne_12", "trial_baseline_covariates")) {
+            assertNull(baselineByCode[code]?.assignmentId)
+            assertNull(baselineByCode[code]?.status)
+        }
+        val endpointByCode = timeline.endpointAssessments.associateBy { it.scaleCode }
+        for (code in listOf("lsas_sr", "comm_self_efficacy", "bfne_12")) {
+            assertEquals(com.medicalsystem.backend.model.AssessmentStatus.COMPLETED, endpointByCode[code]?.status)
+        }
+    }
+
+    @Test
     fun `submitTurn replay with existing idempotencyKey returns session without calling mist or appending duplicate turn`() {
         val studentId = 1701L
         val sessionId = 7701L
