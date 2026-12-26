@@ -470,7 +470,7 @@ describe('TrialHubPage', () => {
     expect(within(card).queryByText('干预后即时体验评估')).toBeNull();
   });
 
-  it('keeps Day 7 endpoint buttons rendered but disabled when tasks are done', async () => {
+  it('shows enabled outlined 查看记录 button for submitted Day 7 behavioral task and keeps completed survey disabled (QA-10)', async () => {
     (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
       ...randomizedTimeline,
       currentTrialDay: 7,
@@ -484,6 +484,15 @@ describe('TrialHubPage', () => {
       ],
     });
     (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
+    (intakeApi.getBehavioralTaskDefinition as ReturnType<typeof vi.fn>).mockResolvedValue({
+      timepoint: 'ENDPOINT',
+      dayNumber: 7,
+      scenarioCode: 'endpoint_transfer',
+      title: '第 7 天终点行为迁移任务',
+      prompt: '请完成终点迁移任务。',
+      submitted: true,
+      submission: null,
+    });
 
     render(<TrialHubPage />);
 
@@ -498,8 +507,7 @@ describe('TrialHubPage', () => {
       .closest('.grouped-info-row') as HTMLElement;
     expect(within(endpointTaskRow).queryByRole('img', { name: '已完成' })).toBeNull();
     expect(within(endpointTaskRow).getByText('已完成提交')).toBeDefined();
-    expectRowButtonDisabled(endpointTaskRow, '开始任务', 'md-filled-tonal-button', true);
-    expectTaskIconInheritsOnColor(endpointTaskRow, '开始任务', 'md-filled-tonal-button');
+    expectRowButtonDisabled(endpointTaskRow, '查看记录', 'md-outlined-button', false);
 
     const endpointSurveyRow = screen
       .getByText('7 天训练体验与反馈问卷')
@@ -507,6 +515,11 @@ describe('TrialHubPage', () => {
     expect(within(endpointSurveyRow).queryByRole('img', { name: '已完成' })).toBeNull();
     expect(within(endpointSurveyRow).getByText('已完成')).toBeDefined();
     expectRowButtonDisabled(endpointSurveyRow, '开始填写', 'md-outlined-button', true);
+
+    fireEvent.click(within(endpointTaskRow).getByText('查看记录'));
+    await waitFor(() => {
+      expect(intakeApi.getBehavioralTaskDefinition).toHaveBeenCalledWith('ENDPOINT');
+    });
   });
 
   it('enables pending Day 1 and unlocked Day 7 task buttons and shows no corner status texts', async () => {
@@ -2258,5 +2271,60 @@ describe('TrialHubPage', () => {
       'BFNE-12 简版负面评价恐惧量表',
       '第 7 天终点行为迁移任务',
     ]);
+  });
+
+  it('passes fixedChecklist from activeSlot into MistTrainingWorkspace Help sheet when coachingHistory is empty (QA-10)', async () => {
+    const slotWithChecklist = {
+      dayNumber: 2,
+      practiceNumber: 1,
+      theme: '主动沟通',
+      scenarioTitle: '课堂讨论主动加入陌生小组',
+      fixedChecklist: ['保持自然眼神交流', '清晰表达想参与的部分'],
+      unlocked: true,
+      session: {
+        id: 201,
+        studyCode: 'STUDY-001',
+        trialArm: 'MIST' as const,
+        trialDay: 2,
+        practiceNumber: 1,
+        sessionDate: '2026-12-16',
+        scenarioTitle: '课堂讨论主动加入陌生小组',
+        state: 'ACTIVE' as const,
+        transcript: [],
+        coachingHistory: [],
+        repracticeCount: 0,
+        activeSeconds: 0,
+        technicalIssueSeconds: 0,
+        hadTechnicalIssue: false,
+        createdAt: '2026-12-16T09:00:00',
+        updatedAt: '2026-12-16T09:00:00',
+      },
+    };
+    (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...randomizedTimeline,
+      practiceSlots: [slotWithChecklist, randomizedTimeline.practiceSlots[1]],
+    });
+    (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
+
+    render(
+      <SnackbarProvider>
+        <TrialHubPage />
+      </SnackbarProvider>
+    );
+
+    const day2Card = (await screen.findByText('第 2 天 · 课堂讨论主动加入陌生小组')).closest(
+      '[data-trial-day]'
+    ) as HTMLElement;
+    const practiceRow = within(day2Card)
+      .getByText('情景对话练习')
+      .closest('.grouped-info-row') as HTMLElement;
+    fireEvent.click(within(practiceRow).getByText('继续练习'));
+
+    const helpButton = await screen.findByLabelText('帮助');
+    fireEvent.click(helpButton);
+
+    const dialog = await screen.findByRole('dialog', { name: '帮助' });
+    expect(within(dialog).getByText('保持自然眼神交流')).toBeDefined();
+    expect(within(dialog).getByText('清晰表达想参与的部分')).toBeDefined();
   });
 });

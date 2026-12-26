@@ -539,16 +539,26 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
         icon: 'assignment',
         label: endpointBehavioral.title,
         value: endpointBehavioral.status === 'SUBMITTED' ? '已完成提交' : '2 轮情境迁移任务',
-        trailing: (
-          <SecondaryButton
-            label="开始任务"
-            icon="play_arrow"
-            className="h-8 min-h-[32px] px-3 text-xs rounded-full"
-            iconSize="16px"
-            disabled={!timeline?.endpointUnlocked || endpointBehavioral.status === 'SUBMITTED'}
-            onClick={() => setActiveBehavioralTimepoint('ENDPOINT')}
-          />
-        ),
+        trailing:
+          endpointBehavioral.status === 'SUBMITTED' ? (
+            <OutlinedButton
+              label="查看记录"
+              icon="visibility"
+              className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+              iconSize="16px"
+              disabled={!timeline?.endpointUnlocked}
+              onClick={() => setActiveBehavioralTimepoint('ENDPOINT')}
+            />
+          ) : (
+            <SecondaryButton
+              label="开始任务"
+              icon="play_arrow"
+              className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+              iconSize="16px"
+              disabled={!timeline?.endpointUnlocked}
+              onClick={() => setActiveBehavioralTimepoint('ENDPOINT')}
+            />
+          ),
       }
     : null;
   let endpointBehavioralInserted = false;
@@ -902,6 +912,11 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
         <MistTrainingWorkspace
           session={activeSession}
           studentNumber={student?.studentNumber}
+          fixedChecklist={
+            activeSlot?.fixedChecklist?.length
+              ? activeSlot.fixedChecklist
+              : activeSlot?.session?.controlScript?.fixedChecklist
+          }
           initialPostCheckCompleted={
             activeSlot?.postSessionAssessment?.status === 'COMPLETED' ||
             activeSlot?.postSessionAssessment?.status === 'SKIPPED'

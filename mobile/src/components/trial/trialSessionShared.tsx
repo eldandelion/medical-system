@@ -749,6 +749,7 @@ export interface PracticeSessionHeaderProps {
   stateUpdating: boolean;
   onStateAction: (action: TrialSessionAction) => void;
   onOpenHelp: () => void;
+  helpHasUpdate?: boolean;
   onBack: () => void;
   onPauseAndBack?: () => void;
   /** Optional progress bar rendered flush at the top edge of the header. */
@@ -763,6 +764,7 @@ export const PracticeSessionHeader: React.FC<PracticeSessionHeaderProps> = ({
   stateUpdating,
   onStateAction,
   onOpenHelp,
+  helpHasUpdate = false,
   onBack,
   onPauseAndBack,
   topProgress,
@@ -801,14 +803,22 @@ export const PracticeSessionHeader: React.FC<PracticeSessionHeaderProps> = ({
             </div>
           </div>
 
-          <md-icon-button
-            onClick={onOpenHelp}
-            aria-label="帮助"
-            title="帮助"
-            className="cursor-pointer shrink-0"
-          >
-            <md-icon>help</md-icon>
-          </md-icon-button>
+          <div className="relative shrink-0">
+            <md-icon-button
+              onClick={onOpenHelp}
+              aria-label={helpHasUpdate ? '帮助，有核对清单更新' : '帮助'}
+              title={helpHasUpdate ? '帮助，有核对清单更新' : '帮助'}
+              className="cursor-pointer"
+            >
+              <md-icon>help</md-icon>
+            </md-icon-button>
+            {helpHasUpdate && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-2 right-2 w-2 h-2 rounded-full bg-[var(--md-sys-color-error)]"
+              />
+            )}
+          </div>
         </div>
 
         {children}

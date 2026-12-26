@@ -94,7 +94,8 @@ describe('MistTrainingWorkspace', () => {
   const renderWorkspace = (
     session: TrialPracticeSessionDto = baseSession,
     onBack: () => void = vi.fn(),
-    initialPostCheckCompleted?: boolean
+    initialPostCheckCompleted?: boolean,
+    fixedChecklist?: string[]
   ) =>
     render(
       <SnackbarProvider>
@@ -103,6 +104,7 @@ describe('MistTrainingWorkspace', () => {
           studentNumber="8209220532"
           onBack={onBack}
           initialPostCheckCompleted={initialPostCheckCompleted}
+          fixedChecklist={fixedChecklist}
         />
       </SnackbarProvider>
     );
@@ -2063,6 +2065,158 @@ describe('MistTrainingWorkspace', () => {
       });
       expect(screen.queryByLabelText('策略提示')).toBeNull();
       expect(screen.queryByText(hintText)).toBeNull();
+    });
+  });
+
+  describe('QA-10 help sheet checklist fallback and update indicator', () => {
+    it('falls back to fixedChecklist in Help sheet when coachingHistory is empty or latest checklist is empty', async () => {
+      const fallbackChecklist = ['先礼貌打招呼', '说明想加入的意愿'];
+      const { unmount } = renderWorkspace(baseSession, vi.fn(), false, fallbackChecklist);
+
+      fireEvent.click(screen.getByLabelText('帮助'));
+      let dialog = screen.getByRole('dialog', { name: '帮助' });
+      expect(within(dialog).getByText('先礼貌打招呼')).toBeDefined();
+      expect(within(dialog).getByText('说明想加入的意愿')).toBeDefined();
+      unmount();
+
+      const emptyChecklistSession: TrialPracticeSessionDto = {
+        ...baseSession,
+        coachingHistory: [
+          {
+            turnNumber: 1,
+            strategyName: '温和开场',
+            checklist: [],
+            requestedAt: '2026-12-15T10:01:00Z',
+          },
+        ],
+      };
+      renderWorkspace(emptyChecklistSession, vi.fn(), false, fallbackChecklist);
+
+      fireEvent.click(screen.getByLabelText('帮助'));
+      dialog = screen.getByRole('dialog', { name: '帮助' });
+      expect(within(dialog).getByText('先礼貌打招呼')).toBeDefined();
+      expect(within(dialog).getByText('说明想加入的意愿')).toBeDefined();
+    });
+
+    it('shows red dot indicator on Help button and inline update banner below strategy hint card when coaching returns a new checklist, and clears both on 查看清单', async () => {
+      const fallbackChecklist = ['先礼貌打招呼'];
+      const updatedChecklist = ['承接对方话题', '明确提出分工建议'];
+      const coachedSession: TrialPracticeSessionDto = {
+        ...baseSession,
+        coachingHistory: [
+          {
+            turnNumber: 1,
+            strategyName: '具体承接法',
+            checklist: updatedChecklist,
+            requestedAt: '2026-12-15T10:01:00Z',
+          },
+        ],
+      };
+      vi.spyOn(intakeApi, 'requestTrialCoaching').mockResolvedValueOnce(coachedSession);
+
+      renderWorkspace(baseSession, vi.fn(), false, fallbackChecklist);
+
+      // Initially no update indicator or banner
+      expect(screen.getByLabelText('帮助').getAttribute('aria-label')).toBe('帮助');
+      expect(screen.queryByRole('status', { name: '核对清单已更新' })).toBeNull();
+
+      fireEvent.click(screen.getByLabelText('获取策略建议'));
+
+      await waitFor(() => {
+        expect(screen.getByLabelText('帮助，有核对清单更新')).toBeDefined();
+      });
+
+      const helpButton = screen.getByLabelText('帮助，有核对清单更新');
+      expect(helpButton.getAttribute('title')).toBe('帮助，有核对清单更新');
+      const dot = helpButton.parentElement?.querySelector('span[aria-hidden="true"]');
+      expect(dot).not.toBeNull();
+      expect(dot?.className).toContain('bg-[var(--md-sys-color-error)]');
+
+      const dialogueSection = screen.getByLabelText('情景对话记录');
+      const hintCard = within(dialogueSection).getByLabelText('策略提示');
+      const banner = within(dialogueSection).getByRole('status', { name: '核对清单已更新' });
+      expect(within(banner).getByText('核对清单已更新')).toBeDefined();
+      expect(
+        hintCard.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+
+      const viewChecklistBtn = within(banner).getByText('查看清单');
+      expect(viewChecklistBtn.closest('md-text-button')).not.toBeNull();
+      fireEvent.click(viewChecklistBtn);
+
+      const dialog = await screen.findByRole('dialog', { name: '帮助' });
+      expect(within(dialog).getByText('承接对方话题')).toBeDefined();
+      expect(within(dialog).getByText('明确提出分工建议')).toBeDefined();
+
+      // Both red dot and banner cleared
+      expect(screen.queryByRole('status', { name: '核对清单已更新' })).toBeNull();
+      expect(within(document.querySelector('header')!).getByLabelText('帮助')).toBeDefined();
+      expect(screen.queryByLabelText('帮助，有核对清单更新')).toBeNull();
+    });
+
+    it('clears red dot and banner when clicking top-bar Help button directly', async () => {
+      const coachedSession: TrialPracticeSessionDto = {
+        ...baseSession,
+        coachingHistory: [
+          {
+            turnNumber: 1,
+            checklist: ['新的核对项'],
+            requestedAt: '2026-12-15T10:01:00Z',
+          },
+        ],
+      };
+      vi.spyOn(intakeApi, 'requestTrialCoaching').mockResolvedValueOnce(coachedSession);
+
+      renderWorkspace(baseSession);
+      fireEvent.click(screen.getByLabelText('获取策略建议'));
+
+      const helpButton = await screen.findByLabelText('帮助，有核对清单更新');
+      expect(screen.getByRole('status', { name: '核对清单已更新' })).toBeDefined();
+
+      fireEvent.click(helpButton);
+
+      const dialog = await screen.findByRole('dialog', { name: '帮助' });
+      expect(within(dialog).getByText('新的核对项')).toBeDefined();
+      expect(screen.queryByRole('status', { name: '核对清单已更新' })).toBeNull();
+      expect(within(document.querySelector('header')!).getByLabelText('帮助')).toBeDefined();
+    });
+
+    it('does not show red dot or banner when coaching returns an identical or empty checklist', async () => {
+      const sameChecklist = ['先礼貌打招呼', '说明来意'];
+      const coachingSpy = vi
+        .spyOn(intakeApi, 'requestTrialCoaching')
+        .mockResolvedValueOnce({
+          ...baseSession,
+          coachingHistory: [
+            {
+              turnNumber: 1,
+              checklist: sameChecklist,
+              requestedAt: '2026-12-15T10:01:00Z',
+            },
+          ],
+        })
+        .mockResolvedValueOnce({
+          ...baseSession,
+          coachingHistory: [
+            {
+              turnNumber: 1,
+              checklist: [],
+              requestedAt: '2026-12-15T10:02:00Z',
+            },
+          ],
+        });
+
+      renderWorkspace(baseSession, vi.fn(), false, sameChecklist);
+
+      fireEvent.click(screen.getByLabelText('获取策略建议'));
+      await waitFor(() => expect(coachingSpy).toHaveBeenCalledTimes(1));
+      expect(screen.queryByLabelText('帮助，有核对清单更新')).toBeNull();
+      expect(screen.queryByRole('status', { name: '核对清单已更新' })).toBeNull();
+
+      fireEvent.click(screen.getByLabelText('获取策略建议'));
+      await waitFor(() => expect(coachingSpy).toHaveBeenCalledTimes(2));
+      expect(screen.queryByLabelText('帮助，有核对清单更新')).toBeNull();
+      expect(screen.queryByRole('status', { name: '核对清单已更新' })).toBeNull();
     });
   });
 });

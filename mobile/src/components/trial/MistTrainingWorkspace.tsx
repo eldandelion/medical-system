@@ -67,6 +67,7 @@ export interface MistTrainingWorkspaceProps {
   session: TrialPracticeSessionDto;
   studentNumber?: string;
   initialPostCheckCompleted?: boolean;
+  fixedChecklist?: string[];
   onBack: () => void;
   onSessionUpdated?: (session: TrialPracticeSessionDto) => void;
 }
@@ -140,6 +141,7 @@ const CoachingCueCard: React.FC<CoachingCueCardProps> = ({
 export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
   session: initialSession,
   initialPostCheckCompleted = false,
+  fixedChecklist,
   onBack,
   onSessionUpdated,
 }) => {
@@ -171,6 +173,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
 
   const [postCheckCompleted, setPostCheckCompleted] = useState(initialPostCheckCompleted);
   const [helpSheetOpen, setHelpSheetOpen] = useState(false);
+  const [checklistUpdated, setChecklistUpdated] = useState(false);
   const [coachingHintDismissed, setCoachingHintDismissed] = useState(() =>
     readStrategyTipDismissed(initialSession.studyCode)
   );
@@ -213,8 +216,14 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
     setRepracticeNote('');
     repracticeRecordedForSessionIdRef.current = null;
     setHelpSheetOpen(false);
+    setChecklistUpdated(false);
     setPhase('chat');
     applySessionUpdate(nextSession);
+  };
+
+  const handleOpenHelp = () => {
+    setChecklistUpdated(false);
+    setHelpSheetOpen(true);
   };
 
   const latestCoaching: TrialSessionCoachingEntryDto | null = useMemo(() => {
@@ -365,6 +374,17 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
           idempotencyKey: createIdempotencyKey(),
         })
       );
+      const nextLatestCoaching =
+        updated.coachingHistory && updated.coachingHistory.length > 0
+          ? updated.coachingHistory[updated.coachingHistory.length - 1]
+          : null;
+      const nextChecklist = nextLatestCoaching?.checklist ?? [];
+      if (
+        nextChecklist.length > 0 &&
+        JSON.stringify(nextChecklist) !== JSON.stringify(helpChecklistItems)
+      ) {
+        setChecklistUpdated(true);
+      }
       applySessionUpdate(updated);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : '获取策略建议失败';
@@ -536,7 +556,9 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
 
   const chatScrollKey = `${session.transcript.length}|${pendingUserText ? 'pending' : ''}|${failedTurn ? 'failed' : ''}|${session.coachingHistory?.length ?? 0}`;
 
-  const helpChecklistItems = latestCoaching?.checklist ?? [];
+  const helpChecklistItems = latestCoaching?.checklist?.length
+    ? latestCoaching.checklist
+    : (fixedChecklist ?? []);
   const helpTopic = (
     <section
       aria-label="当前主题"
@@ -585,7 +607,8 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
             activeSeconds={activeSeconds}
             stateUpdating={stateUpdating || loadingReport || sendingTurn}
             onStateAction={(action) => void handleStateAction(action)}
-            onOpenHelp={() => setHelpSheetOpen(true)}
+            onOpenHelp={handleOpenHelp}
+            helpHasUpdate={checklistUpdated}
             onBack={onBack}
             onPauseAndBack={() => void handlePauseAndBack()}
             topProgress={
@@ -774,6 +797,24 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
                         <md-icon>close</md-icon>
                       </md-icon-button>
                     </aside>
+                  )}
+
+                  {checklistUpdated && (
+                    <div
+                      role="status"
+                      aria-label="核对清单已更新"
+                      className="rounded-2xl pl-3 pr-1.5 py-1.5 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] flex items-center gap-2"
+                    >
+                      <md-icon
+                        aria-hidden="true"
+                        className="shrink-0 text-[var(--md-sys-color-primary)]"
+                        style={{ '--md-icon-size': '18px' } as React.CSSProperties}
+                      >
+                        checklist
+                      </md-icon>
+                      <span className="flex-1 text-xs font-medium">核对清单已更新</span>
+                      <md-text-button onClick={handleOpenHelp}>查看清单</md-text-button>
+                    </div>
                   )}
 
                   {orphanCoachingEntries.map((entry, idx) => (
