@@ -2120,7 +2120,7 @@ describe('TrialHubPage', () => {
 
     const dialog = await screen.findByRole('dialog', { name: '每日短测记录' });
     expect(onDailyMeasureHandled).toHaveBeenCalledTimes(1);
-    expect(within(dialog).getByText('7')).toBeDefined();
+    expect(await within(dialog).findByText('7')).toBeDefined();
     expect(within(dialog).queryByText('未选择')).toBeNull();
   });
 

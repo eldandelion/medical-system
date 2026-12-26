@@ -321,6 +321,9 @@ describe('ControlTrainingWorkspace (Static Reading Reader)', () => {
     });
     fireEvent.click(screen.getByText('提交并完成'));
 
+    const skipDialog = await screen.findByRole('alertdialog', { name: '跳过整份问卷？' });
+    fireEvent.click(within(skipDialog).getByText('确认跳过'));
+
     await waitFor(() => {
       expect(submitAssessmentSpy).toHaveBeenCalledWith('DAY_2', 'post_session', expect.any(Object));
       expect(onBack).toHaveBeenCalledTimes(1);

@@ -1282,7 +1282,8 @@ class TrialSessionAndBlindRatingIntegrationTest {
             .andExpect(jsonPath("$.activeSeconds").value(0))
             .andExpect(jsonPath("$.technicalIssueSeconds").value(0))
             .andExpect(jsonPath("$.hadTechnicalIssue").value(false))
-            .andExpect(jsonPath("$.repracticeCount").value(0))
+            // QA-09: DTO exposes the summed repracticeCount across the linked rootSessionId group (prior attempt = 1, new row = 0)
+            .andExpect(jsonPath("$.repracticeCount").value(1))
             .andReturn()
         val session2Node = objectMapper.readTree(forceNewRes.response.contentAsString)
         val session2Id = session2Node.get("id").asLong()
@@ -1377,7 +1378,8 @@ class TrialSessionAndBlindRatingIntegrationTest {
                 )
         )
             .andExpect(status().isOk)
-            .andExpect(jsonPath("$.repracticeCount").value(0))
+            // QA-09: DTO exposes the summed repracticeCount across the linked rootSessionId group (prior attempt = 1, new row = 0)
+            .andExpect(jsonPath("$.repracticeCount").value(1))
 
         val logAfterRepracticeTurn1 = practiceLogRepository.findAllByStudyCode("SUB-MIST-001").single()
         assertEquals(105, logAfterRepracticeTurn1.activeSeconds)
@@ -1519,7 +1521,8 @@ class TrialSessionAndBlindRatingIntegrationTest {
         )
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.state").value("ACTIVE"))
-            .andExpect(jsonPath("$.repracticeCount").value(0))
+            // QA-09: DTO exposes the summed repracticeCount across the linked rootSessionId group (prior attempt = 1, new row = 0)
+            .andExpect(jsonPath("$.repracticeCount").value(1))
             .andReturn()
         val session2Id = objectMapper.readTree(start2Res.response.contentAsString).get("id").asLong()
 
@@ -1537,7 +1540,8 @@ class TrialSessionAndBlindRatingIntegrationTest {
                 )
         )
             .andExpect(status().isOk)
-            .andExpect(jsonPath("$.repracticeCount").value(0))
+            // QA-09: DTO exposes the summed repracticeCount across the linked rootSessionId group (prior attempt = 1, new row = 0)
+            .andExpect(jsonPath("$.repracticeCount").value(1))
 
         val todayLog = practiceLogRepository.findByStudyCodeAndSessionDateAndPracticeNumber(
             "SUB-MIST-001",
