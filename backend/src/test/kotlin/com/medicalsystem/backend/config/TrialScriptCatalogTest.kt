@@ -108,4 +108,41 @@ class TrialScriptCatalogTest {
         assertEquals("社团招新现场主动沟通", legacyBase.title)
         assertEquals("跨组协作临时加活协商", legacyEnd.title)
     }
+
+    @Test
+    fun `day 6 control script uses group workload disagreement without research methods jargon`() {
+        val catalog = TrialScriptCatalog()
+        catalog.load()
+
+        val day6 = catalog.getControlScriptByDay(6)
+        assertNotNull(day6)
+        assertEquals(6, day6!!.dayNumber)
+        assertEquals(3, day6.practiceNumber)
+        assertEquals("面对异议", day6.theme)
+        assertEquals("小组方案汇报中温和回应他人异议", day6.title)
+        assertEquals(3, day6.npcTurns.size)
+        assertTrue(day6.npcTurns.all { it.npcName == "陆思远（小组成员）" })
+        assertEquals(4, day6.presetReplyOptions.size)
+        assertEquals(4, day6.fixedChecklist.size)
+        assertEquals(3, day6.repracticeSteps.size)
+
+        val allText = buildString {
+            appendLine(day6.title)
+            appendLine(day6.scenarioContext)
+            appendLine(day6.fixedPrompt)
+            day6.npcTurns.forEach { appendLine(it.npcText) }
+            day6.presetReplyOptions.forEach {
+                appendLine(it.label)
+                appendLine(it.text)
+            }
+            day6.fixedChecklist.forEach { appendLine(it) }
+            day6.repracticeSteps.forEach { appendLine(it.instruction) }
+        }
+
+        val forbiddenTerms = listOf("样本", "问卷", "探索性发现", "数据分析", "结论口径", "访谈")
+        forbiddenTerms.forEach { term ->
+            assertFalse(allText.contains(term), "Day 6 script must not contain research-methods term '$term'")
+        }
+        assertTrue(allText.contains("分工"), "Day 6 script should focus on group workload split ('分工')")
+    }
 }

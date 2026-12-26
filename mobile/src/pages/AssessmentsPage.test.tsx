@@ -177,4 +177,85 @@ describe('AssessmentsPage', () => {
     expect(screen.getByText('暂无未完成测评')).toBeDefined();
     expect(screen.queryByText('PHQ-9 抑郁健康问卷')).toBeNull();
   });
+
+  it('shows 静态阅读对照组 for the control arm banner instead of the stale label', async () => {
+    const onboarding = vi.spyOn(intakeApi, 'getOnboardingStatus').mockResolvedValue({
+      consentAccepted: true,
+      baselineCovariatesCompleted: true,
+      day1BehavioralTaskCompleted: true,
+      eligibleForRandomization: false,
+      trialArm: 'CONTROL',
+      studyCode: 'CTRL-001',
+    });
+    try {
+      render(
+        <AuthProvider>
+          <AssessmentsPage />
+        </AuthProvider>
+      );
+      const card = within(screen.getByRole('region', { name: '7天社交沟通自主训练研究' }));
+      expect(await card.findByText('已入组 · 静态阅读对照组')).toBeDefined();
+      expect(card.queryByText(/标准化书面练习对照组/)).toBeNull();
+    } finally {
+      onboarding.mockRestore();
+    }
+  });
+
+  it('formats UTC submission timestamp in Asia/Shanghai with 北京时间 label', async () => {
+    const submissionSpy = vi.spyOn(intakeApi, 'getSubmission').mockResolvedValue({
+      scaleCode: 'phq_9',
+      status: 'COMPLETED',
+      completedAt: '2026-12-24T09:15:30Z',
+      answers: {},
+    });
+    try {
+      render(
+        <AuthProvider>
+          <AssessmentsPage />
+        </AuthProvider>
+      );
+      await waitFor(() => {
+        expect(screen.getByText('PHQ-9 抑郁健康问卷')).toBeDefined();
+      });
+
+      const viewButton = screen.getByRole('button', { name: /查看/ });
+      fireEvent.click(viewButton);
+
+      await waitFor(() => {
+        expect(screen.getByText(/17:15:30/)).toBeDefined();
+      });
+      expect(screen.getByText(/北京时间/)).toBeDefined();
+    } finally {
+      submissionSpy.mockRestore();
+    }
+  });
+
+  it('treats naive ISO submission timestamp without offset as UTC and formats in 北京时间', async () => {
+    const submissionSpy = vi.spyOn(intakeApi, 'getSubmission').mockResolvedValue({
+      scaleCode: 'phq_9',
+      status: 'COMPLETED',
+      completedAt: '2026-12-24T09:15:30',
+      answers: {},
+    });
+    try {
+      render(
+        <AuthProvider>
+          <AssessmentsPage />
+        </AuthProvider>
+      );
+      await waitFor(() => {
+        expect(screen.getByText('PHQ-9 抑郁健康问卷')).toBeDefined();
+      });
+
+      const viewButton = screen.getByRole('button', { name: /查看/ });
+      fireEvent.click(viewButton);
+
+      await waitFor(() => {
+        expect(screen.getByText(/17:15:30/)).toBeDefined();
+      });
+      expect(screen.getByText(/北京时间/)).toBeDefined();
+    } finally {
+      submissionSpy.mockRestore();
+    }
+  });
 });

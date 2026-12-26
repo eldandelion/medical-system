@@ -21,6 +21,20 @@ export interface AssessmentsPageProps {
   onNavigateToTrialHub?: () => void;
 }
 
+const NAIVE_ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
+
+export const formatSubmissionTimestamp = (iso: string): string => {
+  const normalized = NAIVE_ISO_DATETIME_RE.test(iso) ? `${iso}Z` : iso;
+  const date = new Date(normalized);
+  if (Number.isNaN(date.getTime())) {
+    return iso;
+  }
+  return `${date.toLocaleString('zh-CN', {
+    timeZone: 'Asia/Shanghai',
+    hour12: false,
+  })}（北京时间）`;
+};
+
 export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
   onNavigateToTrialHub,
 }) => {
@@ -130,7 +144,7 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
       const armLabel =
         onboardingStatus.trialArm === 'MIST'
           ? 'MIST AI 沟通训练组'
-          : '标准化书面练习对照组';
+          : '静态阅读对照组';
       return {
         subtitle: `已入组 · ${armLabel}`,
         actionLabel: onNavigateToTrialHub ? '进入自主训练' : '查看分组详情',
@@ -308,7 +322,7 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
                     </p>
                     <p>
                       <span className="font-semibold text-[var(--md-sys-color-on-surface)]">完成时间：</span>{' '}
-                      {submissionData.completedAt ? new Date(submissionData.completedAt).toLocaleString('zh-CN') : '已记录'}
+                      {submissionData.completedAt ? formatSubmissionTimestamp(submissionData.completedAt) : '已记录'}
                     </p>
                     <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] pt-2">
                       作答内容已加密上传并保存，本终端不展示临床分值以保护学生心理状态。
