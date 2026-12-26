@@ -1997,4 +1997,72 @@ describe('MistTrainingWorkspace', () => {
     });
     expect(screen.queryByText('已生成复盘报告')).toBeNull();
   });
+
+  describe('QA-13 dismissible strategy hint card', () => {
+    const hintText = '不知道下一句怎么说？点击输入框左侧的灯泡图标，可以查看沟通思路和示例。';
+
+    it('does not render the hint card before the first AI reply', () => {
+      renderWorkspace({ ...baseSession, transcript: [] });
+
+      expect(screen.queryByText(hintText)).toBeNull();
+      expect(screen.queryByLabelText('策略提示')).toBeNull();
+    });
+
+    it('renders the hint card after the first turn with a lightbulb icon without auto-opening coaching and keeps composer lightbulb text-free', () => {
+      renderWorkspace({ ...baseSession, state: 'ACTIVE' });
+
+      const dialogueSection = screen.getByLabelText('情景对话记录');
+      const hintCard = within(dialogueSection).getByLabelText('策略提示');
+      expect(within(hintCard).getByText(hintText)).toBeDefined();
+
+      const icons = hintCard.querySelectorAll('md-icon');
+      expect(icons.length).toBeGreaterThanOrEqual(2);
+      expect(icons[0].textContent?.trim()).toBe('lightbulb');
+
+      // Does not auto-open coaching panel
+      expect(screen.queryByLabelText('策略辅导建议')).toBeNull();
+
+      // Composer lightbulb button remains unchanged without visible text next to it
+      const composerLightbulb = screen.getByLabelText('获取策略建议');
+      expect(composerLightbulb.tagName.toLowerCase()).toBe('md-icon-button');
+      expect(composerLightbulb.textContent?.trim()).toBe('lightbulb');
+      expect(composerLightbulb.parentElement?.textContent?.trim()).not.toContain('策略建议');
+    });
+
+    it('hides the hint card on dismiss and persists dismissal in localStorage across remounts', () => {
+      const { unmount } = renderWorkspace({ ...baseSession, state: 'ACTIVE' });
+
+      expect(screen.getByLabelText('策略提示')).toBeDefined();
+      fireEvent.click(screen.getByLabelText('关闭策略提示'));
+
+      expect(screen.queryByLabelText('策略提示')).toBeNull();
+      expect(localStorage.getItem(`mist_strategy_tip_dismissed:${baseSession.studyCode}`)).toBe(
+        '1'
+      );
+
+      unmount();
+
+      renderWorkspace({ ...baseSession, state: 'ACTIVE' });
+      expect(screen.queryByLabelText('策略提示')).toBeNull();
+      expect(screen.queryByText(hintText)).toBeNull();
+    });
+
+    it('does not render the hint card when session is COMPLETED or SKIPPED', () => {
+      const { unmount } = renderWorkspace({
+        ...baseSession,
+        state: 'COMPLETED',
+        report: { items: [{ strengths_01: '表达清晰' }] },
+      });
+      expect(screen.queryByLabelText('策略提示')).toBeNull();
+      expect(screen.queryByText(hintText)).toBeNull();
+      unmount();
+
+      renderWorkspace({
+        ...baseSession,
+        state: 'SKIPPED',
+      });
+      expect(screen.queryByLabelText('策略提示')).toBeNull();
+      expect(screen.queryByText(hintText)).toBeNull();
+    });
+  });
 });

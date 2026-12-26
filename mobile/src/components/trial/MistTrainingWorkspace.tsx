@@ -40,6 +40,29 @@ import {
   useVisualViewportSync,
 } from './trialSessionShared';
 
+const STRATEGY_TIP_DISMISSED_PREFIX = 'mist_strategy_tip_dismissed';
+
+function strategyTipDismissedKey(studyCode?: string | null): string {
+  return `${STRATEGY_TIP_DISMISSED_PREFIX}:${studyCode || 'default'}`;
+}
+
+function readStrategyTipDismissed(studyCode?: string | null): boolean {
+  try {
+    return localStorage.getItem(strategyTipDismissedKey(studyCode)) === '1';
+  } catch (e) {
+    console.warn('Failed to read strategy tip dismissed state:', e);
+    return false;
+  }
+}
+
+function writeStrategyTipDismissed(studyCode?: string | null): void {
+  try {
+    localStorage.setItem(strategyTipDismissedKey(studyCode), '1');
+  } catch (e) {
+    console.warn('Failed to persist strategy tip dismissed state:', e);
+  }
+}
+
 export interface MistTrainingWorkspaceProps {
   session: TrialPracticeSessionDto;
   studentNumber?: string;
@@ -148,6 +171,9 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
 
   const [postCheckCompleted, setPostCheckCompleted] = useState(initialPostCheckCompleted);
   const [helpSheetOpen, setHelpSheetOpen] = useState(false);
+  const [coachingHintDismissed, setCoachingHintDismissed] = useState(() =>
+    readStrategyTipDismissed(initialSession.studyCode)
+  );
 
   const reportIdempotencyKeyRef = useRef<string | null>(null);
   const repracticeRecordedForSessionIdRef = useRef<number | null>(null);
@@ -353,6 +379,11 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
     setInputText(exampleSentence);
     setPromptAdopted(true);
     setFailedTurn(null);
+  };
+
+  const handleDismissCoachingHint = () => {
+    setCoachingHintDismissed(true);
+    writeStrategyTipDismissed(session.studyCode);
   };
 
   const handleRequestReport = async () => {
@@ -709,6 +740,41 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
                       ))}
                     </React.Fragment>
                   ))}
+
+                  {isActive && hasDialogue && !isTerminal && session.state !== 'COMPLETED' && !coachingHintDismissed && (
+                    <aside
+                      aria-label="策略提示"
+                      className="rounded-2xl p-3 bg-[var(--md-sys-color-primary-container)]/55 text-[var(--md-sys-color-on-primary-container)] flex items-start gap-2.5"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="shrink-0 w-8 h-8 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center"
+                      >
+                        <md-icon style={{ '--md-icon-size': '18px' } as React.CSSProperties}>
+                          lightbulb
+                        </md-icon>
+                      </span>
+                      <p className="flex-1 text-xs leading-relaxed pt-1">
+                        不知道下一句怎么说？点击输入框左侧的灯泡图标，可以查看沟通思路和示例。
+                      </p>
+                      <md-icon-button
+                        aria-label="关闭策略提示"
+                        className="shrink-0 -mt-1 -mr-1"
+                        style={
+                          {
+                            '--md-icon-button-state-layer-height': '36px',
+                            '--md-icon-button-state-layer-width': '36px',
+                            '--md-icon-button-icon-size': '18px',
+                            '--md-icon-button-icon-color':
+                              'var(--md-sys-color-on-primary-container)',
+                          } as React.CSSProperties
+                        }
+                        onClick={handleDismissCoachingHint}
+                      >
+                        <md-icon>close</md-icon>
+                      </md-icon-button>
+                    </aside>
+                  )}
 
                   {orphanCoachingEntries.map((entry, idx) => (
                     <CoachingCueCard
