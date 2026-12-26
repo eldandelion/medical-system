@@ -533,26 +533,34 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
   }
 
   const endpointItems: GroupedInfoItemProps[] = [];
-  if (endpointBehavioral) {
-    const isSubmitted = endpointBehavioral.status === 'SUBMITTED';
-    endpointItems.push({
-      id: 'endpointBehavioral',
-      icon: 'assignment',
-      label: endpointBehavioral.title,
-      value: isSubmitted ? '已完成提交' : '2 轮情境迁移任务',
-      trailing: (
-        <SecondaryButton
-          label="开始任务"
-          icon="play_arrow"
-          className="h-8 min-h-[32px] px-3 text-xs rounded-full"
-          iconSize="16px"
-          disabled={!timeline?.endpointUnlocked || isSubmitted}
-          onClick={() => setActiveBehavioralTimepoint('ENDPOINT')}
-        />
-      ),
-    });
-  }
+  const endpointBehavioralItem: GroupedInfoItemProps | null = endpointBehavioral
+    ? {
+        id: 'endpointBehavioral',
+        icon: 'assignment',
+        label: endpointBehavioral.title,
+        value: endpointBehavioral.status === 'SUBMITTED' ? '已完成提交' : '2 轮情境迁移任务',
+        trailing: (
+          <SecondaryButton
+            label="开始任务"
+            icon="play_arrow"
+            className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+            iconSize="16px"
+            disabled={!timeline?.endpointUnlocked || endpointBehavioral.status === 'SUBMITTED'}
+            onClick={() => setActiveBehavioralTimepoint('ENDPOINT')}
+          />
+        ),
+      }
+    : null;
+  let endpointBehavioralInserted = false;
   for (const item of timeline?.endpointAssessments ?? []) {
+    if (
+      endpointBehavioralItem &&
+      !endpointBehavioralInserted &&
+      item.scaleCode === 'trial_endpoint_feedback'
+    ) {
+      endpointItems.push(endpointBehavioralItem);
+      endpointBehavioralInserted = true;
+    }
     const isDone = item.status === 'COMPLETED';
     const isSkipped = item.status === 'SKIPPED';
     endpointItems.push({
@@ -569,6 +577,9 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
         />
       ),
     });
+  }
+  if (endpointBehavioralItem && !endpointBehavioralInserted) {
+    endpointItems.push(endpointBehavioralItem);
   }
 
   return (

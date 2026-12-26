@@ -2191,4 +2191,72 @@ describe('TrialHubPage', () => {
     });
     expect(screen.queryByRole('dialog')).toBeNull();
   });
+
+  it('orders Day 7 endpoint items as lsas_sr, comm_self_efficacy, bfne_12, endpointBehavioral, trial_endpoint_feedback (QA-07)', async () => {
+    (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...randomizedTimeline,
+      currentTrialDay: 7,
+      endpointUnlocked: true,
+      behavioralTasks: [
+        randomizedTimeline.behavioralTasks[0],
+        { ...randomizedTimeline.behavioralTasks[1], unlocked: true, status: null },
+      ],
+      endpointAssessments: [
+        { timepoint: 'ENDPOINT', scaleCode: 'lsas_sr', status: 'NOT_STARTED' },
+        { timepoint: 'ENDPOINT', scaleCode: 'comm_self_efficacy', status: 'NOT_STARTED' },
+        { timepoint: 'ENDPOINT', scaleCode: 'bfne_12', status: 'NOT_STARTED' },
+        { timepoint: 'ENDPOINT', scaleCode: 'trial_endpoint_feedback', status: 'NOT_STARTED' },
+      ],
+    });
+    (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
+
+    render(<TrialHubPage />);
+
+    const day7Card = (await screen.findByText('第 7 天 · 终点行为迁移任务与结项评估')).closest(
+      '[data-trial-day]'
+    ) as HTMLElement;
+    const rows = Array.from(day7Card.querySelectorAll('.grouped-info-row'));
+    const labels = rows.map((row) => row.querySelector('.flex-1 > div')?.textContent?.trim());
+
+    expect(labels).toEqual([
+      'LSAS-SR 社交焦虑量表',
+      '社交沟通自我效能感量表',
+      'BFNE-12 简版负面评价恐惧量表',
+      '第 7 天终点行为迁移任务',
+      '7 天训练体验与反馈问卷',
+    ]);
+  });
+
+  it('appends endpointBehavioral after remaining endpoint assessments when trial_endpoint_feedback is absent (QA-07)', async () => {
+    (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...randomizedTimeline,
+      currentTrialDay: 7,
+      endpointUnlocked: true,
+      behavioralTasks: [
+        randomizedTimeline.behavioralTasks[0],
+        { ...randomizedTimeline.behavioralTasks[1], unlocked: true, status: null },
+      ],
+      endpointAssessments: [
+        { timepoint: 'ENDPOINT', scaleCode: 'lsas_sr', status: 'NOT_STARTED' },
+        { timepoint: 'ENDPOINT', scaleCode: 'comm_self_efficacy', status: 'NOT_STARTED' },
+        { timepoint: 'ENDPOINT', scaleCode: 'bfne_12', status: 'NOT_STARTED' },
+      ],
+    });
+    (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
+
+    render(<TrialHubPage />);
+
+    const day7Card = (await screen.findByText('第 7 天 · 终点行为迁移任务与结项评估')).closest(
+      '[data-trial-day]'
+    ) as HTMLElement;
+    const rows = Array.from(day7Card.querySelectorAll('.grouped-info-row'));
+    const labels = rows.map((row) => row.querySelector('.flex-1 > div')?.textContent?.trim());
+
+    expect(labels).toEqual([
+      'LSAS-SR 社交焦虑量表',
+      '社交沟通自我效能感量表',
+      'BFNE-12 简版负面评价恐惧量表',
+      '第 7 天终点行为迁移任务',
+    ]);
+  });
 });
