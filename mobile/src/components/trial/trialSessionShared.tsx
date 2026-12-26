@@ -438,7 +438,7 @@ export const TrialChatScrollArea: React.FC<TrialChatScrollAreaProps> = ({
   scrollKey,
   children,
   composer,
-  scrollPaddingBottomClassName = 'pb-[calc(env(safe-area-inset-bottom,0px)+6rem)]',
+  scrollPaddingBottomClassName = 'pb-[calc(env(safe-area-inset-bottom,0px)+7.5rem)] scroll-pb-[calc(env(safe-area-inset-bottom,0px)+7.5rem)]',
   scrollToBottomBottomClassName = 'bottom-[calc(env(safe-area-inset-bottom,0px)+6rem)]',
   endAnchorRef,
 }) => {

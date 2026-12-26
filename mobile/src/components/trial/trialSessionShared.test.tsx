@@ -835,6 +835,17 @@ describe('TrialChatScrollArea', () => {
       observer.restore();
     }
   });
+
+  it('applies scroll-pb-* clearance on main when a floating composer is present (QA-12)', () => {
+    render(
+      <TrialChatScrollArea scrollKey="1" composer={<div>composer</div>}>
+        <p>消息</p>
+      </TrialChatScrollArea>
+    );
+
+    const main = screen.getByRole('main');
+    expect(main.className).toContain('scroll-pb-');
+  });
 });
 
 describe('useVisualViewportSync', () => {

@@ -549,7 +549,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
     }
   };
 
-  const chatScrollKey = `${session.transcript.length}|${pendingUserText ? 'pending' : ''}|${failedTurn ? 'failed' : ''}|${session.coachingHistory?.length ?? 0}`;
+  const chatScrollKey = `${session.transcript.length}|${pendingUserText ? 'pending' : ''}|${failedTurn ? `failed:${failedTurn.attemptCount}` : ''}|${session.coachingHistory?.length ?? 0}`;
 
   const helpChecklistItems = latestCoaching?.checklist?.length
     ? latestCoaching.checklist
@@ -625,7 +625,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
           <TrialChatScrollArea
             scrollKey={chatScrollKey}
             endAnchorRef={chatEndRef}
-            scrollPaddingBottomClassName="pb-[calc(env(safe-area-inset-bottom,0px)+6rem)]"
+            scrollPaddingBottomClassName="pb-[calc(env(safe-area-inset-bottom,0px)+7.5rem)] scroll-pb-[calc(env(safe-area-inset-bottom,0px)+7.5rem)]"
             scrollToBottomBottomClassName="bottom-[calc(env(safe-area-inset-bottom,0px)+6rem)]"
             composer={
               !isTerminal && session.state !== 'COMPLETED' ? (

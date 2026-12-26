@@ -135,4 +135,22 @@ describe('AssessmentCard', () => {
     const progressBar = screen.getByRole('progressbar');
     expect(progressBar.getAttribute('aria-valuenow')).toBe('100');
   });
+
+  it('displays grouped step count badge for trial_endpoint_feedback instead of 4 题 (QA-16)', () => {
+    const exitScale: ScaleSummaryDto = {
+      code: 'trial_endpoint_feedback',
+      title: '第7天学习体验与同期帮助',
+      description: '请回顾过去七天的学习经历。本问卷共 4 组问题，分 6 步呈现；最后一步意见反馈选填。',
+      questionCount: 4,
+      estimatedMinutes: 3,
+      status: 'NOT_STARTED',
+      answeredCount: 0,
+      completionPercentage: 0,
+    };
+
+    render(<AssessmentCard scale={exitScale} onStart={vi.fn()} />);
+
+    expect(screen.getByText(/约 3 分钟 • 4 组问题，共 6 步/)).toBeDefined();
+    expect(screen.queryByText(/• 4 题/)).toBeNull();
+  });
 });

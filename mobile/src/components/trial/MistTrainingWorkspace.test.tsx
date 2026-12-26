@@ -1009,7 +1009,8 @@ describe('MistTrainingWorkspace', () => {
 
     const main = screen.getByRole('main');
     expect(main.className).toContain('overflow-y-auto');
-    expect(main.className).toContain('pb-[calc(env(safe-area-inset-bottom,0px)+6rem)]');
+    expect(main.className).toContain('pb-[calc(env(safe-area-inset-bottom,0px)+7.5rem)]');
+    expect(main.className).toContain('scroll-pb-[calc(env(safe-area-inset-bottom,0px)+7.5rem)]');
     expect(within(main).getByText('你好，请问这组还方便加人吗？')).toBeDefined();
     expect(within(main).getByText('太好了，那我们先从分工开始吧。')).toBeDefined();
     expect(within(main).getByText('12月15日 周二')).toBeDefined();

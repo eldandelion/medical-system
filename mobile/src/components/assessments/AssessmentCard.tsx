@@ -18,6 +18,10 @@ export const AssessmentCard: React.FC<AssessmentCardProps> = ({
   const isInProgress = scale.status === 'IN_PROGRESS';
   const isDemographic = scale.code === 'demographics_survey';
   const isUnified = scale.code === 'comprehensive_student_intake_survey';
+  const isEndpointFeedback = scale.code === 'trial_endpoint_feedback';
+  const countLabel = isEndpointFeedback
+    ? '4 组问题，共 6 步'
+    : `${scale.questionCount} 题`;
 
   const { percentage, clampedAnswered, total } = calculateScaleProgress(
     scale.answeredCount,
@@ -48,7 +52,7 @@ export const AssessmentCard: React.FC<AssessmentCardProps> = ({
         </div>
 
         <span className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-          约 {scale.estimatedMinutes} 分钟 • {scale.questionCount} 题
+          约 {scale.estimatedMinutes} 分钟 • {countLabel}
         </span>
       </div>
 
