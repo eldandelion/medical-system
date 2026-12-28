@@ -9,6 +9,7 @@ import com.medicalsystem.backend.exception.ValidationException
 import com.medicalsystem.backend.model.*
 import com.medicalsystem.backend.repository.*
 import com.medicalsystem.backend.security.JwtService
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
@@ -30,7 +31,9 @@ class AuthService(
     private val teacherJpaRepository: TeacherJpaRepository? = null,
     private val doctorRepository: DoctorRepository? = null,
     private val headCounsellorJpaRepository: HeadCounsellorJpaRepository? = null,
-    private val trialAdminJpaRepository: TrialAdminJpaRepository? = null
+    private val trialAdminJpaRepository: TrialAdminJpaRepository? = null,
+    @Value("\${auth.auto-assign-intake-survey:true}")
+    private val autoAssignIntakeSurvey: Boolean = true
 ) {
 
     @Transactional
@@ -91,14 +94,16 @@ class AuthService(
         )
         studentHealthProfileJpaRepository.save(healthProfile)
 
-        val initialAssignment = AssessmentAssignmentEntity(
-            student = savedStudent,
-            assignedByUser = savedUser,
-            batteryCode = "comprehensive_student_intake_survey",
-            status = AssessmentStatus.PENDING,
-            assignedAt = LocalDateTime.now()
-        )
-        assessmentAssignmentJpaRepository.save(initialAssignment)
+        if (autoAssignIntakeSurvey) {
+            val initialAssignment = AssessmentAssignmentEntity(
+                student = savedStudent,
+                assignedByUser = savedUser,
+                batteryCode = "comprehensive_student_intake_survey",
+                status = AssessmentStatus.PENDING,
+                assignedAt = LocalDateTime.now()
+            )
+            assessmentAssignmentJpaRepository.save(initialAssignment)
+        }
 
         val token = jwtService.generateToken(
             userId = savedUser.id,
