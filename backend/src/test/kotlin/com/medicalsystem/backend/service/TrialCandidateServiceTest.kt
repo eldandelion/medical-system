@@ -163,7 +163,7 @@ class TrialCandidateServiceTest {
     }
 
     @Test
-    fun `LSAS-SR score 37 sets SCREENED_INELIGIBLE and score 38 sets BASELINE_PENDING`() {
+    fun `LSAS-SR score 37 and score 38 both set BASELINE_PENDING while recording threshold metadata`() {
         val student1 = makeStudent(101L)
         val user1 = makeUser(101L)
         val assignment37 = AssessmentAssignmentEntity(
@@ -180,10 +180,10 @@ class TrialCandidateServiceTest {
         whenever(candidateRepository.findByStudentId(101L)).thenReturn(null)
         whenever(candidateRepository.save(any<TrialCandidateEntity>())).thenAnswer { it.getArgument(0) }
 
-        val ineligible = service.recordScreeningFromLsas(101L, 501L)
-        assertEquals(TrialCandidateStatus.SCREENED_INELIGIBLE, ineligible.status)
-        assertEquals(37, ineligible.lsasTotalScore)
-        assertEquals(false, ineligible.meetsLsasThreshold)
+        val belowThreshold = service.recordScreeningFromLsas(101L, 501L)
+        assertEquals(TrialCandidateStatus.BASELINE_PENDING, belowThreshold.status)
+        assertEquals(37, belowThreshold.lsasTotalScore)
+        assertEquals(false, belowThreshold.meetsLsasThreshold)
 
         val student2 = makeStudent(102L)
         val user2 = makeUser(102L)
@@ -207,7 +207,7 @@ class TrialCandidateServiceTest {
     }
 
     @Test
-    fun `randomizeEligibleStudent rejects unconsented, low LSAS, missing covariates, and missing Day 1 task`() {
+    fun `randomizeEligibleStudent rejects unconsented, missing covariates, and missing Day 1 task but allows low LSAS`() {
         whenever(studentRepository.existsById(100L)).thenReturn(true)
 
         // 1. No candidate / unconsented
@@ -217,19 +217,37 @@ class TrialCandidateServiceTest {
         }
         assertEquals(TrialCandidateService.ERROR_CONSENT_REQUIRED, exConsent.message)
 
-        // 2. Consented but LSAS threshold not met
+        // 1b. Consented but LSAS-SR not completed at all is rejected
+        val unscreened = TrialCandidateEntity(
+            id = 1L,
+            studentId = 100L,
+            status = TrialCandidateStatus.CONSENTED,
+            consentAccepted = true,
+            meetsLsasThreshold = null,
+            lsasTotalScore = null,
+            lsasAssignmentId = null,
+            baselineCovariatesCompleted = false
+        )
+        whenever(candidateRepository.findByStudentId(100L)).thenReturn(unscreened)
+        val exLsasMissing = assertThrows(ValidationException::class.java) {
+            service.randomizeEligibleStudent(100L)
+        }
+        assertEquals(TrialCandidateService.ERROR_LSAS_NOT_COMPLETED, exLsasMissing.message)
+
+        // 2. Consented with LSAS threshold not met should NOT be rejected for LSAS; proceeds to check covariates
         val candidate = TrialCandidateEntity(
             id = 1L,
             studentId = 100L,
             status = TrialCandidateStatus.SCREENED_INELIGIBLE,
             consentAccepted = true,
-            meetsLsasThreshold = false
+            meetsLsasThreshold = false,
+            baselineCovariatesCompleted = false
         )
         whenever(candidateRepository.findByStudentId(100L)).thenReturn(candidate)
-        val exLsas = assertThrows(ValidationException::class.java) {
+        val exCovLowLsas = assertThrows(ValidationException::class.java) {
             service.randomizeEligibleStudent(100L)
         }
-        assertEquals(TrialCandidateService.ERROR_LSAS_THRESHOLD_NOT_MET, exLsas.message)
+        assertEquals(TrialCandidateService.ERROR_BASELINE_COVARIATES_INCOMPLETE, exCovLowLsas.message)
 
         // 3. LSAS met, missing baseline covariates
         candidate.status = TrialCandidateStatus.BASELINE_PENDING

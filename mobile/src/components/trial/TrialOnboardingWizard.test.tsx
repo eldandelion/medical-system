@@ -143,7 +143,7 @@ describe('TrialOnboardingWizard', () => {
     expect(screen.queryByText('第二步：社交焦虑筛查 (LSAS-SR)')).toBeNull();
   });
 
-  it('shows supportive ineligibility card with campus support info when LSAS-SR score < 38', async () => {
+  it('advances to Step 3 (baseline questionnaires) even when LSAS-SR score < 38 or legacy SCREENED_INELIGIBLE', async () => {
     const initialStatus: TrialOnboardingStatusDto = {
       status: 'CONSENTED',
       consentAccepted: true,
@@ -207,10 +207,11 @@ describe('TrialOnboardingWizard', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText('感谢您的参与与认真作答')).toBeDefined();
+      expect(screen.getByRole('heading', { name: '完成基线三项问卷' })).toBeDefined();
     });
-    expect(screen.getByText('校园心理健康支持资源')).toBeDefined();
-    expect(screen.queryByText('第三步：完成基线三项问卷')).toBeNull();
+    expect(screen.getByText('步骤 3 / 5')).toBeDefined();
+    expect(screen.queryByText('感谢您的参与与认真作答')).toBeNull();
+    expect(screen.queryByText('校园心理健康支持资源')).toBeNull();
   });
 
   it('advances from Step 2 (>=38) -> Step 3 -> Step 4 BehavioralTaskPlayer -> Step 5 Randomization Reveal', async () => {

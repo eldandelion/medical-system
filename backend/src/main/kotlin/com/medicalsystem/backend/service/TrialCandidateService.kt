@@ -269,11 +269,7 @@ class TrialCandidateService(
 
         val details = AssessmentScoringEngine.scoreLsasDetails(answersMap)
         val currentTime = now()
-        val nextStatus = if (details.meetsThreshold38) {
-            TrialCandidateStatus.BASELINE_PENDING
-        } else {
-            TrialCandidateStatus.SCREENED_INELIGIBLE
-        }
+        val nextStatus = TrialCandidateStatus.BASELINE_PENDING
 
         val candidate = candidateRepository.findByStudentId(studentId)
             ?: TrialCandidateEntity(
@@ -661,8 +657,11 @@ class TrialCandidateService(
         ) {
             throw ConflictException(ERROR_CANDIDATE_NOT_ELIGIBLE)
         }
-        if (candidate.meetsLsasThreshold != true) {
-            throw ValidationException(ERROR_LSAS_THRESHOLD_NOT_MET)
+        if (candidate.meetsLsasThreshold == null &&
+            candidate.lsasTotalScore == null &&
+            candidate.lsasAssignmentId == null
+        ) {
+            throw ValidationException(ERROR_LSAS_NOT_COMPLETED)
         }
         if (!candidate.baselineCovariatesCompleted) {
             throw ValidationException(ERROR_BASELINE_COVARIATES_INCOMPLETE)
@@ -761,7 +760,7 @@ class TrialCandidateService(
         baselineCovariatesCompleted = baselineCovariatesCompleted,
         day1BehavioralTaskCompleted = day1BehavioralTaskCompleted,
         eligibleForRandomization = consentAccepted &&
-            meetsLsasThreshold == true &&
+            (meetsLsasThreshold != null || lsasTotalScore != null || lsasAssignmentId != null) &&
             baselineCovariatesCompleted &&
             day1BehavioralTaskCompleted &&
             (bfne12Completed || status in POST_RANDOMIZATION_STATUSES) &&

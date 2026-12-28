@@ -80,25 +80,20 @@ function hasLocalBaselineDraft(studentNumber: string, scaleCode: BaselineScaleCo
 
 function deriveInitialStep(status?: TrialOnboardingStatusDto | null): OnboardingStep {
   if (!status || !status.consentAccepted) return 1;
-  if (status.status === 'SCREENED_INELIGIBLE' || status.meetsLsasThreshold === false) return 2;
-  if (!status.meetsLsasThreshold) return 2;
+  const lsasCompleted = status.meetsLsasThreshold != null || typeof status.lsasTotalScore === 'number';
+  if (!lsasCompleted) return 2;
   if (!status.baselineCovariatesCompleted) return 3;
   if (!status.day1BehavioralTaskCompleted) return 4;
   return 5;
 }
 
-function isScreeningIneligible(status?: TrialOnboardingStatusDto | null): boolean {
-  if (!status) return false;
-  if (status.status === 'SCREENED_INELIGIBLE' || status.meetsLsasThreshold === false) {
-    return true;
-  }
-  return typeof status.lsasTotalScore === 'number' && status.lsasTotalScore < 38;
+function isScreeningIneligible(_status?: TrialOnboardingStatusDto | null): boolean {
+  return false;
 }
 
 function isScreeningEligible(status?: TrialOnboardingStatusDto | null): boolean {
   if (!status) return false;
-  if (status.meetsLsasThreshold === true) return true;
-  return status.meetsLsasThreshold == null && typeof status.lsasTotalScore === 'number' && status.lsasTotalScore >= 38;
+  return status.meetsLsasThreshold != null || typeof status.lsasTotalScore === 'number';
 }
 
 const STEP_TITLES: Record<OnboardingStep, string> = {
@@ -123,7 +118,9 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
   const [status, setStatus] = useState<TrialOnboardingStatusDto | null>(initialStatus);
   const [step, setStep] = useState<OnboardingStep>(() => deriveInitialStep(initialStatus));
   const [skippedScreening, setSkippedScreening] = useState<boolean>(
-    () => initialStatus?.meetsLsasThreshold === true
+    () =>
+      initialStatus?.meetsLsasThreshold != null ||
+      typeof initialStatus?.lsasTotalScore === 'number'
   );
   const [loadingStatus, setLoadingStatus] = useState<boolean>(!initialStatus);
 
@@ -185,7 +182,10 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
         trial_baseline_covariates: Boolean(initialStatus.baselineCovariatesCompleted),
       });
       setBehavioralDone(Boolean(initialStatus.day1BehavioralTaskCompleted));
-      setSkippedScreening(initialStatus.meetsLsasThreshold === true);
+      setSkippedScreening(
+        initialStatus.meetsLsasThreshold != null ||
+          typeof initialStatus.lsasTotalScore === 'number'
+      );
       setStep(deriveInitialStep(initialStatus));
       setLoadingStatus(false);
       return;
@@ -206,7 +206,9 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
           trial_baseline_covariates: Boolean(res.baselineCovariatesCompleted),
         });
         setBehavioralDone(Boolean(res.day1BehavioralTaskCompleted));
-        setSkippedScreening(res.meetsLsasThreshold === true);
+        setSkippedScreening(
+          res.meetsLsasThreshold != null || typeof res.lsasTotalScore === 'number'
+        );
         setStep(deriveInitialStep(res));
       })
       .catch(() => {

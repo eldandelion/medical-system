@@ -99,7 +99,7 @@ const STATUS_FILTER_OPTIONS: { key: StatusFilter; label: string }[] = [
 function canRandomizeCandidate(candidate: TrialCandidateDto): boolean {
   return (
     Boolean(candidate.studyCode) &&
-    candidate.meetsLsasThreshold === true &&
+    candidate.meetsLsasThreshold !== null &&
     candidate.baselineCovariatesCompleted &&
     candidate.day1BehavioralTaskCompleted &&
     (candidate.status === 'CONSENTED' || candidate.status === 'BASELINE_PENDING')

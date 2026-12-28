@@ -157,16 +157,6 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
         },
       };
     }
-    if (
-      onboardingStatus?.status === 'SCREENED_INELIGIBLE' ||
-      onboardingStatus?.meetsLsasThreshold === false
-    ) {
-      return {
-        subtitle: '已完成筛查，点击查看评估说明与校内支持资源',
-        actionLabel: '查看结果',
-        onAction: () => setTrialWizardOpen(true),
-      };
-    }
     if (onboardingStatus?.consentAccepted) {
       return {
         subtitle: '入组流程进行中，点击继续完成基线问卷与情景任务',
