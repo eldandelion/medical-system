@@ -17,6 +17,8 @@ describe('Frontend Domain Value Validators', () => {
     it.each([
       ['8209220532', '8209220532'], // 10-digit undergrad
       ['2026001001', '2026001001'],
+      ['202611020301', '202611020301'], // 12-digit student number
+      ['  202611020301  ', '202611020301'],
       ['264718003', '264718003'], // 9-digit postgrad
       ['202600101', '202600101'],
       ['L209220532', 'L209220532'], // 10-character international
@@ -43,12 +45,14 @@ describe('Frontend Domain Value Validators', () => {
 
     it.each([
       ['0209220532'],
+      ['020261102031'], // 12 digits with leading zero
       ['026471800'],
       ['L009220532'],
       ['123'], // 3 chars
       ['2026001'], // 7 chars
       ['12345678'], // 8 chars
       ['12345678901'], // 11 chars
+      ['1234567890123'], // 13 chars
       ['M209220532'], // only 'L' allowed
       ['abcd'],
       ['CSU123456'],
@@ -57,10 +61,11 @@ describe('Frontend Domain Value Validators', () => {
     ])('rejects format and leading zero violations: %s', (input) => {
       const res = validateStudentNumber(input);
       expect(res.isValid).toBe(false);
-      expect(res.error).toBe('学号格式不正确（本科生10位数字、研究生9位数字，留学生以L开头加9位数字，首位非0）');
+      expect(res.error).toBe('学号格式不正确（支持9位、10位或12位数字，留学生以L开头加9位数字，首位非0）');
     });
 
     it.each([
+      ['999999999999'],
       ['9999999999'],
       ['2222222222'],
       ['111111111'],

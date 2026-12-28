@@ -13,12 +13,11 @@ export interface ValidationResult<T = string> {
 // ---------------------------------------------------------------------------
 // 1. Student Number Specification
 // Valid formats:
-// - Domestic Undergraduate: 10 digits starting with 1-9 (e.g. 8209220532)
-// - Domestic Postgraduate: 9 digits starting with 1-9 (e.g. 264718003)
+// - Domestic Student: 9, 10, or 12 digits starting with 1-9 (e.g. 264718003, 8209220532, 202611020301)
 // - International Student: 'L' or 'l' followed by 9 digits starting with 1-9 (e.g. L209220532)
-// Anti-degeneracy: digits cannot all be identical (e.g. 9999999999, L999999999).
+// Anti-degeneracy: digits cannot all be identical (e.g. 9999999999, 999999999999, L999999999).
 // ---------------------------------------------------------------------------
-const STUDENT_NUM_PATTERN = /^([1-9]\d{8,9}|[Ll][1-9]\d{8})$/;
+const STUDENT_NUM_PATTERN = /^([1-9]\d{8,9}|[1-9]\d{11}|[Ll][1-9]\d{8})$/;
 const INJECTION_PREFIXES = ['=', '+', '-', '@', '\t', '\r'];
 
 export function validateStudentNumber(raw?: string | null): ValidationResult<string> {
@@ -32,7 +31,7 @@ export function validateStudentNumber(raw?: string | null): ValidationResult<str
   if (!STUDENT_NUM_PATTERN.test(trimmed)) {
     return {
       isValid: false,
-      error: '学号格式不正确（本科生10位数字、研究生9位数字，留学生以L开头加9位数字，首位非0）',
+      error: '学号格式不正确（支持9位、10位或12位数字，留学生以L开头加9位数字，首位非0）',
     };
   }
   const digits = trimmed.replace(/\D/g, '');

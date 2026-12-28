@@ -299,7 +299,7 @@ describe('AuthPage', () => {
     fireEvent.click(screen.getByText('下一步'));
 
     expect(
-      document.querySelector('md-outlined-text-field[error-text="学号格式不正确（本科生10位数字、研究生9位数字，留学生以L开头加9位数字，首位非0）"]')
+      document.querySelector('md-outlined-text-field[error-text="学号格式不正确（支持9位、10位或12位数字，留学生以L开头加9位数字，首位非0）"]')
     ).not.toBeNull();
     expect(
       document.querySelector('md-outlined-text-field[error-text="请输入正确的11位中国大陆手机号码"]')
@@ -337,6 +337,69 @@ describe('AuthPage', () => {
         studentNumber: 'L209220532',
         password: 'secret123',
       });
+    });
+  });
+
+  it('accepts a 12-digit student number on login screen (password mode)', async () => {
+    const loginSpy = vi.spyOn(intakeApi, 'login').mockResolvedValue({
+      token: 'jwt-token',
+      student: {
+        studentNumber: '202611020301',
+        fullName: '测试同学',
+        phone: '13800138001',
+        registeredAt: '2026-09-01T10:00:00',
+      },
+    });
+
+    render(
+      <AuthProvider>
+        <AuthPage />
+      </AuthProvider>
+    );
+
+    const numField = document.querySelector('md-outlined-text-field[label="学号 / 工号"]')!;
+    const pwdField = document.querySelector('md-outlined-text-field[label="登录密码"]')!;
+
+    simulateInput(numField, '202611020301');
+    simulateInput(pwdField, 'secret123');
+
+    fireEvent.click(screen.getByText('下一步'));
+
+    await waitFor(() => {
+      expect(loginSpy).toHaveBeenCalledWith({
+        identifier: '202611020301',
+        studentNumber: '202611020301',
+        password: 'secret123',
+      });
+    });
+  });
+
+  it('accepts a 12-digit student number on registration step 1', async () => {
+    const sendCodeSpy = vi.spyOn(intakeApi, 'sendCode').mockResolvedValue({
+      phone: '13800138002',
+      devCode: '123456',
+      expiresInSeconds: 60,
+    });
+
+    render(
+      <AuthProvider>
+        <AuthPage />
+      </AuthProvider>
+    );
+
+    fireEvent.click(screen.getByText('创建账号'));
+    await waitFor(() => {
+      expect(screen.getByText('输入您的基本信息以建立新生档案')).toBeDefined();
+    });
+
+    simulateInput(document.querySelector('md-outlined-text-field[label="真实姓名"]')!, '赵六');
+    simulateInput(document.querySelector('md-outlined-text-field[label="学号"]')!, '202611020301');
+    simulateInput(document.querySelector('md-outlined-text-field[label="手机号码"]')!, '13800138002');
+
+    fireEvent.click(screen.getByText('下一步'));
+
+    await waitFor(() => {
+      expect(sendCodeSpy).toHaveBeenCalledWith('13800138002', 'REGISTRATION', '202611020301');
     });
   });
 
