@@ -1,8 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { intakeApi, AssessmentCatalogItem, StaffStudentDto } from '../api/intakeApi';
 import { useSnackbar } from '../contexts/SnackbarContext';
-import { PrimaryButton } from '../components/common/Buttons';
-import { LoadingState } from '../components/common/AsyncStates';
+import { ErrorState, LoadingState } from '../components/common/AsyncStates';
 
 export const TeacherDispatchPage: React.FC = () => {
   const { showSnackbar } = useSnackbar();
@@ -82,13 +81,11 @@ export const TeacherDispatchPage: React.FC = () => {
       <h2 className="text-lg font-bold text-[var(--md-sys-color-on-surface)]">发放问卷</h2>
 
       {error && (
-        <div
-          role="alert"
-          className="p-4 rounded-2xl bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] text-sm flex flex-col gap-3 items-start"
-        >
-          <span>{error}</span>
-          <PrimaryButton label="重新加载" icon="refresh" onClick={load} />
-        </div>
+        <ErrorState
+          message={error}
+          onRetry={load}
+          className="p-4 text-left rounded-2xl"
+        />
       )}
 
       {loading ? (

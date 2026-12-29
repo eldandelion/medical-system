@@ -1,5 +1,6 @@
 import React from 'react';
 import { PrimaryButton, OutlinedButton } from '../common/Buttons';
+import { StatusBadge } from '../common/StatusBadge';
 import { ScaleSummaryDto } from '../../api/intakeApi';
 import { calculateScaleProgress } from '../../utils/progressUtils';
 
@@ -52,19 +53,16 @@ export const AssessmentCard: React.FC<AssessmentCardProps> = ({
       {/* Header chips */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span
-            className={`text-xs px-2.5 py-0.5 rounded-full font-medium ${
-              isUnified || isDemographic
-                ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
-                : 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]'
-            }`}
+          <StatusBadge
+            tone={isUnified || isDemographic ? 'primary' : 'secondary'}
+            size="md"
           >
             {isUnified ? '综合心身普查' : isDemographic ? '必填档案' : '心理测评'}
-          </span>
+          </StatusBadge>
           {timepointLabel && (
-            <span className="text-xs px-2.5 py-0.5 rounded-full font-medium bg-[var(--md-sys-color-tertiary-container)] text-[var(--md-sys-color-on-tertiary-container)]">
+            <StatusBadge tone="tertiary" size="md">
               {timepointLabel}
-            </span>
+            </StatusBadge>
           )}
         </div>
 

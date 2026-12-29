@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence, MotionConfig } from 'motion/react';
+import { LoadingState } from './components/common/AsyncStates';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 import {
@@ -120,11 +121,8 @@ export function AppContent() {
 
   if (loading) {
     return (
-      <div className="w-full min-h-[100dvh] bg-[var(--md-sys-color-surface)] flex flex-col items-center justify-center p-6 text-center">
-        <md-circular-progress indeterminate></md-circular-progress>
-        <p className="mt-4 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
-          正在初始化普查系统...
-        </p>
+      <div className="w-full min-h-[100dvh] bg-[var(--md-sys-color-surface)] flex items-center justify-center p-6">
+        <LoadingState message="正在初始化普查系统..." className="py-0" />
       </div>
     );
   }

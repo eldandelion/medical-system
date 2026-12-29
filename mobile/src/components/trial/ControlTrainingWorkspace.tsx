@@ -19,8 +19,7 @@ import {
 } from './TrialPostSessionFlow';
 import {
   ConfirmAlertDialog,
-  formatDuration,
-  SESSION_STATE_LABELS,
+  PracticeSessionHeader,
   useReadingSessionTimers,
 } from './trialSessionShared';
 
@@ -241,102 +240,40 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
     >
       {phase === 'reading' && (
         <>
-          <header className="shrink-0 bg-[var(--md-sys-color-surface-container)]">
-            <md-linear-progress
-              value={viewedAssignedCount}
-              max={totalPages}
-              style={{ width: '100%', display: 'block' } as React.CSSProperties}
-            />
-
-            <div className="px-4 py-3 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <md-icon-button
-                    aria-label="返回"
-                    onClick={handleBackClick}
-                    disabled={isBusy}
-                  >
-                    <md-icon>arrow_back</md-icon>
-                  </md-icon-button>
-                  <div className="min-w-0">
-                    <div className="text-[11px] font-semibold text-[var(--md-sys-color-primary)] truncate">
-                      第 {session.trialDay} 天 · 静态阅读 · {SESSION_STATE_LABELS[session.state]}
-                    </div>
-                    <h2 className="text-sm sm:text-base font-bold text-[var(--md-sys-color-on-surface)] truncate">
-                      {session.scenarioTitle}
-                    </h2>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1 shrink-0">
-                  <md-icon-button
-                    aria-label="切换字号"
-                    aria-pressed={largeFont}
-                    title={largeFont ? '切换为标准字号' : '切换为较大字号'}
-                    onClick={() => setLargeFont((prev) => !prev)}
-                  >
-                    <md-icon>{largeFont ? 'text_decrease' : 'text_increase'}</md-icon>
-                  </md-icon-button>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2.5">
-                <div className="flex-1 min-w-0">
-                  {isPaused ? (
-                    <md-filled-button
-                      aria-label="继续"
-                      title="继续"
-                      disabled={isBusy || isEnded}
-                      onClick={() => void handleTogglePause()}
-                      className="w-full"
-                      style={
-                        {
-                          '--md-filled-button-container-shape': '9999px',
-                          '--md-filled-button-container-height': '36px',
-                          '--md-filled-button-container-color': 'var(--md-sys-color-tertiary)',
-                          '--md-filled-button-label-text-color': 'var(--md-sys-color-on-tertiary)',
-                          '--md-filled-button-icon-color': 'var(--md-sys-color-on-tertiary)',
-                        } as React.CSSProperties
-                      }
-                    >
-                      <md-icon slot="icon" className="filled">play_arrow</md-icon>
-                      继续
-                    </md-filled-button>
-                  ) : (
-                    <md-filled-tonal-button
-                      aria-label="暂停"
-                      title="暂停"
-                      disabled={isBusy || isEnded}
-                      onClick={() => void handleTogglePause()}
-                      className="w-full"
-                      style={
-                        {
-                          '--md-filled-tonal-button-container-shape': '9999px',
-                          '--md-filled-tonal-button-container-height': '36px',
-                          '--md-filled-tonal-button-container-color':
-                            'var(--md-sys-color-surface-container-high)',
-                          '--md-filled-tonal-button-label-text-color':
-                            'var(--md-sys-color-on-surface-variant)',
-                          '--md-filled-tonal-button-icon-color':
-                            'var(--md-sys-color-on-surface-variant)',
-                        } as React.CSSProperties
-                      }
-                    >
-                      <md-icon slot="icon">pause</md-icon>
-                      暂停
-                    </md-filled-tonal-button>
-                  )}
-                </div>
-                <span
-                  data-testid="active-timer"
-                  className="ml-auto shrink-0 inline-flex items-center gap-1.5 font-mono font-semibold text-sm text-[var(--md-sys-color-on-surface-variant)]"
-                >
-                  <md-icon style={{ '--md-icon-size': '18px' } as React.CSSProperties}>timer</md-icon>
-                  {formatDuration(visibleSec)}
-                </span>
-              </div>
-            </div>
-          </header>
+          <PracticeSessionHeader
+            session={session}
+            armLabel="静态阅读"
+            activeSeconds={visibleSec}
+            stateUpdating={isBusy || isEnded}
+            onStateAction={(action) => {
+              if (action === 'PAUSE' || action === 'RESUME') {
+                void handleTogglePause();
+              }
+            }}
+            onBack={onBack}
+            onBackOverride={handleBackClick}
+            backAriaLabel="返回"
+            backDisabled={isBusy}
+            showStopButton={false}
+            alwaysShowPauseControl
+            trailingSlot={
+              <md-icon-button
+                aria-label="切换字号"
+                aria-pressed={largeFont}
+                title={largeFont ? '切换为标准字号' : '切换为较大字号'}
+                onClick={() => setLargeFont((prev) => !prev)}
+              >
+                <md-icon>{largeFont ? 'text_decrease' : 'text_increase'}</md-icon>
+              </md-icon-button>
+            }
+            topProgress={
+              <md-linear-progress
+                value={viewedAssignedCount}
+                max={totalPages}
+                style={{ width: '100%', display: 'block' } as React.CSSProperties}
+              />
+            }
+          />
 
           <div className="relative flex-1 min-h-0 flex flex-col bg-[var(--md-sys-color-surface-container)]">
             <div className="relative flex-1 min-h-0 flex flex-col bg-[var(--md-sys-color-surface)] rounded-[28px] overflow-hidden">

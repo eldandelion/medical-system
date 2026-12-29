@@ -6,6 +6,7 @@ import { intakeApi } from '../api/intakeApi';
 import { AppDialog } from '../components/common/AppDialog';
 import { PrimaryButton, SegmentedButton, TextButton } from '../components/common/Buttons';
 import { Snackbar } from '../components/common/Snackbar';
+import { useMdMenu } from '../hooks/useMdMenu';
 import {
   validateStudentNumber,
   validateChineseMobile,
@@ -106,56 +107,14 @@ export const AuthPage: React.FC = () => {
   const [direction, setDirection] = useState<number>(1);
   const [isStepSlide, setIsStepSlide] = useState<boolean>(false);
   const [loginMode, setLoginMode] = useState<LoginMode>('password');
-  const [isThemeMenuOpen, setIsThemeMenuOpen] = useState(false);
   const [forgotDialogOpen, setForgotDialogOpen] = useState(false);
-  const themeMenuRef = useRef<HTMLElement | null>(null);
-  const themeMenuAnchorRef = useRef<HTMLButtonElement | null>(null);
-
-  // Synchronize theme menu open state with native Lit web component events to prevent double-click requirement
-  useEffect(() => {
-    const menuEl = themeMenuRef.current;
-    if (!menuEl) return;
-
-    const handleClosed = () => {
-      setIsThemeMenuOpen(false);
-    };
-
-    menuEl.addEventListener('closed', handleClosed);
-    menuEl.addEventListener('closing', handleClosed);
-
-    return () => {
-      menuEl.removeEventListener('closed', handleClosed);
-      menuEl.removeEventListener('closing', handleClosed);
-    };
-  }, []);
-
-  const toggleThemeMenu = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    const menuEl = themeMenuRef.current as any;
-    if (menuEl) {
-      if (themeMenuAnchorRef.current) {
-        menuEl.anchorElement = themeMenuAnchorRef.current;
-      }
-      const isCurrentlyOpen = Boolean(menuEl.open);
-      if (isCurrentlyOpen) {
-        if (typeof menuEl.close === 'function') {
-          menuEl.close();
-        } else {
-          menuEl.open = false;
-        }
-        setIsThemeMenuOpen(false);
-      } else {
-        if (typeof menuEl.show === 'function') {
-          menuEl.show();
-        } else {
-          menuEl.open = true;
-        }
-        setIsThemeMenuOpen(true);
-      }
-    } else {
-      setIsThemeMenuOpen((prev) => !prev);
-    }
-  };
+  const {
+    menuRef: themeMenuRef,
+    anchorRef: themeMenuAnchorRef,
+    isOpen: isThemeMenuOpen,
+    toggle: toggleThemeMenu,
+    close: closeThemeMenu,
+  } = useMdMenu<HTMLButtonElement>();
 
   const navigateTo = (nextView: AuthView) => {
     const isRegStepChange = view.startsWith('register_') && nextView.startsWith('register_');
@@ -1023,7 +982,7 @@ export const AuthPage: React.FC = () => {
                 selected={theme === 'light'}
                 onClick={() => {
                   setTheme('light');
-                  setIsThemeMenuOpen(false);
+                  closeThemeMenu();
                 }}
               >
                 <md-icon slot="start">light_mode</md-icon>
@@ -1034,7 +993,7 @@ export const AuthPage: React.FC = () => {
                 selected={theme === 'dark'}
                 onClick={() => {
                   setTheme('dark');
-                  setIsThemeMenuOpen(false);
+                  closeThemeMenu();
                 }}
               >
                 <md-icon slot="start">dark_mode</md-icon>

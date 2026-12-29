@@ -32,6 +32,9 @@ import {
   ChatComposer,
   ChatDateDivider,
   ChatInputField,
+  ChatMessageBubble,
+  ChatSendButton,
+  ChatStatusBubble,
   createIdempotencyKey,
   groupTurnsByDay,
   PracticeSessionHeader,
@@ -662,46 +665,12 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
                       onChange={setInputText}
                     />
 
-                    {canSend ? (
-                      <md-filled-icon-button
-                        aria-label="发送"
-                        className="shrink-0"
-                        style={
-                          {
-                            '--md-filled-icon-button-container-width': '44px',
-                            '--md-filled-icon-button-container-height': '44px',
-                            '--md-filled-icon-button-icon-size': '22px',
-                            '--md-filled-icon-button-container-color': 'var(--md-sys-color-tertiary)',
-                            '--md-filled-icon-button-icon-color': 'var(--md-sys-color-on-tertiary)',
-                            '--md-filled-icon-button-hover-icon-color': 'var(--md-sys-color-on-tertiary)',
-                            '--md-filled-icon-button-focus-icon-color': 'var(--md-sys-color-on-tertiary)',
-                            '--md-filled-icon-button-pressed-icon-color': 'var(--md-sys-color-on-tertiary)',
-                            '--md-filled-icon-button-hover-state-layer-color': 'var(--md-sys-color-on-tertiary)',
-                            '--md-filled-icon-button-pressed-state-layer-color': 'var(--md-sys-color-on-tertiary)',
-                          } as React.CSSProperties
-                        }
-                        onClick={() => void handleSendTurn()}
-                      >
-                        <md-icon>send</md-icon>
-                      </md-filled-icon-button>
-                    ) : (
-                      <md-icon-button
-                        aria-label={sendingTurn ? '发送中' : '发送'}
-                        className="shrink-0"
-                        style={
-                          {
-                            '--md-icon-button-state-layer-height': '44px',
-                            '--md-icon-button-state-layer-width': '44px',
-                            '--md-icon-button-icon-size': '22px',
-                            '--md-icon-button-icon-color':
-                              'var(--md-sys-color-on-primary-container)',
-                          } as React.CSSProperties
-                        }
-                        disabled
-                      >
-                        <md-icon>{sendingTurn ? 'hourglass_top' : 'send'}</md-icon>
-                      </md-icon-button>
-                    )}
+                    <ChatSendButton
+                      canSend={canSend}
+                      sending={sendingTurn}
+                      ariaLabel={canSend ? '发送' : sendingTurn ? '发送中' : '发送'}
+                      onSend={() => void handleSendTurn()}
+                    />
                   </div>
                 </ChatComposer>
               ) : null
@@ -729,22 +698,18 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
                       {group.label && <ChatDateDivider label={group.label} />}
                       {group.turns.map((turn) => (
                         <React.Fragment key={`${turn.turnNumber}-${turn.timestamp}`}>
-                          <div className="flex justify-end">
-                            <div className="max-w-[85%] rounded-2xl rounded-tr-sm px-4 py-2.5 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-sm leading-relaxed">
-                              {turn.userText}
-                            </div>
-                          </div>
+                          <ChatMessageBubble role="user">
+                            {turn.userText}
+                          </ChatMessageBubble>
 
-                          <div className="flex justify-start">
-                            <div className="max-w-[85%] rounded-2xl rounded-tl-sm px-4 py-2.5 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] text-sm leading-relaxed space-y-1">
-                              <div>{turn.npcText}</div>
-                              {turn.botEmotion && (
-                                <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                                  角色状态：{turn.botEmotion}
-                                </div>
-                              )}
-                            </div>
-                          </div>
+                          <ChatMessageBubble role="assistant" className="space-y-1">
+                            <div>{turn.npcText}</div>
+                            {turn.botEmotion && (
+                              <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                                角色状态：{turn.botEmotion}
+                              </div>
+                            )}
+                          </ChatMessageBubble>
 
                           {(coachingByTurn.get(turn.turnNumber) ?? []).map((entry, idx) => (
                             <CoachingCueCard
@@ -823,25 +788,17 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
 
                   {pendingUserText && (
                     <>
-                      <div className="flex justify-end">
-                        <div className="max-w-[85%] rounded-2xl rounded-tr-sm px-4 py-2.5 bg-[var(--md-sys-color-primary-container)]/80 text-[var(--md-sys-color-on-primary-container)] text-sm leading-relaxed">
-                          {pendingUserText}
-                        </div>
-                      </div>
-                      <div className="flex justify-start">
-                        <div
-                          role="status"
-                          className="max-w-[85%] rounded-2xl rounded-tl-sm px-4 py-3 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] text-xs flex items-center gap-3"
-                        >
-                          <md-circular-progress indeterminate style={{ '--md-circular-progress-size': '20px' } as React.CSSProperties} />
-                          <div className="space-y-0.5">
-                            <div className="font-semibold">AI 角色正在思考回复...</div>
-                            <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
-                              若等待超过 15 秒，本次等待将自动计入“故障/等待”
-                            </div>
+                      <ChatMessageBubble role="user" pending>
+                        {pendingUserText}
+                      </ChatMessageBubble>
+                      <ChatStatusBubble>
+                        <div className="space-y-0.5">
+                          <div className="font-semibold">AI 角色正在思考回复...</div>
+                          <div className="text-[11px] text-[var(--md-sys-color-on-surface-variant)]">
+                            若等待超过 15 秒，本次等待将自动计入“故障/等待”
                           </div>
                         </div>
-                      </div>
+                      </ChatStatusBubble>
                     </>
                   )}
 

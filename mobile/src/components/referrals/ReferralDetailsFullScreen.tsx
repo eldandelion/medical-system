@@ -7,6 +7,7 @@
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { AnimatePresence } from 'motion/react';
+import { ErrorState } from '../common/AsyncStates';
 import {
   intakeApi,
   ReferralDetailsDto,
@@ -24,7 +25,6 @@ import {
 } from '../../utils/referralRouting';
 import { enrichReferralStatus } from '../../utils/referralStatusEnricher';
 import { SecondaryTabs, TabItem } from '../common/Tabs';
-import { PrimaryButton } from '../common/Buttons';
 import { ReferralOverviewTab } from './ReferralOverviewTab';
 import { ReferralTrackerTab } from './ReferralTrackerTab';
 import { ReferralFeedbackTab } from './ReferralFeedbackTab';
@@ -188,17 +188,11 @@ export const ReferralDetailsFullScreen: React.FC<ReferralDetailsFullScreenProps>
             <div className="h-32 bg-[var(--md-sys-color-surface-variant)] rounded-2xl opacity-30" />
           </div>
         ) : error || !details ? (
-          <div className="flex flex-col items-center justify-center p-8 text-center">
-            <span className="material-symbols-outlined text-[40px] text-[var(--md-sys-color-error)]">
-              error_outline
-            </span>
-            <p className="mt-2 text-sm text-[var(--md-sys-color-error)]">
-              {error || '未找到转诊记录详情'}
-            </p>
-            <div className="mt-4">
-              <PrimaryButton label="重新加载" icon="refresh" onClick={loadData} />
-            </div>
-          </div>
+          <ErrorState
+            message={error || '未找到转诊记录详情'}
+            onRetry={loadData}
+            className="p-6 text-center rounded-2xl"
+          />
         ) : (
           <AnimatePresence mode="wait">
             {activeTab === 'overview' && (

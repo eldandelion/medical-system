@@ -10,6 +10,7 @@ import { useSnackbar } from '../contexts/SnackbarContext';
 import { NotificationDto } from '../api/intakeApi';
 import { PrimaryButton, OutlinedButton, SecondaryButton } from '../components/common/Buttons';
 import { EmptyState, ErrorState, LoadingState } from '../components/common/AsyncStates';
+import { StatusBadge } from '../components/common/StatusBadge';
 import {
   getMobileNotificationText,
   getNotificationCategoryMeta,
@@ -183,19 +184,13 @@ export const NotificationsPage: React.FC<NotificationsPageProps> = ({
                 {isDailyMeasureAction && (
                   <div className="mt-3 pl-[34px] flex items-center justify-end">
                     {item.isActionAvailable === false ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]">
-                        <md-icon style={{ '--md-icon-size': '14px' } as React.CSSProperties}>
-                          check_circle
-                        </md-icon>
+                      <StatusBadge tone="surface" size="md" icon="check_circle" className="py-1 font-medium">
                         已完成今日记录
-                      </span>
+                      </StatusBadge>
                     ) : isPastNotificationDate(item.createdAt) ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)]">
-                        <md-icon style={{ '--md-icon-size': '14px' } as React.CSSProperties}>
-                          schedule
-                        </md-icon>
+                      <StatusBadge tone="surface" size="md" icon="schedule" className="py-1 font-medium">
                         已过期
-                      </span>
+                      </StatusBadge>
                     ) : (
                       <PrimaryButton
                         label="去填写"

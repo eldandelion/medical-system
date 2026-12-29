@@ -278,17 +278,16 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
         {loadingSubmission ? (
           <LoadingState className="py-4" />
         ) : submissionError ? (
-          <div role="alert" className="space-y-3 py-2">
-            <p className="text-[var(--md-sys-color-error)] font-medium">{submissionError}</p>
-            {viewingScaleCode && (
-              <PrimaryButton
-                label="重试"
-                icon="refresh"
-                className="min-h-[44px] px-4 text-xs font-medium rounded-full"
-                onClick={() => handleViewSubmission(viewingScaleCode, viewingTimepoint)}
-              />
-            )}
-          </div>
+          <ErrorState
+            message={submissionError}
+            retryLabel="重试"
+            onRetry={
+              viewingScaleCode
+                ? () => handleViewSubmission(viewingScaleCode, viewingTimepoint)
+                : undefined
+            }
+            className="p-4 text-left rounded-2xl"
+          />
         ) : submissionData ? (
           <>
             <p>

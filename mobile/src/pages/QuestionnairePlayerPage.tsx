@@ -16,7 +16,8 @@ import { SubmissionBlockingOverlay } from '../components/common/SubmissionBlocki
 import { useSubmissionErrorSnackbar } from '../hooks/useSubmissionErrorSnackbar';
 import { useOptionalAuth } from '../contexts/AuthContext';
 import { useSnackbar } from '../contexts/SnackbarContext';
-import { ConfirmAlertDialog } from '../components/trial/trialSessionShared';
+import { ConfirmAlertDialog } from '../components/common/ConfirmAlertDialog';
+import { useMdMenu } from '../hooks/useMdMenu';
 import {
   evaluateTrialScaleCompleteness,
   isSkippableTrialScale,
@@ -25,7 +26,6 @@ import {
 } from '../components/trial/surveyCompleteness';
 import { normalizeQuestionType, validateQuestionAnswer } from '../domain/validators';
 import type { MdDialog } from '@material/web/dialog/dialog';
-import type { MdMenu } from '@material/web/menu/menu';
 
 const ERROR_SCALE_ALREADY_COMPLETED = 'SCALE_ALREADY_COMPLETED';
 
@@ -164,59 +164,16 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
   const [skipDialogMode, setSkipDialogMode] = useState<'partial' | 'skip' | null>(null);
   const isSkippable = isSkippableTrialScale(scaleCode);
 
-  const menuRef = useRef<MdMenu | null>(null);
-  const menuAnchorRef = useRef<HTMLElement | null>(null);
-  const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
-
-  useEffect(() => {
-    const menuEl = menuRef.current as any;
-    if (!menuEl) return;
-    const handleClose = () => setIsMenuOpen(false);
-    menuEl.addEventListener('closed', handleClose);
-    menuEl.addEventListener('closing', handleClose);
-    return () => {
-      menuEl.removeEventListener('closed', handleClose);
-      menuEl.removeEventListener('closing', handleClose);
-    };
-  }, []);
-
-  const handleToggleMenu = (e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    const menuEl = menuRef.current as any;
-    if (menuEl) {
-      if (menuAnchorRef.current) {
-        menuEl.anchorElement = menuAnchorRef.current;
-      }
-      const isCurrentlyOpen = Boolean(menuEl.open);
-      if (isCurrentlyOpen) {
-        if (typeof menuEl.close === 'function') {
-          menuEl.close();
-        } else {
-          menuEl.open = false;
-        }
-        setIsMenuOpen(false);
-      } else {
-        if (typeof menuEl.show === 'function') {
-          menuEl.show();
-        } else {
-          menuEl.open = true;
-        }
-        setIsMenuOpen(true);
-      }
-    } else {
-      setIsMenuOpen((prev) => !prev);
-    }
-  };
+  const {
+    menuRef,
+    anchorRef: menuAnchorRef,
+    isOpen: isMenuOpen,
+    toggle: handleToggleMenu,
+    close: closeMenu,
+  } = useMdMenu();
 
   const handleOpenAboutTest = () => {
-    if (menuRef.current) {
-      if (typeof menuRef.current.close === 'function') {
-        menuRef.current.close();
-      } else {
-        menuRef.current.open = false;
-      }
-    }
-    setIsMenuOpen(false);
+    closeMenu();
     setShowIntro(true);
   };
 
@@ -886,9 +843,9 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
                 open={isMenuOpen}
                 anchor-corner="end-end"
                 menu-corner="start-end"
-                onclosed={() => setIsMenuOpen(false)}
-                onclosing={() => setIsMenuOpen(false)}
-                onClosed={() => setIsMenuOpen(false)}
+                onclosed={() => closeMenu()}
+                onclosing={() => closeMenu()}
+                onClosed={() => closeMenu()}
                 style={{
                   minWidth: '160px',
                   '--md-menu-container-shape': '12px',

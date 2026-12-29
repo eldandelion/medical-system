@@ -5,7 +5,8 @@ import {
   BehavioralTaskDefinitionResponseDto,
   BehavioralTaskSubmissionDto,
 } from '../../api/intakeApi';
-import { PrimaryButton, OutlinedButton } from '../common/Buttons';
+import { PrimaryButton } from '../common/Buttons';
+import { ErrorState, LoadingState } from '../common/AsyncStates';
 import { GroupedInfoList } from '../common/GroupedInfoList';
 import type { GroupedInfoItemProps } from '../common/GroupedInfoList';
 import { SubmissionBlockingOverlay } from '../common/SubmissionBlockingOverlay';
@@ -13,6 +14,9 @@ import { useSubmissionErrorSnackbar } from '../../hooks/useSubmissionErrorSnackb
 import {
   ChatComposer,
   ChatInputField,
+  ChatMessageBubble,
+  ChatSendButton,
+  ChatStatusBubble,
   TrialChatScrollArea,
   useVisualViewportSync,
 } from './trialSessionShared';
@@ -224,45 +228,12 @@ const BehavioralTaskChatOverlay: React.FC<BehavioralTaskChatOverlayProps> = ({
                   }}
                 />
 
-                {canSend ? (
-                  <md-filled-icon-button
-                    aria-label={sendButtonAriaLabel}
-                    className="shrink-0"
-                    style={
-                      {
-                        '--md-filled-icon-button-container-width': '44px',
-                        '--md-filled-icon-button-container-height': '44px',
-                        '--md-filled-icon-button-icon-size': '22px',
-                        '--md-filled-icon-button-container-color': 'var(--md-sys-color-tertiary)',
-                        '--md-filled-icon-button-icon-color': 'var(--md-sys-color-on-tertiary)',
-                        '--md-filled-icon-button-hover-icon-color': 'var(--md-sys-color-on-tertiary)',
-                        '--md-filled-icon-button-focus-icon-color': 'var(--md-sys-color-on-tertiary)',
-                        '--md-filled-icon-button-pressed-icon-color': 'var(--md-sys-color-on-tertiary)',
-                        '--md-filled-icon-button-hover-state-layer-color': 'var(--md-sys-color-on-tertiary)',
-                        '--md-filled-icon-button-pressed-state-layer-color': 'var(--md-sys-color-on-tertiary)',
-                      } as React.CSSProperties
-                    }
-                    onClick={onSend}
-                  >
-                    <md-icon>send</md-icon>
-                  </md-filled-icon-button>
-                ) : (
-                  <md-icon-button
-                    aria-label={sendButtonAriaLabel}
-                    className="shrink-0"
-                    style={
-                      {
-                        '--md-icon-button-state-layer-height': '44px',
-                        '--md-icon-button-state-layer-width': '44px',
-                        '--md-icon-button-icon-size': '22px',
-                        '--md-icon-button-icon-color': 'var(--md-sys-color-on-primary-container)',
-                      } as React.CSSProperties
-                    }
-                    disabled
-                  >
-                    <md-icon>{submitting ? 'hourglass_top' : 'send'}</md-icon>
-                  </md-icon-button>
-                )}
+                <ChatSendButton
+                  canSend={canSend}
+                  sending={submitting}
+                  ariaLabel={sendButtonAriaLabel}
+                  onSend={onSend}
+                />
               </div>
             </ChatComposer>
           )
@@ -282,17 +253,13 @@ const BehavioralTaskChatOverlay: React.FC<BehavioralTaskChatOverlayProps> = ({
           {/* Turn 1 + NPC Reply */}
           {turn1Locked && (
             <section aria-label="对话记录" className="space-y-2.5">
-              <div className="flex justify-end">
-                <div className="max-w-[85%] rounded-2xl rounded-tr-sm px-4 py-2.5 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-sm leading-relaxed whitespace-pre-wrap">
-                  {submission?.turn1UserText || turn1}
-                </div>
-              </div>
+              <ChatMessageBubble role="user" className="whitespace-pre-wrap">
+                {submission?.turn1UserText || turn1}
+              </ChatMessageBubble>
 
-              <div className="flex justify-start">
-                <div className="max-w-[85%] rounded-2xl rounded-tl-sm px-4 py-2.5 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] text-sm leading-relaxed whitespace-pre-wrap">
-                  {firstNpcReply}
-                </div>
-              </div>
+              <ChatMessageBubble role="assistant" className="whitespace-pre-wrap">
+                {firstNpcReply}
+              </ChatMessageBubble>
 
               {secondPrompt && (
                 <div className="rounded-2xl p-3.5 bg-[var(--md-sys-color-surface-container-low)] text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
@@ -302,38 +269,24 @@ const BehavioralTaskChatOverlay: React.FC<BehavioralTaskChatOverlayProps> = ({
 
               {/* Submitting Status Bubble */}
               {submitting && (
-                <div
-                  role="status"
-                  aria-label="正在提交回复"
-                  className="flex justify-start"
-                >
-                  <div className="rounded-2xl rounded-tl-sm px-4 py-3 bg-[var(--md-sys-color-surface-container-high)] flex items-center gap-2">
-                    <md-circular-progress
-                      indeterminate
-                      style={{ '--md-circular-progress-size': '20px' } as React.CSSProperties}
-                    />
-                    <span className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-                      正在提交并获取回应...
-                    </span>
-                  </div>
-                </div>
+                <ChatStatusBubble ariaLabel="正在提交回复">
+                  <span className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+                    正在提交并获取回应...
+                  </span>
+                </ChatStatusBubble>
               )}
 
               {/* Turn 2 + Closing Reply */}
               {submission && (
                 <>
-                  <div className="flex justify-end">
-                    <div className="max-w-[85%] rounded-2xl rounded-tr-sm px-4 py-2.5 bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] text-sm leading-relaxed whitespace-pre-wrap">
-                      {submission.turn2UserText}
-                    </div>
-                  </div>
+                  <ChatMessageBubble role="user" className="whitespace-pre-wrap">
+                    {submission.turn2UserText}
+                  </ChatMessageBubble>
 
                   {closingReply.trim() && (
-                    <div className="flex justify-start">
-                      <div className="max-w-[85%] rounded-2xl rounded-tl-sm px-4 py-2.5 bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] text-sm leading-relaxed whitespace-pre-wrap">
-                        {closingReply}
-                      </div>
-                    </div>
+                    <ChatMessageBubble role="assistant" className="whitespace-pre-wrap">
+                      {closingReply}
+                    </ChatMessageBubble>
                   )}
 
                   <div className="rounded-2xl p-4 bg-[var(--md-sys-color-secondary-container)]/70 text-[var(--md-sys-color-on-secondary-container)] flex items-center gap-3">
@@ -510,26 +463,18 @@ export const BehavioralTaskPlayer: React.FC<BehavioralTaskPlayerProps> = ({
 
   if (loading) {
     return wrapWithOverlay(
-      <div className="py-10 flex flex-col items-center justify-center text-center gap-3">
-        <md-circular-progress indeterminate></md-circular-progress>
-        <p className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
-          正在加载情景沟通任务...
-        </p>
-      </div>
+      <LoadingState message="正在加载情景沟通任务..." className="py-10 gap-3" />
     );
   }
 
   if (error || !definition) {
     return wrapWithOverlay(
-      <div className="p-5 rounded-2xl bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] space-y-3 text-center">
-        <p className="text-sm font-medium">{error || '无法获取行为任务定义'}</p>
-        <OutlinedButton
-          label="重新加载"
-          icon="refresh"
-          className="h-10 min-h-[40px] px-4 text-sm"
-          onClick={loadDefinition}
-        />
-      </div>
+      <ErrorState
+        message={error || '无法获取行为任务定义'}
+        onRetry={loadDefinition}
+        retryVariant="outlined"
+        className="p-5 rounded-2xl text-center"
+      />
     );
   }
 

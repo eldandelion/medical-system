@@ -10,6 +10,7 @@ import type { TrialTimelinePracticeSlotDto } from '../../api/intakeApi';
 import { PrimaryButton } from '../common/Buttons';
 import { GroupedInfoList } from '../common/GroupedInfoList';
 import type { GroupedInfoItemProps } from '../common/GroupedInfoList';
+import { IntroScreenScaffold } from '../common/IntroScreenScaffold';
 
 export interface TrialIntroScreenProps {
   slot: TrialTimelinePracticeSlotDto;
@@ -78,96 +79,13 @@ export const TrialIntroScreen: React.FC<TrialIntroScreenProps> = ({
       {...SCREEN_ENTER_MOTION}
       className="fixed inset-0 z-40 bg-[var(--md-sys-color-surface)] flex flex-col overflow-hidden"
     >
-      <header className="shrink-0 px-4 py-2.5 bg-transparent flex items-center gap-2">
-        <div className="max-w-md mx-auto w-full flex items-center gap-2">
-          <md-icon-button
-            onClick={onBack}
-            aria-label="返回训练中心"
-            disabled={starting}
-          >
-            <md-icon>arrow_back</md-icon>
-          </md-icon-button>
-          <h2 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
-            {isReading ? '阅读前说明' : '练习前说明'}
-          </h2>
-        </div>
-      </header>
-
-      <div className="flex-1 min-h-0 overflow-y-auto px-5 py-5">
-        <div className="max-w-md mx-auto w-full space-y-6">
-          {/* Topic Heading */}
-          <section
-            aria-label={isReading ? '本次阅读主题' : '本次练习主题'}
-            className="space-y-2.5"
-          >
-            <h3 className="text-3xl font-normal leading-tight tracking-tight font-[family-name:var(--md-ref-typeface-brand)] text-[var(--md-sys-color-on-surface)]">
-              {isReading ? readingSlot.title || slot.scenarioTitle : slot.scenarioTitle}
-            </h3>
-
-            {scenarioContext && (
-              <p className="text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
-                {scenarioContext}
-              </p>
-            )}
-          </section>
-
-          {isReading && (
-            <section aria-label="阅读说明与提示" className="space-y-3">
-              {readingSlot.displayNotice && (
-                <div className="rounded-2xl p-4 bg-[var(--md-sys-color-secondary-container)]/40 text-xs leading-relaxed text-[var(--md-sys-color-on-surface)]">
-                  {readingSlot.displayNotice}
-                </div>
-              )}
-              <GroupedInfoList
-                items={[
-                  {
-                    id: 'reading-pages',
-                    icon: 'menu_book',
-                    label: '阅读页码范围',
-                    value: pageRangeText,
-                  },
-                  {
-                    id: 'reading-duration',
-                    icon: 'schedule',
-                    label: '建议阅读时长',
-                    value: `约 ${readingSlot.plannedMinutes || 30} 分钟（可随时暂停或提前结束）`,
-                    valueClassName: 'whitespace-normal',
-                  },
-                ]}
-                fallbackText=""
-              />
-            </section>
-          )}
-
-          {/* Read-only Checklist Section (MIST only) */}
-          {!isReading && groupedChecklistItems.length > 0 && (
-            <section
-              aria-label="固定自我核对清单"
-              className="space-y-2.5"
-            >
-              <div className="space-y-1">
-                <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
-                  固定自我核对清单
-                </h3>
-                <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
-                  练习时可随时在右上角“帮助”中回顾以下核对要点。
-                </p>
-              </div>
-
-              <GroupedInfoList
-                items={groupedChecklistItems}
-                fallbackText=""
-              />
-            </section>
-          )}
-        </div>
-      </div>
-
-      <footer
-        className="shrink-0 px-5 pt-3 bg-[var(--md-sys-color-surface)]"
-        style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)' }}
-      >
-        <div className="max-w-md mx-auto w-full">
+      <IntroScreenScaffold
+        headerLabel={isReading ? '阅读前说明' : '练习前说明'}
+        backAriaLabel="返回训练中心"
+        onBack={onBack}
+        backDisabled={starting}
+        hideBackButton={false}
+        footer={
           <PrimaryButton
             label={ctaLabel}
             icon="play_arrow"
@@ -175,8 +93,74 @@ export const TrialIntroScreen: React.FC<TrialIntroScreenProps> = ({
             disabled={starting}
             onClick={onStart}
           />
-        </div>
-      </footer>
+        }
+      >
+        {/* Topic Heading */}
+        <section
+          aria-label={isReading ? '本次阅读主题' : '本次练习主题'}
+          className="space-y-2.5"
+        >
+          <h3 className="text-3xl font-normal leading-tight tracking-tight font-[family-name:var(--md-ref-typeface-brand)] text-[var(--md-sys-color-on-surface)]">
+            {isReading ? readingSlot.title || slot.scenarioTitle : slot.scenarioTitle}
+          </h3>
+
+          {scenarioContext && (
+            <p className="text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+              {scenarioContext}
+            </p>
+          )}
+        </section>
+
+        {isReading && (
+          <section aria-label="阅读说明与提示" className="space-y-3">
+            {readingSlot.displayNotice && (
+              <div className="rounded-2xl p-4 bg-[var(--md-sys-color-secondary-container)]/40 text-xs leading-relaxed text-[var(--md-sys-color-on-surface)]">
+                {readingSlot.displayNotice}
+              </div>
+            )}
+            <GroupedInfoList
+              items={[
+                {
+                  id: 'reading-pages',
+                  icon: 'menu_book',
+                  label: '阅读页码范围',
+                  value: pageRangeText,
+                },
+                {
+                  id: 'reading-duration',
+                  icon: 'schedule',
+                  label: '建议阅读时长',
+                  value: `约 ${readingSlot.plannedMinutes || 30} 分钟（可随时暂停或提前结束）`,
+                  valueClassName: 'whitespace-normal',
+                },
+              ]}
+              fallbackText=""
+            />
+          </section>
+        )}
+
+        {/* Read-only Checklist Section (MIST only) */}
+        {!isReading && groupedChecklistItems.length > 0 && (
+          <section
+            aria-label="固定自我核对清单"
+            className="space-y-2.5"
+          >
+            <div className="space-y-1">
+              <h3 className="text-sm font-bold text-[var(--md-sys-color-on-surface)]">
+                固定自我核对清单
+              </h3>
+              <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+                练习时可随时在右上角“帮助”中回顾以下核对要点。
+              </p>
+            </div>
+
+            <GroupedInfoList
+              items={groupedChecklistItems}
+              fallbackText=""
+            />
+          </section>
+        )}
+      </IntroScreenScaffold>
     </motion.div>
   );
 };
