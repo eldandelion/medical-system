@@ -14,6 +14,7 @@ import { PrimaryButton, TertiaryButton } from '../common/Buttons';
 import { SubmissionBlockingOverlay } from '../common/SubmissionBlockingOverlay';
 import { useSubmissionErrorSnackbar } from '../../hooks/useSubmissionErrorSnackbar';
 import { TrialSuccessScreen } from './TrialPostSessionFlow';
+import { SLIDER_TERTIARY_STYLE } from '../common/sliderStyles';
 import { ConfirmAlertDialog } from './trialSessionShared';
 import {
   evaluateDaily5Completeness,
@@ -35,22 +36,6 @@ const DAILY5_DEFAULT_INSTRUCTIONS =
 
 const DEFAULT_FREQ_OPTIONS = ['从不', '很少', '有时', '经常', '总是'];
 const DEFAULT_FREQ_VALUES = [0, 1, 2, 3, 4];
-
-const SLIDER_TERTIARY_STYLE = {
-  width: '100%',
-  '--md-sys-color-primary': 'var(--md-sys-color-tertiary)',
-  '--md-sys-color-on-primary': 'var(--md-sys-color-on-tertiary)',
-  '--md-slider-active-track-color': 'var(--md-sys-color-tertiary)',
-  '--md-slider-handle-color': 'var(--md-sys-color-tertiary)',
-  '--md-slider-focus-handle-color': 'var(--md-sys-color-tertiary)',
-  '--md-slider-hover-handle-color': 'var(--md-sys-color-tertiary)',
-  '--md-slider-pressed-handle-color': 'var(--md-sys-color-tertiary)',
-  '--md-slider-hover-state-layer-color': 'var(--md-sys-color-tertiary)',
-  '--md-slider-pressed-state-layer-color': 'var(--md-sys-color-tertiary)',
-  '--md-slider-label-container-color': 'var(--md-sys-color-tertiary)',
-  '--md-slider-label-text-color': 'var(--md-sys-color-on-tertiary)',
-  '--md-slider-with-tick-marks-active-container-color': 'var(--md-sys-color-on-tertiary)',
-} as React.CSSProperties;
 
 const STEP_TRANSITION = {
   initial: { opacity: 0, x: 16 },

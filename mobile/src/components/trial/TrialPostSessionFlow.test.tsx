@@ -283,7 +283,7 @@ describe('TrialSuccessScreen', () => {
 
     const icon = container.querySelector('md-icon');
     expect(icon?.textContent?.trim()).toBe('task_alt');
-    expect(icon?.parentElement?.className).toContain('animate-bounce');
+    expect(icon?.parentElement?.className).not.toContain('animate-bounce');
     expect(screen.getByRole('heading', { level: 2, name: '练习已完成！' })).toBeDefined();
     expect(screen.getByText('第 2 天 MIST 对话练习')).toBeDefined();
     expect(screen.getByText('您已完成本轮沟通训练。')).toBeDefined();

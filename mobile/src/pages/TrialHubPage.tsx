@@ -16,6 +16,8 @@ import {
   TrialTimelinePracticeSlotDto,
 } from '../api/intakeApi';
 import { OutlinedButton, PrimaryButton, SecondaryButton } from '../components/common/Buttons';
+import { ErrorState, LoadingState } from '../components/common/AsyncStates';
+import { HeroBannerCard } from '../components/common/HeroBannerCard';
 import { GroupedInfoList } from '../components/common/GroupedInfoList';
 import type { GroupedInfoItemProps } from '../components/common/GroupedInfoList';
 import { SubmissionBlockingOverlay } from '../components/common/SubmissionBlockingOverlay';
@@ -617,27 +619,24 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
 
       {/* Prominent Daily Short Measure Card */}
       {!loading && isRandomized && (
-        <section
-          aria-label="今日每日短测"
-          className="relative rounded-2xl p-4 sm:p-5 bg-[var(--md-sys-color-secondary-container)]/70 text-[var(--md-sys-color-on-secondary-container)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-        >
-          <md-elevation style={{ '--md-elevation-level': '1' } as React.CSSProperties} />
-          <div className="min-w-0">
-            <h4 className="text-balance text-2xl leading-8 font-normal text-[var(--md-sys-color-on-surface)]">
-              今日心情与沟通记录
-            </h4>
-            <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)] mt-0.5 flex items-center gap-1.5">
+        <HeroBannerCard
+          ariaLabel="今日每日短测"
+          headingAs="h4"
+          titleClassName="text-balance text-2xl leading-8 font-normal text-[var(--md-sys-color-on-surface)]"
+          title="今日心情与沟通记录"
+          subtitle={
+            <>
               <span>
                 {isDailyMeasureUnavailable
                   ? '当前不在第 1–7 天每日记录窗口内'
                   : '每日短测（共5道题，约1分钟）'}
               </span>
               {isTodaySkipped && <span className="font-medium shrink-0">已跳过</span>}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            {isTodayCompleted || isTodaySkipped ? (
+            </>
+          }
+          actionClassName="flex flex-wrap items-center justify-end gap-2"
+          action={
+            isTodayCompleted || isTodaySkipped ? (
               <OutlinedButton
                 label="查看记录"
                 className="h-10 min-h-[40px] px-4 text-xs font-medium rounded-full opacity-80"
@@ -657,9 +656,9 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
                 iconSize="18px"
                 onClick={() => setDailyMeasureOpen(true)}
               />
-            )}
-          </div>
-        </section>
+            )
+          }
+        />
       )}
 
       {!loading && showStudyInfo && (
@@ -679,25 +678,15 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
       )}
 
       {/* Loading / Error State */}
-      {loading && (
-        <div className="py-8 flex flex-col items-center justify-center">
-          <md-circular-progress indeterminate />
-          <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] mt-3">
-            正在同步 7 天训练日程...
-          </span>
-        </div>
-      )}
+      {loading && <LoadingState message="正在同步 7 天训练日程..." className="py-8" />}
 
       {!loading && loadError && (
-        <div className="rounded-2xl p-4 bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] space-y-2 text-xs">
-          <p>{loadError}</p>
-          <OutlinedButton
-            label="重新加载"
-            icon="refresh"
-            className="min-h-[44px] px-4 text-xs rounded-full"
-            onClick={() => void refreshData()}
-          />
-        </div>
+        <ErrorState
+          message={loadError}
+          onRetry={() => void refreshData()}
+          retryVariant="outlined"
+          className="rounded-2xl p-4 text-xs"
+        />
       )}
 
       {!loading && !loadError && !isRandomized && !onboarding && (

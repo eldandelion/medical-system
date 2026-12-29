@@ -85,9 +85,10 @@ describe('AssessmentCard', () => {
     expect(progressBar.getAttribute('aria-valuemin')).toBe('0');
     expect(progressBar.getAttribute('aria-valuemax')).toBe('100');
 
-    const fillElement = progressBar.querySelector('.bg-\\[var\\(--md-sys-color-primary\\)\\]');
-    expect(fillElement).toBeDefined();
-    expect((fillElement as HTMLElement).style.width).toBe('33%');
+    const progressElement = progressBar.querySelector('md-linear-progress');
+    expect(progressElement).not.toBeNull();
+    expect(progressElement?.getAttribute('value')).toBe('3');
+    expect(progressElement?.getAttribute('max')).toBe('9');
 
     const resumeBtn = screen.getByText('继续测评');
     expect(resumeBtn).toBeDefined();

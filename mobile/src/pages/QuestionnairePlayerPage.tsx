@@ -2,12 +2,15 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { intakeApi, ScaleDetail, ScaleQuestion, ScaleOption } from '../api/intakeApi';
+import { AppDialog } from '../components/common/AppDialog';
 import { PrimaryButton, OutlinedButton, TertiaryButton } from '../components/common/Buttons';
+import { getGroupedItemCornerRadius } from '../components/common/GroupedInfoList';
+import { SLIDER_TERTIARY_STYLE } from '../components/common/sliderStyles';
+import { SuccessScreen } from '../components/common/SuccessScreen';
 import { QuestionGridSheet, isQuestionAnswered } from '../components/assessments/QuestionGridSheet';
 import { QuestionnaireIntroScaffold } from '../components/assessments/QuestionnaireIntroScaffold';
 import { SelectionList } from '../components/assessments/SelectionList';
 import { DateQuestionField } from '../components/assessments/DateQuestionField';
-import { setCenteredDialogAnimation } from '../utils/dialogAnimation';
 import { useAssessmentDraft } from '../hooks/useAssessmentDraft';
 import { SubmissionBlockingOverlay } from '../components/common/SubmissionBlockingOverlay';
 import { useSubmissionErrorSnackbar } from '../hooks/useSubmissionErrorSnackbar';
@@ -53,13 +56,6 @@ export interface QuestionnairePlayerPageProps {
   alwaysShowIntro?: boolean;
   onClose: (completed: boolean) => void;
 }
-
-const getOptionCornerRadius = (index: number, total: number): string => {
-  if (total <= 1) return 'rounded-[20px]';
-  if (index === 0) return 'rounded-t-[20px] rounded-b-[4px]';
-  if (index === total - 1) return 'rounded-t-[4px] rounded-b-[20px]';
-  return 'rounded-[4px]';
-};
 
 export const getFieldLeadingIcon = (question: ScaleQuestion): string => {
   if (question.icon) {
@@ -156,17 +152,11 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
   const dialogRef = useRef<MdDialog>(null);
   const setDialogRef = useCallback((node: MdDialog | null) => {
     (dialogRef as React.MutableRefObject<MdDialog | null>).current = node;
-    if (node) {
-      setCenteredDialogAnimation(node);
-    }
   }, []);
 
   const incompleteDialogRef = useRef<MdDialog>(null);
   const setIncompleteDialogRef = useCallback((node: MdDialog | null) => {
     (incompleteDialogRef as React.MutableRefObject<MdDialog | null>).current = node;
-    if (node) {
-      setCenteredDialogAnimation(node);
-    }
   }, []);
 
   const [unansweredCount, setUnansweredCount] = useState<number>(0);
@@ -771,44 +761,15 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
             className="w-full h-full flex justify-center items-center overflow-hidden"
           >
             <div className="w-full max-w-md h-full bg-[var(--md-sys-color-surface)] flex flex-col">
-              <div className="flex-1 min-h-0 overflow-y-auto px-5 py-6 flex flex-col items-center">
-                <div className="w-full flex flex-col items-center my-auto text-center">
-                  <div className="w-20 h-20 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center mb-6 shadow-md shrink-0">
-                    <md-icon
-                      style={{
-                        '--md-icon-size': '48px',
-                        fontSize: '48px',
-                        width: '48px',
-                        height: '48px',
-                        overflow: 'visible',
-                      } as React.CSSProperties}
-                    >
-                      task_alt
-                    </md-icon>
-                  </div>
-
-                  <h2 className="text-2xl font-bold text-[var(--md-sys-color-on-surface)]">
-                    作答已提交！
-                  </h2>
-                  <p className="text-sm font-medium text-[var(--md-sys-color-primary)] mt-1">
-                    《{scale?.title || ''}》
-                  </p>
-
-                  <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] mt-4 leading-relaxed max-w-xs">
-                    您的测评数据已安全加密保存在数据库中，后续将由研究与系统管理员进行综合评估。
-                  </p>
-                </div>
-              </div>
-
-              <div className="shrink-0 px-5 pb-6 pt-3">
-                <PrimaryButton
-                  label={trialTimepoint ? '完成并继续' : '返回测评列表'}
-                  icon={trialTimepoint ? 'arrow_forward' : 'arrow_back'}
-                  trailingIcon={Boolean(trialTimepoint)}
-                  className="w-full h-12 min-h-[48px] rounded-full text-sm font-semibold"
-                  onClick={() => onClose(true)}
-                />
-              </div>
+              <SuccessScreen
+                title="作答已提交！"
+                subtitle={`《${scale?.title || ''}》`}
+                description="您的测评数据已安全加密保存在数据库中，后续将由研究与系统管理员进行综合评估。"
+                continueLabel={trialTimepoint ? '完成并继续' : '返回测评列表'}
+                continueIcon={trialTimepoint ? 'arrow_forward' : 'arrow_back'}
+                trailingIcon={Boolean(trialTimepoint)}
+                onContinue={() => onClose(true)}
+              />
             </div>
           </motion.div>
         ) : showIntro ? (
@@ -977,7 +938,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
                           ? currentAnswer.value
                           : currentAnswer;
                       const isSelected = selectedVal === opt.value;
-                      const cornerRadius = getOptionCornerRadius(optIndex, currentQuestion.options.length);
+                      const cornerRadius = getGroupedItemCornerRadius(optIndex, currentQuestion.options.length);
                       return (
                         <div
                           key={String(opt.value)}
@@ -1060,7 +1021,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
                     </div>
                     {currentQuestion.options.map((opt, optIndex) => {
                       const isSelected = isMultiOptionSelected(opt);
-                      const cornerRadius = getOptionCornerRadius(optIndex, currentQuestion.options.length);
+                      const cornerRadius = getGroupedItemCornerRadius(optIndex, currentQuestion.options.length);
                       return (
                         <div
                           key={String(opt.value)}
@@ -1169,21 +1130,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
                           labeled
                           ticks
                           className={`w-full ${!hasSliderValue && isNoPrefill ? 'opacity-65' : ''}`}
-                          style={{
-                            width: '100%',
-                            '--md-sys-color-primary': 'var(--md-sys-color-tertiary)',
-                            '--md-sys-color-on-primary': 'var(--md-sys-color-on-tertiary)',
-                            '--md-slider-active-track-color': 'var(--md-sys-color-tertiary)',
-                            '--md-slider-handle-color': 'var(--md-sys-color-tertiary)',
-                            '--md-slider-focus-handle-color': 'var(--md-sys-color-tertiary)',
-                            '--md-slider-hover-handle-color': 'var(--md-sys-color-tertiary)',
-                            '--md-slider-pressed-handle-color': 'var(--md-sys-color-tertiary)',
-                            '--md-slider-hover-state-layer-color': 'var(--md-sys-color-tertiary)',
-                            '--md-slider-pressed-state-layer-color': 'var(--md-sys-color-tertiary)',
-                            '--md-slider-label-container-color': 'var(--md-sys-color-tertiary)',
-                            '--md-slider-label-text-color': 'var(--md-sys-color-on-tertiary)',
-                            '--md-slider-with-tick-marks-active-container-color': 'var(--md-sys-color-on-tertiary)',
-                          } as React.CSSProperties}
+                          style={SLIDER_TERTIARY_STYLE}
                           onInput={(e: any) => {
                             const val = Number(e.target.value);
                             if (!isNaN(val)) {
@@ -1488,70 +1435,56 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
       </AnimatePresence>
 
       {/* Exit Confirmation Dialog */}
-      <md-dialog
-        ref={setDialogRef}
-        style={{
-          maxWidth: 'min(420px, calc(100vw - 32px))',
-          minWidth: '300px',
-          '--md-dialog-container-shape': '28px',
-        } as React.CSSProperties}
+      <AppDialog
+        dialogRef={setDialogRef}
+        headline="退出问卷作答？"
+        actions={
+          <>
+            <OutlinedButton
+              label="退出"
+              className="h-10 min-h-[40px] px-5 text-sm"
+              onClick={() => {
+                dialogRef.current?.close();
+                onClose(false);
+              }}
+            />
+            <PrimaryButton
+              label="继续作答"
+              className="h-10 min-h-[40px] px-5 text-sm"
+              onClick={() => dialogRef.current?.close()}
+            />
+          </>
+        }
       >
-        <div slot="headline" className="px-6 pt-6 pb-2 text-xl font-bold text-[var(--md-sys-color-on-surface)]">
-          退出问卷作答？
-        </div>
-        <div slot="content" className="px-6 py-2 text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
-          当前已作答 <span className="font-semibold text-[var(--md-sys-color-primary)] font-mono">{answeredCount}</span> 道题目。您的作答内容已保存在本地设备中，稍后可随时进入继续完成。
-        </div>
-        <div slot="actions" className="px-6 pb-6 pt-3 flex items-center justify-end gap-3">
-          <OutlinedButton
-            label="退出"
-            className="h-10 min-h-[40px] px-5 text-sm"
-            onClick={() => {
-              dialogRef.current?.close();
-              onClose(false);
-            }}
-          />
-          <PrimaryButton
-            label="继续作答"
-            className="h-10 min-h-[40px] px-5 text-sm"
-            onClick={() => dialogRef.current?.close()}
-          />
-        </div>
-      </md-dialog>
+        当前已作答 <span className="font-semibold text-[var(--md-sys-color-primary)] font-mono">{answeredCount}</span> 道题目。您的作答内容已保存在本地设备中，稍后可随时进入继续完成。
+      </AppDialog>
 
       {/* Incomplete / Unanswered Questions Dialog */}
-      <md-dialog
-        ref={setIncompleteDialogRef}
-        style={{
-          maxWidth: 'min(420px, calc(100vw - 32px))',
-          minWidth: '300px',
-          '--md-dialog-container-shape': '28px',
-        } as React.CSSProperties}
+      <AppDialog
+        dialogRef={setIncompleteDialogRef}
+        headline="还有题目尚未作答"
+        actions={
+          <>
+            <OutlinedButton
+              label="取消"
+              className="h-10 min-h-[40px] px-5 text-sm"
+              onClick={() => incompleteDialogRef.current?.close()}
+            />
+            <PrimaryButton
+              label="前往作答"
+              className="h-10 min-h-[40px] px-5 text-sm"
+              onClick={() => {
+                incompleteDialogRef.current?.close();
+                if (firstUnansweredIndex >= 0) {
+                  setCurrentIndex(firstUnansweredIndex);
+                }
+              }}
+            />
+          </>
+        }
       >
-        <div slot="headline" className="px-6 pt-6 pb-2 text-xl font-bold text-[var(--md-sys-color-on-surface)]">
-          还有题目尚未作答
-        </div>
-        <div slot="content" className="px-6 py-2 text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
-          当前问卷共有 <span className="font-semibold text-[var(--md-sys-color-on-surface)] font-mono">{totalQuestions}</span> 道题目，您还有 <span className="font-semibold text-[var(--md-sys-color-error)] font-mono">{unansweredCount}</span> 道题目尚未作答。请完整回答所有题目后再提交。
-        </div>
-        <div slot="actions" className="px-6 pb-6 pt-3 flex items-center justify-end gap-3">
-          <OutlinedButton
-            label="取消"
-            className="h-10 min-h-[40px] px-5 text-sm"
-            onClick={() => incompleteDialogRef.current?.close()}
-          />
-          <PrimaryButton
-            label="前往作答"
-            className="h-10 min-h-[40px] px-5 text-sm"
-            onClick={() => {
-              incompleteDialogRef.current?.close();
-              if (firstUnansweredIndex >= 0) {
-                setCurrentIndex(firstUnansweredIndex);
-              }
-            }}
-          />
-        </div>
-      </md-dialog>
+        当前问卷共有 <span className="font-semibold text-[var(--md-sys-color-on-surface)] font-mono">{totalQuestions}</span> 道题目，您还有 <span className="font-semibold text-[var(--md-sys-color-error)] font-mono">{unansweredCount}</span> 道题目尚未作答。请完整回答所有题目后再提交。
+      </AppDialog>
 
       {/* Question Navigation Grid Bottom Sheet */}
       <QuestionGridSheet

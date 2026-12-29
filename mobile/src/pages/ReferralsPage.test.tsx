@@ -165,7 +165,7 @@ describe('ReferralsPage', () => {
       const textEl = screen.getByText('暂无进行中的转诊');
       const emptyStateContainer = textEl.parentElement;
       expect(textEl).toBeDefined();
-      expect(emptyStateContainer?.querySelector('.material-symbols-outlined')?.textContent?.trim()).toBe('medical_services');
+      expect(emptyStateContainer?.querySelector('md-icon')?.textContent?.trim()).toBe('medical_services');
       expect(emptyStateContainer?.querySelector('.material-symbols-rounded')).toBeNull();
     });
 
@@ -178,7 +178,7 @@ describe('ReferralsPage', () => {
       const textEl = screen.getByText('暂无已结案转诊');
       const emptyStateContainer = textEl.parentElement;
       expect(textEl).toBeDefined();
-      expect(emptyStateContainer?.querySelector('.material-symbols-outlined')?.textContent?.trim()).toBe('inventory_2');
+      expect(emptyStateContainer?.querySelector('md-icon')?.textContent?.trim()).toBe('inventory_2');
       expect(emptyStateContainer?.querySelector('.material-symbols-rounded')).toBeNull();
     });
   });

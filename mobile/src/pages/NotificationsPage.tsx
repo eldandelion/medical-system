@@ -9,6 +9,7 @@ import { useNotifications } from '../contexts/NotificationContext';
 import { useSnackbar } from '../contexts/SnackbarContext';
 import { NotificationDto } from '../api/intakeApi';
 import { PrimaryButton, OutlinedButton, SecondaryButton } from '../components/common/Buttons';
+import { EmptyState, ErrorState, LoadingState } from '../components/common/AsyncStates';
 import {
   getMobileNotificationText,
   getNotificationCategoryMeta,
@@ -104,26 +105,11 @@ export const NotificationsPage: React.FC<NotificationsPageProps> = ({
 
       {/* Body */}
       {loading ? (
-        <div role="status" aria-live="polite" className="flex flex-col items-center justify-center py-12">
-          <md-circular-progress indeterminate></md-circular-progress>
-          <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] mt-3">
-            加载消息通知中...
-          </span>
-        </div>
+        <LoadingState message="加载消息通知中..." />
       ) : error ? (
-        <div role="alert" className="p-6 text-center rounded-2xl bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]">
-          <p className="text-sm font-medium">{error}</p>
-          <div className="mt-3">
-            <PrimaryButton label="重新加载" icon="refresh" onClick={refreshNotifications} />
-          </div>
-        </div>
+        <ErrorState message={error} onRetry={refreshNotifications} />
       ) : notifications.length === 0 ? (
-        <div className="py-12 flex flex-col items-center justify-center text-center text-[var(--md-sys-color-on-surface-variant)]">
-          <span className="material-symbols-outlined text-[48px] opacity-40">
-            notifications_none
-          </span>
-          <p className="text-sm mt-3 font-medium">暂无消息通知</p>
-        </div>
+        <EmptyState icon="notifications_none" message="暂无消息通知" />
       ) : (
         <div className="space-y-3">
           {notifications.map((item) => {

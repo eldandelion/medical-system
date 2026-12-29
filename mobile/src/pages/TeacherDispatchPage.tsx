@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { intakeApi, AssessmentCatalogItem, StaffStudentDto } from '../api/intakeApi';
 import { useSnackbar } from '../contexts/SnackbarContext';
 import { PrimaryButton } from '../components/common/Buttons';
+import { LoadingState } from '../components/common/AsyncStates';
 
 export const TeacherDispatchPage: React.FC = () => {
   const { showSnackbar } = useSnackbar();
@@ -91,14 +92,7 @@ export const TeacherDispatchPage: React.FC = () => {
       )}
 
       {loading ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="py-10 flex flex-col items-center justify-center gap-3 text-sm text-[var(--md-sys-color-on-surface-variant)]"
-        >
-          <md-circular-progress indeterminate></md-circular-progress>
-          <span>加载中…</span>
-        </div>
+        <LoadingState message="加载中…" className="py-10" />
       ) : (
         <>
           <div className="rounded-2xl bg-[var(--md-sys-color-surface-container)] p-4 flex flex-col gap-3">

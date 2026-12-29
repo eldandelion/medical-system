@@ -13,6 +13,8 @@ import { useSnackbar } from '../../contexts/SnackbarContext';
 import { OutlinedButton, PrimaryButton, SecondaryButton } from '../common/Buttons';
 import { GroupedInfoList } from '../common/GroupedInfoList';
 import { SubmissionBlockingOverlay } from '../common/SubmissionBlockingOverlay';
+import { SLIDER_TERTIARY_STYLE } from '../common/sliderStyles';
+import { SuccessScreen, type SuccessScreenProps } from '../common/SuccessScreen';
 import { useSubmissionErrorSnackbar } from '../../hooks/useSubmissionErrorSnackbar';
 import { ConfirmAlertDialog } from './trialSessionShared';
 import {
@@ -64,14 +66,6 @@ const SCREEN_ENTER_MOTION = {
 
 const SCREEN_SHELL_CLASS =
   'flex-1 min-h-0 flex flex-col max-w-md mx-auto w-full bg-[var(--md-sys-color-surface)]';
-
-const HERO_ICON_STYLE = {
-  '--md-icon-size': '48px',
-  fontSize: '48px',
-  width: '48px',
-  height: '48px',
-  overflow: 'visible',
-} as React.CSSProperties;
 
 function collectNumberedStrengths(obj: Record<string, unknown>, target: string[]): void {
   for (const key of STRENGTH_KEYS) {
@@ -228,58 +222,8 @@ export const MistReportCard: React.FC<{ report: ParsedMistReport }> = ({ report 
   </div>
 );
 
-export interface TrialSuccessScreenProps {
-  title: string;
-  subtitle?: string;
-  description?: string;
-  attemptNumber?: number;
-  continueLabel?: string;
-  onContinue: () => void;
-  children?: React.ReactNode;
-}
-
-export const TrialSuccessScreen: React.FC<TrialSuccessScreenProps> = ({
-  title,
-  subtitle,
-  description,
-  continueLabel,
-  onContinue,
-  children,
-}) => (
-  <motion.div {...SCREEN_ENTER_MOTION} className={SCREEN_SHELL_CLASS}>
-    <div className="flex-1 min-h-0 overflow-y-auto px-5 py-6 flex flex-col items-center">
-      <div className="w-full flex flex-col items-center my-auto">
-        <div className="w-20 h-20 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center mb-6 shadow-md shrink-0">
-          <md-icon style={HERO_ICON_STYLE}>task_alt</md-icon>
-        </div>
-        <h2 className="text-2xl font-bold text-[var(--md-sys-color-on-surface)] text-center">
-          {title}
-        </h2>
-        {subtitle && (
-          <p className="text-sm font-medium text-[var(--md-sys-color-primary)] mt-1 text-center">
-            {subtitle}
-          </p>
-        )}
-        {description && (
-          <p className="text-sm text-[var(--md-sys-color-on-surface-variant)] mt-3 leading-relaxed max-w-xs text-center">
-            {description}
-          </p>
-        )}
-        {children && <div className="w-full mt-6">{children}</div>}
-      </div>
-    </div>
-
-    <div className="shrink-0 px-5 pb-6 pt-3">
-      <PrimaryButton
-        label={continueLabel ?? '继续'}
-        icon="arrow_forward"
-        trailingIcon
-        className="w-full h-12 min-h-[48px] rounded-full text-sm font-semibold"
-        onClick={onContinue}
-      />
-    </div>
-  </motion.div>
-);
+export type TrialSuccessScreenProps = SuccessScreenProps;
+export const TrialSuccessScreen = SuccessScreen;
 
 interface TrialPostMetricScreenProps {
   trialDay: number;
@@ -295,22 +239,6 @@ interface TrialPostMetricScreenProps {
   onSaveAndContinue: () => void;
   onCancel?: () => void;
 }
-
-const SLIDER_TERTIARY_STYLE = {
-  width: '100%',
-  '--md-sys-color-primary': 'var(--md-sys-color-tertiary)',
-  '--md-sys-color-on-primary': 'var(--md-sys-color-on-tertiary)',
-  '--md-slider-active-track-color': 'var(--md-sys-color-tertiary)',
-  '--md-slider-handle-color': 'var(--md-sys-color-tertiary)',
-  '--md-slider-focus-handle-color': 'var(--md-sys-color-tertiary)',
-  '--md-slider-hover-handle-color': 'var(--md-sys-color-tertiary)',
-  '--md-slider-pressed-handle-color': 'var(--md-sys-color-tertiary)',
-  '--md-slider-hover-state-layer-color': 'var(--md-sys-color-tertiary)',
-  '--md-slider-pressed-state-layer-color': 'var(--md-sys-color-tertiary)',
-  '--md-slider-label-container-color': 'var(--md-sys-color-tertiary)',
-  '--md-slider-label-text-color': 'var(--md-sys-color-on-tertiary)',
-  '--md-slider-with-tick-marks-active-container-color': 'var(--md-sys-color-on-tertiary)',
-} as React.CSSProperties;
 
 const TrialPostMetricScreen: React.FC<TrialPostMetricScreenProps> = ({
   trialDay,

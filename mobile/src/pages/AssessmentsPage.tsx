@@ -1,13 +1,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { createPortal } from 'react-dom';
 import { AnimatePresence } from 'motion/react';
 import { intakeApi, ScaleSummaryDto, TrialOnboardingStatusDto } from '../api/intakeApi';
 import { AssessmentCard, formatTrialTimepointLabel } from '../components/assessments/AssessmentCard';
 import { QuestionnairePlayerPage } from './QuestionnairePlayerPage';
 import { TrialOnboardingWizard } from '../components/trial/TrialOnboardingWizard';
 import { useAuth } from '../contexts/AuthContext';
+import { AppDialog } from '../components/common/AppDialog';
+import { EmptyState, ErrorState, LoadingState } from '../components/common/AsyncStates';
+import { HeroBannerCard } from '../components/common/HeroBannerCard';
 import { PrimaryButton, SegmentedButton, TextButton } from '../components/common/Buttons';
-import { setCenteredDialogAnimation } from '../utils/dialogAnimation';
 import type { MdDialog } from '@material/web/dialog/dialog';
 
 import { useContext } from 'react';
@@ -63,9 +64,6 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
   const viewDialogRef = React.useRef<MdDialog>(null);
   const setViewDialogRef = useCallback((node: MdDialog | null) => {
     (viewDialogRef as React.MutableRefObject<MdDialog | null>).current = node;
-    if (node) {
-      setCenteredDialogAnimation(node);
-    }
   }, []);
 
   const fetchLocalScales = useCallback(async () => {
@@ -218,21 +216,11 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
 
         {/* MIST Trial Banner Card */}
         {!isStaffRole && (
-          <section
-            aria-label="7天社交沟通自主训练研究"
-            className="relative rounded-2xl p-4 sm:p-5 bg-[var(--md-sys-color-secondary-container)]/70 text-[var(--md-sys-color-on-secondary-container)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-          >
-            <md-elevation style={{ '--md-elevation-level': '1' } as React.CSSProperties} />
-            <div className="min-w-0">
-              <h3 className="text-balance text-xl leading-7 font-medium text-[var(--md-sys-color-on-surface)]">
-                7天社交沟通自主训练研究
-              </h3>
-              <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)] mt-0.5">
-                {trialBanner.subtitle}
-              </p>
-            </div>
-
-            <div className="flex justify-end shrink-0">
+          <HeroBannerCard
+            ariaLabel="7天社交沟通自主训练研究"
+            title="7天社交沟通自主训练研究"
+            subtitle={trialBanner.subtitle}
+            action={
               <PrimaryButton
                 label={trialBanner.actionLabel}
                 icon="arrow_forward"
@@ -241,38 +229,26 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
                 iconSize="16px"
                 onClick={trialBanner.onAction}
               />
-            </div>
-          </section>
+            }
+          />
         )}
 
       {/* Scales List */}
       {loading ? (
-        <div role="status" aria-live="polite" className="flex flex-col items-center justify-center py-12">
-          <md-circular-progress indeterminate></md-circular-progress>
-          <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] mt-3">
-            加载问卷列表中...
-          </span>
-        </div>
+        <LoadingState message="加载问卷列表中..." />
       ) : error ? (
-        <div role="alert" className="p-6 text-center rounded-2xl bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]">
-          <p className="text-sm font-medium">{error}</p>
-          <div className="mt-3">
-            <PrimaryButton label="重新加载" icon="refresh" onClick={fetchScales} />
-          </div>
-        </div>
+        <ErrorState message={error} onRetry={fetchScales} />
       ) : filteredScales.length === 0 ? (
-        <div className="py-12 flex flex-col items-center justify-center text-center text-[var(--md-sys-color-on-surface-variant)]">
-          <md-icon style={{ '--md-icon-size': '48px', fontSize: '48px', opacity: 0.5 } as React.CSSProperties}>
-            {selectedFilter === 'completed' ? 'task_alt' : 'assignment_turned_in'}
-          </md-icon>
-          <p className="text-sm mt-3">
-            {selectedFilter === 'unfinished'
+        <EmptyState
+          icon={selectedFilter === 'completed' ? 'task_alt' : 'assignment_turned_in'}
+          message={
+            selectedFilter === 'unfinished'
               ? '暂无未完成测评'
               : selectedFilter === 'completed'
               ? '暂无已完成测评'
-              : '暂无测评任务'}
-          </p>
-        </div>
+              : '暂无测评任务'
+          }
+        />
       ) : (
         <div className="space-y-3.5">
           {filteredScales.map((scale) => (
@@ -287,75 +263,60 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
       )}
 
       {/* Submission Detail Modal (Portalled to body to cover full screen including top/bottom bars) */}
-      {typeof document !== 'undefined'
-        ? createPortal(
-            <md-dialog
-              ref={setViewDialogRef}
-              style={{
-                maxWidth: 'min(420px, calc(100vw - 32px))',
-                minWidth: '300px',
-                '--md-dialog-container-shape': '28px',
-              } as React.CSSProperties}
-            >
-              <div slot="headline" className="px-6 pt-6 pb-2 text-xl font-bold text-[var(--md-sys-color-on-surface)]">
-                问卷提交状态 {viewingScaleCode ? `· ${viewingScaleCode}` : ''}
-              </div>
-              <div slot="content" className="px-6 py-2 text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)] space-y-2">
-                {loadingSubmission ? (
-                  <div role="status" aria-live="polite" className="py-4 text-center">
-                    <md-circular-progress indeterminate></md-circular-progress>
-                  </div>
-                ) : submissionError ? (
-                  <div role="alert" className="space-y-3 py-2">
-                    <p className="text-[var(--md-sys-color-error)] font-medium">{submissionError}</p>
-                    {viewingScaleCode && (
-                      <PrimaryButton
-                        label="重试"
-                        icon="refresh"
-                        className="min-h-[44px] px-4 text-xs font-medium rounded-full"
-                        onClick={() => handleViewSubmission(viewingScaleCode, viewingTimepoint)}
-                      />
-                    )}
-                  </div>
-                ) : submissionData ? (
-                  <>
-                    <p>
-                      <span className="font-semibold text-[var(--md-sys-color-on-surface)]">问卷标识：</span>{' '}
-                      {submissionData.scaleCode}
-                    </p>
-                    {formatTrialTimepointLabel(submissionData.trialTimepoint) && (
-                      <p>
-                        <span className="font-semibold text-[var(--md-sys-color-on-surface)]">测量时点：</span>{' '}
-                        {formatTrialTimepointLabel(submissionData.trialTimepoint)}
-                      </p>
-                    )}
-                    <p>
-                      <span className="font-semibold text-[var(--md-sys-color-on-surface)]">提交状态：</span>{' '}
-                      <span className="text-[var(--md-sys-color-primary)] font-medium">已完成</span>
-                    </p>
-                    <p>
-                      <span className="font-semibold text-[var(--md-sys-color-on-surface)]">完成时间：</span>{' '}
-                      {submissionData.completedAt ? formatSubmissionTimestamp(submissionData.completedAt) : '已记录'}
-                    </p>
-                    <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] pt-2">
-                      作答内容已加密上传并保存，本终端不展示临床分值以保护学生心理状态。
-                    </p>
-                  </>
-                ) : (
-                  <p>已成功提交作答记录。</p>
-                )}
-              </div>
-              <div slot="actions" className="px-6 pb-6 pt-3 flex items-center justify-end gap-3">
-                <TextButton
-                  label="关闭"
-                  className="min-h-[44px] px-5 text-sm"
-                  onClick={() => viewDialogRef.current?.close()}
-                />
-              </div>
-            </md-dialog>,
-            document.body
-          )
-        : null}
+      <AppDialog
+        dialogRef={setViewDialogRef}
+        headline={`问卷提交状态 ${viewingScaleCode ? `· ${viewingScaleCode}` : ''}`}
+        contentClassName="text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)] space-y-2"
+        actions={
+          <TextButton
+            label="关闭"
+            className="min-h-[44px] px-5 text-sm"
+            onClick={() => viewDialogRef.current?.close()}
+          />
+        }
+      >
+        {loadingSubmission ? (
+          <LoadingState className="py-4" />
+        ) : submissionError ? (
+          <div role="alert" className="space-y-3 py-2">
+            <p className="text-[var(--md-sys-color-error)] font-medium">{submissionError}</p>
+            {viewingScaleCode && (
+              <PrimaryButton
+                label="重试"
+                icon="refresh"
+                className="min-h-[44px] px-4 text-xs font-medium rounded-full"
+                onClick={() => handleViewSubmission(viewingScaleCode, viewingTimepoint)}
+              />
+            )}
+          </div>
+        ) : submissionData ? (
+          <>
+            <p>
+              <span className="font-semibold text-[var(--md-sys-color-on-surface)]">问卷标识：</span>{' '}
+              {submissionData.scaleCode}
+            </p>
+            {formatTrialTimepointLabel(submissionData.trialTimepoint) && (
+              <p>
+                <span className="font-semibold text-[var(--md-sys-color-on-surface)]">测量时点：</span>{' '}
+                {formatTrialTimepointLabel(submissionData.trialTimepoint)}
+              </p>
+            )}
+            <p>
+              <span className="font-semibold text-[var(--md-sys-color-on-surface)]">提交状态：</span>{' '}
+              <span className="text-[var(--md-sys-color-primary)] font-medium">已完成</span>
+            </p>
+            <p>
+              <span className="font-semibold text-[var(--md-sys-color-on-surface)]">完成时间：</span>{' '}
+              {submissionData.completedAt ? formatSubmissionTimestamp(submissionData.completedAt) : '已记录'}
+            </p>
+            <p className="text-xs text-[var(--md-sys-color-on-surface-variant)] pt-2">
+              作答内容已加密上传并保存，本终端不展示临床分值以保护学生心理状态。
+            </p>
+          </>
+        ) : (
+          <p>已成功提交作答记录。</p>
+        )}
+      </AppDialog>
 
       </div>
     </>

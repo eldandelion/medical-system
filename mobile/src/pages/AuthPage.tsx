@@ -3,9 +3,9 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { intakeApi } from '../api/intakeApi';
+import { AppDialog } from '../components/common/AppDialog';
 import { PrimaryButton, SegmentedButton, TextButton } from '../components/common/Buttons';
 import { Snackbar } from '../components/common/Snackbar';
-import { setCenteredDialogAnimation } from '../utils/dialogAnimation';
 import {
   validateStudentNumber,
   validateChineseMobile,
@@ -110,17 +110,6 @@ export const AuthPage: React.FC = () => {
   const [forgotDialogOpen, setForgotDialogOpen] = useState(false);
   const themeMenuRef = useRef<HTMLElement | null>(null);
   const themeMenuAnchorRef = useRef<HTMLButtonElement | null>(null);
-  const forgotDialogRef = useRef<HTMLElement | null>(null);
-
-  // Sync forgot-password dialog animation and closed event
-  useEffect(() => {
-    const dialogEl = forgotDialogRef.current;
-    if (!dialogEl) return;
-    setCenteredDialogAnimation(dialogEl as any);
-    const handleClosed = () => setForgotDialogOpen(false);
-    dialogEl.addEventListener('closed', handleClosed);
-    return () => dialogEl.removeEventListener('closed', handleClosed);
-  }, []);
 
   // Synchronize theme menu open state with native Lit web component events to prevent double-click requirement
   useEffect(() => {
@@ -1062,35 +1051,20 @@ export const AuthPage: React.FC = () => {
       </div>
 
       {/* Forgot Password Dialog */}
-      <md-dialog
-        ref={forgotDialogRef as any}
+      <AppDialog
         open={forgotDialogOpen}
-        style={{
-          maxWidth: 'min(420px, calc(100vw - 32px))',
-          minWidth: '300px',
-          '--md-dialog-container-shape': 'var(--md-sys-shape-corner-extra-large)',
-        } as React.CSSProperties}
-      >
-        <div
-          slot="headline"
-          className="px-6 pt-6 pb-2 text-xl font-bold text-[var(--md-sys-color-on-surface)]"
-        >
-          找回学号或密码
-        </div>
-        <div
-          slot="content"
-          className="px-6 py-2 text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)]"
-        >
-          请联系校区辅导员或心理健康中心管理员协助找回学号与密码。
-        </div>
-        <div slot="actions" className="px-6 pb-6 pt-3 flex justify-end">
+        onClose={() => setForgotDialogOpen(false)}
+        headline="找回学号或密码"
+        actions={
           <TextButton
             label="知道了"
             onClick={() => setForgotDialogOpen(false)}
             className="min-h-[44px] px-4 text-sm font-medium"
           />
-        </div>
-      </md-dialog>
+        }
+      >
+        请联系校区辅导员或心理健康中心管理员协助找回学号与密码。
+      </AppDialog>
 
       {/* MD3 Bottom Error / Notification Snackbar */}
       <Snackbar

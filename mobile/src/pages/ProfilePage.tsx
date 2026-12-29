@@ -4,11 +4,12 @@ import { motion } from 'motion/react';
 import { useAuth } from '../contexts/AuthContext';
 import { useSnackbar } from '../contexts/SnackbarContext';
 import { intakeApi, ApiError, StudentDto, StudentProfileDto, UserProfileDto } from '../api/intakeApi';
+import { AppDialog } from '../components/common/AppDialog';
 import { OutlinedButton, TextButton } from '../components/common/Buttons';
 import { DestructiveButton } from '../components/common/DestructiveButton';
+import { getGroupedItemCornerRadius } from '../components/common/GroupedInfoList';
 import { ProfileAvatar, getProfileAvatarInitial } from '../components/common/ProfileAvatar';
 import { StaffContactDialog } from '../components/profile/StaffContactDialog';
-import { setCenteredDialogAnimation } from '../utils/dialogAnimation';
 import { formatStaffContact } from '../utils/staffContact';
 import { clearTrialLocalStorage } from '../utils/trialDevStorage';
 import type { MdDialog } from '@material/web/dialog/dialog';
@@ -25,11 +26,6 @@ interface ProfileInfoRow {
 const ICON_22_STYLE = { '--md-icon-size': '22px', fontSize: '22px', width: '22px', height: '22px' } as React.CSSProperties;
 const ICON_20_STYLE = { '--md-icon-size': '20px', fontSize: '20px', width: '20px', height: '20px' } as React.CSSProperties;
 const ICON_18_STYLE = { '--md-icon-size': '18px', fontSize: '18px', width: '18px', height: '18px' } as React.CSSProperties;
-const LOGOUT_DIALOG_STYLE = {
-  maxWidth: 'min(420px, calc(100vw - 32px))',
-  minWidth: '300px',
-  '--md-dialog-container-shape': '28px',
-} as React.CSSProperties;
 
 function formatBirthday(birthday?: string | null): string {
   if (!birthday) return '未填报';
@@ -42,13 +38,6 @@ function formatBirthday(birthday?: string | null): string {
     return `${match[1]}年${parseInt(match[2], 10)}月${parseInt(match[3], 10)}日`;
   }
   return trimmed || '未填报';
-}
-
-function getItemCornerRadius(index: number, total: number): string {
-  if (total <= 1) return 'rounded-[20px]';
-  if (index === 0) return 'rounded-t-[20px] rounded-b-[4px]';
-  if (index === total - 1) return 'rounded-t-[4px] rounded-b-[20px]';
-  return 'rounded-[4px]';
 }
 
 function buildStudentInfoRows(
@@ -92,7 +81,7 @@ function buildStaffInfoRows(
 }
 
 function ProfileInfoRowItem({ row, index, total }: { row: ProfileInfoRow; index: number; total: number }) {
-  const cornerRadius = getItemCornerRadius(index, total);
+  const cornerRadius = getGroupedItemCornerRadius(index, total);
   const isInteractive = Boolean(row.onClick);
   const interactiveClasses = isInteractive
     ? 'cursor-pointer hover:bg-[var(--md-sys-color-surface-container)] active:bg-[var(--md-sys-color-surface-container-high)] transition-colors'
@@ -186,32 +175,30 @@ function ResetProgressConfirmationDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  if (typeof document === 'undefined') return null;
-  return createPortal(
-    <md-dialog ref={dialogRefCallback} style={LOGOUT_DIALOG_STYLE}>
-      <div slot="headline" className="px-6 pt-6 pb-2 text-xl font-bold text-[var(--md-sys-color-on-surface)]">
-        确认重置全部试验进度？
-      </div>
-      <div slot="content" className="px-6 py-2 text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
-        此操作将清空当前账号的知情同意、筛选基线、随机分组、全部练习记录与报告、每日简短测评、行为任务、课后/终点问卷以及本地草稿与计时器，并将账号退回至知情同意前的入组引导状态。当前登录状态与主题设置将会保留。
-      </div>
-      <div slot="actions" className="px-6 pb-6 pt-3 flex items-center justify-end gap-3">
-        <TextButton
-          label="取消"
-          className="min-h-[44px] px-5 text-sm"
-          disabled={isSubmitting}
-          onClick={onCancel}
-        />
-        <DestructiveButton
-          label={isSubmitting ? '重置中...' : '确认重置'}
-          icon="restart_alt"
-          className="min-h-[44px] px-5 text-sm"
-          disabled={isSubmitting}
-          onClick={onConfirm}
-        />
-      </div>
-    </md-dialog>,
-    document.body
+  return (
+    <AppDialog
+      dialogRef={dialogRefCallback}
+      headline="确认重置全部试验进度？"
+      actions={
+        <>
+          <TextButton
+            label="取消"
+            className="min-h-[44px] px-5 text-sm"
+            disabled={isSubmitting}
+            onClick={onCancel}
+          />
+          <DestructiveButton
+            label={isSubmitting ? '重置中...' : '确认重置'}
+            icon="restart_alt"
+            className="min-h-[44px] px-5 text-sm"
+            disabled={isSubmitting}
+            onClick={onConfirm}
+          />
+        </>
+      }
+    >
+      此操作将清空当前账号的知情同意、筛选基线、随机分组、全部练习记录与报告、每日简短测评、行为任务、课后/终点问卷以及本地草稿与计时器，并将账号退回至知情同意前的入组引导状态。当前登录状态与主题设置将会保留。
+    </AppDialog>
   );
 }
 
@@ -226,22 +213,20 @@ function LogoutConfirmationDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  if (typeof document === 'undefined') return null;
   const identifierLabel = isStudentProfile ? '学号' : '工号';
-  return createPortal(
-    <md-dialog ref={dialogRefCallback} style={LOGOUT_DIALOG_STYLE}>
-      <div slot="headline" className="px-6 pt-6 pb-2 text-xl font-bold text-[var(--md-sys-color-on-surface)]">
-        确认退出登录？
-      </div>
-      <div slot="content" className="px-6 py-2 text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
-        {`退出登录后，再次进入需输入${identifierLabel}与密码重新验证。`}
-      </div>
-      <div slot="actions" className="px-6 pb-6 pt-3 flex items-center justify-end gap-3">
-        <TextButton label="取消" className="min-h-[44px] px-5 text-sm" onClick={onCancel} />
-        <DestructiveButton label="确认退出" icon="logout" className="min-h-[44px] px-5 text-sm" onClick={onConfirm} />
-      </div>
-    </md-dialog>,
-    document.body
+  return (
+    <AppDialog
+      dialogRef={dialogRefCallback}
+      headline="确认退出登录？"
+      actions={
+        <>
+          <TextButton label="取消" className="min-h-[44px] px-5 text-sm" onClick={onCancel} />
+          <DestructiveButton label="确认退出" icon="logout" className="min-h-[44px] px-5 text-sm" onClick={onConfirm} />
+        </>
+      }
+    >
+      {`退出登录后，再次进入需输入${identifierLabel}与密码重新验证。`}
+    </AppDialog>
   );
 }
 
@@ -302,7 +287,6 @@ function useLogoutDialog(logout: () => void) {
   const logoutDialogRef = useRef<MdDialog>(null);
   const setLogoutDialogRef = useCallback((node: MdDialog | null) => {
     (logoutDialogRef as React.MutableRefObject<MdDialog | null>).current = node;
-    if (node) setCenteredDialogAnimation(node);
   }, []);
   const openDialog = useCallback(() => logoutDialogRef.current?.show(), []);
   const closeDialog = useCallback(() => logoutDialogRef.current?.close(), []);
@@ -328,7 +312,6 @@ function useResetProgressDialog(onTrialProgressReset?: () => void) {
 
   const setDialogRef = useCallback((node: MdDialog | null) => {
     (dialogRef as React.MutableRefObject<MdDialog | null>).current = node;
-    if (node) setCenteredDialogAnimation(node);
   }, []);
 
   const openDialog = useCallback(() => dialogRef.current?.show(), []);

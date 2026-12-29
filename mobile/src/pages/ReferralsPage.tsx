@@ -7,7 +7,8 @@ import React from 'react';
 import { useReferrals } from '../contexts/ReferralContext';
 import { REFERRAL_FILTER_ITEMS, ReferralFilter } from '../utils/referralConstants';
 import { getTargetTabForStatus } from '../utils/referralRouting';
-import { SegmentedButton, PrimaryButton } from '../components/common/Buttons';
+import { SegmentedButton } from '../components/common/Buttons';
+import { EmptyState, ErrorState, LoadingState } from '../components/common/AsyncStates';
 import { ReferralCard } from '../components/referrals/ReferralCard';
 import { ReferralDetailsFullScreen } from '../components/referrals/ReferralDetailsFullScreen';
 
@@ -64,32 +65,20 @@ export const ReferralsPage: React.FC = () => {
 
         {/* Referrals List Body */}
         {loading ? (
-          <div className="flex flex-col items-center justify-center py-12">
-            <md-circular-progress indeterminate></md-circular-progress>
-            <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] mt-3">
-              加载转诊记录中...
-            </span>
-          </div>
+          <LoadingState message="加载转诊记录中..." />
         ) : error ? (
-          <div className="p-6 text-center rounded-2xl bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]">
-            <p className="text-sm font-medium">{error}</p>
-            <div className="mt-3">
-              <PrimaryButton label="重新加载" icon="refresh" onClick={refreshReferrals} />
-            </div>
-          </div>
+          <ErrorState message={error} onRetry={refreshReferrals} />
         ) : filteredReferrals.length === 0 ? (
-          <div className="py-12 flex flex-col items-center justify-center text-center text-[var(--md-sys-color-on-surface-variant)]">
-            <span className="material-symbols-outlined text-[48px] opacity-40">
-              {filter === 'closed' ? 'inventory_2' : 'medical_services'}
-            </span>
-            <p className="text-sm mt-3 font-medium">
-              {filter === 'in_progress'
+          <EmptyState
+            icon={filter === 'closed' ? 'inventory_2' : 'medical_services'}
+            message={
+              filter === 'in_progress'
                 ? '暂无进行中的转诊'
                 : filter === 'closed'
                 ? '暂无已结案转诊'
-                : '暂无转诊记录'}
-            </p>
-          </div>
+                : '暂无转诊记录'
+            }
+          />
         ) : (
           <div className="space-y-3.5">
             {filteredReferrals.map((referral) => (
