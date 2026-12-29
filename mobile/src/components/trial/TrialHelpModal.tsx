@@ -204,13 +204,13 @@ export const TrialHelpModal: React.FC<TrialHelpModalProps> = ({
               />
 
               <div className="pt-4 mt-4 border-t border-[var(--md-sys-color-outline-variant)]/50 space-y-2">
-                <p className="text-[11px] leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
+                <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)]">
                   如果您不再希望继续参与本次研究，可随时撤回全部知情同意并退出研究，这不会对您的学业或常规心理服务产生任何影响。
                 </p>
                 <DestructiveButton
                   label={withdrawing ? '处理中...' : '撤回全部同意并退出研究'}
                   icon="logout"
-                  className="w-full h-10 min-h-[40px] text-xs rounded-full"
+                  className="w-full min-h-[44px] text-xs rounded-full"
                   disabled={submitting || withdrawing}
                   onClick={() => setConfirmWithdrawOpen(true)}
                 />

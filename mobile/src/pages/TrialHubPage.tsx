@@ -262,7 +262,7 @@ const ObservationDayCard: React.FC<ObservationDayCardProps> = ({
                       ? '已完成'
                       : '开始填写'
                 }
-                className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+                className="h-10 min-h-[40px] px-3 text-xs rounded-full"
                 disabled={!isCurrentDay || isCompleted}
                 onClick={onOpenDailyMeasure}
               />
@@ -441,13 +441,13 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
           trailing: onboarding.consentAccepted ? (
             <OutlinedButton
               label="已完成"
-              className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+              className="h-10 min-h-[40px] px-3 text-xs rounded-full"
               disabled
             />
           ) : (
             <PrimaryButton
               label="去完成"
-              className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+              className="h-10 min-h-[40px] px-3 text-xs rounded-full"
               onClick={() => setWizardOpen(true)}
             />
           ),
@@ -460,13 +460,13 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
           trailing: onboarding.baselineCovariatesCompleted ? (
             <OutlinedButton
               label="已完成"
-              className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+              className="h-10 min-h-[40px] px-3 text-xs rounded-full"
               disabled
             />
           ) : (
             <PrimaryButton
               label="去完成"
-              className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+              className="h-10 min-h-[40px] px-3 text-xs rounded-full"
               onClick={() => setWizardOpen(true)}
             />
           ),
@@ -479,13 +479,13 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
           trailing: onboarding.day1BehavioralTaskCompleted ? (
             <OutlinedButton
               label="已完成"
-              className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+              className="h-10 min-h-[40px] px-3 text-xs rounded-full"
               disabled
             />
           ) : (
             <PrimaryButton
               label="去完成"
-              className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+              className="h-10 min-h-[40px] px-3 text-xs rounded-full"
               onClick={() => setActiveBehavioralTimepoint('BASELINE')}
             />
           ),
@@ -505,7 +505,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
         <OutlinedButton
           label="已完成"
           icon="check_circle"
-          className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+          className="h-10 min-h-[40px] px-3 text-xs rounded-full"
           iconSize="16px"
           disabled
         />
@@ -513,7 +513,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
         <SecondaryButton
           label="开始任务"
           icon="play_arrow"
-          className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+          className="h-10 min-h-[40px] px-3 text-xs rounded-full"
           iconSize="16px"
           disabled={!baselineBehavioral.unlocked}
           onClick={() => setActiveBehavioralTimepoint('BASELINE')}
@@ -532,7 +532,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
       trailing: (
         <OutlinedButton
           label="开始填写"
-          className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+          className="h-10 min-h-[40px] px-3 text-xs rounded-full"
           disabled={isDone || isSkipped}
           onClick={() => setActiveTrialScale({ scaleCode: item.scaleCode, timepoint: 'BASELINE' })}
         />
@@ -563,7 +563,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
             <OutlinedButton
               label="查看记录"
               icon="visibility"
-              className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+              className="h-10 min-h-[40px] px-3 text-xs rounded-full"
               iconSize="16px"
               disabled={!timeline?.endpointUnlocked}
               onClick={() => setActiveBehavioralTimepoint('ENDPOINT')}
@@ -572,7 +572,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
             <SecondaryButton
               label="开始任务"
               icon="play_arrow"
-              className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+              className="h-10 min-h-[40px] px-3 text-xs rounded-full"
               iconSize="16px"
               disabled={endpointBehavioralLocked}
               onClick={() => setActiveBehavioralTimepoint('ENDPOINT')}
@@ -600,7 +600,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
       trailing: (
         <OutlinedButton
           label="开始填写"
-          className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+          className="h-10 min-h-[40px] px-3 text-xs rounded-full"
           disabled={!timeline?.endpointUnlocked || isDone || isSkipped}
           onClick={() => setActiveTrialScale({ scaleCode: item.scaleCode, timepoint: 'ENDPOINT' })}
         />
@@ -694,7 +694,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
           <OutlinedButton
             label="重新加载"
             icon="refresh"
-            className="h-9 min-h-[36px] px-4 text-xs rounded-full"
+            className="min-h-[44px] px-4 text-xs rounded-full"
             onClick={() => void refreshData()}
           />
         </div>
@@ -706,7 +706,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
           <OutlinedButton
             label="重新加载"
             icon="refresh"
-            className="h-9 min-h-[36px] px-4 text-xs rounded-full"
+            className="min-h-[44px] px-4 text-xs rounded-full"
             onClick={() => void refreshData()}
           />
         </div>
@@ -797,7 +797,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
                       <SecondaryButton
                         label={practiceRow.actionLabel}
                         icon="play_arrow"
-                        className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+                        className="h-10 min-h-[40px] px-3 text-xs rounded-full"
                         iconSize="16px"
                         disabled={isStarting || !slot.unlocked}
                         onClick={() => handleLaunchSlot(slot)}
@@ -812,7 +812,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
                     trailing: (
                       <OutlinedButton
                         label={postCheckRow.actionLabel}
-                        className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+                        className="h-10 min-h-[40px] px-3 text-xs rounded-full"
                         disabled={postCheckRow.disabled}
                         onClick={() => setActivePostSessionDay(slot.dayNumber)}
                       />
@@ -829,7 +829,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
                       <SecondaryButton
                         label={practiceRow.actionLabel}
                         icon="play_arrow"
-                        className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+                        className="h-10 min-h-[40px] px-3 text-xs rounded-full"
                         iconSize="16px"
                         disabled={isStarting || !slot.unlocked}
                         onClick={() => handleLaunchSlot(slot)}
@@ -844,7 +844,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
                     trailing: (
                       <OutlinedButton
                         label={postCheckRow.actionLabel}
-                        className="h-8 min-h-[32px] px-3 text-xs rounded-full"
+                        className="h-10 min-h-[40px] px-3 text-xs rounded-full"
                         disabled={postCheckRow.disabled}
                         onClick={() => setActivePostSessionDay(slot.dayNumber)}
                       />

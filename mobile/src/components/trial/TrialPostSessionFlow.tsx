@@ -249,7 +249,7 @@ export const TrialSuccessScreen: React.FC<TrialSuccessScreenProps> = ({
   <motion.div {...SCREEN_ENTER_MOTION} className={SCREEN_SHELL_CLASS}>
     <div className="flex-1 min-h-0 overflow-y-auto px-5 py-6 flex flex-col items-center">
       <div className="w-full flex flex-col items-center my-auto">
-        <div className="w-20 h-20 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center mb-6 shadow-md animate-bounce shrink-0">
+        <div className="w-20 h-20 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center mb-6 shadow-md shrink-0">
           <md-icon style={HERO_ICON_STYLE}>task_alt</md-icon>
         </div>
         <h2 className="text-2xl font-bold text-[var(--md-sys-color-on-surface)] text-center">
