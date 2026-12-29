@@ -1,4 +1,6 @@
 import * as React from 'react';
+import '@material/web/tabs/tabs.js';
+import '@material/web/tabs/secondary-tab.js';
 
 export interface TabItem {
   id: string;

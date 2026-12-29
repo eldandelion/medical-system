@@ -1,4 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import '@material/web/textfield/outlined-text-field.js';
+import '@material/web/radio/radio.js';
+import '@material/web/checkbox/checkbox.js';
 import { intakeApi, AssessmentCatalogItem, StaffStudentDto } from '../api/intakeApi';
 import { useSnackbar } from '../contexts/SnackbarContext';
 import { PrimaryButton, TextButton } from '../components/common/Buttons';

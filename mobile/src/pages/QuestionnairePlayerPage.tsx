@@ -1,4 +1,12 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import '@material/web/iconbutton/icon-button.js';
+import '@material/web/textfield/outlined-text-field.js';
+import '@material/web/radio/radio.js';
+import '@material/web/checkbox/checkbox.js';
+import '@material/web/ripple/ripple.js';
+import '@material/web/slider/slider.js';
+import '@material/web/menu/menu.js';
+import '@material/web/menu/menu-item.js';
 import { createPortal } from 'react-dom';
 import { m, AnimatePresence } from 'motion/react';
 import { intakeApi, ScaleDetail, ScaleQuestion, ScaleOption } from '../api/intakeApi';

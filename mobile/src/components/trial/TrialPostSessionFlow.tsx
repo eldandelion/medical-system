@@ -7,6 +7,10 @@
  */
 
 import React, { useRef, useState } from 'react';
+import '@material/web/iconbutton/icon-button.js';
+import '@material/web/textfield/outlined-text-field.js';
+import '@material/web/chips/chip-set.js';
+import '@material/web/chips/filter-chip.js';
 import { m } from 'motion/react';
 import { intakeApi, TrialAnswerValue, TrialPracticeSessionDto } from '../../api/intakeApi';
 import { useSnackbar } from '../../contexts/SnackbarContext';

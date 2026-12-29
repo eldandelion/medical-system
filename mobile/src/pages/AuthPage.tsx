@@ -1,4 +1,8 @@
 import React, { useState } from 'react';
+import '@material/web/iconbutton/icon-button.js';
+import '@material/web/textfield/outlined-text-field.js';
+import '@material/web/menu/menu.js';
+import '@material/web/menu/menu-item.js';
 import { m, AnimatePresence } from 'motion/react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';

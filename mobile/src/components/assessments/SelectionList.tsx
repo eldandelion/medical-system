@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from 'react';
+import '@material/web/radio/radio.js';
 import { GroupedInfoList } from '../common/GroupedInfoList';
 
 interface SelectionListProps<T> {

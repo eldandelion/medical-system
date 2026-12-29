@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import '@material/web/iconbutton/icon-button.js';
 import { createPortal } from 'react-dom';
 import { m } from 'motion/react';
 import { useAuth } from '../contexts/AuthContext';

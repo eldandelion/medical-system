@@ -1,4 +1,5 @@
 import * as React from 'react';
+import '@material/web/ripple/ripple.js';
 import { Snackbar } from './Snackbar';
 
 export interface GroupedInfoItemProps {

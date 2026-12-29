@@ -7,6 +7,8 @@
  */
 
 import React, { useMemo, useRef, useState } from 'react';
+import '@material/web/iconbutton/icon-button.js';
+import '@material/web/chips/assist-chip.js';
 import {
   classifyTrialTurnError,
   intakeApi,

@@ -1,4 +1,5 @@
 import React from 'react';
+import '@material/web/slider/slider.js';
 import { SLIDER_TERTIARY_STYLE } from './sliderStyles';
 
 export interface MetricSliderCardProps {

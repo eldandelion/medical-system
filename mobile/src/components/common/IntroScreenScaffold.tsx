@@ -1,4 +1,5 @@
 import React from 'react';
+import '@material/web/iconbutton/icon-button.js';
 import { StickyActionFooter } from './StickyActionFooter';
 
 export interface IntroScreenScaffoldProps {

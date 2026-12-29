@@ -25,8 +25,8 @@ export default defineConfig({
           if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) {
             return 'react-vendor';
           }
-          if (/node_modules\/(@material\/web|@lit\/|lit|lit-html|lit-element)\//.test(id)) {
-            return 'material-web';
+          if (/node_modules\/(@lit\/|lit|lit-html|lit-element)\//.test(id)) {
+            return 'lit-vendor';
           }
           return undefined;
         },

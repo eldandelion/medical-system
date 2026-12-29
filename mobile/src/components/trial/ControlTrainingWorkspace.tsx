@@ -5,6 +5,7 @@
  */
 
 import React, { useMemo, useRef, useState } from 'react';
+import '@material/web/iconbutton/icon-button.js';
 import {
   intakeApi,
   StaticReadingPageDto,

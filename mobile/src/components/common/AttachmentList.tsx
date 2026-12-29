@@ -1,3 +1,4 @@
+import '@material/web/iconbutton/icon-button.js';
 import { getFileCapability } from '../../utils/fileType';
 
 export interface Attachment {
