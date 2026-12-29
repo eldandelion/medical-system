@@ -163,7 +163,7 @@ export function AppContent() {
         )}
 
         <div className="w-full px-4 sm:px-8 py-3 flex items-center justify-between">
-          <div className="flex-1 min-w-0 pr-2 overflow-hidden h-10 flex items-center">
+          <div className="flex-1 min-w-0 pr-2 overflow-hidden min-h-[44px] flex items-center">
             <AnimatePresence mode="wait" initial={false}>
               {showAssessmentHeaderFilter ? (
                 <motion.div

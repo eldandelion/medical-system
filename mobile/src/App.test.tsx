@@ -148,8 +148,11 @@ describe('App Top Bar & Navigation', () => {
     });
     expect(header?.querySelector('h1')).toBeNull();
 
-    // The segmented button in header should contain filter options
+    // The segmented button in header should contain filter options without height clipping
     const headerSegmentedGroup = header?.querySelector('[role="radiogroup"]');
+    const headerSlot = headerSegmentedGroup?.parentElement?.parentElement;
+    expect(headerSlot?.className).not.toContain('h-10');
+    expect(headerSlot?.className).toContain('min-h-[44px]');
     expect(headerSegmentedGroup?.textContent).toContain('全部');
     expect(headerSegmentedGroup?.textContent).toContain('未完成');
     expect(headerSegmentedGroup?.textContent).toContain('已完成');
