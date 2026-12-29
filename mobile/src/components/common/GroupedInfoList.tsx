@@ -171,11 +171,11 @@ export function GroupedInfoList({
                     <button
                       type="button"
                       onClick={() => handleCopy(textToCopy)}
-                      className="w-7 h-7 rounded-full hover:bg-[var(--md-sys-color-surface-variant)] text-[var(--md-sys-color-on-surface-variant)] focus-visible:outline-2 focus-visible:outline-[var(--md-sys-color-primary)] focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] transition-colors flex items-center justify-center shrink-0 cursor-pointer"
+                      className="w-8 h-8 rounded-full hover:bg-[var(--md-sys-color-surface-variant)] text-[var(--md-sys-color-on-surface-variant)] focus-visible:outline-2 focus-visible:outline-[var(--md-sys-color-primary)] focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] transition-colors flex items-center justify-center shrink-0 cursor-pointer"
                       title={copyAriaLabel}
                       aria-label={copyAriaLabel}
                     >
-                      <span className="material-symbols-outlined text-[14px] leading-none" aria-hidden="true">
+                      <span className="material-symbols-outlined text-[20px] leading-none" aria-hidden="true">
                         content_copy
                       </span>
                     </button>
@@ -241,11 +241,11 @@ export function GroupedInfoList({
                   <button
                     type="button"
                     onClick={() => handleCopy(textToCopy)}
-                    className="w-7 h-7 rounded-full hover:bg-[var(--md-sys-color-surface-variant)] text-[var(--md-sys-color-on-surface-variant)] focus-visible:outline-2 focus-visible:outline-[var(--md-sys-color-primary)] focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] transition-colors flex items-center justify-center shrink-0 cursor-pointer"
+                    className="w-8 h-8 rounded-full hover:bg-[var(--md-sys-color-surface-variant)] text-[var(--md-sys-color-on-surface-variant)] focus-visible:outline-2 focus-visible:outline-[var(--md-sys-color-primary)] focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] transition-colors flex items-center justify-center shrink-0 cursor-pointer"
                     title={copyAriaLabel}
                     aria-label={copyAriaLabel}
                   >
-                    <span className="material-symbols-outlined text-[14px] leading-none" aria-hidden="true">
+                    <span className="material-symbols-outlined text-[20px] leading-none" aria-hidden="true">
                       content_copy
                     </span>
                   </button>
