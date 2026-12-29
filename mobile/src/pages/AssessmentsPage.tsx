@@ -6,7 +6,7 @@ import { AssessmentCard, formatTrialTimepointLabel } from '../components/assessm
 import { QuestionnairePlayerPage } from './QuestionnairePlayerPage';
 import { TrialOnboardingWizard } from '../components/trial/TrialOnboardingWizard';
 import { useAuth } from '../contexts/AuthContext';
-import { PrimaryButton, OutlinedButton, SegmentedButton } from '../components/common/Buttons';
+import { PrimaryButton, SegmentedButton, TextButton } from '../components/common/Buttons';
 import { setCenteredDialogAnimation } from '../utils/dialogAnimation';
 import type { MdDialog } from '@material/web/dialog/dialog';
 
@@ -56,7 +56,9 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
 
   // View completed submission detail modal
   const [viewingScaleCode, setViewingScaleCode] = useState<string | null>(null);
+  const [viewingTimepoint, setViewingTimepoint] = useState<string | null | undefined>(undefined);
   const [submissionData, setSubmissionData] = useState<any | null>(null);
+  const [submissionError, setSubmissionError] = useState<string | null>(null);
   const [loadingSubmission, setLoadingSubmission] = useState<boolean>(false);
   const viewDialogRef = React.useRef<MdDialog>(null);
   const setViewDialogRef = useCallback((node: MdDialog | null) => {
@@ -126,6 +128,8 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
 
   const handleViewSubmission = async (code: string, timepoint?: string | null) => {
     setViewingScaleCode(code);
+    setViewingTimepoint(timepoint);
+    setSubmissionError(null);
     setLoadingSubmission(true);
     viewDialogRef.current?.show();
     try {
@@ -134,6 +138,7 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
     } catch (err: any) {
       console.warn('Failed to get submission details:', err);
       setSubmissionData(null);
+      setSubmissionError(err?.message || '获取提交记录失败，请稍后重试');
     } finally {
       setLoadingSubmission(false);
     }
@@ -219,7 +224,7 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
           >
             <md-elevation style={{ '--md-elevation-level': '1' } as React.CSSProperties} />
             <div className="min-w-0">
-              <h3 className="text-balance text-2xl leading-8 font-normal text-[var(--md-sys-color-on-surface)]">
+              <h3 className="text-balance text-xl leading-7 font-medium text-[var(--md-sys-color-on-surface)]">
                 7天社交沟通自主训练研究
               </h3>
               <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)] mt-0.5">
@@ -232,7 +237,7 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
                 label={trialBanner.actionLabel}
                 icon="arrow_forward"
                 trailingIcon
-                className="h-9 min-h-[36px] px-4 text-xs font-semibold rounded-full"
+                className="min-h-[44px] px-4 text-xs font-semibold rounded-full"
                 iconSize="16px"
                 onClick={trialBanner.onAction}
               />
@@ -242,14 +247,14 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
 
       {/* Scales List */}
       {loading ? (
-        <div className="flex flex-col items-center justify-center py-12">
+        <div role="status" aria-live="polite" className="flex flex-col items-center justify-center py-12">
           <md-circular-progress indeterminate></md-circular-progress>
           <span className="text-xs text-[var(--md-sys-color-on-surface-variant)] mt-3">
             加载问卷列表中...
           </span>
         </div>
       ) : error ? (
-        <div className="p-6 text-center rounded-2xl bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]">
+        <div role="alert" className="p-6 text-center rounded-2xl bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]">
           <p className="text-sm font-medium">{error}</p>
           <div className="mt-3">
             <PrimaryButton label="重新加载" icon="refresh" onClick={fetchScales} />
@@ -297,8 +302,20 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
               </div>
               <div slot="content" className="px-6 py-2 text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)] space-y-2">
                 {loadingSubmission ? (
-                  <div className="py-4 text-center">
+                  <div role="status" aria-live="polite" className="py-4 text-center">
                     <md-circular-progress indeterminate></md-circular-progress>
+                  </div>
+                ) : submissionError ? (
+                  <div role="alert" className="space-y-3 py-2">
+                    <p className="text-[var(--md-sys-color-error)] font-medium">{submissionError}</p>
+                    {viewingScaleCode && (
+                      <PrimaryButton
+                        label="重试"
+                        icon="refresh"
+                        className="min-h-[44px] px-4 text-xs font-medium rounded-full"
+                        onClick={() => handleViewSubmission(viewingScaleCode, viewingTimepoint)}
+                      />
+                    )}
                   </div>
                 ) : submissionData ? (
                   <>
@@ -329,9 +346,9 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
                 )}
               </div>
               <div slot="actions" className="px-6 pb-6 pt-3 flex items-center justify-end gap-3">
-                <OutlinedButton
+                <TextButton
                   label="关闭"
-                  className="h-10 min-h-[40px] px-5 text-sm"
+                  className="min-h-[44px] px-5 text-sm"
                   onClick={() => viewDialogRef.current?.close()}
                 />
               </div>

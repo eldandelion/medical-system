@@ -93,12 +93,19 @@ export const AssessmentCard: React.FC<AssessmentCardProps> = ({
           aria-valuemax={100}
           aria-label={`${scale.title}作答进度`}
         >
-          <div className="w-full h-[6px] bg-[var(--md-sys-color-surface-container-highest)] rounded-full overflow-hidden">
-            <div
-              className="h-full bg-[var(--md-sys-color-primary)] rounded-full transition-all duration-500"
-              style={{ width: `${Math.max(percentage, 2)}%` }}
-            />
-          </div>
+          <md-linear-progress
+            value={clampedAnswered}
+            max={total || 1}
+            style={{
+              width: '100%',
+              '--md-linear-progress-track-height': '6px',
+              '--md-linear-progress-active-indicator-height': '6px',
+              '--md-linear-progress-track-shape': '9999px',
+              '--md-linear-progress-active-indicator-color': 'var(--md-sys-color-primary)',
+              '--md-linear-progress-track-color': 'var(--md-sys-color-surface-container-highest)',
+              display: 'block',
+            } as React.CSSProperties}
+          />
           <div className="flex items-center justify-between text-[11px]">
             <span className="font-medium text-[var(--md-sys-color-primary)]">
               {percentage}%
@@ -117,7 +124,7 @@ export const AssessmentCard: React.FC<AssessmentCardProps> = ({
         ) : isCompleted ? (
           <OutlinedButton
             label="查看已提交"
-            className="h-10 px-4 text-xs font-medium"
+            className="min-h-[44px] px-4 text-xs font-medium"
             onClick={() =>
               scale.trialTimepoint
                 ? onView?.(scale.code, scale.trialTimepoint)
@@ -135,7 +142,7 @@ export const AssessmentCard: React.FC<AssessmentCardProps> = ({
                   ? '开始填报'
                   : '开始测评'
             }
-            className="h-10 px-5 text-sm font-medium"
+            className="min-h-[44px] px-5 text-sm font-medium"
             onClick={() => onStart(scale.code)}
           />
         )}
