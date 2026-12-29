@@ -155,7 +155,7 @@ describe('AssessmentCard', () => {
     expect(screen.queryByText(/• 4 题/)).toBeNull();
   });
 
-  it('renders trialTimepoint chip and forwards timepoint to onView (QA-17)', () => {
+  it('hides BASELINE and ENDPOINT pills while forwarding timepoint to onView (QA-17)', () => {
     const handleView = vi.fn();
     const baselineScale: ScaleSummaryDto = {
       code: 'lsas_sr',
@@ -173,7 +173,10 @@ describe('AssessmentCard', () => {
       <AssessmentCard scale={baselineScale} onStart={vi.fn()} onView={handleView} />
     );
 
-    expect(screen.getByText('基线')).toBeDefined();
+    expect(screen.queryByText('基线')).toBeNull();
+    const categoryLabel = screen.getByText('心理测评');
+    expect(categoryLabel.className).not.toContain('rounded-full');
+    expect(categoryLabel.className).not.toContain('bg-[');
     fireEvent.click(screen.getByText('查看已提交'));
     expect(handleView).toHaveBeenCalledWith('lsas_sr', 'BASELINE');
 
@@ -184,6 +187,6 @@ describe('AssessmentCard', () => {
         onView={handleView}
       />
     );
-    expect(screen.getByText('终点')).toBeDefined();
+    expect(screen.queryByText('终点')).toBeNull();
   });
 });

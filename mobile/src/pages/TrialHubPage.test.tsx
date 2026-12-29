@@ -142,9 +142,9 @@ const expectRowButtonDisabled = (
   disabled: boolean
 ): void => {
   expect(container).not.toBeNull();
-  const buttonEl = within(container as HTMLElement).getByText(label).closest(buttonTag);
+  const buttonEl = within(container as HTMLElement).getByText(label, { selector: buttonTag });
   expect(buttonEl).not.toBeNull();
-  expect(buttonEl?.hasAttribute('disabled')).toBe(disabled);
+  expect(buttonEl.hasAttribute('disabled')).toBe(disabled);
 };
 
 const expectTaskIconInheritsOnColor = (
@@ -290,11 +290,12 @@ describe('TrialHubPage', () => {
     expectPersonalDetailsRowStyle(baselineTaskRow, 'rounded-t-[20px] rounded-b-[4px]');
     expect(baselineTaskRow?.textContent).toContain('已完成提交');
     expectRowButtonDisabled(baselineTaskRow, '已完成', 'md-outlined-button', true);
+    expect(baselineTaskRow?.querySelector('md-outlined-button md-icon')).toBeNull();
 
     const baselineRow = screen.getByText('LSAS-SR 社交焦虑量表').closest('.grouped-info-row');
     expectPersonalDetailsRowStyle(baselineRow, 'rounded-t-[4px] rounded-b-[20px]');
     expect(baselineRow?.textContent).toContain('已完成');
-    expectRowButtonDisabled(baselineRow, '开始填写', 'md-outlined-button', true);
+    expectRowButtonDisabled(baselineRow, '已完成', 'md-outlined-button', true);
     expect(baselineRow?.parentElement?.parentElement?.className).not.toContain('pt-1');
 
     // Current-day practice section renders 3 grouped list rows directly without an outer card
@@ -416,11 +417,10 @@ describe('TrialHubPage', () => {
     expect(within(dailySection).queryByText('今日待完成')).toBeNull();
     expect(within(dailySection).queryByText('开始填写')).toBeNull();
 
-    // Completed daily measure reuses the submitted-assessment button look:
-    // outlined pill container with dimmed (opacity-80) text and no icon
+    // Completed daily measure uses M3 outlined button without manual opacity dimming or icon
     const recordButton = within(dailySection).getByText('查看记录').closest('md-outlined-button');
     expect(recordButton).not.toBeNull();
-    expect(recordButton?.className).toContain('opacity-80');
+    expect(recordButton?.className).not.toContain('opacity-80');
     expect(recordButton?.querySelector('md-icon')).toBeNull();
     expect(dailySection.querySelector('md-filled-button')).toBeNull();
   });
@@ -530,8 +530,8 @@ describe('TrialHubPage', () => {
       .getByText('7 天训练体验与反馈问卷')
       .closest('.grouped-info-row') as HTMLElement;
     expect(within(endpointSurveyRow).queryByRole('img', { name: '已完成' })).toBeNull();
-    expect(within(endpointSurveyRow).getByText('已完成')).toBeDefined();
-    expectRowButtonDisabled(endpointSurveyRow, '开始填写', 'md-outlined-button', true);
+    expect(within(endpointSurveyRow).getByText('已完成', { selector: 'div' })).toBeDefined();
+    expectRowButtonDisabled(endpointSurveyRow, '已完成', 'md-outlined-button', true);
 
     fireEvent.click(within(endpointTaskRow).getByText('查看记录'));
     await waitFor(() => {
@@ -1727,7 +1727,7 @@ describe('TrialHubPage', () => {
       ],
     };
 
-    it('renders Day 3 and Day 5 observation cards in chronological order (1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7) with 届时开放 when upcoming', async () => {
+    it('renders Day 3 and Day 5 observation cards in chronological order (1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7) without 届时开放 when upcoming', async () => {
       (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue({
         ...timelineWithDay6,
         currentTrialDay: 2,
@@ -1763,7 +1763,7 @@ describe('TrialHubPage', () => {
       expect(day3.className).not.toContain('bg-[var(--md-sys-color-primary-container)]');
       expect(day3.className).not.toContain('bg-[var(--md-sys-color-tertiary-container)]');
       expect(within(day3Card).queryByText(/无需训练/)).toBeNull();
-      expect(within(day3Card).getAllByText('届时开放').length).toBeGreaterThanOrEqual(1);
+      expect(within(day3Card).queryByText('届时开放')).toBeNull();
       const day3RecordRow = within(day3Card)
         .getByText('今日心情与沟通记录')
         .closest('.grouped-info-row') as HTMLElement;
@@ -1779,7 +1779,7 @@ describe('TrialHubPage', () => {
       expect(day5.className).not.toContain('bg-[var(--md-sys-color-primary-container)]');
       expect(day5.className).not.toContain('bg-[var(--md-sys-color-tertiary-container)]');
       expect(within(day5Card).queryByText(/无需训练/)).toBeNull();
-      expect(within(day5Card).getAllByText('届时开放').length).toBeGreaterThanOrEqual(1);
+      expect(within(day5Card).queryByText('届时开放')).toBeNull();
       const day5RecordRow = within(day5Card)
         .getByText('今日心情与沟通记录')
         .closest('.grouped-info-row') as HTMLElement;
@@ -1826,7 +1826,7 @@ describe('TrialHubPage', () => {
       const day5Card = within(roadmap)
         .getByText('第 5 天 · 日常生活观察与支持')
         .closest('[data-trial-day]') as HTMLElement;
-      expect(within(day5Card).getAllByText('届时开放').length).toBeGreaterThanOrEqual(1);
+      expect(within(day5Card).queryByText('届时开放')).toBeNull();
     });
 
     it('highlights Day 5 with completed disabled row when currentTrialDay is 5 and todayDailyMeasure is COMPLETED, and omits 已过观察日 on Day 3', async () => {
@@ -2103,7 +2103,7 @@ describe('TrialHubPage', () => {
     // BASE7 row shows 已跳过 and is disabled
     const base7Row = screen.getByText('基线背景与既往情况问卷').closest('.grouped-info-row');
     expect(base7Row?.textContent).toContain('已跳过');
-    expectRowButtonDisabled(base7Row, '开始填写', 'md-outlined-button', true);
+    expectRowButtonDisabled(base7Row, '已跳过', 'md-outlined-button', true);
 
     // POST_SESSION row shows 已跳过 and is disabled
     const postSessionRow = screen.getByText('活动后感受记录').closest('.grouped-info-row');
@@ -2115,7 +2115,7 @@ describe('TrialHubPage', () => {
     // EXIT row shows 已跳过 and is disabled
     const exitRow = screen.getByText('7 天训练体验与反馈问卷').closest('.grouped-info-row');
     expect(exitRow?.textContent).toContain('已跳过');
-    expectRowButtonDisabled(exitRow, '开始填写', 'md-outlined-button', true);
+    expectRowButtonDisabled(exitRow, '已跳过', 'md-outlined-button', true);
   });
 
   it('waits until loading finishes before opening DailyShortMeasureSheet on mount and hydrates saved answers', async () => {

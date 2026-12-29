@@ -223,10 +223,10 @@ export function AppContent() {
               {showAssessmentHeaderFilter ? (
                 <m.div
                   key="header-assessment-filter"
-                  initial={{ y: 20, opacity: 0 }}
-                  animate={{ y: 0, opacity: 1 }}
-                  exit={{ y: 20, opacity: 0 }}
-                  transition={{ duration: 0.2, ease: 'easeOut' }}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.16, ease: 'easeOut' }}
                   className="flex items-center"
                 >
                   <SegmentedButton
@@ -238,10 +238,10 @@ export function AppContent() {
               ) : showReferralHeaderFilter ? (
                 <m.div
                   key="header-referral-filter"
-                  initial={{ y: 20, opacity: 0 }}
-                  animate={{ y: 0, opacity: 1 }}
-                  exit={{ y: 20, opacity: 0 }}
-                  transition={{ duration: 0.2, ease: 'easeOut' }}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.16, ease: 'easeOut' }}
                   className="flex items-center"
                 >
                   <SegmentedButton
@@ -253,10 +253,10 @@ export function AppContent() {
               ) : (
                 <m.div
                   key={`header-text-${activeTab}`}
-                  initial={{ y: -20, opacity: 0 }}
-                  animate={{ y: 0, opacity: 1 }}
-                  exit={{ y: -20, opacity: 0 }}
-                  transition={{ duration: 0.2, ease: 'easeOut' }}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.16, ease: 'easeOut' }}
                   className="flex flex-col justify-center"
                 >
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--md-sys-color-primary)] block leading-tight">

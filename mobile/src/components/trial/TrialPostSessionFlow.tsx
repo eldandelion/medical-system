@@ -19,7 +19,7 @@ import { GroupedInfoList } from '../common/GroupedInfoList';
 import { SubmissionBlockingOverlay } from '../common/SubmissionBlockingOverlay';
 import { MetricSliderCard } from '../common/MetricSliderCard';
 import { SuccessScreen, type SuccessScreenProps } from '../common/SuccessScreen';
-import { SCREEN_ENTER_MOTION } from '../../utils/motionPresets';
+import { FULL_SCREEN_SLIDE_MOTION } from '../../utils/motionPresets';
 import { useSubmissionErrorSnackbar } from '../../hooks/useSubmissionErrorSnackbar';
 import { ConfirmAlertDialog } from '../common/ConfirmAlertDialog';
 import {
@@ -254,7 +254,7 @@ const TrialPostMetricScreen: React.FC<TrialPostMetricScreenProps> = ({
   onCancel,
 }) => {
   return (
-    <m.div {...SCREEN_ENTER_MOTION} className={SCREEN_SHELL_CLASS}>
+    <m.div {...FULL_SCREEN_SLIDE_MOTION} className={SCREEN_SHELL_CLASS}>
       {onCancel && (
         <header className="shrink-0 px-2 pt-3 flex items-center">
           <md-icon-button
@@ -411,7 +411,7 @@ export const TrialNextStepScreen: React.FC<TrialNextStepScreenProps> = ({
       : '跳过再练，进入自评';
 
   return (
-    <m.section aria-label={ariaLabel} {...SCREEN_ENTER_MOTION} className={SCREEN_SHELL_CLASS}>
+    <m.section aria-label={ariaLabel} {...FULL_SCREEN_SLIDE_MOTION} className={SCREEN_SHELL_CLASS}>
       <div className="flex-1 min-h-0 overflow-y-auto px-5 py-6 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-xl font-bold text-[var(--md-sys-color-on-surface)]">{title}</h2>
@@ -665,7 +665,7 @@ export const TrialPostSessionSurveyScreen: React.FC<TrialPostSessionSurveyScreen
   };
 
   return (
-    <m.div {...SCREEN_ENTER_MOTION} className={SCREEN_SHELL_CLASS}>
+    <m.div {...FULL_SCREEN_SLIDE_MOTION} className={SCREEN_SHELL_CLASS}>
       <SubmissionBlockingOverlay open={submitting} />
       <header className="shrink-0 px-2 pt-3 flex items-center justify-between">
         {!isFirstStep || onCancel ? (

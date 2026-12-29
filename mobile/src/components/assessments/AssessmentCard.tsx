@@ -1,6 +1,5 @@
 import React from 'react';
 import { PrimaryButton, OutlinedButton } from '../common/Buttons';
-import { StatusBadge } from '../common/StatusBadge';
 import { ScaleSummaryDto } from '../../api/intakeApi';
 import { calculateScaleProgress } from '../../utils/progressUtils';
 
@@ -34,7 +33,6 @@ export const AssessmentCard: React.FC<AssessmentCardProps> = ({
   const countLabel = isEndpointFeedback
     ? '4 组问题，共 6 步'
     : `${scale.questionCount} 题`;
-  const timepointLabel = formatTrialTimepointLabel(scale.trialTimepoint);
 
   const { percentage, clampedAnswered, total } = calculateScaleProgress(
     scale.answeredCount,
@@ -50,21 +48,11 @@ export const AssessmentCard: React.FC<AssessmentCardProps> = ({
           : 'hover:bg-[var(--md-sys-color-surface-container)]'
       }`}
     >
-      {/* Header chips */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <StatusBadge
-            tone={isUnified || isDemographic ? 'primary' : 'secondary'}
-            size="md"
-          >
-            {isUnified ? '综合心身普查' : isDemographic ? '必填档案' : '心理测评'}
-          </StatusBadge>
-          {timepointLabel && (
-            <StatusBadge tone="tertiary" size="md">
-              {timepointLabel}
-            </StatusBadge>
-          )}
-        </div>
+      {/* Header metadata */}
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+          {isUnified ? '综合心身普查' : isDemographic ? '必填档案' : '心理测评'}
+        </span>
 
         <span className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
           约 {scale.estimatedMinutes} 分钟 • {countLabel}

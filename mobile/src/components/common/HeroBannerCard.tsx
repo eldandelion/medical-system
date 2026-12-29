@@ -20,7 +20,7 @@ export const HeroBannerCard: React.FC<HeroBannerCardProps> = ({
   title,
   subtitle,
   headingAs = 'h3',
-  titleClassName = 'text-balance text-xl leading-7 font-medium text-[var(--md-sys-color-on-surface)]',
+  titleClassName = 'text-balance text-2xl leading-8 font-normal text-[var(--md-sys-color-on-surface)]',
   action,
   actionClassName = 'flex justify-end shrink-0',
   className = '',
@@ -30,13 +30,13 @@ export const HeroBannerCard: React.FC<HeroBannerCardProps> = ({
   return (
     <section
       aria-label={ariaLabel}
-      className={`relative rounded-2xl p-4 sm:p-5 bg-[var(--md-sys-color-secondary-container)]/70 text-[var(--md-sys-color-on-secondary-container)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${className}`}
+      className={`relative rounded-2xl p-4 sm:p-5 bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${className}`}
     >
       <md-elevation style={{ '--md-elevation-level': '1' } as React.CSSProperties} />
       <div className="min-w-0">
         <Heading className={titleClassName}>{title}</Heading>
         {subtitle && (
-          <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-surface-variant)] mt-0.5 flex items-center gap-1.5">
+          <p className="text-xs leading-relaxed text-[var(--md-sys-color-on-secondary-container)]/80 mt-0.5 flex items-center gap-1.5">
             {subtitle}
           </p>
         )}

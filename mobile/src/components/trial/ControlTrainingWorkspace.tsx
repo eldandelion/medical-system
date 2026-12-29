@@ -6,6 +6,8 @@
 
 import React, { useMemo, useRef, useState } from 'react';
 import '@material/web/iconbutton/icon-button.js';
+import { m } from 'motion/react';
+import { FULL_SCREEN_SLIDE_MOTION } from '../../utils/motionPresets';
 import {
   intakeApi,
   StaticReadingPageDto,
@@ -235,7 +237,8 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
   };
 
   return (
-    <div
+    <m.div
+      {...FULL_SCREEN_SLIDE_MOTION}
       data-testid="training-workspace"
       className="fixed inset-0 z-40 bg-[var(--md-sys-color-surface)] flex flex-col overflow-hidden"
     >
@@ -434,6 +437,6 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
       )}
 
       <SubmissionBlockingOverlay open={blockingSubmitting} />
-    </div>
+    </m.div>
   );
 };

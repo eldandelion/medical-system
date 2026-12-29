@@ -6,6 +6,7 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState, Suspense } from 'react';
+import { AnimatePresence } from 'motion/react';
 import {
   BehavioralTaskTimepoint,
   intakeApi,
@@ -201,10 +202,6 @@ const getObservationDayStatus = (
   return 'past';
 };
 
-const OBSERVATION_DAY_STATUS_LABELS: Partial<Record<Exclude<ObservationDayStatus, 'current'>, string>> = {
-  upcoming: '届时开放',
-};
-
 interface DaySectionHeaderProps {
   dayNumber: number;
   title: string;
@@ -251,24 +248,16 @@ const ObservationDayCard: React.FC<ObservationDayCardProps> = ({
 }) => {
   const status = getObservationDayStatus(currentTrialDay, config.dayNumber);
   const isCurrentDay = status === 'current';
-  const statusLabel = status === 'current' ? undefined : OBSERVATION_DAY_STATUS_LABELS[status];
   const isCompleted = todayStatus === 'COMPLETED';
   const isSkipped = todayStatus === 'SKIPPED';
 
   return (
     <div data-trial-day={config.dayNumber} className="space-y-1.5">
-      <div className="flex items-center justify-between gap-2">
-        <DaySectionHeader
-          dayNumber={config.dayNumber}
-          title={config.title}
-          isCurrentDay={isCurrentDay}
-        />
-        {statusLabel && (
-          <span className="px-1 text-xs text-[var(--md-sys-color-on-surface-variant)] shrink-0">
-            {statusLabel}
-          </span>
-        )}
-      </div>
+      <DaySectionHeader
+        dayNumber={config.dayNumber}
+        title={config.title}
+        isCurrentDay={isCurrentDay}
+      />
 
       <GroupedInfoList
         fallbackText=""
@@ -283,7 +272,7 @@ const ObservationDayCard: React.FC<ObservationDayCardProps> = ({
                 : isCompleted
                   ? '已完成'
                   : '待填写'
-              : statusLabel,
+              : '',
             trailing: (
               <OutlinedButton
                 label={
@@ -538,9 +527,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
       trailing: isSubmitted ? (
         <OutlinedButton
           label="已完成"
-          icon="check_circle"
           size="sm"
-          iconSize="16px"
           disabled
         />
       ) : (
@@ -565,7 +552,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
       value: isSkipped ? '已跳过' : isDone ? '已完成' : '待填写',
       trailing: (
         <OutlinedButton
-          label="开始填写"
+          label={isSkipped ? '已跳过' : isDone ? '已完成' : '开始填写'}
           size="sm"
           disabled={isDone || isSkipped}
           onClick={() => setActiveTrialScale({ scaleCode: item.scaleCode, timepoint: 'BASELINE' })}
@@ -633,7 +620,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
       value: isSkipped ? '已跳过' : isDone ? '已完成' : '终点评估问卷',
       trailing: (
         <OutlinedButton
-          label="开始填写"
+          label={isSkipped ? '已跳过' : isDone ? '已完成' : '开始填写'}
           size="sm"
           disabled={!timeline?.endpointUnlocked || isDone || isSkipped}
           onClick={() => setActiveTrialScale({ scaleCode: item.scaleCode, timepoint: 'ENDPOINT' })}
@@ -671,13 +658,13 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
             isTodayCompleted || isTodaySkipped ? (
               <OutlinedButton
                 label="查看记录"
-                className="h-10 min-h-[40px] px-4 text-xs font-medium rounded-full opacity-80"
+                className="h-10 min-h-[40px] px-4 text-xs font-medium rounded-full"
                 onClick={() => setDailyMeasureOpen(true)}
               />
             ) : isDailyMeasureUnavailable ? (
               <OutlinedButton
                 label="暂不可用"
-                className="h-10 min-h-[40px] px-4 text-xs font-medium rounded-full opacity-80"
+                className="h-10 min-h-[40px] px-4 text-xs font-medium rounded-full"
                 disabled
               />
             ) : (
@@ -949,138 +936,149 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
       )}
 
       {/* Pre-Practice Intro Screen */}
-      {introSlot && !activeSession && (
-        <TrialIntroScreen
-          slot={introSlot}
-          isResuming={introSlot.session?.state === 'PAUSED'}
-          starting={startingSlotDay === introSlot.dayNumber}
-          onStart={() => void handleConfirmStartFromIntro(introSlot)}
-          onBack={() => setIntroSlot(null)}
-        />
-      )}
+      <AnimatePresence>
+        {introSlot && !activeSession && (
+          <TrialIntroScreen
+            key="trial-intro"
+            slot={introSlot}
+            isResuming={introSlot.session?.state === 'PAUSED'}
+            starting={startingSlotDay === introSlot.dayNumber}
+            onStart={() => void handleConfirmStartFromIntro(introSlot)}
+            onBack={() => setIntroSlot(null)}
+          />
+        )}
+      </AnimatePresence>
 
       {/* Active MIST or Control Workspace */}
-      {activeSession && effectiveArm === 'MIST' && (
-        <ChunkErrorBoundary fallbackMessage="训练页面加载失败，请重试">
-          <Suspense
-            fallback={
-              <div className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex items-center justify-center">
-                <LoadingState message="正在加载训练页面..." />
-              </div>
-            }
-          >
-            <MistTrainingWorkspace
-              session={activeSession}
-              studentNumber={student?.studentNumber}
-              fixedChecklist={
-                activeSlot?.fixedChecklist?.length
-                  ? activeSlot.fixedChecklist
-                  : activeSlot?.session?.controlScript?.fixedChecklist
+      <AnimatePresence>
+        {activeSession && effectiveArm === 'MIST' && (
+          <ChunkErrorBoundary key="mist-workspace" fallbackMessage="训练页面加载失败，请重试">
+            <Suspense
+              fallback={
+                <div className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex items-center justify-center">
+                  <LoadingState message="正在加载训练页面..." />
+                </div>
               }
-              initialPostCheckCompleted={
-                activeSlot?.postSessionAssessment?.status === 'COMPLETED' ||
-                activeSlot?.postSessionAssessment?.status === 'SKIPPED'
-              }
-              onBack={() => {
-                setActiveSession(null);
-                void refreshData();
-              }}
-              onSessionUpdated={(updated) => setActiveSession(updated)}
-            />
-          </Suspense>
-        </ChunkErrorBoundary>
-      )}
+            >
+              <MistTrainingWorkspace
+                session={activeSession}
+                studentNumber={student?.studentNumber}
+                fixedChecklist={
+                  activeSlot?.fixedChecklist?.length
+                    ? activeSlot.fixedChecklist
+                    : activeSlot?.session?.controlScript?.fixedChecklist
+                }
+                initialPostCheckCompleted={
+                  activeSlot?.postSessionAssessment?.status === 'COMPLETED' ||
+                  activeSlot?.postSessionAssessment?.status === 'SKIPPED'
+                }
+                onBack={() => {
+                  setActiveSession(null);
+                  void refreshData();
+                }}
+                onSessionUpdated={(updated) => setActiveSession(updated)}
+              />
+            </Suspense>
+          </ChunkErrorBoundary>
+        )}
 
-      {activeSession && effectiveArm === 'CONTROL' && (
-        <ChunkErrorBoundary fallbackMessage="阅读页面加载失败，请重试">
-          <Suspense
-            fallback={
-              <div className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex items-center justify-center">
-                <LoadingState message="正在加载阅读页面..." />
-              </div>
-            }
-          >
-            <ControlTrainingWorkspace
-              session={activeSession}
-              studentNumber={student?.studentNumber}
-              initialPostCheckCompleted={
-                activeSlot?.postSessionAssessment?.status === 'COMPLETED' ||
-                activeSlot?.postSessionAssessment?.status === 'SKIPPED'
+        {activeSession && effectiveArm === 'CONTROL' && (
+          <ChunkErrorBoundary key="control-workspace" fallbackMessage="阅读页面加载失败，请重试">
+            <Suspense
+              fallback={
+                <div className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex items-center justify-center">
+                  <LoadingState message="正在加载阅读页面..." />
+                </div>
               }
-              onBack={() => {
-                setActiveSession(null);
-                void refreshData();
-              }}
-              onSessionUpdated={(updated) => setActiveSession(updated)}
-            />
-          </Suspense>
-        </ChunkErrorBoundary>
-      )}
+            >
+              <ControlTrainingWorkspace
+                session={activeSession}
+                studentNumber={student?.studentNumber}
+                initialPostCheckCompleted={
+                  activeSlot?.postSessionAssessment?.status === 'COMPLETED' ||
+                  activeSlot?.postSessionAssessment?.status === 'SKIPPED'
+                }
+                onBack={() => {
+                  setActiveSession(null);
+                  void refreshData();
+                }}
+                onSessionUpdated={(updated) => setActiveSession(updated)}
+              />
+            </Suspense>
+          </ChunkErrorBoundary>
+        )}
+      </AnimatePresence>
 
       {/* Unified Post-Session Survey Overlay */}
-      {activePostSessionDay !== null && (
-        <div className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex flex-col overflow-hidden">
-          <ChunkErrorBoundary fallbackMessage="活动后问卷加载失败，请重试">
-            <Suspense fallback={<LoadingState message="正在加载问卷..." className="py-16" />}>
-              <TrialPostSessionSurveyScreen
-                trialDay={activePostSessionDay}
-                onCancel={() => setActivePostSessionDay(null)}
+      <AnimatePresence>
+        {activePostSessionDay !== null && (
+          <div key="post-session-survey" className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex flex-col overflow-hidden">
+            <ChunkErrorBoundary fallbackMessage="活动后问卷加载失败，请重试">
+              <Suspense fallback={<LoadingState message="正在加载问卷..." className="py-16" />}>
+                <TrialPostSessionSurveyScreen
+                  trialDay={activePostSessionDay}
+                  onCancel={() => setActivePostSessionDay(null)}
+                  onComplete={() => {
+                    setActivePostSessionDay(null);
+                    void refreshData();
+                  }}
+                />
+              </Suspense>
+            </ChunkErrorBoundary>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Behavioral Task Overlay */}
+      <AnimatePresence>
+        {activeBehavioralTimepoint && (
+          <ChunkErrorBoundary key="behavioral-task" fallbackMessage="行为任务加载失败，请重试">
+            <Suspense
+              fallback={
+                <div className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex items-center justify-center">
+                  <LoadingState message="正在加载行为任务..." />
+                </div>
+              }
+            >
+              <BehavioralTaskPlayer
+                timepoint={activeBehavioralTimepoint}
+                onBack={() => setActiveBehavioralTimepoint(null)}
                 onComplete={() => {
-                  setActivePostSessionDay(null);
+                  setActiveBehavioralTimepoint(null);
                   void refreshData();
                 }}
               />
             </Suspense>
           </ChunkErrorBoundary>
-        </div>
-      )}
-
-      {/* Behavioral Task Overlay */}
-      {activeBehavioralTimepoint && (
-        <ChunkErrorBoundary fallbackMessage="行为任务加载失败，请重试">
-          <Suspense
-            fallback={
-              <div className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex items-center justify-center">
-                <LoadingState message="正在加载行为任务..." />
-              </div>
-            }
-          >
-            <BehavioralTaskPlayer
-              timepoint={activeBehavioralTimepoint}
-              onBack={() => setActiveBehavioralTimepoint(null)}
-              onComplete={() => {
-                setActiveBehavioralTimepoint(null);
-                void refreshData();
-              }}
-            />
-          </Suspense>
-        </ChunkErrorBoundary>
-      )}
+        )}
+      </AnimatePresence>
 
       {/* Trial Questionnaire Overlay */}
-      {activeTrialScale && (
-        <ChunkErrorBoundary fallbackMessage="问卷加载失败，请重试">
-          <Suspense
-            fallback={
-              <div className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex items-center justify-center">
-                <LoadingState message="正在加载问卷..." />
-              </div>
-            }
-          >
-            <QuestionnairePlayerPage
-              scaleCode={activeTrialScale.scaleCode}
-              studentNumber={student?.studentNumber || ''}
-              trialTimepoint={activeTrialScale.timepoint}
-              onClose={(completed) => {
-                setActiveTrialScale(null);
-                if (completed) {
-                  void refreshData();
-                }
-              }}
-            />
-          </Suspense>
-        </ChunkErrorBoundary>
-      )}
+      <AnimatePresence>
+        {activeTrialScale && (
+          <ChunkErrorBoundary key="trial-scale" fallbackMessage="问卷加载失败，请重试">
+            <Suspense
+              fallback={
+                <div className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex items-center justify-center">
+                  <LoadingState message="正在加载问卷..." />
+                </div>
+              }
+            >
+              <QuestionnairePlayerPage
+                scaleCode={activeTrialScale.scaleCode}
+                studentNumber={student?.studentNumber || ''}
+                trialTimepoint={activeTrialScale.timepoint}
+                onClose={(completed) => {
+                  setActiveTrialScale(null);
+                  if (completed) {
+                    void refreshData();
+                  }
+                }}
+              />
+            </Suspense>
+          </ChunkErrorBoundary>
+        )}
+      </AnimatePresence>
 
       {/* Onboarding Wizard Overlay */}
       {wizardEverOpened && (

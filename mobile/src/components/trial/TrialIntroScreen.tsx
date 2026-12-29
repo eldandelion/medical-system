@@ -11,7 +11,7 @@ import { PrimaryButton } from '../common/Buttons';
 import { GroupedInfoList } from '../common/GroupedInfoList';
 import type { GroupedInfoItemProps } from '../common/GroupedInfoList';
 import { IntroScreenScaffold } from '../common/IntroScreenScaffold';
-import { SCREEN_ENTER_MOTION } from '../../utils/motionPresets';
+import { FULL_SCREEN_SLIDE_MOTION } from '../../utils/motionPresets';
 
 export interface TrialIntroScreenProps {
   slot: TrialTimelinePracticeSlotDto;
@@ -71,7 +71,7 @@ export const TrialIntroScreen: React.FC<TrialIntroScreenProps> = ({
 
   return (
     <m.div
-      {...SCREEN_ENTER_MOTION}
+      {...FULL_SCREEN_SLIDE_MOTION}
       className="fixed inset-0 z-40 bg-[var(--md-sys-color-surface)] flex flex-col overflow-hidden"
     >
       <IntroScreenScaffold

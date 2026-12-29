@@ -1,5 +1,6 @@
 import * as React from 'react';
 import '@material/web/ripple/ripple.js';
+import '@material/web/iconbutton/filled-tonal-icon-button.js';
 import { Snackbar } from './Snackbar';
 
 export interface GroupedInfoItemProps {
@@ -112,6 +113,30 @@ export function GroupedInfoList({
     );
   };
 
+  const renderCopyButton = (text: string, ariaLabel: string) => (
+    <md-filled-tonal-icon-button
+      type="button"
+      onClick={(e: React.MouseEvent) => {
+        e.stopPropagation();
+        void handleCopy(text);
+      }}
+      title={ariaLabel}
+      aria-label={ariaLabel}
+      className="relative shrink-0 cursor-pointer after:content-[''] after:absolute after:-inset-1.5"
+      style={{
+        '--md-filled-tonal-icon-button-container-color':
+          'var(--md-sys-color-surface-container-high)',
+        '--md-filled-tonal-icon-button-icon-color':
+          'var(--md-sys-color-on-surface-variant)',
+        '--md-filled-tonal-icon-button-container-width': '36px',
+        '--md-filled-tonal-icon-button-container-height': '36px',
+        '--md-filled-tonal-icon-button-icon-size': '20px',
+      } as React.CSSProperties}
+    >
+      <md-icon aria-hidden="true">content_copy</md-icon>
+    </md-filled-tonal-icon-button>
+  );
+
   return (
     <>
       <div ref={listRef} className={`flex flex-col gap-[2px] w-full ${className}`}>
@@ -167,19 +192,7 @@ export function GroupedInfoList({
                     </div>
                   )}
 
-                  {showCopyButton && textToCopy && (
-                    <button
-                      type="button"
-                      onClick={() => handleCopy(textToCopy)}
-                      className="w-8 h-8 rounded-full hover:bg-[var(--md-sys-color-surface-variant)] text-[var(--md-sys-color-on-surface-variant)] focus-visible:outline-2 focus-visible:outline-[var(--md-sys-color-primary)] focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] transition-colors flex items-center justify-center shrink-0 cursor-pointer"
-                      title={copyAriaLabel}
-                      aria-label={copyAriaLabel}
-                    >
-                      <span className="material-symbols-outlined text-[20px] leading-none" aria-hidden="true">
-                        content_copy
-                      </span>
-                    </button>
-                  )}
+                  {showCopyButton && textToCopy && renderCopyButton(textToCopy, copyAriaLabel)}
 
                   {item.trailing}
                 </div>
@@ -237,19 +250,7 @@ export function GroupedInfoList({
 
               {/* Trailing Area: Copy Button + Custom Trailing Content */}
               <div className="flex items-center gap-2 shrink-0">
-                {showCopyButton && textToCopy && (
-                  <button
-                    type="button"
-                    onClick={() => handleCopy(textToCopy)}
-                    className="w-8 h-8 rounded-full hover:bg-[var(--md-sys-color-surface-variant)] text-[var(--md-sys-color-on-surface-variant)] focus-visible:outline-2 focus-visible:outline-[var(--md-sys-color-primary)] focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] transition-colors flex items-center justify-center shrink-0 cursor-pointer"
-                    title={copyAriaLabel}
-                    aria-label={copyAriaLabel}
-                  >
-                    <span className="material-symbols-outlined text-[20px] leading-none" aria-hidden="true">
-                      content_copy
-                    </span>
-                  </button>
-                )}
+                {showCopyButton && textToCopy && renderCopyButton(textToCopy, copyAriaLabel)}
 
                 {item.trailing}
               </div>

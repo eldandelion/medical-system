@@ -8,6 +8,8 @@
 
 import React, { useMemo, useRef, useState } from 'react';
 import '@material/web/iconbutton/icon-button.js';
+import { m } from 'motion/react';
+import { FULL_SCREEN_SLIDE_MOTION } from '../../utils/motionPresets';
 import '@material/web/chips/assist-chip.js';
 import {
   classifyTrialTurnError,
@@ -594,7 +596,8 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
   ) : null;
 
   return (
-    <div
+    <m.div
+      {...FULL_SCREEN_SLIDE_MOTION}
       ref={rootRef}
       data-testid="training-workspace"
       className="fixed inset-0 z-40 bg-[var(--md-sys-color-surface)] flex flex-col overflow-hidden"
@@ -922,6 +925,6 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
       <SubmissionBlockingOverlay
         open={loadingReport || repracticing || stateUpdating}
       />
-    </div>
+    </m.div>
   );
 };
