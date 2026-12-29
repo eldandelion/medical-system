@@ -92,8 +92,6 @@ export function SecondaryButton({
   );
 }
 
-export const FilledTonalButton = SecondaryButton;
-
 export function OutlinedButton({
   id,
   icon,

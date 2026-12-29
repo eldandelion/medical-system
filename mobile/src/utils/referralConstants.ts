@@ -65,12 +65,3 @@ export const REFERRAL_FILTER_ITEMS: { label: string; value: ReferralFilter }[] =
   { label: '进行中', value: 'in_progress' },
   { label: '已结案', value: 'closed' },
 ];
-
-export const TRACKER_STEPS_CONFIG = [
-  { type: 'INITIATION', title: '转诊发起', icon: 'send' },
-  { type: 'REVIEW', title: '初审评估', icon: 'rate_review' },
-  { type: 'TRIAGE', title: '中心分诊', icon: 'alt_route' },
-  { type: 'SCHEDULING', title: '医院排诊', icon: 'event' },
-  { type: 'EVALUATION', title: '就医问诊', icon: 'medical_services' },
-  { type: 'FEEDBACK', title: '诊疗反馈', icon: 'assignment_turned_in' },
-] as const;

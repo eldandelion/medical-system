@@ -5,7 +5,6 @@ import {
   SecondaryButton,
   TertiaryButton,
   OutlinedButton,
-  FilledTonalButton,
   SegmentedButton,
   SegmentedButtonItem,
 } from './Buttons';
@@ -57,7 +56,7 @@ describe('Buttons Component', () => {
     });
   });
 
-  describe('SecondaryButton and FilledTonalButton', () => {
+  describe('SecondaryButton', () => {
     it('renders correctly', () => {
       render(<SecondaryButton label="次要" />);
       expect(screen.getByText('次要')).toBeDefined();
@@ -78,11 +77,6 @@ describe('Buttons Component', () => {
       expect(icon?.getAttribute('style')).toContain(
         'color: var(--md-sys-color-on-surface-variant)'
       );
-    });
-
-    it('aliases FilledTonalButton', () => {
-      render(<FilledTonalButton label="色调按钮" />);
-      expect(screen.getByText('色调按钮')).toBeDefined();
     });
   });
 

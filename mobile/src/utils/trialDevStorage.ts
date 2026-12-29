@@ -4,9 +4,9 @@ export const TRIAL_LOCAL_STORAGE_PREFIXES = [
   'trial_reading_journal_',
 ] as const;
 
-export const TRIAL_DRAFT_PREFIX = 'intake_draft_' as const;
+const TRIAL_DRAFT_PREFIX = 'intake_draft_' as const;
 
-export const TRIAL_DRAFT_TIMEPOINT_SUFFIXES = [
+const TRIAL_DRAFT_TIMEPOINT_SUFFIXES = [
   '_BASELINE',
   '_DAY_2',
   '_DAY_4',
@@ -16,7 +16,7 @@ export const TRIAL_DRAFT_TIMEPOINT_SUFFIXES = [
   '_POST_SESSION',
 ] as const;
 
-export const TRIAL_DRAFT_SCALE_CODES = [
+const TRIAL_DRAFT_SCALE_CODES = [
   '_lsas_sr',
   '_comm_self_efficacy',
   '_bfne_12',

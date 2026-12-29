@@ -57,7 +57,7 @@ export interface QuestionnairePlayerPageProps {
   onClose: (completed: boolean) => void;
 }
 
-export const getFieldLeadingIcon = (question: ScaleQuestion): string => {
+const getFieldLeadingIcon = (question: ScaleQuestion): string => {
   if (question.icon) {
     return question.icon;
   }

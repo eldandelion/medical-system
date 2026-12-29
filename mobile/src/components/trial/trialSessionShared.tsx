@@ -16,7 +16,7 @@ import { ConfirmAlertDialog, type ConfirmAlertDialogProps } from '../common/Conf
 
 export { ConfirmAlertDialog, type ConfirmAlertDialogProps };
 
-export function formatDuration(totalSeconds: number): string {
+function formatDuration(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
   const mins = Math.floor(safe / 60);
   const secs = safe % 60;
@@ -27,7 +27,7 @@ import { createIdempotencyKey } from '../../utils/idempotency';
 export { createIdempotencyKey };
 
 export const PENDING_TECH_ISSUE_THRESHOLD_MS = 15_000;
-export const SESSION_TIMER_PERSIST_INTERVAL_MS = 5_000;
+const SESSION_TIMER_PERSIST_INTERVAL_MS = 5_000;
 
 export function timerJournalKey(sessionId: number): string {
   return `trial_session_timer_${sessionId}`;
@@ -942,7 +942,7 @@ export const PracticeSessionHeader: React.FC<PracticeSessionHeaderProps> = ({
 // Static Reading Session Timer & Offline Event Journal
 // ---------------------------------------------------------------------------
 
-export function readingJournalKey(sessionId: number): string {
+function readingJournalKey(sessionId: number): string {
   return `trial_reading_journal_${sessionId}`;
 }
 

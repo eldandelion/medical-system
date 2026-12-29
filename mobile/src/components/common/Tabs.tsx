@@ -70,5 +70,3 @@ export function SecondaryTabs({
     </div>
   );
 }
-
-export const PrimaryTabs = SecondaryTabs;

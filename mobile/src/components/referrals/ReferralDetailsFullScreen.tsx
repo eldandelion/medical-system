@@ -36,7 +36,7 @@ export interface ReferralDetailsFullScreenProps {
   onClose: () => void;
 }
 
-export const REFERRAL_DETAILS_TABS: TabItem[] = [
+const REFERRAL_DETAILS_TABS: TabItem[] = [
   { id: 'overview', label: '转诊概览', icon: 'clinical_notes' },
   { id: 'tracker', label: '转诊进度', icon: 'timeline' },
   { id: 'feedback', label: '诊疗反馈', icon: 'history_edu' },

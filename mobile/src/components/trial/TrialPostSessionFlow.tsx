@@ -473,7 +473,7 @@ export const TrialNextStepScreen: React.FC<TrialNextStepScreenProps> = ({
 // Unified Optional Post-Session Survey (matches POST_SESSION.json)
 // ---------------------------------------------------------------------------
 
-export const POST_SESSION_DIFFICULTY_OPTIONS = [
+const POST_SESSION_DIFFICULTY_OPTIONS = [
   '没有',
   '紧张或受挫',
   '文字难懂',

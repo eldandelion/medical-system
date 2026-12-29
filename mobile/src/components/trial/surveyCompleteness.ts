@@ -10,7 +10,7 @@ export interface SurveyCompletenessResult {
   firstUnansweredIndex: number;
 }
 
-export const SKIPPABLE_TRIAL_SCALES = new Set([
+const SKIPPABLE_TRIAL_SCALES = new Set([
   'trial_baseline_covariates',
   'trial_endpoint_feedback',
 ]);

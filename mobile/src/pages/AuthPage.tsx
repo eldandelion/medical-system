@@ -55,12 +55,12 @@ const getTransition = (isStepSlide: boolean) =>
     ? { duration: 0.28, ease: [0.2, 0, 0, 1] as const }
     : { duration: 0.2, ease: 'easeOut' as const };
 
-export const LOGIN_MODE_ITEMS = [
+const LOGIN_MODE_ITEMS = [
   { label: '学号密码', value: 'password' },
   { label: '手机验证码', value: 'sms' },
 ];
 
-export function translateAuthError(msg?: string): string {
+function translateAuthError(msg?: string): string {
   if (!msg) return '登录失败，请核对输入信息';
   const lower = msg.toLowerCase().trim();
   if (
