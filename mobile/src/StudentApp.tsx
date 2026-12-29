@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 import {
@@ -144,7 +144,10 @@ export function AppContent() {
   return (
     <div className="w-full h-[100dvh] min-h-[100dvh] bg-[var(--md-sys-color-surface)] flex flex-col items-center overflow-hidden">
       {/* MD3 Top Navigation Bar - spans full width on wider screens */}
-      <header className="sticky top-0 inset-x-0 w-full bg-[var(--md-sys-color-surface)] z-20 shrink-0">
+      <header
+        className="sticky top-0 inset-x-0 w-full bg-[var(--md-sys-color-surface)] z-20 shrink-0"
+        style={{ paddingTop: 'var(--md-sys-safe-area-top)' }}
+      >
         {/* Progress bar placed at the top of the top bar with no separation line (only on assessments tab) */}
         {activeTab === 0 && (
           <md-linear-progress
@@ -201,7 +204,7 @@ export function AppContent() {
                   transition={{ duration: 0.2, ease: 'easeOut' }}
                   className="flex flex-col justify-center"
                 >
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--md-sys-color-primary)] block leading-tight">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--md-sys-color-primary)] block leading-tight">
                     {activeTab === 0
                       ? 'MIST 沟通训练研究 · 心理普查'
                       : isTeacher && activeTab === 1
@@ -275,7 +278,7 @@ export function AppContent() {
                 onClick={() => setProfileOpen(true)}
                 aria-label="个人中心"
                 title="个人中心"
-                className="rounded-full shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
               >
                 <ProfileAvatar initial={getProfileAvatarInitial(student.fullName)} />
               </button>
@@ -352,10 +355,9 @@ export function AppContent() {
 
       {/* MD3 Bottom Navigation Bar - spans full width on wider screens with zero bottom gap */}
       <nav
-        className="fixed inset-x-0 w-full bg-[var(--md-sys-color-surface-container)] z-20 flex justify-center"
+        className="fixed bottom-0 inset-x-0 w-full bg-[var(--md-sys-color-surface-container)] z-20 flex justify-center"
         style={{
-          bottom: '-2px',
-          paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 2px)',
+          paddingBottom: 'var(--md-sys-safe-area-bottom)',
         }}
       >
         <md-navigation-bar
@@ -428,18 +430,20 @@ export function AppContent() {
 
 export function StudentApp() {
   return (
-    <ThemeProvider>
-      <SnackbarProvider>
-        <AuthProvider>
-          <AssessmentProvider>
-            <ReferralProvider>
-              <NotificationProvider>
-                <AppContent />
-              </NotificationProvider>
-            </ReferralProvider>
-          </AssessmentProvider>
-        </AuthProvider>
-      </SnackbarProvider>
-    </ThemeProvider>
+    <MotionConfig reducedMotion="user">
+      <ThemeProvider>
+        <SnackbarProvider>
+          <AuthProvider>
+            <AssessmentProvider>
+              <ReferralProvider>
+                <NotificationProvider>
+                  <AppContent />
+                </NotificationProvider>
+              </ReferralProvider>
+            </AssessmentProvider>
+          </AuthProvider>
+        </SnackbarProvider>
+      </ThemeProvider>
+    </MotionConfig>
   );
 }

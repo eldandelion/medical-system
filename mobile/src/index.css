@@ -23,7 +23,7 @@
     md-navigation-bar, md-navigation-tab,
     md-navigation-drawer, md-navigation-drawer-modal,
     md-icon, md-divider,
-    md-outlined-text-field,
+    md-outlined-text-field, md-filled-text-field,
     md-outlined-select, md-filled-select, md-select-option,
     md-circular-progress, md-linear-progress,
     md-outlined-segmented-button, md-outlined-segmented-button-set,
@@ -142,6 +142,29 @@ body {
 
 :root {
   color-scheme: light;
+
+  /* M3 Shape Scale Tokens */
+  --md-sys-shape-corner-none: 0px;
+  --md-sys-shape-corner-extra-small: 4px;
+  --md-sys-shape-corner-small: 8px;
+  --md-sys-shape-corner-medium: 12px;
+  --md-sys-shape-corner-large: 16px;
+  --md-sys-shape-corner-large-increased: 20px;
+  --md-sys-shape-corner-extra-large: 28px;
+  --md-sys-shape-corner-full: 9999px;
+
+  /* M3 Motion Tokens */
+  --md-sys-motion-duration-short: 150ms;
+  --md-sys-motion-duration-medium: 250ms;
+  --md-sys-motion-duration-long: 400ms;
+  --md-sys-motion-easing-standard: cubic-bezier(0.2, 0, 0, 1);
+  --md-sys-motion-easing-emphasized: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Safe-Area Inset Tokens */
+  --md-sys-safe-area-top: env(safe-area-inset-top, 0px);
+  --md-sys-safe-area-bottom: env(safe-area-inset-bottom, 0px);
+  --md-sys-safe-area-left: env(safe-area-inset-left, 0px);
+  --md-sys-safe-area-right: env(safe-area-inset-right, 0px);
 }
 
 .dark {
@@ -150,7 +173,18 @@ body {
 
 md-outlined-select,
 md-filled-select {
-  --md-outlined-select-text-field-container-shape: var(--md-outlined-text-field-container-shape, 4px);
+  --md-outlined-select-text-field-container-shape: var(--md-outlined-text-field-container-shape, var(--md-sys-shape-corner-extra-small));
   --md-outlined-select-text-field-min-width: 0px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
