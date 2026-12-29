@@ -9,6 +9,7 @@ import { OutlinedButton, TextButton } from '../components/common/Buttons';
 import { DestructiveButton } from '../components/common/DestructiveButton';
 import { getGroupedItemCornerRadius } from '../components/common/GroupedInfoList';
 import { ProfileAvatar, getProfileAvatarInitial } from '../components/common/ProfileAvatar';
+import { FULL_SCREEN_SLIDE_MOTION } from '../utils/motionPresets';
 import { StaffContactDialog } from '../components/profile/StaffContactDialog';
 import { formatStaffContact } from '../utils/staffContact';
 import { clearTrialLocalStorage } from '../utils/trialDevStorage';
@@ -402,10 +403,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="个人信息"
-      initial={{ opacity: 0, y: 28 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: 28 }}
-      transition={{ duration: 0.25, ease: [0.32, 0.72, 0, 1] }}
+      {...FULL_SCREEN_SLIDE_MOTION}
       className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex flex-col justify-between overflow-hidden overscroll-contain"
     >
       <header

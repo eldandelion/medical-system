@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import { PrimaryButton } from './Buttons';
+import { TAB_PANEL_TRANSITION } from '../../utils/motionPresets';
 
 const HERO_ICON_STYLE: React.CSSProperties = {
   '--md-icon-size': '48px',
@@ -9,13 +10,6 @@ const HERO_ICON_STYLE: React.CSSProperties = {
   height: '48px',
   overflow: 'visible',
 } as React.CSSProperties;
-
-const SCREEN_ENTER_MOTION = {
-  initial: { opacity: 0, y: 12 },
-  animate: { opacity: 1, y: 0 },
-  exit: { opacity: 0, y: -12 },
-  transition: { duration: 0.2 },
-};
 
 export interface SuccessScreenProps {
   title: string;
@@ -45,7 +39,7 @@ export const SuccessScreen: React.FC<SuccessScreenProps> = ({
   children,
   className = 'flex-1 min-h-0 flex flex-col w-full',
 }) => (
-  <motion.div {...SCREEN_ENTER_MOTION} className={className}>
+  <motion.div {...TAB_PANEL_TRANSITION} className={className}>
     <div className="flex-1 min-h-0 overflow-y-auto px-5 py-6 flex flex-col items-center">
       <div className="w-full flex flex-col items-center my-auto">
         <div className="w-20 h-20 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center mb-6 shadow-md shrink-0">

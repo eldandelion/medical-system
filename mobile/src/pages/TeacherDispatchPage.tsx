@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { intakeApi, AssessmentCatalogItem, StaffStudentDto } from '../api/intakeApi';
 import { useSnackbar } from '../contexts/SnackbarContext';
+import { PrimaryButton, TextButton } from '../components/common/Buttons';
 import { ErrorState, LoadingState } from '../components/common/AsyncStates';
 
 export const TeacherDispatchPage: React.FC = () => {
@@ -134,15 +135,15 @@ export const TeacherDispatchPage: React.FC = () => {
               <div className="text-sm font-semibold text-[var(--md-sys-color-on-surface)]">
                 选择学生（已选 {selectedStudents.size} 人）
               </div>
-              <md-text-button
+              <TextButton
+                label={allFilteredSelected ? '取消全选' : '全选'}
+                className="min-h-[44px] px-3 text-sm font-medium"
                 onClick={() =>
                   setSelectedStudents(
                     allFilteredSelected ? new Set() : new Set(filtered.map(s => s.id))
                   )
                 }
-              >
-                {allFilteredSelected ? '取消全选' : '全选'}
-              </md-text-button>
+              />
             </div>
 
             <div>
@@ -179,13 +180,12 @@ export const TeacherDispatchPage: React.FC = () => {
             </div>
           </div>
 
-          <md-filled-button
-            className="w-full mt-1"
+          <PrimaryButton
+            label={submitting ? '发放中…' : `发放给 ${selectedStudents.size} 名学生`}
+            className="w-full mt-1 h-12 min-h-[48px] px-6 text-base font-medium rounded-full"
             disabled={submitting || !scale || selectedStudents.size === 0}
             onClick={submit}
-          >
-            {submitting ? '发放中…' : `发放给 ${selectedStudents.size} 名学生`}
-          </md-filled-button>
+          />
         </>
       )}
     </div>
