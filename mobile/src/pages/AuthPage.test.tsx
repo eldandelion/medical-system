@@ -708,6 +708,56 @@ describe('AuthPage', () => {
     fireEvent.click(themeButton);
     expect(themeButton.getAttribute('aria-expanded')).toBe('true');
   });
+
+  it('opens an M3 dialog instead of window.alert when clicking forgot password', () => {
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    render(
+      <ThemeProvider>
+        <AuthProvider>
+          <AuthPage />
+        </AuthProvider>
+      </ThemeProvider>
+    );
+
+    const forgotBtn = screen.getByText('忘记了学号或密码？');
+    expect(forgotBtn.className).toContain('min-h-[44px]');
+    fireEvent.click(forgotBtn);
+
+    expect(alertSpy).not.toHaveBeenCalled();
+    const dialog = document.querySelector('md-dialog');
+    expect(dialog?.hasAttribute('open')).toBe(true);
+    expect(dialog?.querySelector('[slot="headline"]')?.className).toContain('px-6');
+    expect(dialog?.querySelector('[slot="content"]')?.className).toContain('px-6');
+    expect(dialog?.querySelector('[slot="actions"]')?.className).toContain('px-6');
+    expect(screen.getByText(/请联系校区辅导员或心理健康中心管理员/)).toBeDefined();
+
+    fireEvent.click(screen.getByText('知道了'));
+    expect(document.querySelector('md-dialog')?.hasAttribute('open')).toBe(false);
+
+    // Also verify native closed event (Escape/scrim dismissal) syncs state back to closed
+    fireEvent.click(forgotBtn);
+    expect(document.querySelector('md-dialog')?.hasAttribute('open')).toBe(true);
+    fireEvent(document.querySelector('md-dialog')!, new CustomEvent('closed'));
+    expect(document.querySelector('md-dialog')?.hasAttribute('open')).toBe(false);
+    alertSpy.mockRestore();
+  });
+
+  it('uses shared md-text-button for secondary auth actions and 44px theme anchor', () => {
+    render(
+      <ThemeProvider>
+        <AuthProvider>
+          <AuthPage />
+        </AuthProvider>
+      </ThemeProvider>
+    );
+
+    const createBtn = screen.getByText('创建账号').closest('md-text-button');
+    expect(createBtn).not.toBeNull();
+    expect(createBtn?.getAttribute('type')).toBe('button');
+
+    const themeButton = screen.getByLabelText('选择界面外观主题');
+    expect(themeButton.className).toContain('min-h-[44px]');
+  });
 });
 
 

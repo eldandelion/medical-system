@@ -3,8 +3,9 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { intakeApi } from '../api/intakeApi';
-import { PrimaryButton, SegmentedButton } from '../components/common/Buttons';
+import { PrimaryButton, SegmentedButton, TextButton } from '../components/common/Buttons';
 import { Snackbar } from '../components/common/Snackbar';
+import { setCenteredDialogAnimation } from '../utils/dialogAnimation';
 import {
   validateStudentNumber,
   validateChineseMobile,
@@ -106,8 +107,20 @@ export const AuthPage: React.FC = () => {
   const [isStepSlide, setIsStepSlide] = useState<boolean>(false);
   const [loginMode, setLoginMode] = useState<LoginMode>('password');
   const [isThemeMenuOpen, setIsThemeMenuOpen] = useState(false);
+  const [forgotDialogOpen, setForgotDialogOpen] = useState(false);
   const themeMenuRef = useRef<HTMLElement | null>(null);
   const themeMenuAnchorRef = useRef<HTMLButtonElement | null>(null);
+  const forgotDialogRef = useRef<HTMLElement | null>(null);
+
+  // Sync forgot-password dialog animation and closed event
+  useEffect(() => {
+    const dialogEl = forgotDialogRef.current;
+    if (!dialogEl) return;
+    setCenteredDialogAnimation(dialogEl as any);
+    const handleClosed = () => setForgotDialogOpen(false);
+    dialogEl.addEventListener('closed', handleClosed);
+    return () => dialogEl.removeEventListener('closed', handleClosed);
+  }, []);
 
   // Synchronize theme menu open state with native Lit web component events to prevent double-click requirement
   useEffect(() => {
@@ -496,7 +509,13 @@ export const AuthPage: React.FC = () => {
   );
 
   return (
-    <div className="w-full min-h-[100dvh] bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface)] flex flex-col items-center px-6 py-8 sm:py-12">
+    <div
+      className="w-full min-h-[100dvh] bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface)] flex flex-col items-center px-6 py-8 sm:py-12"
+      style={{
+        paddingTop: 'calc(2rem + var(--md-sys-safe-area-top))',
+        paddingBottom: 'calc(2rem + var(--md-sys-safe-area-bottom))',
+      }}
+    >
       {/* Top indeterminate progress bar during network requests */}
       <div className="h-1 w-full fixed top-0 left-0 z-50">
         {loading && (
@@ -548,6 +567,7 @@ export const AuthPage: React.FC = () => {
                 </div>
 
                 <form onSubmit={handleLoginSubmit} className="space-y-6">
+                  <div className="min-h-[216px] space-y-6">
                   {loginMode === 'password' ? (
                     <>
                       <div>
@@ -597,8 +617,8 @@ export const AuthPage: React.FC = () => {
                         <button
                           type="button"
                           disabled={loading}
-                          onClick={() => alert('请联系校区辅导员或心理健康中心管理员协助找回学号与密码。')}
-                          className="text-[14px] font-medium text-[var(--md-sys-color-primary)] hover:underline disabled:opacity-40 disabled:pointer-events-none"
+                          onClick={() => setForgotDialogOpen(true)}
+                          className="min-h-[44px] inline-flex items-center text-[14px] font-medium text-[var(--md-sys-color-primary)] hover:underline disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                         >
                           忘记了学号或密码？
                         </button>
@@ -662,27 +682,26 @@ export const AuthPage: React.FC = () => {
                       </div>
                     </>
                   )}
+                  </div>
 
                   {/* Action Row: Left: Create account, Right: Next */}
                   <div className="flex items-center justify-between mt-10 pt-4">
-                    <button
-                      type="button"
+                    <TextButton
+                      label="创建账号"
                       disabled={loading}
                       onClick={() => {
                         setSnackbarOpen(false);
                         setFieldErrors({});
                         navigateTo('register_step1');
                       }}
-                      className="text-[var(--md-sys-color-primary)] text-[14px] font-medium hover:bg-[var(--md-sys-color-primary)]/10 px-4 py-2.5 rounded-full transition-colors disabled:opacity-40 disabled:pointer-events-none"
-                    >
-                      创建账号
-                    </button>
+                      className="min-h-[44px] px-4 text-[14px] font-medium"
+                    />
 
                     <PrimaryButton
                       label="下一步"
                       disabled={loading}
                       onClick={() => handleLoginSubmit()}
-                      className="h-10 min-h-[40px] px-6 text-[14px] font-medium rounded-full"
+                      className="min-h-[44px] px-6 text-[14px] font-medium rounded-full"
                     />
                   </div>
                 </form>
@@ -762,24 +781,22 @@ export const AuthPage: React.FC = () => {
 
                   {/* Action Row */}
                   <div className="flex items-center justify-between mt-10 pt-4">
-                    <button
-                      type="button"
+                    <TextButton
+                      label="改为登录"
                       disabled={loading}
                       onClick={() => {
                         setSnackbarOpen(false);
                         setFieldErrors({});
                         navigateTo('login');
                       }}
-                      className="text-[var(--md-sys-color-primary)] text-[14px] font-medium hover:bg-[var(--md-sys-color-primary)]/10 px-4 py-2.5 rounded-full transition-colors disabled:opacity-40 disabled:pointer-events-none"
-                    >
-                      改为登录
-                    </button>
+                      className="min-h-[44px] px-4 text-[14px] font-medium"
+                    />
 
                     <PrimaryButton
                       label="下一步"
                       disabled={loading}
                       onClick={handleStep1Next}
-                      className="h-10 min-h-[40px] px-6 text-[14px] font-medium rounded-full"
+                      className="min-h-[44px] px-6 text-[14px] font-medium rounded-full"
                     />
                   </div>
                 </div>
@@ -810,7 +827,7 @@ export const AuthPage: React.FC = () => {
                       type="button"
                       disabled={loading}
                       onClick={() => navigateTo('register_step1')}
-                      className="text-[13px] text-[var(--md-sys-color-primary)] hover:underline font-medium disabled:opacity-40 disabled:pointer-events-none"
+                      className="min-h-[44px] inline-flex items-center px-1 text-[13px] text-[var(--md-sys-color-primary)] hover:underline font-medium disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
                     >
                       修改号码
                     </button>
@@ -858,24 +875,22 @@ export const AuthPage: React.FC = () => {
 
                   {/* Action Row */}
                   <div className="flex items-center justify-between mt-10 pt-4">
-                    <button
-                      type="button"
+                    <TextButton
+                      label="上一步"
                       disabled={loading}
                       onClick={() => {
                         setSnackbarOpen(false);
                         setFieldErrors({});
                         navigateTo('register_step1');
                       }}
-                      className="text-[var(--md-sys-color-primary)] text-[14px] font-medium hover:bg-[var(--md-sys-color-primary)]/10 px-4 py-2.5 rounded-full transition-colors disabled:opacity-40 disabled:pointer-events-none"
-                    >
-                      上一步
-                    </button>
+                      className="min-h-[44px] px-4 text-[14px] font-medium"
+                    />
 
                     <PrimaryButton
                       label="下一步"
                       disabled={loading}
                       onClick={handleStep2Next}
-                      className="h-10 min-h-[40px] px-6 text-[14px] font-medium rounded-full"
+                      className="min-h-[44px] px-6 text-[14px] font-medium rounded-full"
                     />
                   </div>
                 </div>
@@ -960,24 +975,22 @@ export const AuthPage: React.FC = () => {
 
                   {/* Action Row */}
                   <div className="flex items-center justify-between mt-10 pt-4">
-                    <button
-                      type="button"
+                    <TextButton
+                      label="上一步"
                       disabled={loading}
                       onClick={() => {
                         setSnackbarOpen(false);
                         setFieldErrors({});
                         navigateTo('register_step2');
                       }}
-                      className="text-[var(--md-sys-color-primary)] text-[14px] font-medium hover:bg-[var(--md-sys-color-primary)]/10 px-4 py-2.5 rounded-full transition-colors disabled:opacity-40 disabled:pointer-events-none"
-                    >
-                      上一步
-                    </button>
+                      className="min-h-[44px] px-4 text-[14px] font-medium"
+                    />
 
                     <PrimaryButton
                       label="完成"
                       disabled={loading}
                       onClick={handleStep3Submit}
-                      className="h-10 min-h-[40px] px-6 text-[14px] font-medium rounded-full"
+                      className="min-h-[44px] px-6 text-[14px] font-medium rounded-full"
                     />
                   </div>
                 </div>
@@ -997,7 +1010,7 @@ export const AuthPage: React.FC = () => {
               aria-label="选择界面外观主题"
               aria-haspopup="menu"
               aria-expanded={isThemeMenuOpen}
-              className="inline-flex items-center gap-0.5 bg-transparent py-1 text-xs font-normal text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] cursor-pointer focus:outline-none focus:underline rounded-md select-none"
+              className="min-h-[44px] inline-flex items-center gap-0.5 bg-transparent py-1 text-xs font-normal text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] cursor-pointer focus:outline-none focus:underline rounded-md select-none"
             >
               <span>{theme === 'dark' ? '深色模式' : '浅色模式'}</span>
               <md-icon class="text-[18px] text-[var(--md-sys-color-on-surface-variant)] pointer-events-none">
@@ -1012,9 +1025,6 @@ export const AuthPage: React.FC = () => {
               open={isThemeMenuOpen}
               anchor-corner="start-start"
               menu-corner="end-start"
-              onclosed={() => setIsThemeMenuOpen(false)}
-              onclosing={() => setIsThemeMenuOpen(false)}
-              onClosed={() => setIsThemeMenuOpen(false)}
               style={{
                 minWidth: '200px',
                 '--md-menu-container-shape': '12px',
@@ -1050,6 +1060,37 @@ export const AuthPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Forgot Password Dialog */}
+      <md-dialog
+        ref={forgotDialogRef as any}
+        open={forgotDialogOpen}
+        style={{
+          maxWidth: 'min(420px, calc(100vw - 32px))',
+          minWidth: '300px',
+          '--md-dialog-container-shape': 'var(--md-sys-shape-corner-extra-large)',
+        } as React.CSSProperties}
+      >
+        <div
+          slot="headline"
+          className="px-6 pt-6 pb-2 text-xl font-bold text-[var(--md-sys-color-on-surface)]"
+        >
+          找回学号或密码
+        </div>
+        <div
+          slot="content"
+          className="px-6 py-2 text-sm leading-relaxed text-[var(--md-sys-color-on-surface-variant)]"
+        >
+          请联系校区辅导员或心理健康中心管理员协助找回学号与密码。
+        </div>
+        <div slot="actions" className="px-6 pb-6 pt-3 flex justify-end">
+          <TextButton
+            label="知道了"
+            onClick={() => setForgotDialogOpen(false)}
+            className="min-h-[44px] px-4 text-sm font-medium"
+          />
+        </div>
+      </md-dialog>
 
       {/* MD3 Bottom Error / Notification Snackbar */}
       <Snackbar

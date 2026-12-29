@@ -5,6 +5,7 @@ interface ButtonProps {
   icon?: string;
   iconColor?: string;
   label: string;
+  type?: 'button' | 'submit' | 'reset';
   className?: string;
   onClick?: () => void;
   style?: React.CSSProperties;
@@ -18,6 +19,7 @@ export function PrimaryButton({
   icon,
   iconColor,
   label,
+  type = 'button',
   className = "h-12 min-h-[48px] px-6 text-base font-medium rounded-full",
   onClick,
   style,
@@ -28,6 +30,7 @@ export function PrimaryButton({
   return (
     <md-filled-button
       id={id}
+      type={type}
       role="button"
       className={`shrink-0 select-none ${className}`}
       onClick={onClick}
@@ -51,6 +54,7 @@ export function SecondaryButton({
   icon,
   iconColor,
   label,
+  type = 'button',
   className = "h-12 min-h-[48px] px-6 text-base font-medium rounded-full",
   onClick,
   style,
@@ -61,6 +65,7 @@ export function SecondaryButton({
   return (
     <md-filled-tonal-button
       id={id}
+      type={type}
       role="button"
       className={`shrink-0 select-none ${className}`}
       onClick={onClick}
@@ -84,6 +89,7 @@ export function OutlinedButton({
   icon,
   iconColor,
   label,
+  type = 'button',
   className = "h-12 min-h-[48px] px-6 text-base font-medium rounded-full",
   onClick,
   style,
@@ -94,6 +100,7 @@ export function OutlinedButton({
   return (
     <md-outlined-button
       id={id}
+      type={type}
       role="button"
       className={`shrink-0 select-none ${className}`}
       onClick={onClick}
@@ -115,6 +122,7 @@ export function TertiaryButton({
   icon,
   iconColor,
   label,
+  type = 'button',
   className = "h-12 min-h-[48px] px-4 text-base font-medium",
   onClick,
   style,
@@ -125,6 +133,7 @@ export function TertiaryButton({
   return (
     <md-text-button
       id={id}
+      type={type}
       role="button"
       className={`shrink-0 select-none ${className}`}
       onClick={onClick}

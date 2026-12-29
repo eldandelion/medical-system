@@ -96,9 +96,15 @@ describe('Buttons Component', () => {
   });
 
   describe('TertiaryButton', () => {
-    it('renders md-text-button correctly', () => {
+    it('renders md-text-button correctly and defaults type to button', () => {
       render(<TertiaryButton label="文本按钮" />);
-      expect(screen.getByText('文本按钮')).toBeDefined();
+      const btn = screen.getByText('文本按钮').closest('md-text-button');
+      expect(btn).toBeDefined();
+      expect(btn?.getAttribute('type')).toBe('button');
+
+      cleanup();
+      render(<TertiaryButton label="提交" type="submit" />);
+      expect(screen.getByText('提交').closest('md-text-button')?.getAttribute('type')).toBe('submit');
     });
   });
 
