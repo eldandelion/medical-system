@@ -137,19 +137,19 @@ describe('App Top Bar & Navigation', () => {
 
     // At top: header has the title text, not the segmented button
     expect(header?.querySelector('h1')).not.toBeNull();
-    expect(header?.querySelector('[role="group"]')).toBeNull();
+    expect(header?.querySelector('[role="radiogroup"]')).toBeNull();
 
     // Scroll down past threshold (scrollTop > 35)
     fireEvent.scroll(main!, { target: { scrollTop: 50 } });
 
     // Header should now show segmented button
     await waitFor(() => {
-      expect(header?.querySelector('[role="group"]')).not.toBeNull();
+      expect(header?.querySelector('[role="radiogroup"]')).not.toBeNull();
     });
     expect(header?.querySelector('h1')).toBeNull();
 
     // The segmented button in header should contain filter options
-    const headerSegmentedGroup = header?.querySelector('[role="group"]');
+    const headerSegmentedGroup = header?.querySelector('[role="radiogroup"]');
     expect(headerSegmentedGroup?.textContent).toContain('全部');
     expect(headerSegmentedGroup?.textContent).toContain('未完成');
     expect(headerSegmentedGroup?.textContent).toContain('已完成');
@@ -172,7 +172,7 @@ describe('App Top Bar & Navigation', () => {
     await waitFor(() => {
       expect(header?.querySelector('h1')).not.toBeNull();
     });
-    expect(header?.querySelector('[role="group"]')).toBeNull();
+    expect(header?.querySelector('[role="radiogroup"]')).toBeNull();
     expect(screen.getByRole('heading', { level: 1, name: '还有 2 项任务待完成' })).toBeDefined();
   });
 
@@ -197,7 +197,7 @@ describe('App Top Bar & Navigation', () => {
 
     // Header should still have heading, never the segmented button
     expect(header?.querySelector('h1')).not.toBeNull();
-    expect(header?.querySelector('[role="group"]')).toBeNull();
+    expect(header?.querySelector('[role="radiogroup"]')).toBeNull();
   });
 
   it('renders bottom navigation tabs with filled active icons and outlined inactive icons', async () => {

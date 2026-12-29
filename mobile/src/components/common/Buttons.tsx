@@ -163,10 +163,27 @@ export function SegmentedButton({
   disabled,
   className = '',
 }: SegmentedButtonProps) {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (disabled || items.length === 0) return;
+    let targetIndex: number | null = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      targetIndex = (index + 1) % items.length;
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      targetIndex = (index - 1 + items.length) % items.length;
+    }
+    if (targetIndex === null) return;
+    e.preventDefault();
+    const targetItem = items[targetIndex];
+    onChange(targetItem.value);
+    const group = e.currentTarget.closest('[role="radiogroup"]');
+    const radios = group?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+    radios?.[targetIndex]?.focus();
+  };
+
   return (
     <div
-      role="group"
-      className={`inline-flex h-10 border border-[var(--md-sys-color-outline)] rounded-full overflow-hidden bg-transparent ${className}`}
+      role="radiogroup"
+      className={`inline-flex min-h-[44px] border border-[var(--md-sys-color-outline)] rounded-full overflow-hidden bg-transparent ${className}`}
     >
       {items.map((item, index) => {
         const isSelected = item.value === selectedValue;
@@ -178,8 +195,10 @@ export function SegmentedButton({
             type="button"
             role="radio"
             aria-checked={isSelected}
+            tabIndex={isSelected ? 0 : -1}
             disabled={disabled}
             onClick={() => onChange(item.value)}
+            onKeyDown={(e) => handleKeyDown(e, index)}
             className={`flex items-center justify-center px-4 sm:px-6 text-sm font-medium transition-all relative group select-none ${
               disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
             } ${

@@ -99,9 +99,9 @@ describe('TeacherDispatchPage', () => {
       expect(screen.getByText(/张三/)).toBeDefined();
     });
 
-    // Select first student
-    const studentLabel = screen.getByText(/张三/).closest('label');
-    fireEvent.click(studentLabel!);
+    // Select first student via native md-checkbox change event
+    const checkbox = screen.getByText(/张三/).closest('label')?.querySelector('md-checkbox');
+    fireEvent(checkbox!, new Event('change', { bubbles: true }));
 
     await waitFor(() => {
       expect(screen.getByText('选择学生（已选 1 人）')).toBeDefined();
@@ -139,6 +139,48 @@ describe('TeacherDispatchPage', () => {
       expect(showSnackbarMock).toHaveBeenCalledWith({
         message: '发放完成：成功 1 人，失败 1 人',
       });
+    });
+
+    // Regression: failed student (102) stays selected so teacher can retry immediately
+    expect(screen.getByText('选择学生（已选 1 人）')).toBeDefined();
+    expect(screen.getByText(/发放给 1 名学生/)).toBeDefined();
+  });
+
+  it('keeps md-radio and md-checkbox interactive and keyboard-focusable', async () => {
+    renderComponent();
+
+    await waitFor(() => {
+      expect(screen.getByText(/抑郁量表/)).toBeDefined();
+      expect(screen.getByText(/张三/)).toBeDefined();
+    });
+
+    const radios = Array.from(document.querySelectorAll('md-radio'));
+    const checkboxes = Array.from(document.querySelectorAll('md-checkbox'));
+
+    for (const el of [...radios, ...checkboxes]) {
+      expect(el.getAttribute('tabindex')).not.toBe('-1');
+      expect(el.className).not.toContain('pointer-events-none');
+    }
+
+    // Verify native change event toggles selection once (no double-toggle)
+    fireEvent(checkboxes[0], new Event('change', { bubbles: true }));
+    expect(screen.getByText('选择学生（已选 1 人）')).toBeDefined();
+  });
+
+  it('surfaces fetch errors with a retry button instead of swallowing them', async () => {
+    (intakeApi.getAssessmentCatalog as any).mockRejectedValueOnce(new Error('网络错误'));
+
+    renderComponent();
+
+    await waitFor(() => {
+      expect(screen.getByText('网络错误')).toBeDefined();
+    });
+
+    const retryBtn = screen.getByRole('button', { name: /重新加载/ });
+    fireEvent.click(retryBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText(/抑郁量表/)).toBeDefined();
     });
   });
 });

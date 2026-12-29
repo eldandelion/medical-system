@@ -161,4 +161,17 @@ describe('ReferralCard', () => {
     expect(container.querySelectorAll('.material-symbols-rounded').length).toBe(0);
     expect(container.querySelectorAll('.material-symbols-outlined').length).toBe(0);
   });
+
+  it('supports keyboard activation on the card container', () => {
+    const onClick = vi.fn();
+    const { container } = render(<ReferralCard referral={mockReferral} onClick={onClick} />);
+    const card = container.firstElementChild as HTMLElement;
+
+    expect(card.getAttribute('role')).toBe('button');
+    expect(card.getAttribute('tabindex')).toBe('0');
+
+    fireEvent.keyDown(card, { key: 'Enter' });
+    fireEvent.keyDown(card, { key: ' ' });
+    expect(onClick).toHaveBeenCalledTimes(2);
+  });
 });

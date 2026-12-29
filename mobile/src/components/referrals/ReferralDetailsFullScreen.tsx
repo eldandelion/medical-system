@@ -24,6 +24,7 @@ import {
 } from '../../utils/referralRouting';
 import { enrichReferralStatus } from '../../utils/referralStatusEnricher';
 import { SecondaryTabs, TabItem } from '../common/Tabs';
+import { PrimaryButton } from '../common/Buttons';
 import { ReferralOverviewTab } from './ReferralOverviewTab';
 import { ReferralTrackerTab } from './ReferralTrackerTab';
 import { ReferralFeedbackTab } from './ReferralFeedbackTab';
@@ -73,6 +74,17 @@ export const ReferralDetailsFullScreen: React.FC<ReferralDetailsFullScreenProps>
     loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
   // Derive enriched status using steps and appointment timeline
   const enrichedStatus = useMemo<ReferralStatus | string>(() => {
     if (!details?.baseInfo) return loading ? '' : 'AWAITING_TRIAGE';
@@ -117,7 +129,7 @@ export const ReferralDetailsFullScreen: React.FC<ReferralDetailsFullScreenProps>
             type="button"
             onClick={onClose}
             aria-label="返回"
-            className="flex h-10 w-10 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface)] transition-colors active:bg-[var(--md-sys-color-surface-container-high)] shrink-0 cursor-pointer"
+            className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--md-sys-color-on-surface)] transition-colors active:bg-[var(--md-sys-color-surface-container-high)] shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
           >
             <span className="material-symbols-outlined text-[22px]">arrow_back</span>
           </button>
@@ -145,7 +157,7 @@ export const ReferralDetailsFullScreen: React.FC<ReferralDetailsFullScreenProps>
               onClick={handleStatusBadgeClick}
               title="点击查看转诊进度"
               aria-label={`转诊状态：${statusLabel}，点击查看转诊进度`}
-              className="px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-[0.5px] shrink-0 whitespace-nowrap bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-highest)] active:scale-[0.98] cursor-pointer transition-all border-0 outline-none"
+              className="relative px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-[0.5px] shrink-0 whitespace-nowrap bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-highest)] active:scale-[0.98] cursor-pointer transition-all border-0 before:absolute before:-inset-y-2.5 before:-inset-x-1 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
             >
               {statusLabel}
             </button>
@@ -183,13 +195,9 @@ export const ReferralDetailsFullScreen: React.FC<ReferralDetailsFullScreenProps>
             <p className="mt-2 text-sm text-[var(--md-sys-color-error)]">
               {error || '未找到转诊记录详情'}
             </p>
-            <button
-              type="button"
-              onClick={loadData}
-              className="mt-4 rounded-xl bg-[var(--md-sys-color-primary)] px-4 py-2 text-xs font-semibold text-[var(--md-sys-color-on-primary)] cursor-pointer"
-            >
-              重新加载
-            </button>
+            <div className="mt-4">
+              <PrimaryButton label="重新加载" icon="refresh" onClick={loadData} />
+            </div>
           </div>
         ) : (
           <AnimatePresence mode="wait">

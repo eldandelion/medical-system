@@ -225,4 +225,23 @@ describe('ReferralDetailsFullScreen', () => {
     expect(screen.queryByText('两周后复诊，每日监测情绪日记')).toBeNull();
     expect(screen.getByText('门诊处方单.pdf')).toBeDefined();
   });
+
+  it('closes on Escape key and exposes a 44px back button target', async () => {
+    vi.spyOn(intakeApi, 'getReferralDetails').mockResolvedValueOnce(mockDetails);
+    vi.spyOn(intakeApi, 'getReferralTracking').mockResolvedValueOnce(mockTracking);
+
+    const onClose = vi.fn();
+    render(<ReferralDetailsFullScreen referralId="ref-1" onClose={onClose} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('张同学')).toBeDefined();
+    });
+
+    const backBtn = screen.getByRole('button', { name: /返回/i });
+    expect(backBtn.className).toContain('h-11');
+    expect(backBtn.className).toContain('w-11');
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

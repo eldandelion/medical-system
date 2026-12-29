@@ -48,10 +48,21 @@ export const ReferralCard: React.FC<ReferralCardProps> = ({
     onStatusClick?.(referral.status);
   };
 
+  const handleCardKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onClick?.();
+    }
+  };
+
   return (
     <div
+      role="button"
+      tabIndex={0}
       onClick={onClick}
-      className="group relative cursor-pointer overflow-hidden rounded-2xl bg-[var(--md-sys-color-surface-container-low)] p-4 transition-all duration-200 active:scale-[0.99] active:bg-[var(--md-sys-color-surface-container)]"
+      onKeyDown={handleCardKeyDown}
+      className="group relative cursor-pointer overflow-hidden rounded-2xl bg-[var(--md-sys-color-surface-container-low)] p-4 transition-all duration-200 active:scale-[0.99] active:bg-[var(--md-sys-color-surface-container)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]"
     >
       {/* Top Header: Initiator and Date separated by dot */}
       {hasTopHeader && (
@@ -104,7 +115,7 @@ export const ReferralCard: React.FC<ReferralCardProps> = ({
           type="button"
           onClick={handleStatusBadgeClick}
           title="点击查看进度与详情"
-          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium transition-opacity active:opacity-75 ${statusClass}`}
+          className={`relative inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium transition-opacity active:opacity-75 before:absolute before:-inset-y-2.5 before:-inset-x-2 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] ${statusClass}`}
         >
           {statusLabel}
         </button>

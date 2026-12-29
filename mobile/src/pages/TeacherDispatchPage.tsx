@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { intakeApi, AssessmentCatalogItem, StaffStudentDto } from '../api/intakeApi';
 import { useSnackbar } from '../contexts/SnackbarContext';
+import { PrimaryButton } from '../components/common/Buttons';
 
 export const TeacherDispatchPage: React.FC = () => {
   const { showSnackbar } = useSnackbar();
@@ -19,8 +20,8 @@ export const TeacherDispatchPage: React.FC = () => {
     setError(null);
     try {
       const [c, s] = await Promise.all([
-        intakeApi.getAssessmentCatalog().catch(() => []),
-        intakeApi.getStaffStudents().catch(() => []),
+        intakeApi.getAssessmentCatalog(),
+        intakeApi.getStaffStudents(),
       ]);
       const enabled = c.filter(item => item.isEnabled !== false);
       setCatalog(enabled);
@@ -43,29 +44,35 @@ export const TeacherDispatchPage: React.FC = () => {
     });
   };
 
+  const normalizedSearch = search.trim().toLowerCase();
   const filtered = students.filter(s =>
-    !search || s.name.includes(search) || (s.studentNumber || '').includes(search)
+    !normalizedSearch ||
+    s.name.toLowerCase().includes(normalizedSearch) ||
+    (s.studentNumber || '').toLowerCase().includes(normalizedSearch)
   );
+  const allFilteredSelected = filtered.length > 0 && filtered.every(s => selectedStudents.has(s.id));
 
   const submit = async () => {
     if (!scale || selectedStudents.size === 0) return;
     setSubmitting(true);
+    const targetIds = Array.from(selectedStudents);
     const results = await Promise.allSettled(
-      Array.from(selectedStudents).map(sid =>
+      targetIds.map(sid =>
         intakeApi.assignAssessment(Number(sid), scale, dueDate || undefined)
       )
     );
     let ok = 0;
-    let fail = 0;
-    for (const res of results) {
+    const failedIds = new Set<string>();
+    results.forEach((res, idx) => {
       if (res.status === 'fulfilled') {
         ok++;
       } else {
-        fail++;
+        failedIds.add(targetIds[idx]);
       }
-    }
+    });
+    const fail = failedIds.size;
     setSubmitting(false);
-    setSelectedStudents(new Set());
+    setSelectedStudents(failedIds);
     showSnackbar({ message: `发放完成：成功 ${ok} 人${fail > 0 ? `，失败 ${fail} 人` : ''}` });
   };
 
@@ -74,13 +81,24 @@ export const TeacherDispatchPage: React.FC = () => {
       <h2 className="text-lg font-bold text-[var(--md-sys-color-on-surface)]">发放问卷</h2>
 
       {error && (
-        <div className="p-3 rounded-xl bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] text-sm">
-          {error}
+        <div
+          role="alert"
+          className="p-4 rounded-2xl bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] text-sm flex flex-col gap-3 items-start"
+        >
+          <span>{error}</span>
+          <PrimaryButton label="重新加载" icon="refresh" onClick={load} />
         </div>
       )}
 
       {loading ? (
-        <div className="py-10 text-center text-sm text-[var(--md-sys-color-on-surface-variant)]">加载中…</div>
+        <div
+          role="status"
+          aria-live="polite"
+          className="py-10 flex flex-col items-center justify-center gap-3 text-sm text-[var(--md-sys-color-on-surface-variant)]"
+        >
+          <md-circular-progress indeterminate></md-circular-progress>
+          <span>加载中…</span>
+        </div>
       ) : (
         <>
           <div className="rounded-2xl bg-[var(--md-sys-color-surface-container)] p-4 flex flex-col gap-3">
@@ -92,15 +110,14 @@ export const TeacherDispatchPage: React.FC = () => {
                 {catalog.map(c => (
                   <label
                     key={c.batteryCode}
-                    className="flex items-center gap-3 py-2 px-1 text-sm cursor-pointer select-none rounded-lg hover:bg-[var(--md-sys-color-surface-container-high)]"
-                    onClick={() => setScale(c.batteryCode)}
+                    className="flex items-center gap-3 min-h-[44px] py-2 px-1 text-sm cursor-pointer select-none rounded-lg hover:bg-[var(--md-sys-color-surface-container-high)]"
                   >
                     <md-radio
                       name="scale"
                       checked={scale === c.batteryCode}
                       value={c.batteryCode}
-                      tabIndex={-1}
-                      className="pointer-events-none shrink-0"
+                      onChange={() => setScale(c.batteryCode)}
+                      className="shrink-0"
                     ></md-radio>
                     <span className="text-[var(--md-sys-color-on-surface)] font-medium">
                       {c.title}（{c.questionCount} 题 · 约 {c.duration}）
@@ -127,9 +144,13 @@ export const TeacherDispatchPage: React.FC = () => {
                 选择学生（已选 {selectedStudents.size} 人）
               </div>
               <md-text-button
-                onClick={() => setSelectedStudents(new Set(filtered.map(s => s.id)))}
+                onClick={() =>
+                  setSelectedStudents(
+                    allFilteredSelected ? new Set() : new Set(filtered.map(s => s.id))
+                  )
+                }
               >
-                全选
+                {allFilteredSelected ? '取消全选' : '全选'}
               </md-text-button>
             </div>
 
@@ -149,13 +170,12 @@ export const TeacherDispatchPage: React.FC = () => {
               {filtered.map(s => (
                 <label
                   key={s.id}
-                  className="flex items-center gap-3 py-2 px-1 text-sm cursor-pointer select-none rounded-lg hover:bg-[var(--md-sys-color-surface-container-high)]"
-                  onClick={() => toggleStudent(s.id)}
+                  className="flex items-center gap-3 min-h-[44px] py-2 px-1 text-sm cursor-pointer select-none rounded-lg hover:bg-[var(--md-sys-color-surface-container-high)]"
                 >
                   <md-checkbox
                     checked={selectedStudents.has(s.id)}
-                    tabIndex={-1}
-                    className="pointer-events-none shrink-0"
+                    onChange={() => toggleStudent(s.id)}
+                    className="shrink-0"
                   ></md-checkbox>
                   <span className="text-[var(--md-sys-color-on-surface)] font-medium">
                     {s.name}（{s.studentNumber}）

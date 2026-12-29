@@ -147,5 +147,28 @@ describe('Buttons Component', () => {
       fireEvent.click(screen.getByText('未完成'));
       expect(onChangeMock).not.toHaveBeenCalled();
     });
+
+    it('uses radiogroup role, 44px minimum height, and arrow-key navigation', () => {
+      const onChangeMock = vi.fn();
+      render(<SegmentedButton items={items} selectedValue="unfinished" onChange={onChangeMock} />);
+
+      const group = screen.getByRole('radiogroup');
+      expect(group.className).toContain('min-h-[44px]');
+
+      const unfinishedBtn = screen.getByRole('radio', { name: /未完成/ });
+      const completedBtn = screen.getByRole('radio', { name: /已完成/ });
+      const allBtn = screen.getByRole('radio', { name: /全部/ });
+
+      expect(unfinishedBtn.tabIndex).toBe(0);
+      expect(completedBtn.tabIndex).toBe(-1);
+
+      fireEvent.keyDown(unfinishedBtn, { key: 'ArrowRight' });
+      expect(onChangeMock).toHaveBeenCalledWith('completed');
+      expect(document.activeElement).toBe(completedBtn);
+
+      fireEvent.keyDown(unfinishedBtn, { key: 'ArrowLeft' });
+      expect(onChangeMock).toHaveBeenCalledWith('all');
+      expect(document.activeElement).toBe(allBtn);
+    });
   });
 });
