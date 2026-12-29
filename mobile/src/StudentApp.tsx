@@ -72,6 +72,7 @@ export function AppContent() {
 
   const { isDark, toggleTheme } = useTheme();
   const [activeTab, setActiveTab] = useState(0);
+  const [visitedTabs, setVisitedTabs] = useState<Set<number>>(() => new Set([0]));
   const [isTabPending, startTabTransition] = useTransition();
   const [dailyMeasureDeepLinkOpen, setDailyMeasureDeepLinkOpen] = useState(false);
   const [helpModalOpen, setHelpModalOpen] = useState(false);
@@ -79,6 +80,9 @@ export function AppContent() {
   const [trialResetNonce, setTrialResetNonce] = useState(0);
   const mainRef = useRef<HTMLElement>(null);
   const navBarRef = useRef<HTMLElement | null>(null);
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
+  const tabScrollTopsRef = useRef<Record<number, number>>({});
 
   const isTeacher = role === 'TEACHER' || role === 'HEAD_COUNSELLOR';
   const tabCount = isTeacher ? 3 : 4;
@@ -95,24 +99,45 @@ export function AppContent() {
   useEffect(() => {
     if (!student) {
       setProfileOpen(false);
+      setActiveTab(0);
+      setVisitedTabs(new Set([0]));
+      tabScrollTopsRef.current = {};
     }
   }, [student]);
 
+  useEffect(() => {
+    setVisitedTabs((prev) => (prev.size === 1 && prev.has(0) ? prev : new Set([0])));
+    tabScrollTopsRef.current = {};
+  }, [role]);
+
+  useEffect(() => {
+    const el = mainRef.current;
+    if (!el) return;
+    const restoredTop = tabScrollTopsRef.current[activeTab] ?? 0;
+    if (typeof el.scrollTo === 'function') {
+      el.scrollTo({ top: restoredTop });
+    } else {
+      el.scrollTop = restoredTop;
+    }
+    setIsAssessmentScrolled(activeTab === 0 && restoredTop > 35);
+    setIsReferralScrolled(activeTab === referralTabIndex && restoredTop > 35);
+  }, [activeTab, referralTabIndex, setIsAssessmentScrolled, setIsReferralScrolled]);
+
   const handleTabChange = (tab: number) => {
-    if (tab >= tabCount) return;
+    if (tab >= tabCount || tab === activeTabRef.current) return;
+    if (mainRef.current) {
+      tabScrollTopsRef.current[activeTabRef.current] = mainRef.current.scrollTop;
+    }
     startTabTransition(() => {
+      setVisitedTabs((prev) => {
+        if (prev.has(tab)) return prev;
+        const next = new Set(prev);
+        next.add(tab);
+        return next;
+      });
       setActiveTab(tab);
     });
-    setIsAssessmentScrolled(false);
-    setIsReferralScrolled(false);
     setHelpModalOpen(false);
-    if (mainRef.current) {
-      if (typeof mainRef.current.scrollTo === 'function') {
-        mainRef.current.scrollTo({ top: 0 });
-      } else {
-        mainRef.current.scrollTop = 0;
-      }
-    }
   };
 
   useEffect(() => {
@@ -335,30 +360,42 @@ export function AppContent() {
       >
         <ChunkErrorBoundary fallbackMessage="页面加载失败，请重试">
           <Suspense fallback={<LoadingState message="正在加载页面..." className="py-16" />}>
-            {activeTab === 0 ? (
+            <div hidden={activeTab !== 0}>
               <AssessmentsPage onNavigateToTrialHub={() => handleTabChange(1)} />
-            ) : isTeacher && activeTab === 1 ? (
-              <TeacherDispatchPage />
-            ) : !isTeacher && activeTab === 1 ? (
-              <TrialHubPage
-                key={`trial-hub-${trialResetNonce}`}
-                openDailyMeasureOnMount={dailyMeasureDeepLinkOpen}
-                onDailyMeasureHandled={() => setDailyMeasureDeepLinkOpen(false)}
-                onNavigateToAssessments={() => handleTabChange(0)}
-                helpModalOpen={helpModalOpen}
-                onHelpModalClose={() => setHelpModalOpen(false)}
-              />
-            ) : activeTab === referralTabIndex ? (
-              <ReferralsPage />
-            ) : !isTeacher && activeTab === notificationsTabIndex ? (
-              <NotificationsPage
-                onOpenDailyMeasure={() => {
-                  setDailyMeasureDeepLinkOpen(true);
-                  handleTabChange(1);
-                }}
-                onNavigateTab={handleTabChange}
-              />
-            ) : null}
+            </div>
+            {isTeacher && visitedTabs.has(1) && (
+              <div hidden={activeTab !== 1}>
+                <TeacherDispatchPage />
+              </div>
+            )}
+            {!isTeacher && visitedTabs.has(1) && (
+              <div hidden={activeTab !== 1}>
+                <TrialHubPage
+                  key={`trial-hub-${trialResetNonce}`}
+                  openDailyMeasureOnMount={dailyMeasureDeepLinkOpen}
+                  onDailyMeasureHandled={() => setDailyMeasureDeepLinkOpen(false)}
+                  onNavigateToAssessments={() => handleTabChange(0)}
+                  helpModalOpen={helpModalOpen}
+                  onHelpModalClose={() => setHelpModalOpen(false)}
+                />
+              </div>
+            )}
+            {visitedTabs.has(referralTabIndex) && (
+              <div hidden={activeTab !== referralTabIndex}>
+                <ReferralsPage />
+              </div>
+            )}
+            {!isTeacher && visitedTabs.has(notificationsTabIndex) && (
+              <div hidden={activeTab !== notificationsTabIndex}>
+                <NotificationsPage
+                  onOpenDailyMeasure={() => {
+                    setDailyMeasureDeepLinkOpen(true);
+                    handleTabChange(1);
+                  }}
+                  onNavigateTab={handleTabChange}
+                />
+              </div>
+            )}
           </Suspense>
         </ChunkErrorBoundary>
       </main>

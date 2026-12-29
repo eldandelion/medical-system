@@ -81,10 +81,14 @@ describe('teacher tab routing', () => {
     expect(labels).toEqual(['问卷测评', '发放问卷', '转诊进度']);
 
     fireEvent.click(tabs[1]);
-    await waitFor(() => expect(document.querySelector('h2')?.textContent).toBe('发放问卷'));
+    await waitFor(() =>
+      expect(document.querySelector('main > div:not([hidden]) h2')?.textContent).toBe('发放问卷'),
+    );
 
     fireEvent.click(tabs[2]);
-    await waitFor(() => expect(document.querySelector('h2')?.textContent).toBe('转诊进度'));
+    await waitFor(() =>
+      expect(document.querySelector('main > div:not([hidden]) h2')?.textContent).toBe('转诊进度'),
+    );
 
     const header = document.querySelector('header')!;
     const avatarButton = within(header).getByLabelText('个人中心');

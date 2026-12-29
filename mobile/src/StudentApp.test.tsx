@@ -280,7 +280,7 @@ describe('StudentApp', () => {
     expect(page.className).toContain('fixed');
     expect(page.className).toContain('inset-0');
     expect(page.className).toContain('z-50');
-    expect(document.querySelector('md-dialog')).toBeNull();
+    expect(page.querySelector('md-dialog')).toBeNull();
 
     const backButton = within(page).getByLabelText('返回');
     expect(backButton.querySelector('md-icon')?.textContent).toBe('arrow_back');
@@ -509,6 +509,44 @@ describe('StudentApp', () => {
     } finally {
       timelineSpy.mockRestore();
       onboardingSpy.mockRestore();
+    }
+  });
+
+  it('keeps visited tabs mounted when switching tabs so TrialHubPage does not reload', async () => {
+    const timelineSpy = vi.spyOn(intakeApi, 'getTrialTimeline').mockResolvedValue({
+      enrolled: true,
+      studyCode: 'STUDY-001',
+      candidateStatus: 'ACTIVE',
+      trialArm: 'MIST',
+      currentTrialDay: 2,
+      strictDayLock: false,
+      endpointUnlocked: false,
+      onboardingCompleted: true,
+      dailyMeasuresCompleted: 0,
+      dailyMeasuresAssigned: 0,
+      practiceSlots: [],
+      behavioralTasks: [],
+      baselineAssessments: [],
+      endpointAssessments: [],
+    });
+
+    try {
+      renderWithProviders({});
+      const tabs = document.querySelectorAll('md-navigation-tab');
+
+      // First visit to Tab 1 mounts TrialHubPage and loads timeline once
+      fireEvent.click(tabs[1]);
+      await screen.findByText('MIST 沟通训练研究 · 自主训练');
+      await waitFor(() => expect(timelineSpy).toHaveBeenCalledTimes(1));
+
+      // Switch to Tab 2 and back to Tab 1: TrialHubPage stays mounted and does not refetch
+      fireEvent.click(tabs[2]);
+      await screen.findByText('MIST 沟通训练研究 · 医疗转诊');
+      fireEvent.click(tabs[1]);
+      await screen.findByText('MIST 沟通训练研究 · 自主训练');
+      expect(timelineSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      timelineSpy.mockRestore();
     }
   });
 });
