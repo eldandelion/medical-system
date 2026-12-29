@@ -3,15 +3,8 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import './index.css';
 
-// Fonts & Material Symbols
-import '@fontsource/roboto-flex/index.css';
-import '@fontsource/roboto/400.css';
-import '@fontsource/roboto/500.css';
-import '@fontsource/roboto/700.css';
-import '@fontsource/noto-sans-sc/400.css';
-import '@fontsource/noto-sans-sc/500.css';
-import '@fontsource/noto-sans-sc/700.css';
-import 'material-symbols/outlined.css';
+// Fonts & Material Symbols (subsetted Latin + Material Symbols)
+import './assets/fonts/material-symbols-outlined.css';
 
 // Register Material Web Components
 import '@material/web/button/filled-button.js';

@@ -5,7 +5,6 @@ import { GroupedInfoList } from '../common/GroupedInfoList';
 import { AttachmentList } from '../common/AttachmentList';
 import { ProfileAvatar, getProfileAvatarInitial } from '../common/ProfileAvatar';
 import { TAB_PANEL_TRANSITION } from '../../utils/motionPresets';
-import { Quote } from 'lucide-react';
 import { ReferralDetailsDto, ReferralDto } from '../../api/intakeApi';
 
 export interface ReferralOverviewTabProps {
@@ -155,10 +154,12 @@ export const ReferralOverviewTab: React.FC<ReferralOverviewTabProps> = ({
             </p>
 
             {/* Large elegant watermark quote mark */}
-            <Quote
-              className="absolute top-5 right-5 sm:top-6 sm:right-6 text-[var(--md-sys-color-primary)] opacity-10"
-              size={30}
-            />
+            <span
+              aria-hidden="true"
+              className="material-symbols-outlined absolute top-5 right-5 sm:top-6 sm:right-6 text-[var(--md-sys-color-primary)] opacity-10 text-[30px] leading-none select-none pointer-events-none"
+            >
+              format_quote
+            </span>
           </div>
 
           {/* Attachment List */}

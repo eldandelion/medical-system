@@ -1,14 +1,3 @@
-import {
-  Building2,
-  Calendar,
-  Check,
-  GraduationCap,
-  Info,
-  MessageSquare,
-  Stethoscope,
-  Users,
-  X,
-} from 'lucide-react';
 import { ReferralStepDto } from '../../api/intakeApi';
 import { formatDateToChinese } from '../../utils/dateUtils';
 
@@ -59,20 +48,20 @@ const getCardStyles = (status: ReferralStepStatus) => {
   }
 };
 
-const getIconForType = (type: ReferralStepType) => {
+const getIconForType = (type: ReferralStepType): string | null => {
   switch (type) {
     case 'INITIATION':
-      return GraduationCap;
+      return 'school';
     case 'REVIEW':
-      return Users;
+      return 'groups';
     case 'TRIAGE':
-      return Building2;
+      return 'apartment';
     case 'SCHEDULING':
-      return Calendar;
+      return 'calendar_today';
     case 'EVALUATION':
-      return Stethoscope;
+      return 'stethoscope';
     case 'FEEDBACK':
-      return MessageSquare;
+      return 'chat_bubble';
     default:
       return null;
   }
@@ -163,7 +152,7 @@ export function ReferralTracker({ steps }: ReferralTrackerProps) {
           {steps.map((step, index) => {
             const isLast = index === steps.length - 1;
             const styles = getCardStyles(step.status);
-            const IconComponent = getIconForType(step.type);
+            const iconName = getIconForType(step.type);
             const iconStyles = getIconStyles(step.status);
 
             const nextStep = steps[index + 1];
@@ -199,11 +188,16 @@ export function ReferralTracker({ steps }: ReferralTrackerProps) {
                   className={`flex-1 rounded-2xl p-4 sm:p-5 sm:pl-6 sm:pr-5 flex items-start gap-3 sm:gap-4 transition-all duration-300 ${styles.bg}`}
                 >
                   {/* Card Icon */}
-                  {IconComponent && (
+                  {iconName && (
                     <div
                       className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center shrink-0 ${iconStyles.bg}`}
                     >
-                      <IconComponent size={18} className={iconStyles.color} />
+                      <span
+                        aria-hidden="true"
+                        className={`material-symbols-outlined text-[18px] leading-none ${iconStyles.color}`}
+                      >
+                        {iconName}
+                      </span>
                     </div>
                   )}
 
@@ -225,10 +219,12 @@ export function ReferralTracker({ steps }: ReferralTrackerProps) {
                     </div>
 
                     <div className="flex items-start gap-1.5">
-                      <Info
-                        size={14}
-                        className={`mt-0.5 shrink-0 ${styles.subText}`}
-                      />
+                      <span
+                        aria-hidden="true"
+                        className={`material-symbols-outlined text-[14px] leading-none mt-0.5 shrink-0 ${styles.subText}`}
+                      >
+                        info
+                      </span>
                       <p
                         className={`text-[12px] sm:text-[13px] leading-relaxed ${styles.subText}`}
                       >
@@ -251,12 +247,24 @@ export function ReferralTracker({ steps }: ReferralTrackerProps) {
                   <div className="relative z-10 flex items-center justify-center bg-[var(--md-sys-color-surface)]">
                     {step.status === 'COMPLETED' && (
                       <div className="w-[24px] h-[24px] sm:w-[26px] sm:h-[26px] rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] flex items-center justify-center shadow-sm">
-                        <Check size={14} strokeWidth={3} />
+                        <span
+                          aria-hidden="true"
+                          className="material-symbols-outlined text-[14px] leading-none"
+                          style={{ fontVariationSettings: "'wght' 700" }}
+                        >
+                          check
+                        </span>
                       </div>
                     )}
                     {step.status === 'ISSUE' && (
                       <div className="w-[24px] h-[24px] sm:w-[26px] sm:h-[26px] rounded-full bg-[var(--md-sys-color-error)] text-[var(--md-sys-color-on-error)] flex items-center justify-center shadow-sm">
-                        <X size={14} strokeWidth={3} />
+                        <span
+                          aria-hidden="true"
+                          className="material-symbols-outlined text-[14px] leading-none"
+                          style={{ fontVariationSettings: "'wght' 700" }}
+                        >
+                          close
+                        </span>
                       </div>
                     )}
                     {step.status === 'ACTIVE' && (
