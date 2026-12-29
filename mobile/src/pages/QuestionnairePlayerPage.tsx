@@ -773,7 +773,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
             <div className="w-full max-w-md h-full bg-[var(--md-sys-color-surface)] flex flex-col">
               <div className="flex-1 min-h-0 overflow-y-auto px-5 py-6 flex flex-col items-center">
                 <div className="w-full flex flex-col items-center my-auto text-center">
-                  <div className="w-20 h-20 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center mb-6 shadow-md animate-bounce shrink-0">
+                  <div className="w-20 h-20 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center mb-6 shadow-md shrink-0">
                     <md-icon
                       style={{
                         '--md-icon-size': '48px',
@@ -1044,7 +1044,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
                           <TertiaryButton
                             label="清除选择"
                             icon="close"
-                            className="h-9 px-3 text-xs"
+                            className="min-h-[44px] px-3 text-xs"
                             onClick={handleClearCurrentAnswer}
                           />
                         </div>
@@ -1152,7 +1152,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
                             <TertiaryButton
                               label="清除"
                               icon="close"
-                              className="h-9 px-3 text-xs"
+                              className="min-h-[44px] px-3 text-xs"
                               onClick={handleClearCurrentAnswer}
                             />
                           </div>
@@ -1216,7 +1216,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
                         <button
                           type="button"
                           onClick={() => handleMatrixRowSelect(currentRow.key, currentAnswer[currentRow.key])}
-                          className="text-xs text-[var(--md-sys-color-primary)] font-medium px-2 py-0.5 rounded-full hover:bg-[var(--md-sys-color-surface-container)] cursor-pointer"
+                          className="min-h-[44px] inline-flex items-center text-xs text-[var(--md-sys-color-primary)] font-medium px-3 rounded-full hover:bg-[var(--md-sys-color-surface-container)] cursor-pointer"
                         >
                           清除
                         </button>
@@ -1253,7 +1253,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
                               <button
                                 type="button"
                                 onClick={() => handleMatrixRowSelect(row.key, rowValue)}
-                                className="text-xs text-[var(--md-sys-color-primary)] font-medium px-2 py-0.5 rounded-full hover:bg-[var(--md-sys-color-surface-container)] cursor-pointer"
+                                className="min-h-[44px] inline-flex items-center text-xs text-[var(--md-sys-color-primary)] font-medium px-3 rounded-full hover:bg-[var(--md-sys-color-surface-container)] cursor-pointer"
                               >
                                 清除
                               </button>

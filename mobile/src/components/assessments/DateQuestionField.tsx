@@ -298,7 +298,16 @@ export const DateQuestionField: React.FC<DateQuestionFieldProps> = ({
           className="text-xs text-[var(--md-sys-color-error)] flex items-center gap-1 pt-1"
           role="alert"
         >
-          <span className="material-symbols-outlined text-[16px]">error</span>
+          <md-icon
+            style={{
+              '--md-icon-size': '16px',
+              fontSize: '16px',
+              width: '16px',
+              height: '16px',
+            } as React.CSSProperties}
+          >
+            error
+          </md-icon>
           <span>{displayError}</span>
         </div>
       )}

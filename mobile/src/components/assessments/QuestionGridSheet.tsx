@@ -169,10 +169,10 @@ export const QuestionGridSheet: React.FC<QuestionGridSheetProps> = ({
                     >
                       <span className="font-mono text-sm leading-none">{idx + 1}</span>
                       {isAnswered && !isCurrent && (
-                        <span className="text-[9px] leading-none opacity-80 mt-0.5">✓</span>
+                        <span className="text-[11px] leading-none opacity-80 mt-0.5">✓</span>
                       )}
                       {!isAnswered && isOptional && !isCurrent && (
-                        <span className="text-[9px] leading-none opacity-70 mt-0.5">选填</span>
+                        <span className="text-[11px] leading-none opacity-70 mt-0.5">选填</span>
                       )}
                     </button>
                   );
