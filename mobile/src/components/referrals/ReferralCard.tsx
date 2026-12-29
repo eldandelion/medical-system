@@ -5,6 +5,7 @@
 
 import React from 'react';
 import { ReferralDto, ReferralStatus } from '../../api/intakeApi';
+import { ProfileAvatar, getProfileAvatarInitial } from '../common/ProfileAvatar';
 import {
   STATUS_LABELS,
   STATUS_STYLES,
@@ -40,7 +41,7 @@ export const ReferralCard: React.FC<ReferralCardProps> = ({
     : '';
 
   const initiatorName = referral.referredBy?.name?.trim();
-  const initiatorInitial = initiatorName ? Array.from(initiatorName)[0] : '';
+  const initiatorInitial = initiatorName ? getProfileAvatarInitial(initiatorName, '') : '';
   const hasTopHeader = Boolean((initiatorName && initiatorInitial) || formattedDate);
 
   const handleStatusBadgeClick = (e: React.MouseEvent) => {
@@ -69,12 +70,13 @@ export const ReferralCard: React.FC<ReferralCardProps> = ({
         <div className="flex items-center gap-2 text-xs text-[var(--md-sys-color-outline)]">
           {initiatorName && initiatorInitial && (
             <span className="flex items-center gap-1.5">
-              <span
-                className="flex size-[18px] items-center justify-center rounded-full bg-[var(--md-sys-color-primary-container)] text-[10px] font-semibold text-[var(--md-sys-color-on-primary-container)] shrink-0 select-none"
-                aria-hidden="true"
-              >
-                {initiatorInitial}
-              </span>
+              <ProfileAvatar
+                as="span"
+                initial={initiatorInitial}
+                size="xs"
+                tone="primary"
+                ariaHidden
+              />
               <span>{initiatorName}</span>
             </span>
           )}

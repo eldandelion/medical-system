@@ -2,6 +2,7 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { AttachmentList } from '../common/AttachmentList';
 import { FeedbackDto } from '../../api/intakeApi';
+import { TAB_PANEL_TRANSITION } from '../../utils/motionPresets';
 
 export interface ReferralFeedbackTabProps {
   feedback?: FeedbackDto | null;
@@ -12,10 +13,7 @@ export const ReferralFeedbackTab: React.FC<ReferralFeedbackTabProps> = ({ feedba
     return (
       <motion.div
         key="empty-feedback"
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -10 }}
-        transition={{ duration: 0.2 }}
+        {...TAB_PANEL_TRANSITION}
         className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--md-sys-color-outline-variant)] p-8 text-center"
       >
         <span className="material-symbols-outlined text-[40px] text-[var(--md-sys-color-outline)]">
@@ -36,10 +34,7 @@ export const ReferralFeedbackTab: React.FC<ReferralFeedbackTabProps> = ({ feedba
   return (
     <motion.div
       key="feedback"
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -10 }}
-      transition={{ duration: 0.2 }}
+      {...TAB_PANEL_TRANSITION}
       className="flex flex-col gap-8"
     >
       <div className="flex flex-col gap-6">

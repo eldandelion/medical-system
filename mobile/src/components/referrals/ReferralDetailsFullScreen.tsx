@@ -25,6 +25,7 @@ import {
 } from '../../utils/referralRouting';
 import { enrichReferralStatus } from '../../utils/referralStatusEnricher';
 import { SecondaryTabs, TabItem } from '../common/Tabs';
+import { ProfileAvatar, getProfileAvatarInitial } from '../common/ProfileAvatar';
 import { ReferralOverviewTab } from './ReferralOverviewTab';
 import { ReferralTrackerTab } from './ReferralTrackerTab';
 import { ReferralFeedbackTab } from './ReferralFeedbackTab';
@@ -108,7 +109,7 @@ export const ReferralDetailsFullScreen: React.FC<ReferralDetailsFullScreenProps>
   const riskClass = riskLevel ? RISK_LEVEL_STYLES[riskLevel] || RISK_LEVEL_STYLES.default : '';
 
   const studentName = details?.baseInfo?.studentName || '转诊详情';
-  const studentInitial = studentName ? Array.from(studentName.trim())[0] : '?';
+  const studentInitial = getProfileAvatarInitial(studentName, '?');
   const studentNumber =
     details?.baseInfo?.studentNumber ||
     details?.studentDemographics?.studentId ||
@@ -135,9 +136,7 @@ export const ReferralDetailsFullScreen: React.FC<ReferralDetailsFullScreenProps>
           </button>
 
           {/* Student Avatar */}
-          <div className="w-8 h-8 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center text-[14px] font-medium shrink-0">
-            {studentInitial}
-          </div>
+          <ProfileAvatar initial={studentInitial} size="sm" tone="primary" />
 
           {/* Title Area */}
           <div className="min-w-0 flex-1">

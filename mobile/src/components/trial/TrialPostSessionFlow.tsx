@@ -13,8 +13,9 @@ import { useSnackbar } from '../../contexts/SnackbarContext';
 import { OutlinedButton, PrimaryButton, SecondaryButton } from '../common/Buttons';
 import { GroupedInfoList } from '../common/GroupedInfoList';
 import { SubmissionBlockingOverlay } from '../common/SubmissionBlockingOverlay';
-import { SLIDER_TERTIARY_STYLE } from '../common/sliderStyles';
+import { MetricSliderCard } from '../common/MetricSliderCard';
 import { SuccessScreen, type SuccessScreenProps } from '../common/SuccessScreen';
+import { SCREEN_ENTER_MOTION } from '../../utils/motionPresets';
 import { useSubmissionErrorSnackbar } from '../../hooks/useSubmissionErrorSnackbar';
 import { ConfirmAlertDialog } from './trialSessionShared';
 import {
@@ -57,12 +58,6 @@ export interface ParsedMistReport {
 }
 
 const STRENGTH_KEYS = ['strengths_01', 'strengths_02', 'strengths_03'] as const;
-
-const SCREEN_ENTER_MOTION = {
-  initial: { opacity: 0, scale: 0.97 },
-  animate: { opacity: 1, scale: 1 },
-  transition: { duration: 0.22, ease: 'easeOut' as const },
-};
 
 const SCREEN_SHELL_CLASS =
   'flex-1 min-h-0 flex flex-col max-w-md mx-auto w-full bg-[var(--md-sys-color-surface)]';
@@ -254,11 +249,6 @@ const TrialPostMetricScreen: React.FC<TrialPostMetricScreenProps> = ({
   onSaveAndContinue,
   onCancel,
 }) => {
-  const handleSliderEvent = (e: Event) => {
-    const val = Number((e.target as HTMLInputElement | null)?.value);
-    if (!Number.isNaN(val)) onValueChange(val);
-  };
-
   return (
     <motion.div {...SCREEN_ENTER_MOTION} className={SCREEN_SHELL_CLASS}>
       {onCancel && (
@@ -283,39 +273,16 @@ const TrialPostMetricScreen: React.FC<TrialPostMetricScreenProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-col items-center justify-center p-6 bg-[var(--md-sys-color-surface-container-low)] rounded-3xl">
-          <div className="flex items-baseline gap-1.5 my-1">
-            <span className="text-5xl font-extrabold font-mono text-[var(--md-sys-color-tertiary)]">
-              {value}
-            </span>
-            <span className="text-base font-semibold text-[var(--md-sys-color-on-surface-variant)]">
-              / {max} 分
-            </span>
-          </div>
-          <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] mt-1">
-            {metricLabel}
-          </span>
-        </div>
-
-        <div className="px-2 py-2 bg-transparent flex flex-col gap-3">
-          <md-slider
-            aria-label={ariaLabel}
-            min={min}
-            max={max}
-            step={1}
-            value={value}
-            labeled
-            ticks
-            className="w-full"
-            style={SLIDER_TERTIARY_STYLE}
-            onInput={handleSliderEvent}
-            onChange={handleSliderEvent}
-          />
-          <div className="flex justify-between items-center px-1 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
-            <span className="max-w-[45%] truncate">{minLabel}</span>
-            <span className="max-w-[45%] truncate text-right">{maxLabel}</span>
-          </div>
-        </div>
+        <MetricSliderCard
+          value={value}
+          min={min}
+          max={max}
+          metricLabel={metricLabel}
+          ariaLabel={ariaLabel}
+          minLabel={minLabel}
+          maxLabel={maxLabel}
+          onChange={onValueChange}
+        />
       </div>
 
       <div className="shrink-0 px-5 pb-6 pt-3">
@@ -544,74 +511,28 @@ const OptionalMetricSliderStep: React.FC<OptionalMetricSliderStepProps> = ({
   disabled = false,
   onChange,
   onClear,
-}) => {
-  const handleSliderEvent = (e: Event) => {
-    const val = Number((e.target as HTMLInputElement | null)?.value);
-    if (!Number.isNaN(val)) onChange(val);
-  };
+}) => (
+  <section aria-label={ariaLabel} className="space-y-6">
+    <div className="space-y-1">
+      <h3 className="text-lg font-bold text-[var(--md-sys-color-on-surface)]">{question}</h3>
+    </div>
 
-  return (
-    <section aria-label={ariaLabel} className="space-y-6">
-      <div className="space-y-1">
-        <h3 className="text-lg font-bold text-[var(--md-sys-color-on-surface)]">{question}</h3>
-      </div>
-
-      <div className="flex flex-col items-center justify-center p-6 bg-[var(--md-sys-color-surface-container-low)] rounded-3xl">
-        {value === null ? (
-          <div className="flex items-center justify-center my-2 min-h-[52px]">
-            <span className="text-2xl font-semibold text-[var(--md-sys-color-on-surface-variant)]">
-              未选择
-            </span>
-          </div>
-        ) : (
-          <div className="flex items-baseline gap-1.5 my-1 min-h-[52px]">
-            <span className="text-5xl font-extrabold font-mono text-[var(--md-sys-color-tertiary)]">
-              {value}
-            </span>
-            <span className="text-base font-semibold text-[var(--md-sys-color-on-surface-variant)]">
-              / 10 分
-            </span>
-          </div>
-        )}
-        <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] mt-1">
-          {metricLabel}
-        </span>
-        {value !== null && (
-          <md-text-button
-            className="mt-2"
-            onClick={onClear}
-            disabled={disabled}
-          >
-            清除
-          </md-text-button>
-        )}
-      </div>
-
-      <div className="px-2 py-2 bg-transparent flex flex-col gap-3">
-        <md-slider
-          aria-label={ariaLabel}
-          min={0}
-          max={10}
-          step={1}
-          value={value ?? fallbackSliderValue}
-          labeled
-          ticks
-          className="w-full"
-          style={{
-            ...SLIDER_TERTIARY_STYLE,
-            opacity: value === null ? 0.55 : 1,
-          }}
-          onInput={handleSliderEvent}
-          onChange={handleSliderEvent}
-        />
-        <div className="flex justify-between items-center px-1 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
-          <span className="max-w-[45%] truncate">{minLabel}</span>
-          <span className="max-w-[45%] truncate text-right">{maxLabel}</span>
-        </div>
-      </div>
-    </section>
-  );
-};
+    <MetricSliderCard
+      value={value}
+      fallbackSliderValue={fallbackSliderValue}
+      min={0}
+      max={10}
+      metricLabel={metricLabel}
+      ariaLabel={ariaLabel}
+      minLabel={minLabel}
+      maxLabel={maxLabel}
+      dimWhenEmpty
+      disabled={disabled}
+      onChange={onChange}
+      onClear={onClear}
+    />
+  </section>
+);
 
 export interface TrialPostSessionSurveyScreenProps {
   trialDay: number;

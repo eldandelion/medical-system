@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -7,6 +7,7 @@ import { AppDialog } from '../components/common/AppDialog';
 import { PrimaryButton, SegmentedButton, TextButton } from '../components/common/Buttons';
 import { Snackbar } from '../components/common/Snackbar';
 import { useMdMenu } from '../hooks/useMdMenu';
+import { useCountdown } from '../hooks/useCountdown';
 import {
   validateStudentNumber,
   validateChineseMobile,
@@ -133,8 +134,7 @@ export const AuthPage: React.FC = () => {
   // SMS Login form state
   const [loginPhone, setLoginPhone] = useState('');
   const [loginSmsCode, setLoginSmsCode] = useState('');
-  const [loginCountdown, setLoginCountdown] = useState(0);
-  const loginCountdownTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const { seconds: loginCountdown, start: startLoginCountdown } = useCountdown(60);
 
   // Registration wizard state (preserved across back and forward steps)
   const [regFullName, setRegFullName] = useState('');
@@ -147,8 +147,7 @@ export const AuthPage: React.FC = () => {
   const [showRegConfirmPassword, setShowRegConfirmPassword] = useState(false);
 
   // SMS countdown timer for registration
-  const [countdown, setCountdown] = useState(0);
-  const countdownTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const { seconds: countdown, start: startCountdown } = useCountdown(60);
 
   // UI state
   const [loading, setLoading] = useState(false);
@@ -184,45 +183,6 @@ export const AuthPage: React.FC = () => {
       setSnackbarAction(undefined);
     }
     setSnackbarOpen(true);
-  };
-
-  useEffect(() => {
-    return () => {
-      if (countdownTimerRef.current) {
-        clearInterval(countdownTimerRef.current);
-      }
-      if (loginCountdownTimerRef.current) {
-        clearInterval(loginCountdownTimerRef.current);
-      }
-    };
-  }, []);
-
-  const startCountdown = () => {
-    setCountdown(60);
-    if (countdownTimerRef.current) clearInterval(countdownTimerRef.current);
-    countdownTimerRef.current = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) {
-          if (countdownTimerRef.current) clearInterval(countdownTimerRef.current);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-  };
-
-  const startLoginCountdown = () => {
-    setLoginCountdown(60);
-    if (loginCountdownTimerRef.current) clearInterval(loginCountdownTimerRef.current);
-    loginCountdownTimerRef.current = setInterval(() => {
-      setLoginCountdown((prev) => {
-        if (prev <= 1) {
-          if (loginCountdownTimerRef.current) clearInterval(loginCountdownTimerRef.current);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
   };
 
   const clearFieldError = (field: string) => {

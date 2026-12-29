@@ -11,6 +11,7 @@ import { PrimaryButton } from '../common/Buttons';
 import { GroupedInfoList } from '../common/GroupedInfoList';
 import type { GroupedInfoItemProps } from '../common/GroupedInfoList';
 import { IntroScreenScaffold } from '../common/IntroScreenScaffold';
+import { SCREEN_ENTER_MOTION } from '../../utils/motionPresets';
 
 export interface TrialIntroScreenProps {
   slot: TrialTimelinePracticeSlotDto;
@@ -19,12 +20,6 @@ export interface TrialIntroScreenProps {
   onStart: () => void;
   onBack: () => void;
 }
-
-const SCREEN_ENTER_MOTION = {
-  initial: { opacity: 0, scale: 0.97 },
-  animate: { opacity: 1, scale: 1 },
-  transition: { duration: 0.22, ease: 'easeOut' as const },
-};
 
 const CHECKLIST_ICONS = [
   'check_circle',

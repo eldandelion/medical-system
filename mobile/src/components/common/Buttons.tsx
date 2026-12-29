@@ -6,6 +6,7 @@ interface ButtonProps {
   iconColor?: string;
   label: string;
   type?: 'button' | 'submit' | 'reset';
+  size?: 'md' | 'sm';
   className?: string;
   onClick?: () => void;
   style?: React.CSSProperties;
@@ -14,25 +15,32 @@ interface ButtonProps {
   disabled?: boolean;
 }
 
+const DEFAULT_BUTTON_SIZE_CLASS = {
+  md: 'h-12 min-h-[48px] px-6 text-base font-medium rounded-full',
+  sm: 'h-10 min-h-[40px] px-3 text-xs font-medium rounded-full',
+} as const;
+
 export function PrimaryButton({
   id,
   icon,
   iconColor,
   label,
   type = 'button',
-  className = "h-12 min-h-[48px] px-6 text-base font-medium rounded-full",
+  size = 'md',
+  className,
   onClick,
   style,
   trailingIcon,
   iconSize = "20px",
   disabled
 }: ButtonProps) {
+  const sizeClass = className ?? DEFAULT_BUTTON_SIZE_CLASS[size];
   return (
     <md-filled-button
       id={id}
       type={type}
       role="button"
-      className={`shrink-0 select-none ${className}`}
+      className={`shrink-0 select-none ${sizeClass}`}
       onClick={onClick}
       disabled={disabled}
       trailing-icon={trailingIcon ? "" : undefined}
@@ -55,19 +63,21 @@ export function SecondaryButton({
   iconColor,
   label,
   type = 'button',
-  className = "h-12 min-h-[48px] px-6 text-base font-medium rounded-full",
+  size = 'md',
+  className,
   onClick,
   style,
   trailingIcon,
   iconSize = "20px",
   disabled
 }: ButtonProps) {
+  const sizeClass = className ?? DEFAULT_BUTTON_SIZE_CLASS[size];
   return (
     <md-filled-tonal-button
       id={id}
       type={type}
       role="button"
-      className={`shrink-0 select-none ${className}`}
+      className={`shrink-0 select-none ${sizeClass}`}
       onClick={onClick}
       disabled={disabled}
       trailing-icon={trailingIcon ? "" : undefined}
@@ -90,19 +100,21 @@ export function OutlinedButton({
   iconColor,
   label,
   type = 'button',
-  className = "h-12 min-h-[48px] px-6 text-base font-medium rounded-full",
+  size = 'md',
+  className,
   onClick,
   style,
   trailingIcon,
   iconSize = "20px",
   disabled
 }: ButtonProps) {
+  const sizeClass = className ?? DEFAULT_BUTTON_SIZE_CLASS[size];
   return (
     <md-outlined-button
       id={id}
       type={type}
       role="button"
-      className={`shrink-0 select-none ${className}`}
+      className={`shrink-0 select-none ${sizeClass}`}
       onClick={onClick}
       disabled={disabled}
       trailing-icon={trailingIcon ? "" : undefined}

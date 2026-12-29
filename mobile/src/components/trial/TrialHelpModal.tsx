@@ -4,8 +4,6 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'motion/react';
 import {
   intakeApi,
   SupportCategory,
@@ -13,6 +11,7 @@ import {
 } from '../../api/intakeApi';
 import { PrimaryButton } from '../common/Buttons';
 import { DestructiveButton } from '../common/DestructiveButton';
+import { FullScreenShell } from '../common/FullScreenShell';
 import { SubmissionBlockingOverlay } from '../common/SubmissionBlockingOverlay';
 import { useSnackbar } from '../../contexts/SnackbarContext';
 import { useSubmissionErrorSnackbar } from '../../hooks/useSubmissionErrorSnackbar';
@@ -123,22 +122,13 @@ export const TrialHelpModal: React.FC<TrialHelpModalProps> = ({
   };
   latestWithdrawRef.current = handleConfirmWithdraw;
 
-  if (typeof document === 'undefined') return null;
-
-  return createPortal(
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          key="trial-help-page"
-          role="dialog"
-          aria-modal="true"
-          aria-label="人工求助"
-          initial={{ opacity: 0, y: 28 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: 28 }}
-          transition={{ duration: 0.25, ease: [0.32, 0.72, 0, 1] }}
-          className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex flex-col justify-between overflow-hidden overscroll-contain"
-        >
+  return (
+    <FullScreenShell
+      open={open}
+      ariaLabel="人工求助"
+      closeOnEscape={false}
+      className="justify-between"
+    >
           <header className="shrink-0 w-full bg-[var(--md-sys-color-surface)]">
             <div className="w-full px-4 sm:px-8 py-2.5 flex items-center gap-1 sm:gap-2">
               <md-icon-button onClick={handleCancel} aria-label="返回">
@@ -250,9 +240,6 @@ export const TrialHelpModal: React.FC<TrialHelpModalProps> = ({
           </footer>
 
           <SubmissionBlockingOverlay open={submitting || withdrawing} />
-        </motion.div>
-      )}
-    </AnimatePresence>,
-    document.body
+    </FullScreenShell>
   );
 };

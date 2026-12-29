@@ -11,6 +11,7 @@ import { GroupedInfoList } from '../common/GroupedInfoList';
 import type { GroupedInfoItemProps } from '../common/GroupedInfoList';
 import { SubmissionBlockingOverlay } from '../common/SubmissionBlockingOverlay';
 import { useSubmissionErrorSnackbar } from '../../hooks/useSubmissionErrorSnackbar';
+import { SCREEN_ENTER_MOTION } from '../../utils/motionPresets';
 import {
   ChatComposer,
   ChatInputField,
@@ -29,12 +30,6 @@ export interface BehavioralTaskPlayerProps {
   onAlreadySubmitted?: () => void;
   onBack?: () => void;
 }
-
-const SCREEN_ENTER_MOTION = {
-  initial: { opacity: 0, scale: 0.97 },
-  animate: { opacity: 1, scale: 1 },
-  transition: { duration: 0.22, ease: 'easeOut' as const },
-};
 
 const DAY_TITLE_PREFIX_REGEX = /^第\s*\d+\s*天[^：:]*[：:]\s*/;
 

@@ -1,13 +1,9 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
+import { FULL_SCREEN_SLIDE_MOTION } from '../../utils/motionPresets';
 
-export const FULL_SCREEN_SLIDE_MOTION = {
-  initial: { opacity: 0, y: 28 },
-  animate: { opacity: 1, y: 0 },
-  exit: { opacity: 0, y: 28 },
-  transition: { duration: 0.25, ease: [0.32, 0.72, 0, 1] as const },
-};
+export { FULL_SCREEN_SLIDE_MOTION };
 
 export interface FullScreenShellProps {
   open: boolean;

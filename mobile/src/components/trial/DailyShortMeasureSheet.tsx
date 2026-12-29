@@ -14,7 +14,7 @@ import { PrimaryButton, TertiaryButton } from '../common/Buttons';
 import { SubmissionBlockingOverlay } from '../common/SubmissionBlockingOverlay';
 import { useSubmissionErrorSnackbar } from '../../hooks/useSubmissionErrorSnackbar';
 import { TrialSuccessScreen } from './TrialPostSessionFlow';
-import { SLIDER_TERTIARY_STYLE } from '../common/sliderStyles';
+import { MetricSliderCard } from '../common/MetricSliderCard';
 import { ConfirmAlertDialog } from './trialSessionShared';
 import {
   evaluateDaily5Completeness,
@@ -309,13 +309,6 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
     avoidedParsed.error ? null : avoidedParsed.value
   );
 
-  const handleMoodSliderEvent = (e: Event) => {
-    const val = Number((e.target as (HTMLElement & { value?: string | number }) | null)?.value);
-    if (!Number.isNaN(val)) {
-      setMoodNow(Math.min(10, Math.max(0, Math.round(val))));
-    }
-  };
-
   const isSubmitStep = step === TOTAL_STEPS;
   const isStepDisabled =
     submitting ||
@@ -476,53 +469,22 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
                           </p>
                         </div>
 
-                        <div className="flex flex-col items-center justify-center p-6 bg-[var(--md-sys-color-surface-container-low)] rounded-3xl">
-                          {moodNow === null ? (
-                            <span className="text-3xl font-semibold text-[var(--md-sys-color-on-surface-variant)] my-2">
-                              未选择
-                            </span>
-                          ) : (
-                            <div className="flex items-baseline gap-1.5 my-1">
-                              <span className="text-5xl font-extrabold font-mono text-[var(--md-sys-color-tertiary)]">
-                                {moodNow}
-                              </span>
-                              <span className="text-base font-semibold text-[var(--md-sys-color-on-surface-variant)]">
-                                / 10 分
-                              </span>
-                            </div>
-                          )}
-                          <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] mt-1">
-                            拖动滑块即可选择，不选将保持为空
-                          </span>
-                          {moodNow !== null && (
-                            <md-text-button
-                              className="mt-2"
-                              onClick={() => setMoodNow(null)}
-                            >
-                              清除
-                            </md-text-button>
-                          )}
-                        </div>
-
-                        <div className="px-2 py-2 bg-transparent flex flex-col gap-3">
-                          <md-slider
-                            aria-label="此时此刻的心情"
-                            min={moodItem?.min ?? 0}
-                            max={moodItem?.max ?? 10}
-                            step={moodItem?.step ?? 1}
-                            value={moodNow ?? 5}
-                            labeled={moodNow !== null}
-                            ticks
-                            className="w-full"
-                            style={SLIDER_TERTIARY_STYLE}
-                            onInput={handleMoodSliderEvent}
-                            onChange={handleMoodSliderEvent}
-                          ></md-slider>
-                          <div className="flex justify-between items-center px-1 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
-                            <span>{moodItem?.anchors?.[0] || '很差'}</span>
-                            <span className="text-right">{moodItem?.anchors?.[1] || '很好'}</span>
-                          </div>
-                        </div>
+                        <MetricSliderCard
+                          value={moodNow}
+                          fallbackSliderValue={5}
+                          min={moodItem?.min ?? 0}
+                          max={moodItem?.max ?? 10}
+                          step={moodItem?.step ?? 1}
+                          ariaLabel="此时此刻的心情"
+                          helperText="拖动滑块即可选择，不选将保持为空"
+                          minLabel={moodItem?.anchors?.[0] || '很差'}
+                          maxLabel={moodItem?.anchors?.[1] || '很好'}
+                          labeledWhenEmpty={false}
+                          onChange={(val) =>
+                            setMoodNow(Math.min(10, Math.max(0, Math.round(val))))
+                          }
+                          onClear={() => setMoodNow(null)}
+                        />
                       </motion.div>
                     )}
 

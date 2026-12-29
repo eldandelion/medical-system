@@ -3,6 +3,8 @@ import { motion } from 'motion/react';
 import { DetailsSection } from '../common/DetailsSection';
 import { GroupedInfoList } from '../common/GroupedInfoList';
 import { AttachmentList } from '../common/AttachmentList';
+import { ProfileAvatar, getProfileAvatarInitial } from '../common/ProfileAvatar';
+import { TAB_PANEL_TRANSITION } from '../../utils/motionPresets';
 import { Quote } from 'lucide-react';
 import { ReferralDetailsDto, ReferralDto } from '../../api/intakeApi';
 
@@ -17,15 +19,12 @@ export const ReferralOverviewTab: React.FC<ReferralOverviewTabProps> = ({
 }) => {
   const referral = customReferral || details.baseInfo;
   const initiatorName = referral?.referredBy?.name?.trim();
-  const initiatorInitial = initiatorName ? Array.from(initiatorName)[0] : '';
+  const initiatorInitial = initiatorName ? getProfileAvatarInitial(initiatorName, '') : '';
 
   return (
     <motion.div
       key="overview"
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -10 }}
-      transition={{ duration: 0.2 }}
+      {...TAB_PANEL_TRANSITION}
       className="flex flex-col gap-6"
     >
       <DetailsSection title="分诊基本信息" className="border-t-0 pt-0 mt-0">
@@ -137,9 +136,7 @@ export const ReferralOverviewTab: React.FC<ReferralOverviewTabProps> = ({
             {/* Referrer Pill */}
             {initiatorName && (
               <div className="flex items-center gap-1 pe-3 w-fit self-start rounded-full bg-transparent mt-1">
-                <div className="w-8 h-8 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center text-xs font-medium shrink-0 me-1">
-                  {initiatorInitial}
-                </div>
+                <ProfileAvatar initial={initiatorInitial} size="sm" tone="primary" className="me-1" />
                 <div className="flex flex-col">
                   <span className="text-[13px] font-medium leading-[1.2] text-[var(--md-sys-color-on-surface)]">
                     {initiatorName}
