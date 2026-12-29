@@ -44,6 +44,9 @@ describe('TeacherDispatchPage', () => {
     renderComponent();
 
     expect(screen.getByText('加载中…')).toBeDefined();
+    expect(document.querySelector('[data-testid="dispatch-skeleton-scale-card"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="dispatch-skeleton-student-card"]')).not.toBeNull();
+    expect(document.querySelector('md-circular-progress')).toBeNull();
 
     await waitFor(() => {
       expect(screen.getByText(/抑郁量表/)).toBeDefined();

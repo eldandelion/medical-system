@@ -85,6 +85,15 @@ describe('NotificationsPage', () => {
     expect(screen.queryByTestId('unread-pill-102')).toBeNull();
   });
 
+  it('renders shimmer skeleton when loading is true and keeps summary bar visible', () => {
+    const { container } = renderPage({ loading: true });
+    const status = screen.getByRole('status');
+    expect(status.textContent).toContain('加载消息通知中...');
+    expect(container.querySelectorAll('[data-testid="notification-skeleton-card"]')).toHaveLength(4);
+    expect(container.querySelector('md-circular-progress')).toBeNull();
+    expect(screen.getByText('全部已读')).toBeDefined();
+  });
+
   it('renders empty state when notifications list is empty', () => {
     renderPage({ notifications: [], unreadCount: 0 });
     expect(screen.getByText('暂无消息通知')).toBeDefined();

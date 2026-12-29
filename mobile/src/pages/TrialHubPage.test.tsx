@@ -192,6 +192,24 @@ describe('TrialHubPage', () => {
     }
   });
 
+  it('renders TrialHubTabSkeleton while timeline is loading', () => {
+    vi.mocked(intakeApi.getTrialTimeline).mockImplementation(() => new Promise(() => {}));
+    vi.mocked(intakeApi.getTodayDailyMeasure).mockImplementation(() => new Promise(() => {}));
+    vi.mocked(intakeApi.getOnboardingStatus).mockImplementation(() => new Promise(() => {}));
+
+    const { container } = render(
+      <SnackbarProvider>
+        <TrialHubPage />
+      </SnackbarProvider>
+    );
+
+    const status = screen.getByRole('status');
+    expect(status.textContent).toContain('正在同步 7 天训练日程...');
+    expect(container.querySelector('[data-testid="trial-skeleton-study-card"]')).not.toBeNull();
+    expect(container.querySelectorAll('[data-testid="trial-skeleton-day-group"]')).toHaveLength(2);
+    expect(container.querySelector('md-circular-progress')).toBeNull();
+  });
+
   it('replaces the hero card with a study info row and renders roadmap containers in personal-details list style', async () => {
     (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockResolvedValue(randomizedTimeline);
     (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);

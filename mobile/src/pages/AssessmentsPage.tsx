@@ -7,6 +7,7 @@ import { useEverOpened } from '../hooks/useEverOpened';
 import { lazyNamed } from '../utils/lazyWithRetry';
 import { AppDialog } from '../components/common/AppDialog';
 import { EmptyState, ErrorState, LoadingState } from '../components/common/AsyncStates';
+import { AssessmentsTabSkeleton } from '../components/common/TabSkeletons';
 import { ChunkErrorBoundary } from '../components/common/ChunkErrorBoundary';
 import { HeroBannerCard } from '../components/common/HeroBannerCard';
 import { PrimaryButton, SegmentedButton, TextButton } from '../components/common/Buttons';
@@ -262,7 +263,7 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
 
       {/* Scales List */}
       {loading ? (
-        <LoadingState message="加载问卷列表中..." />
+        <AssessmentsTabSkeleton includeChrome={false} />
       ) : error ? (
         <ErrorState message={error} onRetry={fetchScales} />
       ) : filteredScales.length === 0 ? (

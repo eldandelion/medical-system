@@ -1,6 +1,13 @@
 import { useState, useRef, useEffect, Suspense, useTransition } from 'react';
 import { LazyMotion, m, AnimatePresence, MotionConfig, domAnimation } from 'motion/react';
 import { LoadingState } from './components/common/AsyncStates';
+import {
+  AssessmentsTabSkeleton,
+  NotificationsTabSkeleton,
+  ReferralsTabSkeleton,
+  TeacherDispatchTabSkeleton,
+  TrialHubTabSkeleton,
+} from './components/common/TabSkeletons';
 import { ChunkErrorBoundary } from './components/common/ChunkErrorBoundary';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ThemeProvider, useTheme } from './contexts/ThemeContext';
@@ -359,17 +366,25 @@ export function AppContent() {
         }}
       >
         <ChunkErrorBoundary fallbackMessage="页面加载失败，请重试">
-          <Suspense fallback={<LoadingState message="正在加载页面..." className="py-16" />}>
-            <div hidden={activeTab !== 0}>
+          <div hidden={activeTab !== 0}>
+            <Suspense
+              fallback={
+                <AssessmentsTabSkeleton includeChrome showHeroBanner={!isTeacher} />
+              }
+            >
               <AssessmentsPage onNavigateToTrialHub={() => handleTabChange(1)} />
-            </div>
-            {isTeacher && visitedTabs.has(1) && (
-              <div hidden={activeTab !== 1}>
+            </Suspense>
+          </div>
+          {isTeacher && visitedTabs.has(1) && (
+            <div hidden={activeTab !== 1}>
+              <Suspense fallback={<TeacherDispatchTabSkeleton includeChrome />}>
                 <TeacherDispatchPage />
-              </div>
-            )}
-            {!isTeacher && visitedTabs.has(1) && (
-              <div hidden={activeTab !== 1}>
+              </Suspense>
+            </div>
+          )}
+          {!isTeacher && visitedTabs.has(1) && (
+            <div hidden={activeTab !== 1}>
+              <Suspense fallback={<TrialHubTabSkeleton />}>
                 <TrialHubPage
                   key={`trial-hub-${trialResetNonce}`}
                   openDailyMeasureOnMount={dailyMeasureDeepLinkOpen}
@@ -378,15 +393,19 @@ export function AppContent() {
                   helpModalOpen={helpModalOpen}
                   onHelpModalClose={() => setHelpModalOpen(false)}
                 />
-              </div>
-            )}
-            {visitedTabs.has(referralTabIndex) && (
-              <div hidden={activeTab !== referralTabIndex}>
+              </Suspense>
+            </div>
+          )}
+          {visitedTabs.has(referralTabIndex) && (
+            <div hidden={activeTab !== referralTabIndex}>
+              <Suspense fallback={<ReferralsTabSkeleton includeChrome />}>
                 <ReferralsPage />
-              </div>
-            )}
-            {!isTeacher && visitedTabs.has(notificationsTabIndex) && (
-              <div hidden={activeTab !== notificationsTabIndex}>
+              </Suspense>
+            </div>
+          )}
+          {!isTeacher && visitedTabs.has(notificationsTabIndex) && (
+            <div hidden={activeTab !== notificationsTabIndex}>
+              <Suspense fallback={<NotificationsTabSkeleton includeChrome />}>
                 <NotificationsPage
                   onOpenDailyMeasure={() => {
                     setDailyMeasureDeepLinkOpen(true);
@@ -394,9 +413,9 @@ export function AppContent() {
                   }}
                   onNavigateTab={handleTabChange}
                 />
-              </div>
-            )}
-          </Suspense>
+              </Suspense>
+            </div>
+          )}
         </ChunkErrorBoundary>
       </main>
 

@@ -10,6 +10,7 @@ import { getTargetTabForStatus } from '../utils/referralRouting';
 import { lazyNamed } from '../utils/lazyWithRetry';
 import { SegmentedButton } from '../components/common/Buttons';
 import { EmptyState, ErrorState, LoadingState } from '../components/common/AsyncStates';
+import { ReferralsTabSkeleton } from '../components/common/TabSkeletons';
 import { ChunkErrorBoundary } from '../components/common/ChunkErrorBoundary';
 import { ReferralCard } from '../components/referrals/ReferralCard';
 
@@ -81,7 +82,7 @@ export const ReferralsPage: React.FC = () => {
 
         {/* Referrals List Body */}
         {loading ? (
-          <LoadingState message="加载转诊记录中..." />
+          <ReferralsTabSkeleton includeChrome={false} />
         ) : error ? (
           <ErrorState message={error} onRetry={refreshReferrals} />
         ) : filteredReferrals.length === 0 ? (

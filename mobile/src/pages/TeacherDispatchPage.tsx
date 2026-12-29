@@ -5,7 +5,8 @@ import '@material/web/checkbox/checkbox.js';
 import { intakeApi, AssessmentCatalogItem, StaffStudentDto } from '../api/intakeApi';
 import { useSnackbar } from '../contexts/SnackbarContext';
 import { PrimaryButton, TextButton } from '../components/common/Buttons';
-import { ErrorState, LoadingState } from '../components/common/AsyncStates';
+import { ErrorState } from '../components/common/AsyncStates';
+import { TeacherDispatchTabSkeleton } from '../components/common/TabSkeletons';
 
 export const TeacherDispatchPage: React.FC = () => {
   const { showSnackbar } = useSnackbar();
@@ -93,7 +94,7 @@ export const TeacherDispatchPage: React.FC = () => {
       )}
 
       {loading ? (
-        <LoadingState message="加载中…" className="py-10" />
+        <TeacherDispatchTabSkeleton includeChrome={false} />
       ) : (
         <>
           <div className="rounded-2xl bg-[var(--md-sys-color-surface-container)] p-4 flex flex-col gap-3">

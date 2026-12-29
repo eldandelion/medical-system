@@ -17,6 +17,7 @@ import {
 } from '../api/intakeApi';
 import { OutlinedButton, PrimaryButton, SecondaryButton } from '../components/common/Buttons';
 import { ErrorState, LoadingState } from '../components/common/AsyncStates';
+import { TrialHubTabSkeleton } from '../components/common/TabSkeletons';
 import { ChunkErrorBoundary } from '../components/common/ChunkErrorBoundary';
 import { HeroBannerCard } from '../components/common/HeroBannerCard';
 import { GroupedInfoList } from '../components/common/GroupedInfoList';
@@ -709,7 +710,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
       )}
 
       {/* Loading / Error State */}
-      {loading && <LoadingState message="正在同步 7 天训练日程..." className="py-8" />}
+      {loading && <TrialHubTabSkeleton />}
 
       {!loading && loadError && (
         <ErrorState

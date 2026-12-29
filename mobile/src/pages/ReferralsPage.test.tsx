@@ -98,12 +98,14 @@ describe('ReferralsPage', () => {
     );
   };
 
-  it('renders loading spinner when loading is true', () => {
+  it('renders shimmer skeleton when loading is true and keeps filter visible', () => {
     const ctx = createMockContext({ loading: true });
-    renderWithContext(ctx);
+    const { container } = renderWithContext(ctx);
 
-    const spinner = document.querySelector('md-circular-progress');
-    expect(spinner).not.toBeNull();
+    const status = screen.getByRole('status');
+    expect(status.textContent).toContain('加载转诊记录中...');
+    expect(container.querySelectorAll('[data-testid="referral-skeleton-card"]')).toHaveLength(3);
+    expect(container.querySelector('md-circular-progress')).toBeNull();
   });
 
   it('renders error alert with retry button on failure', () => {

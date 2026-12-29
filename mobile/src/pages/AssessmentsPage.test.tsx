@@ -54,6 +54,22 @@ describe('AssessmentsPage', () => {
     });
   });
 
+  it('renders shimmer skeleton while scales are loading and keeps filter and hero visible', async () => {
+    vi.spyOn(intakeApi, 'getScales').mockImplementation(() => new Promise(() => {}));
+    const { container } = render(
+      <AuthProvider>
+        <AssessmentsPage />
+      </AuthProvider>
+    );
+
+    const status = screen.getByRole('status');
+    expect(status.textContent).toContain('加载问卷列表中...');
+    expect(container.querySelectorAll('[data-testid="assessment-skeleton-card"]')).toHaveLength(3);
+    expect(container.querySelector('md-circular-progress')).toBeNull();
+    expect(screen.getByRole('region', { name: '7天社交沟通自主训练研究' })).toBeDefined();
+    expect(screen.getByText('全部')).toBeDefined();
+  });
+
   it('renders scale list and does not render the removed counter container', async () => {
     render(
       <AuthProvider>

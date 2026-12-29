@@ -9,7 +9,8 @@ import { useNotifications } from '../contexts/NotificationContext';
 import { useSnackbar } from '../contexts/SnackbarContext';
 import { NotificationDto } from '../api/intakeApi';
 import { PrimaryButton, OutlinedButton, SecondaryButton } from '../components/common/Buttons';
-import { EmptyState, ErrorState, LoadingState } from '../components/common/AsyncStates';
+import { EmptyState, ErrorState } from '../components/common/AsyncStates';
+import { NotificationsTabSkeleton } from '../components/common/TabSkeletons';
 import { StatusBadge } from '../components/common/StatusBadge';
 import {
   getMobileNotificationText,
@@ -106,7 +107,7 @@ export const NotificationsPage: React.FC<NotificationsPageProps> = ({
 
       {/* Body */}
       {loading ? (
-        <LoadingState message="加载消息通知中..." />
+        <NotificationsTabSkeleton includeChrome={false} />
       ) : error ? (
         <ErrorState message={error} onRetry={refreshNotifications} />
       ) : notifications.length === 0 ? (
