@@ -1,6 +1,7 @@
-import { useState, useRef, useEffect } from 'react';
-import { motion, AnimatePresence, MotionConfig } from 'motion/react';
+import { useState, useRef, useEffect, Suspense, useTransition } from 'react';
+import { LazyMotion, m, AnimatePresence, MotionConfig, domAnimation } from 'motion/react';
 import { LoadingState } from './components/common/AsyncStates';
+import { ChunkErrorBoundary } from './components/common/ChunkErrorBoundary';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 import {
@@ -21,17 +22,25 @@ import {
   REFERRAL_FILTER_ITEMS,
   ReferralFilter,
 } from './utils/referralConstants';
+import { lazyNamed } from './utils/lazyWithRetry';
 import { SnackbarProvider } from './contexts/SnackbarContext';
 import { SegmentedButton } from './components/common/Buttons';
 import { ProfileAvatar, getProfileAvatarInitial } from './components/common/ProfileAvatar';
-import { AuthPage } from './pages/AuthPage';
 import { AssessmentsPage } from './pages/AssessmentsPage';
-import { TrialHubPage } from './pages/TrialHubPage';
-import { NotificationsPage } from './pages/NotificationsPage';
-import { ReferralsPage } from './pages/ReferralsPage';
-import { ProfilePage } from './pages/ProfilePage';
-import { TeacherDispatchPage } from './pages/TeacherDispatchPage';
 import './utils/navigationTabStyles';
+
+const AuthPage = lazyNamed(() => import('./pages/AuthPage'), 'AuthPage');
+const TrialHubPage = lazyNamed(() => import('./pages/TrialHubPage'), 'TrialHubPage');
+const NotificationsPage = lazyNamed(() => import('./pages/NotificationsPage'), 'NotificationsPage');
+const ReferralsPage = lazyNamed(() => import('./pages/ReferralsPage'), 'ReferralsPage');
+const ProfilePage = lazyNamed(() => import('./pages/ProfilePage'), 'ProfilePage');
+const TeacherDispatchPage = lazyNamed(
+  () => import('./pages/TeacherDispatchPage'),
+  'TeacherDispatchPage',
+);
+
+const loadMotionFeatures = () => import('./utils/motionFeatures').then((mod) => mod.default);
+const MOTION_FEATURES = import.meta.env.MODE === 'test' ? domAnimation : loadMotionFeatures;
 
 export function AppContent() {
   const { student, loading, role } = useAuth();
@@ -63,6 +72,7 @@ export function AppContent() {
 
   const { isDark, toggleTheme } = useTheme();
   const [activeTab, setActiveTab] = useState(0);
+  const [isTabPending, startTabTransition] = useTransition();
   const [dailyMeasureDeepLinkOpen, setDailyMeasureDeepLinkOpen] = useState(false);
   const [helpModalOpen, setHelpModalOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -90,7 +100,9 @@ export function AppContent() {
 
   const handleTabChange = (tab: number) => {
     if (tab >= tabCount) return;
-    setActiveTab(tab);
+    startTabTransition(() => {
+      setActiveTab(tab);
+    });
     setIsAssessmentScrolled(false);
     setIsReferralScrolled(false);
     setHelpModalOpen(false);
@@ -128,7 +140,19 @@ export function AppContent() {
   }
 
   if (!student) {
-    return <AuthPage />;
+    return (
+      <ChunkErrorBoundary fallbackMessage="登录页面加载失败，请重试">
+        <Suspense
+          fallback={
+            <div className="w-full min-h-[100dvh] bg-[var(--md-sys-color-surface)] flex items-center justify-center p-6">
+              <LoadingState message="正在加载登录页面..." className="py-0" />
+            </div>
+          }
+        >
+          <AuthPage />
+        </Suspense>
+      </ChunkErrorBoundary>
+    );
   }
 
   const singleScale = totalCount === 1 ? scales[0] : null;
@@ -146,11 +170,12 @@ export function AppContent() {
         className="sticky top-0 inset-x-0 w-full bg-[var(--md-sys-color-surface)] z-20 shrink-0"
         style={{ paddingTop: 'var(--md-sys-safe-area-top)' }}
       >
-        {/* Progress bar placed at the top of the top bar with no separation line (only on assessments tab) */}
-        {activeTab === 0 && (
+        {/* Progress bar placed at the top of the top bar with no separation line */}
+        {(activeTab === 0 || isTabPending) && (
           <md-linear-progress
-            value={progressValue}
-            max={progressMax}
+            indeterminate={isTabPending || undefined}
+            value={isTabPending ? undefined : progressValue}
+            max={isTabPending ? undefined : progressMax}
             style={{
               width: '100%',
               '--md-linear-progress-track-height': '3px',
@@ -164,7 +189,7 @@ export function AppContent() {
           <div className="flex-1 min-w-0 pr-2 overflow-hidden min-h-[44px] flex items-center">
             <AnimatePresence mode="wait" initial={false}>
               {showAssessmentHeaderFilter ? (
-                <motion.div
+                <m.div
                   key="header-assessment-filter"
                   initial={{ y: 20, opacity: 0 }}
                   animate={{ y: 0, opacity: 1 }}
@@ -177,9 +202,9 @@ export function AppContent() {
                     selectedValue={assessmentFilter}
                     onChange={(val) => setAssessmentFilter(val as AssessmentFilterType)}
                   />
-                </motion.div>
+                </m.div>
               ) : showReferralHeaderFilter ? (
-                <motion.div
+                <m.div
                   key="header-referral-filter"
                   initial={{ y: 20, opacity: 0 }}
                   animate={{ y: 0, opacity: 1 }}
@@ -192,9 +217,9 @@ export function AppContent() {
                     selectedValue={referralFilter}
                     onChange={(val) => setReferralFilter(val as ReferralFilter)}
                   />
-                </motion.div>
+                </m.div>
               ) : (
-                <motion.div
+                <m.div
                   key={`header-text-${activeTab}`}
                   initial={{ y: -20, opacity: 0 }}
                   animate={{ y: 0, opacity: 1 }}
@@ -244,7 +269,7 @@ export function AppContent() {
                       '消息通知'
                     )}
                   </h1>
-                </motion.div>
+                </m.div>
               )}
             </AnimatePresence>
           </div>
@@ -308,48 +333,56 @@ export function AppContent() {
           }
         }}
       >
-        {activeTab === 0 ? (
-          <AssessmentsPage onNavigateToTrialHub={() => handleTabChange(1)} />
-        ) : isTeacher && activeTab === 1 ? (
-          <TeacherDispatchPage />
-        ) : !isTeacher && activeTab === 1 ? (
-          <TrialHubPage
-            key={`trial-hub-${trialResetNonce}`}
-            openDailyMeasureOnMount={dailyMeasureDeepLinkOpen}
-            onDailyMeasureHandled={() => setDailyMeasureDeepLinkOpen(false)}
-            onNavigateToAssessments={() => handleTabChange(0)}
-            helpModalOpen={helpModalOpen}
-            onHelpModalClose={() => setHelpModalOpen(false)}
-          />
-        ) : activeTab === referralTabIndex ? (
-          <ReferralsPage />
-        ) : !isTeacher && activeTab === notificationsTabIndex ? (
-          <NotificationsPage
-            onOpenDailyMeasure={() => {
-              setDailyMeasureDeepLinkOpen(true);
-              handleTabChange(1);
-            }}
-            onNavigateTab={handleTabChange}
-          />
-        ) : null}
+        <ChunkErrorBoundary fallbackMessage="页面加载失败，请重试">
+          <Suspense fallback={<LoadingState message="正在加载页面..." className="py-16" />}>
+            {activeTab === 0 ? (
+              <AssessmentsPage onNavigateToTrialHub={() => handleTabChange(1)} />
+            ) : isTeacher && activeTab === 1 ? (
+              <TeacherDispatchPage />
+            ) : !isTeacher && activeTab === 1 ? (
+              <TrialHubPage
+                key={`trial-hub-${trialResetNonce}`}
+                openDailyMeasureOnMount={dailyMeasureDeepLinkOpen}
+                onDailyMeasureHandled={() => setDailyMeasureDeepLinkOpen(false)}
+                onNavigateToAssessments={() => handleTabChange(0)}
+                helpModalOpen={helpModalOpen}
+                onHelpModalClose={() => setHelpModalOpen(false)}
+              />
+            ) : activeTab === referralTabIndex ? (
+              <ReferralsPage />
+            ) : !isTeacher && activeTab === notificationsTabIndex ? (
+              <NotificationsPage
+                onOpenDailyMeasure={() => {
+                  setDailyMeasureDeepLinkOpen(true);
+                  handleTabChange(1);
+                }}
+                onNavigateTab={handleTabChange}
+              />
+            ) : null}
+          </Suspense>
+        </ChunkErrorBoundary>
       </main>
 
-      <AnimatePresence>
-        {profileOpen && (
-          <ProfilePage
-            key="profile-fullscreen"
-            onClose={() => setProfileOpen(false)}
-            onTrialProgressReset={() => {
-              setTrialResetNonce((prev) => prev + 1);
-              setDailyMeasureDeepLinkOpen(false);
-              setHelpModalOpen(false);
-              void refreshScales();
-              void notificationCtx?.refreshNotifications();
-              setProfileOpen(false);
-            }}
-          />
-        )}
-      </AnimatePresence>
+      <ChunkErrorBoundary fallbackMessage="个人信息页面加载失败，请重试">
+        <Suspense fallback={null}>
+          <AnimatePresence>
+            {profileOpen && (
+              <ProfilePage
+                key="profile-fullscreen"
+                onClose={() => setProfileOpen(false)}
+                onTrialProgressReset={() => {
+                  setTrialResetNonce((prev) => prev + 1);
+                  setDailyMeasureDeepLinkOpen(false);
+                  setHelpModalOpen(false);
+                  void refreshScales();
+                  void notificationCtx?.refreshNotifications();
+                  setProfileOpen(false);
+                }}
+              />
+            )}
+          </AnimatePresence>
+        </Suspense>
+      </ChunkErrorBoundary>
 
       {/* MD3 Bottom Navigation Bar - spans full width on wider screens with zero bottom gap */}
       <nav
@@ -429,19 +462,21 @@ export function AppContent() {
 export function StudentApp() {
   return (
     <MotionConfig reducedMotion="user">
-      <ThemeProvider>
-        <SnackbarProvider>
-          <AuthProvider>
-            <AssessmentProvider>
-              <ReferralProvider>
-                <NotificationProvider>
-                  <AppContent />
-                </NotificationProvider>
-              </ReferralProvider>
-            </AssessmentProvider>
-          </AuthProvider>
-        </SnackbarProvider>
-      </ThemeProvider>
+      <LazyMotion features={MOTION_FEATURES} strict>
+        <ThemeProvider>
+          <SnackbarProvider>
+            <AuthProvider>
+              <AssessmentProvider>
+                <ReferralProvider>
+                  <NotificationProvider>
+                    <AppContent />
+                  </NotificationProvider>
+                </ReferralProvider>
+              </AssessmentProvider>
+            </AuthProvider>
+          </SnackbarProvider>
+        </ThemeProvider>
+      </LazyMotion>
     </MotionConfig>
   );
 }

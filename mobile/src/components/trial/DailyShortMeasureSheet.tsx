@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'motion/react';
+import { m, AnimatePresence } from 'motion/react';
 import {
   DailyAvoidanceReason,
   intakeApi,
@@ -13,9 +13,9 @@ import { SelectionList } from '../assessments/SelectionList';
 import { PrimaryButton, TertiaryButton } from '../common/Buttons';
 import { SubmissionBlockingOverlay } from '../common/SubmissionBlockingOverlay';
 import { useSubmissionErrorSnackbar } from '../../hooks/useSubmissionErrorSnackbar';
-import { TrialSuccessScreen } from './TrialPostSessionFlow';
+import { SuccessScreen } from '../common/SuccessScreen';
 import { MetricSliderCard } from '../common/MetricSliderCard';
-import { ConfirmAlertDialog } from './trialSessionShared';
+import { ConfirmAlertDialog } from '../common/ConfirmAlertDialog';
 import {
   evaluateDaily5Completeness,
   PARTIAL_UNANSWERED_DIALOG_COPY,
@@ -402,7 +402,7 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
   return createPortal(
     <AnimatePresence>
       {open && (
-        <motion.div
+        <m.div
           key="daily-measure-page"
           role="dialog"
           aria-modal="true"
@@ -415,7 +415,7 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
         >
           <SubmissionBlockingOverlay open={submitting} />
           {completed ? (
-            <TrialSuccessScreen
+            <SuccessScreen
               title={savedStatus === 'SKIPPED' ? '已记录为跳过' : '今日记录已完成'}
               description={`情绪和分：${
                 summary.symptomScore === null ? '缺失' : summary.symptomScore
@@ -459,7 +459,7 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
                 <div className="w-full max-w-md px-5 py-6">
                   <AnimatePresence mode="wait">
                     {step === 1 && (
-                      <motion.div key="daily-step-1" {...STEP_TRANSITION} className="space-y-6">
+                      <m.div key="daily-step-1" {...STEP_TRANSITION} className="space-y-6">
                         <div className="space-y-2">
                           <h3 className="text-3xl font-normal tracking-tight font-[family-name:var(--md-ref-typeface-brand)] text-[var(--md-sys-color-on-surface)] leading-tight">
                             此时此刻的心情
@@ -485,11 +485,11 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
                           }
                           onClear={() => setMoodNow(null)}
                         />
-                      </motion.div>
+                      </m.div>
                     )}
 
                     {step === 2 && (
-                      <motion.div key="daily-step-2" {...STEP_TRANSITION}>
+                      <m.div key="daily-step-2" {...STEP_TRANSITION}>
                         <FrequencyListStep
                           title="提不起劲或没兴趣"
                           prompt={
@@ -500,11 +500,11 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
                           selectedValue={interestLow}
                           onSelect={setInterestLow}
                         />
-                      </motion.div>
+                      </m.div>
                     )}
 
                     {step === 3 && (
-                      <motion.div key="daily-step-3" {...STEP_TRANSITION}>
+                      <m.div key="daily-step-3" {...STEP_TRANSITION}>
                         <FrequencyListStep
                           title="低落、沮丧或绝望"
                           prompt={
@@ -515,11 +515,11 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
                           selectedValue={moodLow}
                           onSelect={setMoodLow}
                         />
-                      </motion.div>
+                      </m.div>
                     )}
 
                     {step === 4 && (
-                      <motion.div key="daily-step-4" {...STEP_TRANSITION}>
+                      <m.div key="daily-step-4" {...STEP_TRANSITION}>
                         <CountInputStep
                           title="实际参与交流次数"
                           prompt={
@@ -533,11 +533,11 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
                           instructions={instructions}
                           onChange={setParticipatedRaw}
                         />
-                      </motion.div>
+                      </m.div>
                     )}
 
                     {step === 5 && (
-                      <motion.div key="daily-step-5" {...STEP_TRANSITION}>
+                      <m.div key="daily-step-5" {...STEP_TRANSITION}>
                         <CountInputStep
                           title="因焦虑放弃交流次数"
                           prompt={
@@ -552,7 +552,7 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
                           onChange={setAvoidedRaw}
                           preview={derivedPreview}
                         />
-                      </motion.div>
+                      </m.div>
                     )}
                   </AnimatePresence>
                 </div>
@@ -614,7 +614,7 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
             onCancel={() => setConfirmMode(null)}
             onConfirm={() => void performSubmit()}
           />
-        </motion.div>
+        </m.div>
       )}
     </AnimatePresence>,
     document.body

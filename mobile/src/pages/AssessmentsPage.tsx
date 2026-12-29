@@ -1,15 +1,25 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, Suspense } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { intakeApi, ScaleSummaryDto, TrialOnboardingStatusDto } from '../api/intakeApi';
 import { AssessmentCard, formatTrialTimepointLabel } from '../components/assessments/AssessmentCard';
-import { QuestionnairePlayerPage } from './QuestionnairePlayerPage';
-import { TrialOnboardingWizard } from '../components/trial/TrialOnboardingWizard';
 import { useAuth } from '../contexts/AuthContext';
+import { useEverOpened } from '../hooks/useEverOpened';
+import { lazyNamed } from '../utils/lazyWithRetry';
 import { AppDialog } from '../components/common/AppDialog';
 import { EmptyState, ErrorState, LoadingState } from '../components/common/AsyncStates';
+import { ChunkErrorBoundary } from '../components/common/ChunkErrorBoundary';
 import { HeroBannerCard } from '../components/common/HeroBannerCard';
 import { PrimaryButton, SegmentedButton, TextButton } from '../components/common/Buttons';
 import type { MdDialog } from '@material/web/dialog/dialog';
+
+const QuestionnairePlayerPage = lazyNamed(
+  () => import('./QuestionnairePlayerPage'),
+  'QuestionnairePlayerPage',
+);
+const TrialOnboardingWizard = lazyNamed(
+  () => import('../components/trial/TrialOnboardingWizard'),
+  'TrialOnboardingWizard',
+);
 
 import { useContext } from 'react';
 import {
@@ -47,6 +57,7 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
   const [localFilter, setLocalFilter] = useState<AssessmentFilterType>('all');
   const [onboardingStatus, setOnboardingStatus] = useState<TrialOnboardingStatusDto | null>(null);
   const [trialWizardOpen, setTrialWizardOpen] = useState<boolean>(false);
+  const trialWizardEverOpened = useEverOpened(trialWizardOpen);
 
   const selectedFilter = context ? context.filter : localFilter;
   const setSelectedFilter = context ? context.setFilter : setLocalFilter;
@@ -179,26 +190,42 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
   return (
     <>
       {/* If taking a scale, render Questionnaire Player as takeover */}
-      <AnimatePresence>
-        {activeScaleCode && student && (
-          <QuestionnairePlayerPage
-            key={activeScaleCode}
-            scaleCode={activeScaleCode}
-            studentNumber={student.studentNumber}
-            onClose={handlePlayerClose}
-          />
-        )}
-      </AnimatePresence>
+      <ChunkErrorBoundary fallbackMessage="问卷加载失败，请重试">
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex items-center justify-center">
+              <LoadingState message="正在加载问卷..." />
+            </div>
+          }
+        >
+          <AnimatePresence>
+            {activeScaleCode && student && (
+              <QuestionnairePlayerPage
+                key={activeScaleCode}
+                scaleCode={activeScaleCode}
+                studentNumber={student.studentNumber}
+                onClose={handlePlayerClose}
+              />
+            )}
+          </AnimatePresence>
+        </Suspense>
+      </ChunkErrorBoundary>
 
       {/* Trial Onboarding Wizard Overlay */}
-      <TrialOnboardingWizard
-        open={trialWizardOpen}
-        studentNumber={student?.studentNumber ?? ''}
-        initialStatus={onboardingStatus}
-        onClose={() => setTrialWizardOpen(false)}
-        onEnterTraining={onNavigateToTrialHub}
-        onStatusChange={setOnboardingStatus}
-      />
+      {trialWizardEverOpened && (
+        <ChunkErrorBoundary fallbackMessage="引导流程加载失败，请重试">
+          <Suspense fallback={null}>
+            <TrialOnboardingWizard
+              open={trialWizardOpen}
+              studentNumber={student?.studentNumber ?? ''}
+              initialStatus={onboardingStatus}
+              onClose={() => setTrialWizardOpen(false)}
+              onEnterTraining={onNavigateToTrialHub}
+              onStatusChange={setOnboardingStatus}
+            />
+          </Suspense>
+        </ChunkErrorBoundary>
+      )}
 
       <div className="space-y-4">
         {/* Segmented Filter */}

@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 import { FULL_SCREEN_SLIDE_MOTION } from '../../utils/motionPresets';
 
 export { FULL_SCREEN_SLIDE_MOTION };
@@ -49,7 +49,7 @@ export const FullScreenShell: React.FC<FullScreenShellProps> = ({
   const content = (
     <AnimatePresence>
       {open && (
-        <motion.div
+        <m.div
           role={role}
           aria-modal={role === 'dialog' ? ariaModal : undefined}
           aria-label={ariaLabel}
@@ -60,7 +60,7 @@ export const FullScreenShell: React.FC<FullScreenShellProps> = ({
           className={`fixed inset-0 ${zIndexClassName} bg-[var(--md-sys-color-surface)] flex flex-col overflow-hidden overscroll-contain ${className}`}
         >
           {children}
-        </motion.div>
+        </m.div>
       )}
     </AnimatePresence>
   );

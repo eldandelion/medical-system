@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { m, AnimatePresence } from 'motion/react';
 import { createPortal } from 'react-dom';
 
 export interface SnackbarProps {
@@ -39,7 +39,7 @@ export const Snackbar: React.FC<SnackbarProps> = ({
           className="fixed inset-x-4 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-[1000] flex justify-center pointer-events-none"
           style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 1.5rem)' }}
         >
-          <motion.div
+          <m.div
             role="status"
             aria-live="polite"
             data-testid="snackbar"
@@ -83,7 +83,7 @@ export const Snackbar: React.FC<SnackbarProps> = ({
                 {actionLabel}
               </button>
             )}
-          </motion.div>
+          </m.div>
         </div>
       )}
     </AnimatePresence>

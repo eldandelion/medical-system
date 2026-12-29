@@ -1,5 +1,5 @@
 import React from 'react';
-import { motion } from 'motion/react';
+import { m } from 'motion/react';
 import { PrimaryButton } from './Buttons';
 import { TAB_PANEL_TRANSITION } from '../../utils/motionPresets';
 
@@ -39,7 +39,7 @@ export const SuccessScreen: React.FC<SuccessScreenProps> = ({
   children,
   className = 'flex-1 min-h-0 flex flex-col w-full',
 }) => (
-  <motion.div {...TAB_PANEL_TRANSITION} className={className}>
+  <m.div {...TAB_PANEL_TRANSITION} className={className}>
     <div className="flex-1 min-h-0 overflow-y-auto px-5 py-6 flex flex-col items-center">
       <div className="w-full flex flex-col items-center my-auto">
         <div className="w-20 h-20 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center mb-6 shadow-md shrink-0">
@@ -71,5 +71,5 @@ export const SuccessScreen: React.FC<SuccessScreenProps> = ({
         onClick={onContinue}
       />
     </div>
-  </motion.div>
+  </m.div>
 );

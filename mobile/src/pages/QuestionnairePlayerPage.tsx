@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'motion/react';
+import { m, AnimatePresence } from 'motion/react';
 import { intakeApi, ScaleDetail, ScaleQuestion, ScaleOption } from '../api/intakeApi';
 import { AppDialog } from '../components/common/AppDialog';
 import { PrimaryButton, OutlinedButton, TertiaryButton } from '../components/common/Buttons';
@@ -613,7 +613,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
   const isAlreadyCompletedError = Boolean(error && error.includes(ERROR_SCALE_ALREADY_COMPLETED));
 
   const pageContent = (
-    <motion.div
+    <m.div
       key="player-shell"
       initial={{ opacity: 0, y: 28 }}
       animate={{ opacity: 1, y: 0 }}
@@ -623,7 +623,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
     >
       <AnimatePresence mode="wait">
         {loading ? (
-          <motion.div
+          <m.div
             key="loading"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -652,9 +652,9 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
                 正在加载测评问卷...
               </p>
             </main>
-          </motion.div>
+          </m.div>
         ) : error || !scale ? (
-          <motion.div
+          <m.div
             key="error"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -707,9 +707,9 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
                 )}
               </div>
             </main>
-          </motion.div>
+          </m.div>
         ) : isCompleted ? (
-          <motion.div
+          <m.div
             key="completed"
             initial={{ opacity: 0, scale: 0.97 }}
             animate={{ opacity: 1, scale: 1 }}
@@ -728,9 +728,9 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
                 onContinue={() => onClose(true)}
               />
             </div>
-          </motion.div>
+          </m.div>
         ) : showIntro ? (
-          <motion.div
+          <m.div
             key="intro"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -757,9 +757,9 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
                 }
               }}
             />
-          </motion.div>
+          </m.div>
         ) : (
-          <motion.div
+          <m.div
             key="questionnaire"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -795,7 +795,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
                 {scale.title}
               </h2>
               {currentCategory && (
-                <motion.span
+                <m.span
                   key={currentCategory}
                   initial={{ opacity: 0, y: -2 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -803,7 +803,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
                   className="text-[11px] sm:text-xs font-medium text-[var(--md-sys-color-primary)] truncate mt-0.5 leading-tight block"
                 >
                   {currentCategory}
-                </motion.span>
+                </m.span>
               )}
             </div>
           </div>
@@ -866,7 +866,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
         <div className="w-full max-w-md p-5 pb-8 sm:p-6 sm:pb-8 flex flex-col justify-start">
           <AnimatePresence mode="wait">
             {currentQuestion && (
-              <motion.div
+              <m.div
                 key={gridQuestions[currentIndex].id}
                 initial={{ opacity: 0, x: 20 }}
                 animate={{ opacity: 1, x: 0 }}
@@ -1345,7 +1345,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
                       )}
                     </div>
                   )}
-              </motion.div>
+              </m.div>
             )}
           </AnimatePresence>
         </div>
@@ -1387,7 +1387,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
           )}
         </div>
       </footer>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
 
@@ -1494,7 +1494,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
       />
 
       <SubmissionBlockingOverlay open={submitting} />
-    </motion.div>
+    </m.div>
   );
 
   return typeof document !== 'undefined' ? createPortal(pageContent, document.body) : pageContent;

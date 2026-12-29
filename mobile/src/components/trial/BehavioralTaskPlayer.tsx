@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { motion } from 'motion/react';
+import { m } from 'motion/react';
 import {
   intakeApi,
   BehavioralTaskDefinitionResponseDto,
@@ -489,7 +489,7 @@ export const BehavioralTaskPlayer: React.FC<BehavioralTaskPlayerProps> = ({
     );
 
     return wrapWithOverlay(
-      <motion.div
+      <m.div
         {...SCREEN_ENTER_MOTION}
         className={
           onBack
@@ -534,7 +534,7 @@ export const BehavioralTaskPlayer: React.FC<BehavioralTaskPlayerProps> = ({
         </div>
 
         {!onBack && <div className="pt-2">{ctaButton}</div>}
-      </motion.div>,
+      </m.div>,
       onBack ? ctaButton : undefined
     );
   }

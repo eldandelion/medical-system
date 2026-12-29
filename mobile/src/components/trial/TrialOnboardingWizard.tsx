@@ -1,13 +1,23 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 import {
   intakeApi,
   TrialOnboardingStatusDto,
 } from '../../api/intakeApi';
-import { QuestionnairePlayerPage } from '../../pages/QuestionnairePlayerPage';
-import { BehavioralTaskPlayer } from './BehavioralTaskPlayer';
+import { lazyNamed } from '../../utils/lazyWithRetry';
+import { LoadingState } from '../common/AsyncStates';
+import { ChunkErrorBoundary } from '../common/ChunkErrorBoundary';
 import { PrimaryButton, OutlinedButton } from '../common/Buttons';
+
+const QuestionnairePlayerPage = lazyNamed(
+  () => import('../../pages/QuestionnairePlayerPage'),
+  'QuestionnairePlayerPage',
+);
+const BehavioralTaskPlayer = lazyNamed(
+  () => import('./BehavioralTaskPlayer'),
+  'BehavioralTaskPlayer',
+);
 import { GroupedInfoList } from '../common/GroupedInfoList';
 import type { GroupedInfoItemProps } from '../common/GroupedInfoList';
 import { SubmissionBlockingOverlay } from '../common/SubmissionBlockingOverlay';
@@ -436,7 +446,7 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
   const wizardContent = (
     <AnimatePresence>
       {open && (
-        <motion.div
+        <m.div
           key="trial-onboarding-wizard"
           role="dialog"
           aria-modal="true"
@@ -645,11 +655,15 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
           ) : step === 4 ? (
             /* Step 4: Day 1 Baseline Behavioral Task */
             <div className="flex-1 flex flex-col justify-between gap-6">
-              <BehavioralTaskPlayer
-                timepoint="BASELINE"
-                onComplete={handleBehavioralComplete}
-                onAlreadySubmitted={() => setBehavioralDone(true)}
-              />
+              <ChunkErrorBoundary fallbackMessage="行为任务加载失败，请重试">
+                <Suspense fallback={<LoadingState message="正在加载行为任务..." className="py-12" />}>
+                  <BehavioralTaskPlayer
+                    timepoint="BASELINE"
+                    onComplete={handleBehavioralComplete}
+                    onAlreadySubmitted={() => setBehavioralDone(true)}
+                  />
+                </Suspense>
+              </ChunkErrorBoundary>
 
               {behavioralDone && (
                 <div className="pt-2">
@@ -733,20 +747,30 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
       </main>
 
       {/* Nested Questionnaire Player for LSAS-SR / Baseline Scales */}
-      <AnimatePresence>
-        {effectivePlayerScale && (
-          <QuestionnairePlayerPage
-            key={`${effectivePlayerScale}_BASELINE`}
-            scaleCode={effectivePlayerScale}
-            studentNumber={studentNumber}
-            trialTimepoint="BASELINE"
-            onClose={handlePlayerClose}
-          />
-        )}
-      </AnimatePresence>
+      <ChunkErrorBoundary fallbackMessage="问卷加载失败，请重试">
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex items-center justify-center">
+              <LoadingState message="正在加载问卷..." />
+            </div>
+          }
+        >
+          <AnimatePresence>
+            {effectivePlayerScale && (
+              <QuestionnairePlayerPage
+                key={`${effectivePlayerScale}_BASELINE`}
+                scaleCode={effectivePlayerScale}
+                studentNumber={studentNumber}
+                trialTimepoint="BASELINE"
+                onClose={handlePlayerClose}
+              />
+            )}
+          </AnimatePresence>
+        </Suspense>
+      </ChunkErrorBoundary>
 
       <SubmissionBlockingOverlay open={submittingConsent} />
-        </motion.div>
+        </m.div>
       )}
     </AnimatePresence>
   );

@@ -1,5 +1,5 @@
 import React from 'react';
-import { motion } from 'motion/react';
+import { m } from 'motion/react';
 import { DetailsSection } from '../common/DetailsSection';
 import { GroupedInfoList } from '../common/GroupedInfoList';
 import { AttachmentList } from '../common/AttachmentList';
@@ -21,7 +21,7 @@ export const ReferralOverviewTab: React.FC<ReferralOverviewTabProps> = ({
   const initiatorInitial = initiatorName ? getProfileAvatarInitial(initiatorName, '') : '';
 
   return (
-    <motion.div
+    <m.div
       key="overview"
       {...TAB_PANEL_TRANSITION}
       className="flex flex-col gap-6"
@@ -169,6 +169,6 @@ export const ReferralOverviewTab: React.FC<ReferralOverviewTabProps> = ({
           />
         </div>
       </DetailsSection>
-    </motion.div>
+    </m.div>
   );
 };

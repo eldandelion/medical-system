@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import { motion } from 'motion/react';
+import { m } from 'motion/react';
 import type { TrialTimelinePracticeSlotDto } from '../../api/intakeApi';
 import { PrimaryButton } from '../common/Buttons';
 import { GroupedInfoList } from '../common/GroupedInfoList';
@@ -70,7 +70,7 @@ export const TrialIntroScreen: React.FC<TrialIntroScreenProps> = ({
         : '进入练习';
 
   return (
-    <motion.div
+    <m.div
       {...SCREEN_ENTER_MOTION}
       className="fixed inset-0 z-40 bg-[var(--md-sys-color-surface)] flex flex-col overflow-hidden"
     >
@@ -156,7 +156,7 @@ export const TrialIntroScreen: React.FC<TrialIntroScreenProps> = ({
           </section>
         )}
       </IntroScreenScaffold>
-    </motion.div>
+    </m.div>
   );
 };
 

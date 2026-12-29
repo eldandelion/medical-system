@@ -23,12 +23,8 @@ export function formatDuration(totalSeconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-export function createIdempotencyKey(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-  return `req-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-}
+import { createIdempotencyKey } from '../../utils/idempotency';
+export { createIdempotencyKey };
 
 export const PENDING_TECH_ISSUE_THRESHOLD_MS = 15_000;
 export const SESSION_TIMER_PERSIST_INTERVAL_MS = 5_000;

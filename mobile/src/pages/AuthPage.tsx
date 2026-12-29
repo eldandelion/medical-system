@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { m, AnimatePresence } from 'motion/react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { intakeApi } from '../api/intakeApi';
@@ -442,7 +442,7 @@ export const AuthPage: React.FC = () => {
           <AnimatePresence mode="wait" custom={{ direction, isStepSlide }} initial={false}>
             {/* ==================== VIEW 1: 登录 (Sign in) ==================== */}
             {view === 'login' && (
-              <motion.div
+              <m.div
                 key="login"
                 custom={{ direction, isStepSlide }}
                 variants={pageVariants}
@@ -613,12 +613,12 @@ export const AuthPage: React.FC = () => {
                     />
                   </div>
                 </form>
-              </motion.div>
+              </m.div>
             )}
 
             {/* ==================== VIEW 2: 注册第 1 步 (Create Account - Names & Phone) ==================== */}
             {view === 'register_step1' && (
-              <motion.div
+              <m.div
                 key="register_step1"
                 custom={{ direction, isStepSlide }}
                 variants={pageVariants}
@@ -708,12 +708,12 @@ export const AuthPage: React.FC = () => {
                     />
                   </div>
                 </div>
-              </motion.div>
+              </m.div>
             )}
 
             {/* ==================== VIEW 3: 注册第 2 步 (Verify Phone) ==================== */}
             {view === 'register_step2' && (
-              <motion.div
+              <m.div
                 key="register_step2"
                 custom={{ direction, isStepSlide }}
                 variants={pageVariants}
@@ -802,12 +802,12 @@ export const AuthPage: React.FC = () => {
                     />
                   </div>
                 </div>
-              </motion.div>
+              </m.div>
             )}
 
             {/* ==================== VIEW 4: 注册第 3 步 (Set Password) ==================== */}
             {view === 'register_step3' && (
-              <motion.div
+              <m.div
                 key="register_step3"
                 custom={{ direction, isStepSlide }}
                 variants={pageVariants}
@@ -902,7 +902,7 @@ export const AuthPage: React.FC = () => {
                     />
                   </div>
                 </div>
-              </motion.div>
+              </m.div>
             )}
           </AnimatePresence>
         </div>

@@ -5,7 +5,7 @@
  * and arm-specific MistTrainingWorkspace / ControlTrainingWorkspace launchers.
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState, Suspense } from 'react';
 import {
   BehavioralTaskTimepoint,
   intakeApi,
@@ -17,22 +17,50 @@ import {
 } from '../api/intakeApi';
 import { OutlinedButton, PrimaryButton, SecondaryButton } from '../components/common/Buttons';
 import { ErrorState, LoadingState } from '../components/common/AsyncStates';
+import { ChunkErrorBoundary } from '../components/common/ChunkErrorBoundary';
 import { HeroBannerCard } from '../components/common/HeroBannerCard';
 import { GroupedInfoList } from '../components/common/GroupedInfoList';
 import type { GroupedInfoItemProps } from '../components/common/GroupedInfoList';
 import { SubmissionBlockingOverlay } from '../components/common/SubmissionBlockingOverlay';
-import { BehavioralTaskPlayer } from '../components/trial/BehavioralTaskPlayer';
-import { ControlTrainingWorkspace } from '../components/trial/ControlTrainingWorkspace';
-import { DailyShortMeasureSheet } from '../components/trial/DailyShortMeasureSheet';
-import { MistTrainingWorkspace } from '../components/trial/MistTrainingWorkspace';
-import { TrialHelpModal } from '../components/trial/TrialHelpModal';
 import { TrialIntroScreen } from '../components/trial/TrialIntroScreen';
-import { TrialOnboardingWizard } from '../components/trial/TrialOnboardingWizard';
-import { TrialPostSessionSurveyScreen } from '../components/trial/TrialPostSessionFlow';
-import { createIdempotencyKey } from '../components/trial/trialSessionShared';
 import { useOptionalAuth } from '../contexts/AuthContext';
+import { useEverOpened } from '../hooks/useEverOpened';
 import { useSubmissionErrorSnackbar } from '../hooks/useSubmissionErrorSnackbar';
-import { QuestionnairePlayerPage } from './QuestionnairePlayerPage';
+import { createIdempotencyKey } from '../utils/idempotency';
+import { lazyNamed } from '../utils/lazyWithRetry';
+
+const BehavioralTaskPlayer = lazyNamed(
+  () => import('../components/trial/BehavioralTaskPlayer'),
+  'BehavioralTaskPlayer',
+);
+const ControlTrainingWorkspace = lazyNamed(
+  () => import('../components/trial/ControlTrainingWorkspace'),
+  'ControlTrainingWorkspace',
+);
+const DailyShortMeasureSheet = lazyNamed(
+  () => import('../components/trial/DailyShortMeasureSheet'),
+  'DailyShortMeasureSheet',
+);
+const MistTrainingWorkspace = lazyNamed(
+  () => import('../components/trial/MistTrainingWorkspace'),
+  'MistTrainingWorkspace',
+);
+const TrialHelpModal = lazyNamed(
+  () => import('../components/trial/TrialHelpModal'),
+  'TrialHelpModal',
+);
+const TrialOnboardingWizard = lazyNamed(
+  () => import('../components/trial/TrialOnboardingWizard'),
+  'TrialOnboardingWizard',
+);
+const TrialPostSessionSurveyScreen = lazyNamed(
+  () => import('../components/trial/TrialPostSessionFlow'),
+  'TrialPostSessionSurveyScreen',
+);
+const QuestionnairePlayerPage = lazyNamed(
+  () => import('./QuestionnairePlayerPage'),
+  'QuestionnairePlayerPage',
+);
 
 export interface TrialHubPageProps {
   openDailyMeasureOnMount?: boolean;
@@ -297,6 +325,8 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [dailyMeasureOpen, setDailyMeasureOpen] = useState(false);
+  const dailyMeasureEverOpened = useEverOpened(dailyMeasureOpen);
+  const helpModalEverOpened = useEverOpened(helpModalOpen);
   const [introSlot, setIntroSlot] = useState<TrialTimelinePracticeSlotDto | null>(null);
   const [activeSession, setActiveSession] = useState<TrialPracticeSessionDto | null>(null);
   const [startingSlotDay, setStartingSlotDay] = useState<number | null>(null);
@@ -308,6 +338,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
     timepoint: 'BASELINE' | 'ENDPOINT' | 'DAY_2' | 'DAY_4' | 'DAY_6';
   } | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
+  const wizardEverOpened = useEverOpened(wizardOpen);
 
   const refreshData = useCallback(async () => {
     setLoading(true);
@@ -886,23 +917,35 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
       )}
 
       {/* Daily Short Measure Sheet */}
-      <DailyShortMeasureSheet
-        open={dailyMeasureOpen}
-        measure={todayMeasure}
-        onClose={() => setDailyMeasureOpen(false)}
-        onSubmitted={(saved) => {
-          setTodayMeasure(saved);
-          void refreshData();
-        }}
-      />
+      {dailyMeasureEverOpened && (
+        <ChunkErrorBoundary fallbackMessage="每日短测加载失败，请重试">
+          <Suspense fallback={null}>
+            <DailyShortMeasureSheet
+              open={dailyMeasureOpen}
+              measure={todayMeasure}
+              onClose={() => setDailyMeasureOpen(false)}
+              onSubmitted={(saved) => {
+                setTodayMeasure(saved);
+                void refreshData();
+              }}
+            />
+          </Suspense>
+        </ChunkErrorBoundary>
+      )}
 
       {/* Separated Help Modal */}
-      <TrialHelpModal
-        open={helpModalOpen}
-        trialDay={timeline?.currentTrialDay ?? 1}
-        onClose={() => onHelpModalClose?.()}
-        onWithdrawn={() => void refreshData()}
-      />
+      {helpModalEverOpened && (
+        <ChunkErrorBoundary fallbackMessage="求助页面加载失败，请重试">
+          <Suspense fallback={null}>
+            <TrialHelpModal
+              open={helpModalOpen}
+              trialDay={timeline?.currentTrialDay ?? 1}
+              onClose={() => onHelpModalClose?.()}
+              onWithdrawn={() => void refreshData()}
+            />
+          </Suspense>
+        </ChunkErrorBoundary>
+      )}
 
       {/* Pre-Practice Intro Screen */}
       {introSlot && !activeSession && (
@@ -917,94 +960,144 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
 
       {/* Active MIST or Control Workspace */}
       {activeSession && effectiveArm === 'MIST' && (
-        <MistTrainingWorkspace
-          session={activeSession}
-          studentNumber={student?.studentNumber}
-          fixedChecklist={
-            activeSlot?.fixedChecklist?.length
-              ? activeSlot.fixedChecklist
-              : activeSlot?.session?.controlScript?.fixedChecklist
-          }
-          initialPostCheckCompleted={
-            activeSlot?.postSessionAssessment?.status === 'COMPLETED' ||
-            activeSlot?.postSessionAssessment?.status === 'SKIPPED'
-          }
-          onBack={() => {
-            setActiveSession(null);
-            void refreshData();
-          }}
-          onSessionUpdated={(updated) => setActiveSession(updated)}
-        />
+        <ChunkErrorBoundary fallbackMessage="训练页面加载失败，请重试">
+          <Suspense
+            fallback={
+              <div className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex items-center justify-center">
+                <LoadingState message="正在加载训练页面..." />
+              </div>
+            }
+          >
+            <MistTrainingWorkspace
+              session={activeSession}
+              studentNumber={student?.studentNumber}
+              fixedChecklist={
+                activeSlot?.fixedChecklist?.length
+                  ? activeSlot.fixedChecklist
+                  : activeSlot?.session?.controlScript?.fixedChecklist
+              }
+              initialPostCheckCompleted={
+                activeSlot?.postSessionAssessment?.status === 'COMPLETED' ||
+                activeSlot?.postSessionAssessment?.status === 'SKIPPED'
+              }
+              onBack={() => {
+                setActiveSession(null);
+                void refreshData();
+              }}
+              onSessionUpdated={(updated) => setActiveSession(updated)}
+            />
+          </Suspense>
+        </ChunkErrorBoundary>
       )}
 
       {activeSession && effectiveArm === 'CONTROL' && (
-        <ControlTrainingWorkspace
-          session={activeSession}
-          studentNumber={student?.studentNumber}
-          initialPostCheckCompleted={
-            activeSlot?.postSessionAssessment?.status === 'COMPLETED' ||
-            activeSlot?.postSessionAssessment?.status === 'SKIPPED'
-          }
-          onBack={() => {
-            setActiveSession(null);
-            void refreshData();
-          }}
-          onSessionUpdated={(updated) => setActiveSession(updated)}
-        />
+        <ChunkErrorBoundary fallbackMessage="阅读页面加载失败，请重试">
+          <Suspense
+            fallback={
+              <div className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex items-center justify-center">
+                <LoadingState message="正在加载阅读页面..." />
+              </div>
+            }
+          >
+            <ControlTrainingWorkspace
+              session={activeSession}
+              studentNumber={student?.studentNumber}
+              initialPostCheckCompleted={
+                activeSlot?.postSessionAssessment?.status === 'COMPLETED' ||
+                activeSlot?.postSessionAssessment?.status === 'SKIPPED'
+              }
+              onBack={() => {
+                setActiveSession(null);
+                void refreshData();
+              }}
+              onSessionUpdated={(updated) => setActiveSession(updated)}
+            />
+          </Suspense>
+        </ChunkErrorBoundary>
       )}
 
       {/* Unified Post-Session Survey Overlay */}
       {activePostSessionDay !== null && (
         <div className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex flex-col overflow-hidden">
-          <TrialPostSessionSurveyScreen
-            trialDay={activePostSessionDay}
-            onCancel={() => setActivePostSessionDay(null)}
-            onComplete={() => {
-              setActivePostSessionDay(null);
-              void refreshData();
-            }}
-          />
+          <ChunkErrorBoundary fallbackMessage="活动后问卷加载失败，请重试">
+            <Suspense fallback={<LoadingState message="正在加载问卷..." className="py-16" />}>
+              <TrialPostSessionSurveyScreen
+                trialDay={activePostSessionDay}
+                onCancel={() => setActivePostSessionDay(null)}
+                onComplete={() => {
+                  setActivePostSessionDay(null);
+                  void refreshData();
+                }}
+              />
+            </Suspense>
+          </ChunkErrorBoundary>
         </div>
       )}
 
       {/* Behavioral Task Overlay */}
       {activeBehavioralTimepoint && (
-        <BehavioralTaskPlayer
-          timepoint={activeBehavioralTimepoint}
-          onBack={() => setActiveBehavioralTimepoint(null)}
-          onComplete={() => {
-            setActiveBehavioralTimepoint(null);
-            void refreshData();
-          }}
-        />
+        <ChunkErrorBoundary fallbackMessage="行为任务加载失败，请重试">
+          <Suspense
+            fallback={
+              <div className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex items-center justify-center">
+                <LoadingState message="正在加载行为任务..." />
+              </div>
+            }
+          >
+            <BehavioralTaskPlayer
+              timepoint={activeBehavioralTimepoint}
+              onBack={() => setActiveBehavioralTimepoint(null)}
+              onComplete={() => {
+                setActiveBehavioralTimepoint(null);
+                void refreshData();
+              }}
+            />
+          </Suspense>
+        </ChunkErrorBoundary>
       )}
 
       {/* Trial Questionnaire Overlay */}
       {activeTrialScale && (
-        <QuestionnairePlayerPage
-          scaleCode={activeTrialScale.scaleCode}
-          studentNumber={student?.studentNumber || ''}
-          trialTimepoint={activeTrialScale.timepoint}
-          onClose={(completed) => {
-            setActiveTrialScale(null);
-            if (completed) {
-              void refreshData();
+        <ChunkErrorBoundary fallbackMessage="问卷加载失败，请重试">
+          <Suspense
+            fallback={
+              <div className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex items-center justify-center">
+                <LoadingState message="正在加载问卷..." />
+              </div>
             }
-          }}
-        />
+          >
+            <QuestionnairePlayerPage
+              scaleCode={activeTrialScale.scaleCode}
+              studentNumber={student?.studentNumber || ''}
+              trialTimepoint={activeTrialScale.timepoint}
+              onClose={(completed) => {
+                setActiveTrialScale(null);
+                if (completed) {
+                  void refreshData();
+                }
+              }}
+            />
+          </Suspense>
+        </ChunkErrorBoundary>
       )}
 
       {/* Onboarding Wizard Overlay */}
-      <TrialOnboardingWizard
-        open={wizardOpen}
-        studentNumber={student?.studentNumber || ''}
-        initialStatus={onboarding}
-        onClose={() => {
-          setWizardOpen(false);
-          void refreshData();
-        }}
-        onStatusChange={(next) => setOnboarding(next)}
-      />
+      {wizardEverOpened && (
+        <ChunkErrorBoundary fallbackMessage="引导流程加载失败，请重试">
+          <Suspense fallback={null}>
+            <TrialOnboardingWizard
+              open={wizardOpen}
+              studentNumber={student?.studentNumber || ''}
+              initialStatus={onboarding}
+              onClose={() => {
+                setWizardOpen(false);
+                void refreshData();
+              }}
+              onStatusChange={(next) => setOnboarding(next)}
+            />
+          </Suspense>
+        </ChunkErrorBoundary>
+      )}
 
       <SubmissionBlockingOverlay open={startingSlotDay !== null} />
     </div>

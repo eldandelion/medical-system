@@ -139,9 +139,9 @@ describe('StudentApp', () => {
     expect(screen.getByText('正在初始化普查系统...')).toBeDefined();
   });
 
-  it('renders AuthPage when not authenticated', () => {
+  it('renders AuthPage when not authenticated', async () => {
     renderWithProviders({ loading: false, student: null });
-    expect(screen.getByText('登录')).toBeDefined();
+    expect(await screen.findByText('登录')).toBeDefined();
     expect(screen.getByText('使用您的学号以继续心理测评与训练')).toBeDefined();
   });
 
@@ -239,12 +239,12 @@ describe('StudentApp', () => {
       // Click on 就医转诊 tab
       fireEvent.click(tabs[2]);
       await screen.findByText('MIST 沟通训练研究 · 医疗转诊');
-      expect(screen.getByText('转诊待排诊')).toBeDefined();
+      expect(await screen.findByText('转诊待排诊')).toBeDefined();
 
       // Click on 消息通知 tab
       fireEvent.click(tabs[3]);
       await screen.findByText('MIST 沟通训练研究 · 消息通知');
-      expect(screen.getByText('暂无消息通知')).toBeDefined();
+      expect(await screen.findByText('暂无消息通知')).toBeDefined();
 
       // Click back to 问卷测评 tab
       fireEvent.click(tabs[0]);
@@ -380,7 +380,7 @@ describe('StudentApp', () => {
     await screen.findByRole('dialog', { name: '个人信息' });
 
     view.rerender(buildTree({ student: null }));
-    expect(screen.getByText('登录')).toBeDefined();
+    expect(await screen.findByText('登录')).toBeDefined();
 
     view.rerender(buildTree({}));
     expect(screen.queryByRole('dialog', { name: '个人信息' })).toBeNull();

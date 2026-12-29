@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { LazyMotion, domAnimation } from 'motion/react';
 import { TrialOnboardingWizard } from './TrialOnboardingWizard';
 import { SnackbarProvider } from '../../contexts/SnackbarContext';
 import { intakeApi, TrialOnboardingStatusDto } from '../../api/intakeApi';
@@ -64,13 +65,15 @@ describe('TrialOnboardingWizard', () => {
 
   const renderWizard = (props: Partial<React.ComponentProps<typeof TrialOnboardingWizard>> = {}) =>
     render(
-      <SnackbarProvider>
-        <TrialOnboardingWizard
-          studentNumber={studentNumber}
-          onClose={vi.fn()}
-          {...props}
-        />
-      </SnackbarProvider>
+      <LazyMotion features={domAnimation}>
+        <SnackbarProvider>
+          <TrialOnboardingWizard
+            studentNumber={studentNumber}
+            onClose={vi.fn()}
+            {...props}
+          />
+        </SnackbarProvider>
+      </LazyMotion>
     );
 
   it('completes Step 1 consent with md-checkbox and calls recordTrialConsent(true)', async () => {

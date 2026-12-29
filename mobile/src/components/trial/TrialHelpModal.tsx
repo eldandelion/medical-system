@@ -15,7 +15,7 @@ import { FullScreenShell } from '../common/FullScreenShell';
 import { SubmissionBlockingOverlay } from '../common/SubmissionBlockingOverlay';
 import { useSnackbar } from '../../contexts/SnackbarContext';
 import { useSubmissionErrorSnackbar } from '../../hooks/useSubmissionErrorSnackbar';
-import { ConfirmAlertDialog } from './trialSessionShared';
+import { ConfirmAlertDialog } from '../common/ConfirmAlertDialog';
 
 export interface TrialHelpModalProps {
   open: boolean;

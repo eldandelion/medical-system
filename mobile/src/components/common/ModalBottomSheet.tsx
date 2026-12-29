@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { m, AnimatePresence } from 'motion/react';
 
 export interface ModalBottomSheetProps {
   open: boolean;
@@ -16,9 +16,14 @@ export interface ModalBottomSheetProps {
   sheetKey?: string;
 }
 
+const DISMISS_DISTANCE_PX = 100;
+const MIN_VELOCITY_DISTANCE_PX = 24;
+const DISMISS_VELOCITY_PX_PER_S = 300;
+const ELASTIC_RESISTANCE = 0.15;
+
 /**
  * Shared MD3 Modal Bottom Sheet with spring enter/exit, dimmed scrim,
- * drag-to-dismiss handle, Escape dismissal, and bottom safe-area spacer.
+ * native pointer drag-to-dismiss handle, Escape dismissal, and bottom safe-area spacer.
  */
 export const ModalBottomSheet: React.FC<ModalBottomSheetProps> = ({
   open,
@@ -33,6 +38,16 @@ export const ModalBottomSheet: React.FC<ModalBottomSheetProps> = ({
   scrimKey = 'modal-bottom-sheet-scrim',
   sheetKey = 'modal-bottom-sheet',
 }) => {
+  const [dragY, setDragY] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const dragStateRef = useRef<{
+    pointerId: number;
+    startY: number;
+    startTime: number;
+    lastY: number;
+    lastTime: number;
+  } | null>(null);
+
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -48,11 +63,72 @@ export const ModalBottomSheet: React.FC<ModalBottomSheetProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [open, handleKeyDown]);
 
+  const handlePointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const now = performance.now();
+    dragStateRef.current = {
+      pointerId: e.pointerId,
+      startY: e.clientY,
+      startTime: now,
+      lastY: e.clientY,
+      lastTime: now,
+    };
+    setIsDragging(true);
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  }, []);
+
+  const handlePointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const state = dragStateRef.current;
+    if (!state || state.pointerId !== e.pointerId) return;
+    const delta = e.clientY - state.startY;
+    state.lastY = e.clientY;
+    state.lastTime = performance.now();
+    setDragY(delta >= 0 ? delta : delta * ELASTIC_RESISTANCE);
+  }, []);
+
+  const releaseCaptureIfHeld = useCallback((el: HTMLDivElement, pointerId: number) => {
+    if (el.hasPointerCapture?.(pointerId)) {
+      el.releasePointerCapture(pointerId);
+    }
+  }, []);
+
+  const handlePointerCancel = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const state = dragStateRef.current;
+      if (!state || state.pointerId !== e.pointerId) return;
+      dragStateRef.current = null;
+      setIsDragging(false);
+      setDragY(0);
+      releaseCaptureIfHeld(e.currentTarget, e.pointerId);
+    },
+    [releaseCaptureIfHeld]
+  );
+
+  const finishDrag = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const state = dragStateRef.current;
+      if (!state || state.pointerId !== e.pointerId) return;
+      const elapsedMs = Math.max(1, state.lastTime - state.startTime);
+      const offsetY = state.lastY - state.startY;
+      const velocityY = (offsetY / elapsedMs) * 1000;
+      dragStateRef.current = null;
+      setIsDragging(false);
+      setDragY(0);
+      releaseCaptureIfHeld(e.currentTarget, e.pointerId);
+      if (
+        offsetY > DISMISS_DISTANCE_PX ||
+        (offsetY > MIN_VELOCITY_DISTANCE_PX && velocityY > DISMISS_VELOCITY_PX_PER_S)
+      ) {
+        onClose();
+      }
+    },
+    [onClose, releaseCaptureIfHeld]
+  );
+
   return (
     <AnimatePresence>
       {open && (
         <>
-          <motion.div
+          <m.div
             key={scrimKey}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -63,7 +139,7 @@ export const ModalBottomSheet: React.FC<ModalBottomSheetProps> = ({
             className="fixed inset-0 z-50 bg-[var(--md-sys-color-scrim,#000)]/40 backdrop-blur-[1px]"
           />
 
-          <motion.div
+          <m.div
             key={sheetKey}
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
@@ -73,21 +149,27 @@ export const ModalBottomSheet: React.FC<ModalBottomSheetProps> = ({
               damping: 28,
               stiffness: 300,
             }}
-            drag="y"
-            dragConstraints={{ top: 0 }}
-            dragElastic={0.15}
-            onDragEnd={(_, info) => {
-              if (info.offset.y > 100 || info.velocity.y > 300) {
-                onClose();
-              }
-            }}
+            style={
+              isDragging
+                ? {
+                    transform: `translateY(${dragY}px)`,
+                    transition: 'none',
+                  }
+                : undefined
+            }
             role="dialog"
             aria-modal="true"
             aria-label={ariaLabel}
             className={`fixed inset-x-0 bottom-0 z-50 max-w-md mx-auto rounded-t-[28px] bg-[var(--md-sys-color-surface-container-low)] shadow-2xl border-t border-[var(--md-sys-color-outline-variant)] border-opacity-30 flex flex-col ${maxHeightClassName} overflow-hidden`}
           >
             {/* Top Centered Drag Handle (MD3 Spec: 32px x 4px) */}
-            <div className="pt-3 pb-1.5 flex justify-center shrink-0 cursor-grab active:cursor-grabbing">
+            <div
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={finishDrag}
+              onPointerCancel={handlePointerCancel}
+              className="pt-3 pb-1.5 flex justify-center shrink-0 cursor-grab active:cursor-grabbing touch-none select-none"
+            >
               <div
                 className="w-8 h-1 rounded-full bg-[var(--md-sys-color-outline)] opacity-40"
                 aria-hidden="true"
@@ -109,7 +191,7 @@ export const ModalBottomSheet: React.FC<ModalBottomSheetProps> = ({
               className="shrink-0"
               style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px)' }}
             />
-          </motion.div>
+          </m.div>
         </>
       )}
     </AnimatePresence>

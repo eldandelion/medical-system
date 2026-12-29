@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { motion } from 'motion/react';
+import { m } from 'motion/react';
 import { useAuth } from '../contexts/AuthContext';
 import { useSnackbar } from '../contexts/SnackbarContext';
 import { intakeApi, ApiError, StudentDto, StudentProfileDto, UserProfileDto } from '../api/intakeApi';
@@ -399,7 +399,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       : selectedStaffRole === 'assignedTeacher' ? profile?.assignedTeacher : null;
 
   const pageContent = (
-    <motion.div
+    <m.div
       role="dialog"
       aria-modal="true"
       aria-label="个人信息"
@@ -457,7 +457,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           />
         </div>
       </main>
-    </motion.div>
+    </m.div>
   );
 
   return typeof document !== 'undefined' ? createPortal(pageContent, document.body) : pageContent;

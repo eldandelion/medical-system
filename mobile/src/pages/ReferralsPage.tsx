@@ -3,14 +3,20 @@
  * Root page for "就医转诊" tab displaying segmented filter chips, referral cards, and full details modal
  */
 
-import React from 'react';
+import React, { Suspense } from 'react';
 import { useReferrals } from '../contexts/ReferralContext';
 import { REFERRAL_FILTER_ITEMS, ReferralFilter } from '../utils/referralConstants';
 import { getTargetTabForStatus } from '../utils/referralRouting';
+import { lazyNamed } from '../utils/lazyWithRetry';
 import { SegmentedButton } from '../components/common/Buttons';
 import { EmptyState, ErrorState, LoadingState } from '../components/common/AsyncStates';
+import { ChunkErrorBoundary } from '../components/common/ChunkErrorBoundary';
 import { ReferralCard } from '../components/referrals/ReferralCard';
-import { ReferralDetailsFullScreen } from '../components/referrals/ReferralDetailsFullScreen';
+
+const ReferralDetailsFullScreen = lazyNamed(
+  () => import('../components/referrals/ReferralDetailsFullScreen'),
+  'ReferralDetailsFullScreen',
+);
 
 export const ReferralsPage: React.FC = () => {
   const {
@@ -41,11 +47,21 @@ export const ReferralsPage: React.FC = () => {
     <>
       {/* Fullscreen Details Modal Takeover */}
       {selectedReferralId && (
-        <ReferralDetailsFullScreen
-          referralId={selectedReferralId}
-          initialTab={activeDetailsTab}
-          onClose={() => setSelectedReferralId(null)}
-        />
+        <ChunkErrorBoundary fallbackMessage="转诊详情加载失败，请重试">
+          <Suspense
+            fallback={
+              <div className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex items-center justify-center">
+                <LoadingState message="正在加载转诊详情..." />
+              </div>
+            }
+          >
+            <ReferralDetailsFullScreen
+              referralId={selectedReferralId}
+              initialTab={activeDetailsTab}
+              onClose={() => setSelectedReferralId(null)}
+            />
+          </Suspense>
+        </ChunkErrorBoundary>
       )}
 
       <div className="space-y-4">
