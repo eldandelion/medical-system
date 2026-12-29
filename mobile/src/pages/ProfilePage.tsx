@@ -4,7 +4,8 @@ import { motion } from 'motion/react';
 import { useAuth } from '../contexts/AuthContext';
 import { useSnackbar } from '../contexts/SnackbarContext';
 import { intakeApi, ApiError, StudentDto, StudentProfileDto, UserProfileDto } from '../api/intakeApi';
-import { OutlinedButton, PrimaryButton } from '../components/common/Buttons';
+import { OutlinedButton, TextButton } from '../components/common/Buttons';
+import { DestructiveButton } from '../components/common/DestructiveButton';
 import { ProfileAvatar, getProfileAvatarInitial } from '../components/common/ProfileAvatar';
 import { StaffContactDialog } from '../components/profile/StaffContactDialog';
 import { setCenteredDialogAnimation } from '../utils/dialogAnimation';
@@ -195,15 +196,16 @@ function ResetProgressConfirmationDialog({
         此操作将清空当前账号的知情同意、筛选基线、随机分组、全部练习记录与报告、每日简短测评、行为任务、课后/终点问卷以及本地草稿与计时器，并将账号退回至知情同意前的入组引导状态。当前登录状态与主题设置将会保留。
       </div>
       <div slot="actions" className="px-6 pb-6 pt-3 flex items-center justify-end gap-3">
-        <OutlinedButton
+        <TextButton
           label="取消"
-          className="h-10 min-h-[40px] px-5 text-sm"
+          className="min-h-[44px] px-5 text-sm"
           disabled={isSubmitting}
           onClick={onCancel}
         />
-        <PrimaryButton
+        <DestructiveButton
           label={isSubmitting ? '重置中...' : '确认重置'}
-          className="h-10 min-h-[40px] px-5 text-sm"
+          icon="restart_alt"
+          className="min-h-[44px] px-5 text-sm"
           disabled={isSubmitting}
           onClick={onConfirm}
         />
@@ -235,8 +237,8 @@ function LogoutConfirmationDialog({
         {`退出登录后，再次进入需输入${identifierLabel}与密码重新验证。`}
       </div>
       <div slot="actions" className="px-6 pb-6 pt-3 flex items-center justify-end gap-3">
-        <OutlinedButton label="取消" className="h-10 min-h-[40px] px-5 text-sm" onClick={onCancel} />
-        <PrimaryButton label="确认退出" className="h-10 min-h-[40px] px-5 text-sm" onClick={onConfirm} />
+        <TextButton label="取消" className="min-h-[44px] px-5 text-sm" onClick={onCancel} />
+        <DestructiveButton label="确认退出" icon="logout" className="min-h-[44px] px-5 text-sm" onClick={onConfirm} />
       </div>
     </md-dialog>,
     document.body
@@ -389,6 +391,18 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const showDevTools = (import.meta.env.DEV || import.meta.env.VITE_ENABLE_TRIAL_DEV_TOOLS === 'true') && devToolsEnabled && isStudentProfile;
   const { profile, staffUserProfile } = useProfileData(student?.studentNumber, token, Boolean(student), isStudentProfile);
 
+  useEffect(() => {
+    if (!onClose) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || selectedStaffRole !== null) return;
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose, selectedStaffRole]);
+
   if (!student) return null;
 
   const displayName = isStudentProfile ? (profile?.fullName || student.fullName) : (staffUserProfile?.name || student.fullName);
@@ -411,7 +425,10 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       transition={{ duration: 0.25, ease: [0.32, 0.72, 0, 1] }}
       className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex flex-col justify-between overflow-hidden overscroll-contain"
     >
-      <header className="shrink-0 w-full bg-[var(--md-sys-color-surface)]">
+      <header
+        className="shrink-0 w-full bg-[var(--md-sys-color-surface)]"
+        style={{ paddingTop: 'var(--md-sys-safe-area-top)' }}
+      >
         <div className="w-full px-4 sm:px-8 py-2.5 flex items-center gap-1 sm:gap-2">
           <md-icon-button onClick={onClose} aria-label="返回">
             <md-icon>arrow_back</md-icon>
@@ -423,7 +440,10 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       </header>
 
       <main className="flex-1 w-full overflow-y-auto overscroll-contain flex justify-center">
-        <div className="w-full max-w-md p-4 sm:p-5 pb-8 space-y-4">
+        <div
+          className="w-full max-w-md p-4 sm:p-5 space-y-4"
+          style={{ paddingBottom: 'calc(2rem + var(--md-sys-safe-area-bottom))' }}
+        >
           <div className="flex flex-col gap-[2px]">
             {infoRows.map((row, index) => (
               <ProfileInfoRowItem key={row.id} row={row} index={index} total={infoRows.length} />
@@ -438,7 +458,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           <PrivacyStatementCard />
           {showDevTools && <DevToolsCard onOpenResetDialog={openResetDialog} />}
           <div className="pt-2 pb-6">
-            <OutlinedButton label="退出登录" icon="logout" className="w-full h-12 text-sm text-[var(--md-sys-color-error)]" onClick={openDialog} />
+            <DestructiveButton label="退出登录" icon="logout" className="w-full h-12 text-sm" onClick={openDialog} />
           </div>
           {showDevTools && (
             <ResetProgressConfirmationDialog

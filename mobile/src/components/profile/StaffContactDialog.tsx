@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { MdDialog } from '@material/web/dialog/dialog';
 import { GroupedInfoList } from '../common/GroupedInfoList';
-import { OutlinedButton } from '../common/Buttons';
+import { TextButton } from '../common/Buttons';
 import { useSnackbar } from '../../contexts/SnackbarContext';
 import { setCenteredDialogAnimation } from '../../utils/dialogAnimation';
 import {
@@ -130,8 +130,7 @@ export const StaffContactDialog: React.FC<StaffContactDialogProps> = ({
 
         {copyFeedback && (
           <div
-            role="status"
-            aria-live="polite"
+            aria-hidden="true"
             className={`px-3 py-2 rounded-xl text-xs font-medium ${
               copyFeedback.isError
                 ? 'bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)]'
@@ -144,9 +143,9 @@ export const StaffContactDialog: React.FC<StaffContactDialogProps> = ({
       </div>
 
       <div slot="actions" className="px-6 pb-6 pt-3 flex justify-end">
-        <OutlinedButton
+        <TextButton
           label="关闭"
-          className="h-10 min-h-[40px] px-5 text-sm"
+          className="min-h-[44px] px-5 text-sm"
           onClick={() => {
             try {
               dialogRef.current?.close?.();
