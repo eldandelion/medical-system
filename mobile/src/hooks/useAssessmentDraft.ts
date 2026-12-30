@@ -1,9 +1,9 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { intakeApi } from '../api/intakeApi';
+import { intakeApi, type ScaleAnswers, type ScaleAnswerValue } from '../api/intakeApi';
 
 export type SyncStatus = 'IDLE' | 'SAVING' | 'SAVED' | 'OFFLINE' | 'ERROR';
 
-function isPlainObject(value: unknown): value is Record<string, any> {
+function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
@@ -12,7 +12,7 @@ export interface UseAssessmentDraftOptions {
   studentNumber: string;
   trialTimepoint?: string;
   debounceMs?: number;
-  onInitialHydrated?: (answers: Record<string, any>) => void;
+  onInitialHydrated?: (answers: ScaleAnswers) => void;
 }
 
 export function useAssessmentDraft({
@@ -22,12 +22,12 @@ export function useAssessmentDraft({
   debounceMs = 1500,
   onInitialHydrated,
 }: UseAssessmentDraftOptions) {
-  const [answers, setAnswers] = useState<Record<string, any>>({});
+  const [answers, setAnswers] = useState<ScaleAnswers>({});
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('IDLE');
   const [localSaveError, setLocalSaveError] = useState(false);
   const [isInitialized, setIsInitialized] = useState(false);
 
-  const answersRef = useRef<Record<string, any>>({});
+  const answersRef = useRef<ScaleAnswers>({});
 
   const onHydratedRef = useRef(onInitialHydrated);
   onHydratedRef.current = onInitialHydrated;
@@ -39,7 +39,7 @@ export function useAssessmentDraft({
 
   // Cloud push function
   const pushToServer = useCallback(
-    async (currentAnswers: Record<string, any>, keepalive = false) => {
+    async (currentAnswers: ScaleAnswers, keepalive = false) => {
       if (Object.keys(currentAnswers).length === 0) return;
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         setSyncStatus('OFFLINE');
@@ -102,20 +102,20 @@ export function useAssessmentDraft({
     setLocalSaveError(false);
 
     async function hydrate() {
-      let localAnswers: Record<string, any> = {};
+      let localAnswers: ScaleAnswers = {};
       let localTime = 0;
 
       // 1. Read local storage draft
       try {
         const raw = localStorage.getItem(draftKey);
         if (raw) {
-          const parsed = JSON.parse(raw);
+          const parsed: unknown = JSON.parse(raw);
           if (isPlainObject(parsed)) {
             if (isPlainObject(parsed.answers)) {
-              localAnswers = parsed.answers;
+              localAnswers = parsed.answers as ScaleAnswers;
               localTime = typeof parsed.updatedAt === 'number' ? parsed.updatedAt : 0;
             } else if (!('answers' in parsed)) {
-              localAnswers = parsed;
+              localAnswers = parsed as ScaleAnswers;
               localTime = typeof parsed.updatedAt === 'number' ? parsed.updatedAt : 0;
             }
           }
@@ -172,7 +172,7 @@ export function useAssessmentDraft({
 
   // Record an answer: instant local commit + 1.5s debounced cloud push
   const recordAnswer = useCallback(
-    (questionId: string, value: any) => {
+    (questionId: string, value: ScaleAnswerValue | undefined) => {
       const nextAnswers = { ...answersRef.current, [questionId]: value };
       const now = Date.now();
 

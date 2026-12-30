@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback, Suspense, useTransition } from 'react';
+import React, { useState, useRef, useEffect, useCallback, Suspense, useTransition } from 'react';
 import { LazyMotion, m, AnimatePresence, MotionConfig } from 'motion/react';
 import { LoadingState } from './components/common/AsyncStates';
 import {
@@ -222,7 +222,7 @@ export function AppContent() {
               '--md-linear-progress-track-height': '3px',
               '--md-linear-progress-active-indicator-height': '3px',
               display: 'block',
-            } as any}
+            } as React.CSSProperties}
           />
         )}
 
@@ -465,20 +465,20 @@ export function AppContent() {
         }}
       >
         <md-navigation-bar
-          ref={navBarRef as any}
+          ref={navBarRef as React.RefObject<HTMLElement | null>}
           active-index={activeTab}
           className="w-full flex"
           style={{
             '--md-navigation-bar-container-elevation': '0',
             '--md-elevation-level': '0',
             width: '100%',
-          } as any}
+          } as React.CSSProperties}
         >
           <md-navigation-tab
             label="问卷测评"
             onClick={() => handleTabChange(0)}
           >
-            <md-icon slot="active-icon" filled style={{ fontVariationSettings: "'FILL' 1" } as any}>
+            <md-icon slot="active-icon" filled style={{ fontVariationSettings: "'FILL' 1" } as React.CSSProperties}>
               assignment
             </md-icon>
             <md-icon slot="inactive-icon">assignment</md-icon>
@@ -488,7 +488,7 @@ export function AppContent() {
               label="发放问卷"
               onClick={() => handleTabChange(1)}
             >
-              <md-icon slot="active-icon" filled style={{ fontVariationSettings: "'FILL' 1" } as any}>
+              <md-icon slot="active-icon" filled style={{ fontVariationSettings: "'FILL' 1" } as React.CSSProperties}>
                 send
               </md-icon>
               <md-icon slot="inactive-icon">send</md-icon>
@@ -498,7 +498,7 @@ export function AppContent() {
               label="自主训练"
               onClick={() => handleTabChange(1)}
             >
-              <md-icon slot="active-icon" filled style={{ fontVariationSettings: "'FILL' 1" } as any}>
+              <md-icon slot="active-icon" filled style={{ fontVariationSettings: "'FILL' 1" } as React.CSSProperties}>
                 psychology
               </md-icon>
               <md-icon slot="inactive-icon">psychology</md-icon>
@@ -508,7 +508,7 @@ export function AppContent() {
             label={isTeacher ? "转诊进度" : "就医转诊"}
             onClick={() => handleTabChange(referralTabIndex)}
           >
-            <md-icon slot="active-icon" filled style={{ fontVariationSettings: "'FILL' 1" } as any}>
+            <md-icon slot="active-icon" filled style={{ fontVariationSettings: "'FILL' 1" } as React.CSSProperties}>
               medical_services
             </md-icon>
             <md-icon slot="inactive-icon">medical_services</md-icon>
@@ -520,7 +520,7 @@ export function AppContent() {
               badge-value={unreadCount > 99 ? '99+' : String(unreadCount)}
               onClick={() => handleTabChange(notificationsTabIndex)}
             >
-              <md-icon slot="active-icon" filled style={{ fontVariationSettings: "'FILL' 1" } as any}>
+              <md-icon slot="active-icon" filled style={{ fontVariationSettings: "'FILL' 1" } as React.CSSProperties}>
                 notifications
               </md-icon>
               <md-icon slot="inactive-icon">notifications</md-icon>

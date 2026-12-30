@@ -58,9 +58,9 @@ describe('ReferralsPage', () => {
   ];
 
   const createMockContext = (overrides?: Partial<ReferralContextValue>): ReferralContextValue => {
-    let currentFilter: ReferralFilter = overrides?.filter ?? 'all';
-    let currentSelectedId: string | null = overrides?.selectedReferralId ?? null;
-    let currentActiveTab: ReferralDetailsTab = overrides?.activeDetailsTab ?? 'overview';
+    const currentFilter: ReferralFilter = overrides?.filter ?? 'all';
+    const currentSelectedId: string | null = overrides?.selectedReferralId ?? null;
+    const currentActiveTab: ReferralDetailsTab = overrides?.activeDetailsTab ?? 'overview';
 
     const ctx: ReferralContextValue = {
       referrals: mockReferrals,

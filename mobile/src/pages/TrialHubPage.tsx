@@ -5,8 +5,7 @@
  * and arm-specific MistTrainingWorkspace / ControlTrainingWorkspace launchers.
  */
 
-import React, { useCallback, useEffect, useRef, useState, Suspense } from 'react';
-import { AnimatePresence, m } from 'motion/react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BehavioralTaskTimepoint,
   intakeApi,
@@ -16,53 +15,19 @@ import {
   TrialTimelineDto,
   TrialTimelinePracticeSlotDto,
 } from '../api/intakeApi';
-import { OutlinedButton, PrimaryButton, SecondaryButton } from '../components/common/Buttons';
-import { ErrorState, LoadingState } from '../components/common/AsyncStates';
+import { OutlinedButton, PrimaryButton } from '../components/common/Buttons';
+import { ErrorState } from '../components/common/AsyncStates';
 import { TrialHubTabSkeleton } from '../components/common/TabSkeletons';
-import { ChunkErrorBoundary } from '../components/common/ChunkErrorBoundary';
 import { HeroBannerCard } from '../components/common/HeroBannerCard';
 import { GroupedInfoList } from '../components/common/GroupedInfoList';
 import type { GroupedInfoItemProps } from '../components/common/GroupedInfoList';
-import { SubmissionBlockingOverlay } from '../components/common/SubmissionBlockingOverlay';
-import { TrialIntroScreen } from '../components/trial/TrialIntroScreen';
+import { ARM_LABELS, isPracticeSessionEnded } from '../components/trial/trialRowState';
+import { TrialTimelineSection } from '../components/trial/TrialTimelineSection';
+import { TrialOverlayHost } from '../components/trial/TrialOverlayHost';
 import { useOptionalAuth } from '../contexts/AuthContext';
 import { useEverOpened } from '../hooks/useEverOpened';
 import { useSubmissionErrorSnackbar } from '../hooks/useSubmissionErrorSnackbar';
 import { createIdempotencyKey } from '../utils/idempotency';
-import { lazyNamed } from '../utils/lazyWithRetry';
-
-const BehavioralTaskPlayer = lazyNamed(
-  () => import('../components/trial/BehavioralTaskPlayer'),
-  'BehavioralTaskPlayer',
-);
-const ControlTrainingWorkspace = lazyNamed(
-  () => import('../components/trial/ControlTrainingWorkspace'),
-  'ControlTrainingWorkspace',
-);
-const DailyShortMeasureSheet = lazyNamed(
-  () => import('../components/trial/DailyShortMeasureSheet'),
-  'DailyShortMeasureSheet',
-);
-const MistTrainingWorkspace = lazyNamed(
-  () => import('../components/trial/MistTrainingWorkspace'),
-  'MistTrainingWorkspace',
-);
-const TrialHelpModal = lazyNamed(
-  () => import('../components/trial/TrialHelpModal'),
-  'TrialHelpModal',
-);
-const TrialOnboardingWizard = lazyNamed(
-  () => import('../components/trial/TrialOnboardingWizard'),
-  'TrialOnboardingWizard',
-);
-const TrialPostSessionSurveyScreen = lazyNamed(
-  () => import('../components/trial/TrialPostSessionFlow'),
-  'TrialPostSessionSurveyScreen',
-);
-const QuestionnairePlayerPage = lazyNamed(
-  () => import('./QuestionnairePlayerPage'),
-  'QuestionnairePlayerPage',
-);
 
 export interface TrialHubPageProps {
   openDailyMeasureOnMount?: boolean;
@@ -71,228 +36,6 @@ export interface TrialHubPageProps {
   helpModalOpen?: boolean;
   onHelpModalClose?: () => void;
 }
-
-const SCALE_TITLES: Record<string, string> = {
-  lsas_sr: 'LSAS-SR 社交焦虑量表',
-  comm_self_efficacy: '社交沟通自我效能感量表',
-  bfne_12: 'BFNE-12 简版负面评价恐惧量表',
-  trial_baseline_covariates: '基线背景与既往情况问卷',
-  trial_endpoint_feedback: '7 天训练体验与反馈问卷',
-  post_session: '活动后感受记录',
-};
-
-const ARM_LABELS: Record<string, string> = {
-  MIST: 'MIST AI 沟通训练组',
-  CONTROL: '静态阅读对照组',
-};
-
-type SessionState = TrialPracticeSessionDto['state'];
-
-interface PracticeRowState {
-  statusLabel: string;
-  actionLabel: string;
-}
-
-const DEFAULT_PRACTICE_ROW_STATE: PracticeRowState = {
-  statusLabel: '待开始',
-  actionLabel: '开始任务',
-};
-
-const PRACTICE_ROW_STATE_BY_SESSION: Partial<Record<SessionState, PracticeRowState>> = {
-  PAUSED: { statusLabel: '已暂停', actionLabel: '继续练习' },
-  ACTIVE: { statusLabel: '进行中', actionLabel: '继续练习' },
-  COMPLETED: { statusLabel: '已完成', actionLabel: '重新练习' },
-  ABANDONED: { statusLabel: '已结束', actionLabel: '重新练习' },
-};
-
-const READING_ROW_STATE_BY_SESSION: Partial<Record<SessionState, PracticeRowState>> = {
-  PAUSED: { statusLabel: '已暂停', actionLabel: '继续阅读' },
-  ACTIVE: { statusLabel: '阅读中', actionLabel: '继续阅读' },
-  COMPLETED: { statusLabel: '已读完', actionLabel: '再次阅读' },
-  ABANDONED: { statusLabel: '已提前结束', actionLabel: '再次阅读' },
-};
-
-const DEFAULT_READING_ROW_STATE: PracticeRowState = {
-  statusLabel: '待阅读',
-  actionLabel: '开始阅读',
-};
-
-const getReadingRowState = (
-  state: SessionState | null | undefined,
-  isStarting: boolean
-): PracticeRowState => {
-  const base = state
-    ? READING_ROW_STATE_BY_SESSION[state] ?? DEFAULT_READING_ROW_STATE
-    : DEFAULT_READING_ROW_STATE;
-  if (isStarting) {
-    return { ...base, actionLabel: '进入中...' };
-  }
-  return base;
-};
-
-const isPracticeSessionEnded = (state: SessionState | null | undefined): boolean =>
-  state === 'COMPLETED' || state === 'ABANDONED';
-
-const getPracticeRowState = (
-  state: SessionState | null | undefined,
-  isStarting: boolean
-): PracticeRowState => {
-  const base = state
-    ? PRACTICE_ROW_STATE_BY_SESSION[state] ?? DEFAULT_PRACTICE_ROW_STATE
-    : DEFAULT_PRACTICE_ROW_STATE;
-  if (isStarting) {
-    return { ...base, actionLabel: '进入中...' };
-  }
-  return base;
-};
-
-interface FollowUpRowState {
-  statusLabel: string;
-  actionLabel: string;
-  disabled: boolean;
-}
-
-const getFollowUpRowState = ({
-  unlocked,
-  isPracticeEnded,
-  isDone,
-  isSkipped = false,
-}: {
-  unlocked: boolean;
-  isPracticeEnded: boolean;
-  isDone: boolean;
-  isSkipped?: boolean;
-}): FollowUpRowState => {
-  if (isSkipped) {
-    return { statusLabel: '已跳过', actionLabel: '已跳过', disabled: true };
-  }
-  if (isDone) {
-    return { statusLabel: '已完成', actionLabel: '已完成', disabled: true };
-  }
-  if (!isPracticeEnded) {
-    return { statusLabel: '完成练习后开放', actionLabel: '开始填写', disabled: true };
-  }
-  return { statusLabel: '待填写', actionLabel: '开始填写', disabled: !unlocked };
-};
-
-interface ObservationDayConfig {
-  dayNumber: 3 | 5;
-  title: string;
-}
-
-const OBSERVATION_DAYS_BY_AFTER_PRACTICE_DAY: Partial<Record<number, ObservationDayConfig>> = {
-  2: {
-    dayNumber: 3,
-    title: '日常生活观察',
-  },
-  4: {
-    dayNumber: 5,
-    title: '日常生活观察与支持',
-  },
-};
-
-type ObservationDayStatus = 'upcoming' | 'current' | 'past';
-
-const getObservationDayStatus = (
-  currentTrialDay: number,
-  observationDay: number
-): ObservationDayStatus => {
-  if (currentTrialDay < observationDay) return 'upcoming';
-  if (currentTrialDay === observationDay) return 'current';
-  return 'past';
-};
-
-interface DaySectionHeaderProps {
-  dayNumber: number;
-  title: string;
-  isCurrentDay: boolean;
-}
-
-const DaySectionHeader: React.FC<DaySectionHeaderProps> = ({
-  dayNumber,
-  title,
-  isCurrentDay,
-}) => (
-  <div className="px-1 flex items-center gap-1.5">
-    {isCurrentDay && (
-      <span
-        aria-hidden="true"
-        data-current-day-dot=""
-        className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--md-sys-color-tertiary)] shrink-0"
-      />
-    )}
-    <h4
-      className={`text-xs font-medium leading-tight ${
-        isCurrentDay
-          ? 'text-[var(--md-sys-color-on-surface)]'
-          : 'text-[var(--md-sys-color-on-surface-variant)]'
-      }`}
-    >
-      第 {dayNumber} 天 · {title}
-    </h4>
-  </div>
-);
-
-interface ObservationDayCardProps {
-  config: ObservationDayConfig;
-  currentTrialDay: number;
-  todayStatus: TrialDailyLogDto['status'] | null;
-  onOpenDailyMeasure: () => void;
-}
-
-const ObservationDayCard: React.FC<ObservationDayCardProps> = ({
-  config,
-  currentTrialDay,
-  todayStatus,
-  onOpenDailyMeasure,
-}) => {
-  const status = getObservationDayStatus(currentTrialDay, config.dayNumber);
-  const isCurrentDay = status === 'current';
-  const isCompleted = todayStatus === 'COMPLETED';
-  const isSkipped = todayStatus === 'SKIPPED';
-
-  return (
-    <div data-trial-day={config.dayNumber} className="space-y-1.5">
-      <DaySectionHeader
-        dayNumber={config.dayNumber}
-        title={config.title}
-        isCurrentDay={isCurrentDay}
-      />
-
-      <GroupedInfoList
-        fallbackText=""
-        items={[
-          {
-            id: `observation-daily-measure-${config.dayNumber}`,
-            icon: 'calendar_month',
-            label: '今日心情与沟通记录',
-            value: isCurrentDay
-              ? isSkipped
-                ? '已跳过'
-                : isCompleted
-                  ? '已完成'
-                  : '待填写'
-              : '',
-            trailing: (
-              <OutlinedButton
-                label={
-                  isCurrentDay && isSkipped
-                    ? '查看记录'
-                    : isCurrentDay && isCompleted
-                      ? '已完成'
-                      : '开始填写'
-                }
-                size="sm"
-                disabled={!isCurrentDay || isCompleted}
-                onClick={onOpenDailyMeasure}
-              />
-            ),
-          },
-        ]}
-      />
-    </div>
-  );
-};
 
 export const TrialHubPage: React.FC<TrialHubPageProps> = ({
   openDailyMeasureOnMount = false,
@@ -471,12 +214,6 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
   const todayStatus = todayMeasure?.status ?? null;
   const isTodayCompleted = todayStatus === 'COMPLETED';
   const isTodaySkipped = todayStatus === 'SKIPPED';
-  const baselineBehavioral = timeline?.behavioralTasks?.find(
-    (t) => t.timepoint === 'BASELINE'
-  );
-  const endpointBehavioral = timeline?.behavioralTasks?.find(
-    (t) => t.timepoint === 'ENDPOINT'
-  );
   const studyCode = timeline?.studyCode || onboarding?.studyCode || null;
   const showStudyInfo = isRandomized;
   const studyTitle = effectiveArm ? ARM_LABELS[effectiveArm] || effectiveArm : '尚未分组';
@@ -490,17 +227,9 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
           label: '知情同意与筛查',
           value: onboarding.consentAccepted ? '已完成' : '待完成',
           trailing: onboarding.consentAccepted ? (
-            <OutlinedButton
-              label="已完成"
-              size="sm"
-              disabled
-            />
+            <OutlinedButton label="已完成" size="sm" disabled />
           ) : (
-            <PrimaryButton
-              label="去完成"
-              size="sm"
-              onClick={() => setWizardOpen(true)}
-            />
+            <PrimaryButton label="去完成" size="sm" onClick={() => setWizardOpen(true)} />
           ),
         },
         {
@@ -509,17 +238,9 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
           label: '基线问卷',
           value: onboarding.baselineCovariatesCompleted ? '已完成' : '待完成',
           trailing: onboarding.baselineCovariatesCompleted ? (
-            <OutlinedButton
-              label="已完成"
-              size="sm"
-              disabled
-            />
+            <OutlinedButton label="已完成" size="sm" disabled />
           ) : (
-            <PrimaryButton
-              label="去完成"
-              size="sm"
-              onClick={() => setWizardOpen(true)}
-            />
+            <PrimaryButton label="去完成" size="sm" onClick={() => setWizardOpen(true)} />
           ),
         },
         {
@@ -528,11 +249,7 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
           label: '第 1 天行为任务',
           value: onboarding.day1BehavioralTaskCompleted ? '已完成' : '待完成',
           trailing: onboarding.day1BehavioralTaskCompleted ? (
-            <OutlinedButton
-              label="已完成"
-              size="sm"
-              disabled
-            />
+            <OutlinedButton label="已完成" size="sm" disabled />
           ) : (
             <PrimaryButton
               label="去完成"
@@ -543,122 +260,6 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
         },
       ]
     : [];
-
-  const baselineItems: GroupedInfoItemProps[] = [];
-  if (baselineBehavioral) {
-    const isSubmitted = baselineBehavioral.status === 'SUBMITTED';
-    baselineItems.push({
-      id: 'baselineBehavioral',
-      icon: 'assignment',
-      label: baselineBehavioral.title,
-      value: isSubmitted ? '已完成提交' : '2 轮情境迁移任务',
-      trailing: isSubmitted ? (
-        <OutlinedButton
-          label="已完成"
-          size="sm"
-          disabled
-        />
-      ) : (
-        <SecondaryButton
-          label="开始任务"
-          icon="play_arrow"
-          size="sm"
-          iconSize="16px"
-          disabled={!baselineBehavioral.unlocked}
-          onClick={() => setActiveBehavioralTimepoint('BASELINE')}
-        />
-      ),
-    });
-  }
-  for (const item of timeline?.baselineAssessments ?? []) {
-    const isDone = item.status === 'COMPLETED';
-    const isSkipped = item.status === 'SKIPPED';
-    baselineItems.push({
-      id: item.scaleCode,
-      icon: 'fact_check',
-      label: SCALE_TITLES[item.scaleCode] || item.scaleCode,
-      value: isSkipped ? '已跳过' : isDone ? '已完成' : '待填写',
-      trailing: (
-        <OutlinedButton
-          label={isSkipped ? '已跳过' : isDone ? '已完成' : '开始填写'}
-          size="sm"
-          disabled={isDone || isSkipped}
-          onClick={() => setActiveTrialScale({ scaleCode: item.scaleCode, timepoint: 'BASELINE' })}
-        />
-      ),
-    });
-  }
-
-  const endpointItems: GroupedInfoItemProps[] = [];
-  const endpointLsasItem = (timeline?.endpointAssessments ?? []).find(
-    (a) => a.scaleCode === 'lsas_sr'
-  );
-  const endpointLsasDone =
-    endpointLsasItem?.status === 'COMPLETED' || endpointLsasItem?.status === 'SKIPPED';
-  const endpointBehavioralLocked = !timeline?.endpointUnlocked || !endpointLsasDone;
-  const endpointBehavioralItem: GroupedInfoItemProps | null = endpointBehavioral
-    ? {
-        id: 'endpointBehavioral',
-        icon: 'assignment',
-        label: endpointBehavioral.title,
-        value:
-          endpointBehavioral.status === 'SUBMITTED'
-            ? '已完成提交'
-            : timeline?.endpointUnlocked && !endpointLsasDone
-            ? '请先完成 LSAS-SR 量表'
-            : '2 轮情境迁移任务',
-        trailing:
-          endpointBehavioral.status === 'SUBMITTED' ? (
-            <OutlinedButton
-              label="查看记录"
-              icon="visibility"
-              size="sm"
-              iconSize="16px"
-              disabled={!timeline?.endpointUnlocked}
-              onClick={() => setActiveBehavioralTimepoint('ENDPOINT')}
-            />
-          ) : (
-            <SecondaryButton
-              label="开始任务"
-              icon="play_arrow"
-              size="sm"
-              iconSize="16px"
-              disabled={endpointBehavioralLocked}
-              onClick={() => setActiveBehavioralTimepoint('ENDPOINT')}
-            />
-          ),
-      }
-    : null;
-  let endpointBehavioralInserted = false;
-  for (const item of timeline?.endpointAssessments ?? []) {
-    if (
-      endpointBehavioralItem &&
-      !endpointBehavioralInserted &&
-      item.scaleCode === 'trial_endpoint_feedback'
-    ) {
-      endpointItems.push(endpointBehavioralItem);
-      endpointBehavioralInserted = true;
-    }
-    const isDone = item.status === 'COMPLETED';
-    const isSkipped = item.status === 'SKIPPED';
-    endpointItems.push({
-      id: item.scaleCode,
-      icon: 'fact_check',
-      label: SCALE_TITLES[item.scaleCode] || item.scaleCode,
-      value: isSkipped ? '已跳过' : isDone ? '已完成' : '终点评估问卷',
-      trailing: (
-        <OutlinedButton
-          label={isSkipped ? '已跳过' : isDone ? '已完成' : '开始填写'}
-          size="sm"
-          disabled={!timeline?.endpointUnlocked || isDone || isSkipped}
-          onClick={() => setActiveTrialScale({ scaleCode: item.scaleCode, timepoint: 'ENDPOINT' })}
-        />
-      ),
-    });
-  }
-  if (endpointBehavioralItem && !endpointBehavioralInserted) {
-    endpointItems.push(endpointBehavioralItem);
-  }
 
   return (
     <div className="space-y-4">
@@ -777,413 +378,74 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
 
       {/* 7-Day Timeline Roadmap */}
       {!loading && timeline && isRandomized && (
-        <section aria-label="7天训练日程路线图" className="space-y-6">
-          <div className="px-1 flex items-center justify-between">
-            <h3 className="text-3xl font-normal tracking-tight font-[family-name:var(--md-ref-typeface-brand)] text-[var(--md-sys-color-on-surface)]">
-              7 天训练日程
-            </h3>
-            <span className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
-              当前第 {timeline.currentTrialDay} 天
-            </span>
-          </div>
-
-          {/* Day 1 Baseline Card */}
-          <div data-trial-day={1} className="space-y-1.5">
-            <DaySectionHeader
-              dayNumber={1}
-              title="基线评估与迁移任务"
-              isCurrentDay={timeline.currentTrialDay === 1}
-            />
-
-            {baselineItems.length > 0 && (
-              <GroupedInfoList
-                items={baselineItems}
-              />
-            )}
-          </div>
-
-          {/* Day 2 / Day 4 / Day 6 Practice Cards */}
-          {timeline.practiceSlots.map((slot) => {
-            const session = slot.session ?? null;
-            const sessionState = session?.state ?? null;
-            const slotArm = session?.trialArm ?? effectiveArm;
-            const isStarting = startingSlotDay === slot.dayNumber;
-            const isPracticeEnded = isPracticeSessionEnded(sessionState);
-            const isReadingSlot = slotArm === 'CONTROL' || slot.readingSlot != null;
-            const isPostCheckDone = slot.postSessionAssessment?.status === 'COMPLETED';
-            const isPostCheckSkipped = slot.postSessionAssessment?.status === 'SKIPPED';
-            const practiceRow = isReadingSlot
-              ? getReadingRowState(sessionState, isStarting)
-              : getPracticeRowState(sessionState, isStarting);
-            const postCheckRow = getFollowUpRowState({
-              unlocked: slot.unlocked,
-              isPracticeEnded,
-              isDone: isPostCheckDone,
-              isSkipped: isPostCheckSkipped,
-            });
-
-            const slotItems: GroupedInfoItemProps[] = isReadingSlot
-              ? [
-                  {
-                    id: `practice-${slot.practiceNumber}`,
-                    icon: 'menu_book',
-                    label: '阅读材料',
-                    value: practiceRow.statusLabel,
-                    trailing: (
-                      <SecondaryButton
-                        label={practiceRow.actionLabel}
-                        icon="play_arrow"
-                        size="sm"
-                        iconSize="16px"
-                        disabled={isStarting || !slot.unlocked}
-                        onClick={() => handleLaunchSlot(slot)}
-                      />
-                    ),
-                  },
-                  {
-                    id: `post-session-${slot.practiceNumber}`,
-                    icon: 'mood',
-                    label: '活动后感受记录',
-                    value: postCheckRow.statusLabel,
-                    trailing: (
-                      <OutlinedButton
-                        label={postCheckRow.actionLabel}
-                        size="sm"
-                        disabled={postCheckRow.disabled}
-                        onClick={() => setActivePostSessionDay(slot.dayNumber)}
-                      />
-                    ),
-                  },
-                ]
-              : [
-                  {
-                    id: `practice-${slot.practiceNumber}`,
-                    icon: 'forum',
-                    label: '情景对话练习',
-                    value: practiceRow.statusLabel,
-                    trailing: (
-                      <SecondaryButton
-                        label={practiceRow.actionLabel}
-                        icon="play_arrow"
-                        size="sm"
-                        iconSize="16px"
-                        disabled={isStarting || !slot.unlocked}
-                        onClick={() => handleLaunchSlot(slot)}
-                      />
-                    ),
-                  },
-                  {
-                    id: `post-session-${slot.practiceNumber}`,
-                    icon: 'mood',
-                    label: '活动后感受记录',
-                    value: postCheckRow.statusLabel,
-                    trailing: (
-                      <OutlinedButton
-                        label={postCheckRow.actionLabel}
-                        size="sm"
-                        disabled={postCheckRow.disabled}
-                        onClick={() => setActivePostSessionDay(slot.dayNumber)}
-                      />
-                    ),
-                  },
-                ];
-
-            const observationDay = OBSERVATION_DAYS_BY_AFTER_PRACTICE_DAY[slot.dayNumber];
-
-            return (
-              <React.Fragment key={slot.practiceNumber}>
-                <div data-trial-day={slot.dayNumber} className="space-y-1.5">
-                  <DaySectionHeader
-                    dayNumber={slot.dayNumber}
-                    title={slot.scenarioTitle}
-                    isCurrentDay={timeline.currentTrialDay === slot.dayNumber}
-                  />
-
-                  <GroupedInfoList
-                    items={slotItems}
-                  />
-                </div>
-                {observationDay && (
-                  <ObservationDayCard
-                    config={observationDay}
-                    currentTrialDay={timeline.currentTrialDay}
-                    todayStatus={todayStatus}
-                    onOpenDailyMeasure={() => setDailyMeasureOpen(true)}
-                  />
-                )}
-              </React.Fragment>
-            );
-          })}
-
-          {/* Day 7 Endpoint Card */}
-          <div data-trial-day={7} className="space-y-1.5">
-            <DaySectionHeader
-              dayNumber={7}
-              title="终点行为迁移任务与结项评估"
-              isCurrentDay={timeline.currentTrialDay === 7}
-            />
-
-            {endpointItems.length > 0 && (
-              <GroupedInfoList
-                items={endpointItems}
-              />
-            )}
-          </div>
-        </section>
+        <TrialTimelineSection
+          timeline={timeline}
+          effectiveArm={effectiveArm}
+          startingSlotDay={startingSlotDay}
+          todayStatus={todayStatus}
+          onLaunchSlot={handleLaunchSlot}
+          onOpenDailyMeasure={() => setDailyMeasureOpen(true)}
+          onOpenPostSession={(dayNumber) => setActivePostSessionDay(dayNumber)}
+          onOpenBehavioralTask={(timepoint) => setActiveBehavioralTimepoint(timepoint)}
+          onOpenTrialScale={(scale) => setActiveTrialScale(scale)}
+        />
       )}
 
-      {/* Daily Short Measure Sheet */}
-      {dailyMeasureEverOpened && (
-        <ChunkErrorBoundary fallbackMessage="每日短测加载失败，请重试">
-          <Suspense fallback={null}>
-            <DailyShortMeasureSheet
-              open={dailyMeasureOpen}
-              measure={todayMeasure}
-              onClose={() => setDailyMeasureOpen(false)}
-              onSubmitted={(saved) => {
-                setTodayMeasure(saved);
-                void refreshData();
-              }}
-            />
-          </Suspense>
-        </ChunkErrorBoundary>
-      )}
-
-      {/* Separated Help Modal */}
-      {helpModalEverOpened && (
-        <ChunkErrorBoundary fallbackMessage="求助页面加载失败，请重试">
-          <Suspense fallback={null}>
-            <TrialHelpModal
-              open={helpModalOpen}
-              trialDay={timeline?.currentTrialDay ?? 1}
-              onClose={() => onHelpModalClose?.()}
-              onWithdrawn={() => void refreshData()}
-            />
-          </Suspense>
-        </ChunkErrorBoundary>
-      )}
-
-      {/* Pre-Practice Intro Screen */}
-      <AnimatePresence>
-        {introSlot && !activeSession && (
-          <m.div
-            key="trial-intro"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="fixed inset-0 z-50"
-          >
-            <ChunkErrorBoundary
-              fallbackMessage="练习说明加载失败，请重试"
-              onReset={() => setIntroSlot(null)}
-            >
-              <TrialIntroScreen
-                slot={introSlot}
-                isResuming={introSlot.session?.state === 'PAUSED'}
-                starting={startingSlotDay === introSlot.dayNumber}
-                onStart={() => void handleConfirmStartFromIntro(introSlot)}
-                onBack={() => setIntroSlot(null)}
-              />
-            </ChunkErrorBoundary>
-          </m.div>
-        )}
-      </AnimatePresence>
-
-      {/* Active MIST or Control Workspace */}
-      <AnimatePresence>
-        {activeSession && effectiveArm === 'MIST' && (
-          <m.div
-            key="mist-workspace"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="fixed inset-0 z-50"
-          >
-            <ChunkErrorBoundary fallbackMessage="训练页面加载失败，请重试">
-              <Suspense
-                fallback={
-                  <div className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex items-center justify-center">
-                    <LoadingState message="正在加载训练页面..." />
-                  </div>
-                }
-              >
-                <MistTrainingWorkspace
-                  session={activeSession}
-                  studentNumber={student?.studentNumber}
-                  fixedChecklist={
-                    activeSlot?.fixedChecklist?.length
-                      ? activeSlot.fixedChecklist
-                      : activeSlot?.session?.controlScript?.fixedChecklist
-                  }
-                  initialPostCheckCompleted={
-                    activeSlot?.postSessionAssessment?.status === 'COMPLETED' ||
-                    activeSlot?.postSessionAssessment?.status === 'SKIPPED'
-                  }
-                  onBack={() => {
-                    setActiveSession(null);
-                    void refreshData();
-                  }}
-                  onSessionUpdated={(updated) => setActiveSession(updated)}
-                />
-              </Suspense>
-            </ChunkErrorBoundary>
-          </m.div>
-        )}
-
-        {activeSession && effectiveArm === 'CONTROL' && (
-          <m.div
-            key="control-workspace"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="fixed inset-0 z-50"
-          >
-            <ChunkErrorBoundary fallbackMessage="阅读页面加载失败，请重试">
-              <Suspense
-                fallback={
-                  <div className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex items-center justify-center">
-                    <LoadingState message="正在加载阅读页面..." />
-                  </div>
-                }
-              >
-                <ControlTrainingWorkspace
-                  session={activeSession}
-                  studentNumber={student?.studentNumber}
-                  initialPostCheckCompleted={
-                    activeSlot?.postSessionAssessment?.status === 'COMPLETED' ||
-                    activeSlot?.postSessionAssessment?.status === 'SKIPPED'
-                  }
-                  onBack={() => {
-                    setActiveSession(null);
-                    void refreshData();
-                  }}
-                  onSessionUpdated={(updated) => setActiveSession(updated)}
-                />
-              </Suspense>
-            </ChunkErrorBoundary>
-          </m.div>
-        )}
-      </AnimatePresence>
-
-      {/* Unified Post-Session Survey Overlay */}
-      <AnimatePresence>
-        {activePostSessionDay !== null && (
-          <m.div
-            key="post-session-survey"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex flex-col overflow-hidden"
-          >
-            <ChunkErrorBoundary fallbackMessage="活动后问卷加载失败，请重试">
-              <Suspense fallback={<LoadingState message="正在加载问卷..." className="py-16" />}>
-                <TrialPostSessionSurveyScreen
-                  trialDay={activePostSessionDay}
-                  onCancel={() => setActivePostSessionDay(null)}
-                  onComplete={() => {
-                    setActivePostSessionDay(null);
-                    void refreshData();
-                  }}
-                />
-              </Suspense>
-            </ChunkErrorBoundary>
-          </m.div>
-        )}
-      </AnimatePresence>
-
-      {/* Behavioral Task Overlay */}
-      <AnimatePresence>
-        {activeBehavioralTimepoint && (
-          <m.div
-            key="behavioral-task"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="fixed inset-0 z-50"
-          >
-            <ChunkErrorBoundary fallbackMessage="行为任务加载失败，请重试">
-              <Suspense
-                fallback={
-                  <div className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex items-center justify-center">
-                    <LoadingState message="正在加载行为任务..." />
-                  </div>
-                }
-              >
-                <BehavioralTaskPlayer
-                  timepoint={activeBehavioralTimepoint}
-                  onBack={() => setActiveBehavioralTimepoint(null)}
-                  onComplete={() => {
-                    setActiveBehavioralTimepoint(null);
-                    void refreshData();
-                  }}
-                />
-              </Suspense>
-            </ChunkErrorBoundary>
-          </m.div>
-        )}
-      </AnimatePresence>
-
-      {/* Trial Questionnaire Overlay */}
-      <AnimatePresence>
-        {activeTrialScale && (
-          <m.div
-            key="trial-scale"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="fixed inset-0 z-50"
-          >
-            <ChunkErrorBoundary fallbackMessage="问卷加载失败，请重试">
-              <Suspense
-                fallback={
-                  <div className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex items-center justify-center">
-                    <LoadingState message="正在加载问卷..." />
-                  </div>
-                }
-              >
-                <QuestionnairePlayerPage
-                  key={`${activeTrialScale.scaleCode}_${activeTrialScale.timepoint}`}
-                  scaleCode={activeTrialScale.scaleCode}
-                  studentNumber={student?.studentNumber || ''}
-                  trialTimepoint={activeTrialScale.timepoint}
-                  onClose={(completed) => {
-                    setActiveTrialScale(null);
-                    if (completed) {
-                      void refreshData();
-                    }
-                  }}
-                />
-              </Suspense>
-            </ChunkErrorBoundary>
-          </m.div>
-        )}
-      </AnimatePresence>
-
-      {/* Onboarding Wizard Overlay */}
-      {wizardEverOpened && (
-        <ChunkErrorBoundary fallbackMessage="引导流程加载失败，请重试">
-          <Suspense fallback={null}>
-            <TrialOnboardingWizard
-              open={wizardOpen}
-              studentNumber={student?.studentNumber || ''}
-              initialStatus={onboarding}
-              onClose={() => {
-                setWizardOpen(false);
-                void refreshData();
-              }}
-              onStatusChange={(next) => setOnboarding(next)}
-            />
-          </Suspense>
-        </ChunkErrorBoundary>
-      )}
-
-      <SubmissionBlockingOverlay open={startingSlotDay !== null} />
+      <TrialOverlayHost
+        studentNumber={student?.studentNumber}
+        timeline={timeline}
+        onboarding={onboarding}
+        todayMeasure={todayMeasure}
+        effectiveArm={effectiveArm}
+        activeSlot={activeSlot}
+        dailyMeasureOpen={dailyMeasureOpen}
+        dailyMeasureEverOpened={dailyMeasureEverOpened}
+        onDailyMeasureClose={() => setDailyMeasureOpen(false)}
+        onDailyMeasureSubmitted={(saved) => {
+          setTodayMeasure(saved);
+          void refreshData();
+        }}
+        helpModalOpen={helpModalOpen}
+        helpModalEverOpened={helpModalEverOpened}
+        onHelpModalClose={onHelpModalClose}
+        introSlot={introSlot}
+        startingSlotDay={startingSlotDay}
+        onConfirmStartFromIntro={(slot) => void handleConfirmStartFromIntro(slot)}
+        onCloseIntro={() => setIntroSlot(null)}
+        activeSession={activeSession}
+        onSessionUpdated={(updated) => setActiveSession(updated)}
+        onCloseSession={() => {
+          setActiveSession(null);
+          void refreshData();
+        }}
+        activePostSessionDay={activePostSessionDay}
+        onClosePostSession={() => setActivePostSessionDay(null)}
+        onCompletePostSession={() => {
+          setActivePostSessionDay(null);
+          void refreshData();
+        }}
+        activeBehavioralTimepoint={activeBehavioralTimepoint}
+        onCloseBehavioralTask={() => setActiveBehavioralTimepoint(null)}
+        onCompleteBehavioralTask={() => {
+          setActiveBehavioralTimepoint(null);
+          void refreshData();
+        }}
+        activeTrialScale={activeTrialScale}
+        onCloseTrialScale={(completed) => {
+          setActiveTrialScale(null);
+          if (completed) {
+            void refreshData();
+          }
+        }}
+        wizardOpen={wizardOpen}
+        wizardEverOpened={wizardEverOpened}
+        onCloseWizard={() => {
+          setWizardOpen(false);
+          void refreshData();
+        }}
+        onOnboardingStatusChange={(next) => setOnboarding(next)}
+        onRefresh={() => void refreshData()}
+      />
     </div>
   );
 };

@@ -1,5 +1,5 @@
 import React from 'react';
-import type { ScaleQuestion } from '../../api/intakeApi';
+import type { ScaleAnswers, ScaleAnswerValue, ScaleQuestion } from '../../api/intakeApi';
 import { validateQuestionAnswer } from '../../domain/validators';
 import { ModalBottomSheet } from '../common/ModalBottomSheet';
 
@@ -7,13 +7,16 @@ export interface QuestionGridSheetProps {
   isOpen: boolean;
   totalQuestions: number;
   currentIndex: number;
-  answers: Record<string, any>;
+  answers: ScaleAnswers;
   questions: ScaleQuestion[];
   onSelectQuestion: (index: number) => void;
   onClose: () => void;
 }
 
-export const isQuestionAnswered = (val: any, q?: ScaleQuestion): boolean => {
+export const isQuestionAnswered = (
+  val: ScaleAnswerValue | undefined,
+  q?: ScaleQuestion
+): boolean => {
   if (val === undefined || val === null || val === '') return false;
   if (typeof val === 'string' && q?.type === 'text' && !val.trim()) return false;
   if (Array.isArray(val)) return val.length > 0;
@@ -21,7 +24,10 @@ export const isQuestionAnswered = (val: any, q?: ScaleQuestion): boolean => {
     return Object.values(val).some((v) => v !== undefined && v !== null && v !== '');
   }
   if (typeof val === 'object') {
-    return val.value !== undefined && val.value !== null && val.value !== '';
+    if ('value' in val) {
+      return val.value !== undefined && val.value !== null && val.value !== '';
+    }
+    return false;
   }
   if (q) {
     return validateQuestionAnswer(q, val).isValid;

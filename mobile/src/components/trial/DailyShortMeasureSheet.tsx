@@ -12,7 +12,7 @@ import {
   TrialDailyMeasureDefinitionDto,
   TrialDailyMeasureItemDto,
 } from '../../api/intakeApi';
-import { SelectionList } from '../assessments/SelectionList';
+import { SelectionList } from '../common/SelectionList';
 import { PrimaryButton, TertiaryButton } from '../common/Buttons';
 import { SubmissionBlockingOverlay } from '../common/SubmissionBlockingOverlay';
 import { useSubmissionErrorSnackbar } from '../../hooks/useSubmissionErrorSnackbar';
@@ -23,7 +23,7 @@ import {
   evaluateDaily5Completeness,
   PARTIAL_UNANSWERED_DIALOG_COPY,
   SKIP_SURVEY_DIALOG_COPY,
-} from './surveyCompleteness';
+} from '../../domain/surveyCompleteness';
 
 export interface DailyShortMeasureSheetProps {
   open: boolean;

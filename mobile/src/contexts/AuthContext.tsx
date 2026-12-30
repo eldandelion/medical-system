@@ -195,7 +195,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         studentNumber: s?.studentNumber || res.studentNumber || '',
         fullName: s?.fullName || res.fullName || res.name || fallbackName || '',
         phone: s?.phone || res.phone || fallbackPhone || '',
-        registeredAt: (s as any)?.createdAt || (s as any)?.registeredAt || new Date().toISOString(),
+        registeredAt: s?.createdAt || s?.registeredAt || new Date().toISOString(),
       });
     },
     []

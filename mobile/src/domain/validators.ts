@@ -61,7 +61,7 @@ export function validateChineseMobile(raw?: string | null): ValidationResult<str
 // 3. Person Name Specification
 // ---------------------------------------------------------------------------
 const CHINESE_NAME_PATTERN = /^[\u4e00-\u9fa5·•]{2,32}$/;
-const LATIN_NAME_PATTERN = /^[A-Za-z\s.'\-]{2,64}$/;
+const LATIN_NAME_PATTERN = /^[A-Za-z\s.'-]{2,64}$/;
 
 export function validatePersonName(raw?: string | null): ValidationResult<string> {
   if (!raw || !raw.trim()) {
@@ -226,7 +226,7 @@ export interface QuestionValidationContext {
   readonly max?: number | null;
   readonly step?: number | null;
   readonly unit?: string | null;
-  readonly options?: Array<{ value: any; label?: string; hasTextInput?: boolean }>;
+  readonly options?: Array<{ value: string | number | boolean; label?: string; hasTextInput?: boolean }>;
   readonly zeroOptionLabel?: string | null;
   readonly required?: boolean;
   readonly exclusiveOptions?: string[];
@@ -368,7 +368,7 @@ export function validateQuestionAnswer(
 
   // 6. Single choice with text input
   if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-    const valObj = value as { value: any; text?: string };
+    const valObj = value as { value: string | number | boolean; text?: string };
     const matchedOpt = q.options?.find((o) => String(o.value) === String(valObj.value));
     if (matchedOpt?.hasTextInput && (!valObj.text || !valObj.text.trim())) {
       return { isValid: false, error: '请补充填写具体说明' };

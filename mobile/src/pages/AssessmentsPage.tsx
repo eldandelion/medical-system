@@ -1,6 +1,12 @@
 import React, { useState, useEffect, useCallback, Suspense } from 'react';
 import { AnimatePresence } from 'motion/react';
-import { intakeApi, ScaleSummaryDto, TrialOnboardingStatusDto } from '../api/intakeApi';
+import {
+  intakeApi,
+  ScaleSubmissionDto,
+  ScaleSummaryDto,
+  TrialOnboardingStatusDto,
+} from '../api/intakeApi';
+import { getErrorMessage } from '../utils/errorMessage';
 import { AssessmentCard, formatTrialTimepointLabel } from '../components/assessments/AssessmentCard';
 import { useAuth } from '../contexts/AuthContext';
 import { useEverOpened } from '../hooks/useEverOpened';
@@ -70,7 +76,7 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
   // View completed submission detail modal
   const [viewingScaleCode, setViewingScaleCode] = useState<string | null>(null);
   const [viewingTimepoint, setViewingTimepoint] = useState<string | null | undefined>(undefined);
-  const [submissionData, setSubmissionData] = useState<any | null>(null);
+  const [submissionData, setSubmissionData] = useState<ScaleSubmissionDto | null>(null);
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const [loadingSubmission, setLoadingSubmission] = useState<boolean>(false);
   const viewDialogRef = React.useRef<MdDialog>(null);
@@ -84,9 +90,9 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
       setLocalError(null);
       const list = await intakeApi.getScales();
       setLocalScales(list);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to load scales:', err);
-      setLocalError(err.message || '获取问卷列表失败');
+      setLocalError(getErrorMessage(err, '获取问卷列表失败'));
     } finally {
       setLocalLoading(false);
     }
@@ -145,10 +151,10 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
     try {
       const data = await intakeApi.getSubmission(code, timepoint);
       setSubmissionData(data);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.warn('Failed to get submission details:', err);
       setSubmissionData(null);
-      setSubmissionError(err?.message || '获取提交记录失败，请稍后重试');
+      setSubmissionError(getErrorMessage(err, '获取提交记录失败，请稍后重试'));
     } finally {
       setLoadingSubmission(false);
     }

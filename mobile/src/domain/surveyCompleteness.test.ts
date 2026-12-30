@@ -7,7 +7,7 @@ import {
   PARTIAL_UNANSWERED_DIALOG_COPY,
   SKIP_SURVEY_DIALOG_COPY,
 } from './surveyCompleteness';
-import type { ScaleQuestion } from '../../api/intakeApi';
+import type { ScaleQuestion } from '../api/intakeApi';
 
 describe('surveyCompleteness', () => {
   describe('isSkippableTrialScale', () => {

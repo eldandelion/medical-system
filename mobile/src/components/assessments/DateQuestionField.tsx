@@ -3,6 +3,7 @@ import '@material/web/textfield/outlined-text-field.js';
 import '@material/web/select/outlined-select.js';
 import '@material/web/select/select-option.js';
 import { ScaleQuestion } from '../../api/intakeApi';
+import { getEventTargetValue } from '../../utils/errorMessage';
 import {
   getDaysInMonth,
   validateBirthDate,
@@ -234,8 +235,8 @@ export const DateQuestionField: React.FC<DateQuestionFieldProps> = ({
             value={month}
             disabled={disabled || undefined}
             error={hasError || undefined}
-            onChange={(e: any) => {
-              handleMonthChange(e.target.value);
+            onChange={(e: Event) => {
+              handleMonthChange(getEventTargetValue(e));
             }}
           >
             {MONTH_OPTIONS.map((m) => (
@@ -259,10 +260,10 @@ export const DateQuestionField: React.FC<DateQuestionFieldProps> = ({
             value={day}
             disabled={disabled || undefined}
             error={hasError || undefined}
-            onInput={(e: any) => {
-              handleDayInput(e.target.value);
+            onInput={(e: Event) => {
+              handleDayInput(getEventTargetValue(e));
             }}
-            onKeyDown={(e: any) => {
+            onKeyDown={(e: React.KeyboardEvent) => {
               if (e.key === 'Enter' && onEnterPress) {
                 onEnterPress();
               }
@@ -283,10 +284,10 @@ export const DateQuestionField: React.FC<DateQuestionFieldProps> = ({
             value={year}
             disabled={disabled || undefined}
             error={hasError || undefined}
-            onInput={(e: any) => {
-              handleYearInput(e.target.value);
+            onInput={(e: Event) => {
+              handleYearInput(getEventTargetValue(e));
             }}
-            onKeyDown={(e: any) => {
+            onKeyDown={(e: React.KeyboardEvent) => {
               if (e.key === 'Enter' && onEnterPress) {
                 onEnterPress();
               }

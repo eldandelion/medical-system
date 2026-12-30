@@ -1,6 +1,6 @@
 import type { KeyboardEvent } from 'react';
 import '@material/web/radio/radio.js';
-import { GroupedInfoList } from '../common/GroupedInfoList';
+import { GroupedInfoList } from './GroupedInfoList';
 
 interface SelectionListProps<T> {
   label: string;

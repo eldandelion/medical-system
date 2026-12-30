@@ -3,6 +3,7 @@ import '@material/web/textfield/outlined-text-field.js';
 import '@material/web/radio/radio.js';
 import '@material/web/checkbox/checkbox.js';
 import { intakeApi, AssessmentCatalogItem, StaffStudentDto } from '../api/intakeApi';
+import { getEventTargetValue } from '../utils/errorMessage';
 import { useSnackbar } from '../contexts/SnackbarContext';
 import { PrimaryButton, TextButton } from '../components/common/Buttons';
 import { ErrorState } from '../components/common/AsyncStates';
@@ -139,7 +140,7 @@ export const TeacherDispatchPage: React.FC = () => {
                 label="截止日期（可选）"
                 type="date"
                 value={dueDate}
-                onInput={(e: any) => setDueDate(e.target.value)}
+                onInput={(e: Event) => setDueDate(getEventTargetValue(e))}
                 className="w-full"
               ></md-outlined-text-field>
             </div>
@@ -166,7 +167,7 @@ export const TeacherDispatchPage: React.FC = () => {
                 label="搜索学生"
                 placeholder="搜索姓名或学号"
                 value={search}
-                onInput={(e: any) => setSearch(e.target.value)}
+                onInput={(e: Event) => setSearch(getEventTargetValue(e))}
                 className="w-full"
               >
                 <md-icon slot="leading-icon">search</md-icon>

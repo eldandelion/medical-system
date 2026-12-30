@@ -1,4 +1,4 @@
-import type { ScaleQuestion, TrialAnswerValue } from '../../api/intakeApi';
+import type { ScaleQuestion, TrialAnswerValue } from '../api/intakeApi';
 
 export type SurveyCompletenessState = 'complete' | 'partial' | 'all_empty';
 
