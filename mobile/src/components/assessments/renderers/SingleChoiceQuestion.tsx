@@ -3,6 +3,7 @@ import '@material/web/radio/radio.js';
 import '@material/web/ripple/ripple.js';
 import '@material/web/textfield/outlined-text-field.js';
 import type { ScaleAnswerValue, ScaleOption, ScaleQuestion } from '../../../api/intakeApi';
+import { getMessages } from '../../../i18n';
 import { getEventTargetValue } from '../../../utils/errorMessage';
 import { getGroupedItemCornerRadius } from '../../../utils/groupedListRadius';
 import { TertiaryButton } from '../../common/Buttons';
@@ -28,15 +29,13 @@ export const SingleChoiceQuestion: React.FC<SingleChoiceQuestionProps> = ({
   onClear,
   onEnterNext,
 }) => {
-  const selectedVal =
+  const singleChoiceMessages = getMessages().assessments.singleChoice;
+  const optionAnswer =
     answer !== null && typeof answer === 'object' && !Array.isArray(answer) && 'value' in answer
-      ? answer.value
-      : answer;
-
-  const selectedText =
-    answer !== null && typeof answer === 'object' && !Array.isArray(answer) && 'value' in answer
-      ? answer.text || ''
-      : '';
+      ? answer
+      : undefined;
+  const selectedVal = optionAnswer ? optionAnswer.value : answer;
+  const selectedText = optionAnswer?.text || '';
 
   return (
     <div className="flex flex-col gap-[2px]">
@@ -81,8 +80,8 @@ export const SingleChoiceQuestion: React.FC<SingleChoiceQuestionProps> = ({
             {isSelected && opt.hasTextInput && (
               <div className="px-5 pb-4 pt-1" onClick={(e) => e.stopPropagation()}>
                 <md-outlined-text-field
-                  label={opt.textInputLabel || '请详细说明'}
-                  placeholder={opt.textInputPlaceholder || '请输入补充内容...'}
+                  label={opt.textInputLabel || singleChoiceMessages.detailLabel}
+                  placeholder={opt.textInputPlaceholder || singleChoiceMessages.detailPlaceholder}
                   value={selectedText}
                   className="w-full bg-[var(--md-sys-color-surface)] rounded-xl"
                   error={!isValid}
@@ -104,7 +103,7 @@ export const SingleChoiceQuestion: React.FC<SingleChoiceQuestionProps> = ({
       {question.required === false && answer !== undefined && answer !== null && answer !== '' && (
         <div className="pt-3 flex justify-end">
           <TertiaryButton
-            label="清除选择"
+            label={singleChoiceMessages.clearSelection}
             icon="close"
             className="min-h-[44px] px-3 text-xs"
             onClick={onClear}

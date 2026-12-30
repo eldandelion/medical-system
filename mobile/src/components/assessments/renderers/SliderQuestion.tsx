@@ -1,6 +1,7 @@
 import React from 'react';
 import '@material/web/slider/slider.js';
 import type { ScaleAnswerValue, ScaleQuestion } from '../../../api/intakeApi';
+import { getMessages } from '../../../i18n';
 import { getEventTargetValue } from '../../../utils/errorMessage';
 import { TertiaryButton } from '../../common/Buttons';
 import { SLIDER_TERTIARY_STYLE } from '../../common/sliderStyles';
@@ -20,13 +21,25 @@ export const SliderQuestion: React.FC<SliderQuestionProps> = ({
   onChange,
   onClear,
 }) => {
+  const messages = getMessages();
+  const sliderMessages = messages.assessments.slider;
+  const min = question.min ?? 0;
+  const max = question.max ?? 10;
   const hasSliderValue = typeof answer === 'number' && !Number.isNaN(answer);
   const isNoPrefill = Boolean(noPrefill || question.required === false);
+  const showNumericValue = hasSliderValue || !isNoPrefill;
   const displayValue = hasSliderValue
     ? String(answer)
     : isNoPrefill
-    ? '未选择'
-    : String(question.min ?? 0);
+    ? sliderMessages.unselected
+    : String(min);
+
+  const handleSliderEvent = (e: Event) => {
+    const val = Number(getEventTargetValue(e));
+    if (!Number.isNaN(val)) {
+      onChange(val);
+    }
+  };
 
   return (
     <div className="space-y-6 pt-2">
@@ -35,26 +48,26 @@ export const SliderQuestion: React.FC<SliderQuestionProps> = ({
         <div className="flex items-baseline gap-1.5 my-1">
           <span
             className={`font-extrabold ${
-              hasSliderValue || !isNoPrefill
+              showNumericValue
                 ? 'text-5xl text-[var(--md-sys-color-tertiary)] font-mono'
                 : 'text-2xl text-[var(--md-sys-color-on-surface-variant)]'
             }`}
           >
             {displayValue}
           </span>
-          {(hasSliderValue || !isNoPrefill) && (
+          {showNumericValue && (
             <span className="text-base font-semibold text-[var(--md-sys-color-on-surface-variant)]">
-              / {question.max ?? 10} 分
+              {sliderMessages.maxScoreSuffix(max)}
             </span>
           )}
         </div>
         <span className="text-xs font-semibold text-[var(--md-sys-color-on-surface-variant)] mt-1">
-          {hasSliderValue || !isNoPrefill ? '当前选择分值' : '拖动滑块以选择分值'}
+          {showNumericValue ? sliderMessages.currentScoreHint : sliderMessages.dragHint}
         </span>
         {isNoPrefill && hasSliderValue && (
           <div className="mt-3">
             <TertiaryButton
-              label="清除"
+              label={messages.common.clear}
               icon="close"
               className="min-h-[44px] px-3 text-xs"
               onClick={onClear}
@@ -66,32 +79,22 @@ export const SliderQuestion: React.FC<SliderQuestionProps> = ({
       {/* Seek bar control */}
       <div className="px-2 py-2 bg-transparent flex flex-col gap-3">
         <md-slider
-          min={question.min ?? 0}
-          max={question.max ?? 10}
+          min={min}
+          max={max}
           step={question.step ?? 1}
-          value={hasSliderValue ? answer : (question.min ?? 0)}
+          value={hasSliderValue ? answer : min}
           labeled
           ticks
           className={`w-full ${!hasSliderValue && isNoPrefill ? 'opacity-65' : ''}`}
           style={SLIDER_TERTIARY_STYLE}
-          onInput={(e: Event) => {
-            const val = Number(getEventTargetValue(e));
-            if (!isNaN(val)) {
-              onChange(val);
-            }
-          }}
-          onChange={(e: Event) => {
-            const val = Number(getEventTargetValue(e));
-            if (!isNaN(val)) {
-              onChange(val);
-            }
-          }}
+          onInput={handleSliderEvent}
+          onChange={handleSliderEvent}
         ></md-slider>
 
         {/* Boundary labels */}
         <div className="flex justify-between items-center px-1 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
-          <span className="max-w-[45%] truncate">{question.minLabel || `${question.min ?? 0} 分`}</span>
-          <span className="max-w-[45%] truncate text-right">{question.maxLabel || `${question.max ?? 10} 分`}</span>
+          <span className="max-w-[45%] truncate">{question.minLabel || sliderMessages.scoreUnit(min)}</span>
+          <span className="max-w-[45%] truncate text-right">{question.maxLabel || sliderMessages.scoreUnit(max)}</span>
         </div>
       </div>
     </div>

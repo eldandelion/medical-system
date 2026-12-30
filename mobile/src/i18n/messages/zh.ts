@@ -17,6 +17,26 @@ export const zhMessages = {
       validRange: (min: number, max: number, unit?: string) =>
         unit ? `有效范围：${min} ~ ${max} ${unit}` : `有效范围：${min} ~ ${max}`,
     },
+    singleChoice: {
+      detailLabel: '请详细说明',
+      detailPlaceholder: '请输入补充内容...',
+      clearSelection: '清除选择',
+    },
+    slider: {
+      unselected: '未选择',
+      maxScoreSuffix: (max: number) => `/ ${max} 分`,
+      currentScoreHint: '当前选择分值',
+      dragHint: '拖动滑块以选择分值',
+      scoreUnit: (value: number) => `${value} 分`,
+    },
+    text: {
+      answerLabel: '填写回答',
+      optionalAnswerLabel: '填写回答（选填）',
+      placeholder: '请输入...',
+      multilinePlaceholder: (maxLength: number) => `请输入（选填，最多 ${maxLength} 字）...`,
+      charCount: (length: number, maxLength: number) => `${length} / ${maxLength} 字`,
+      nextHint: '输入完成后点击下方“下一题”即可继续作答',
+    },
   },
   trial: {
     turnErrors: {
@@ -43,6 +63,26 @@ export type LocaleMessages = {
       selectedOption: (label: string) => string;
       selectedOptionEditHint: (label: string) => string;
       validRange: (min: number, max: number, unit?: string) => string;
+    };
+    singleChoice: {
+      detailLabel: string;
+      detailPlaceholder: string;
+      clearSelection: string;
+    };
+    slider: {
+      unselected: string;
+      maxScoreSuffix: (max: number) => string;
+      currentScoreHint: string;
+      dragHint: string;
+      scoreUnit: (value: number) => string;
+    };
+    text: {
+      answerLabel: string;
+      optionalAnswerLabel: string;
+      placeholder: string;
+      multilinePlaceholder: (maxLength: number) => string;
+      charCount: (length: number, maxLength: number) => string;
+      nextHint: string;
     };
   };
   trial: {

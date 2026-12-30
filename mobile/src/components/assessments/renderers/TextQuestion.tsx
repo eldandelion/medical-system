@@ -1,8 +1,11 @@
 import React from 'react';
 import '@material/web/textfield/outlined-text-field.js';
 import type { ScaleAnswerValue, ScaleQuestion } from '../../../api/intakeApi';
+import { getMessages } from '../../../i18n';
 import { getEventTargetValue } from '../../../utils/errorMessage';
 import { getFieldLeadingIcon } from '../questionFieldIcons';
+
+const MAX_TEXT_LENGTH = 2000;
 
 export interface TextQuestionProps {
   question: ScaleQuestion;
@@ -20,41 +23,51 @@ export const TextQuestion: React.FC<TextQuestionProps> = ({
   validationError,
   onInput,
   onEnterNext,
-}) => (
-  <div className="space-y-4 pt-2">
-    {question.multiline ? (
-      <md-outlined-text-field
-        type="textarea"
-        rows={5}
-        maxLength={2000}
-        label={question.required === false ? '填写回答（选填）' : '填写回答'}
-        value={typeof answer === 'string' ? answer : ''}
-        placeholder={question.placeholder || '请输入（选填，最多 2000 字）...'}
-        className="w-full"
-        error={Boolean(answer !== undefined && answer !== '' && !isValid)}
-        error-text={validationError}
-        supporting-text={`${typeof answer === 'string' ? answer.length : 0} / 2000 字`}
-        onInput={(e: Event) => onInput(getEventTargetValue(e))}
-      ></md-outlined-text-field>
-    ) : (
-      <md-outlined-text-field
-        type="text"
-        label="填写回答"
-        value={typeof answer === 'string' || typeof answer === 'number' ? String(answer) : ''}
-        placeholder={question.placeholder || '请输入...'}
-        className="w-full"
-        error={Boolean(answer !== undefined && answer !== '' && !isValid)}
-        error-text={validationError}
-        supporting-text="输入完成后点击下方“下一题”即可继续作答"
-        onInput={(e: Event) => onInput(getEventTargetValue(e))}
-        onKeyDown={(e: React.KeyboardEvent) => {
-          if (e.key === 'Enter' && isValid) {
-            onEnterNext();
+}) => {
+  const textMessages = getMessages().assessments.text;
+  const hasError = Boolean(answer !== undefined && answer !== '' && !isValid);
+  const textLength = typeof answer === 'string' ? answer.length : 0;
+
+  return (
+    <div className="space-y-4 pt-2">
+      {question.multiline ? (
+        <md-outlined-text-field
+          type="textarea"
+          rows={5}
+          maxLength={MAX_TEXT_LENGTH}
+          label={
+            question.required === false
+              ? textMessages.optionalAnswerLabel
+              : textMessages.answerLabel
           }
-        }}
-      >
-        <md-icon slot="leading-icon">{getFieldLeadingIcon(question)}</md-icon>
-      </md-outlined-text-field>
-    )}
-  </div>
-);
+          value={typeof answer === 'string' ? answer : ''}
+          placeholder={question.placeholder || textMessages.multilinePlaceholder(MAX_TEXT_LENGTH)}
+          className="w-full"
+          error={hasError}
+          error-text={validationError}
+          supporting-text={textMessages.charCount(textLength, MAX_TEXT_LENGTH)}
+          onInput={(e: Event) => onInput(getEventTargetValue(e))}
+        ></md-outlined-text-field>
+      ) : (
+        <md-outlined-text-field
+          type="text"
+          label={textMessages.answerLabel}
+          value={typeof answer === 'string' || typeof answer === 'number' ? String(answer) : ''}
+          placeholder={question.placeholder || textMessages.placeholder}
+          className="w-full"
+          error={hasError}
+          error-text={validationError}
+          supporting-text={textMessages.nextHint}
+          onInput={(e: Event) => onInput(getEventTargetValue(e))}
+          onKeyDown={(e: React.KeyboardEvent) => {
+            if (e.key === 'Enter' && isValid) {
+              onEnterNext();
+            }
+          }}
+        >
+          <md-icon slot="leading-icon">{getFieldLeadingIcon(question)}</md-icon>
+        </md-outlined-text-field>
+      )}
+    </div>
+  );
+};
