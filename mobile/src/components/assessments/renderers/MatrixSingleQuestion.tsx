@@ -1,5 +1,6 @@
 import React from 'react';
 import type { ScaleAnswerValue, ScaleQuestion } from '../../../api/intakeApi';
+import { getMessages } from '../../../i18n';
 import { SelectionList } from '../../common/SelectionList';
 
 type MatrixRow = NonNullable<ScaleQuestion['matrixRows']>[number];
@@ -8,6 +9,21 @@ const toSelectedMap = (answer: ScaleAnswerValue | undefined): Record<string, str
   answer && typeof answer === 'object' && !Array.isArray(answer) && !('value' in answer)
     ? (answer as Record<string, string>)
     : {};
+
+interface ClearSelectionButtonProps {
+  onClear: () => void;
+}
+
+/** Relies on parent toggling off when the currently selected option value is re-selected. */
+const ClearSelectionButton: React.FC<ClearSelectionButtonProps> = ({ onClear }) => (
+  <button
+    type="button"
+    onClick={onClear}
+    className="min-h-[44px] inline-flex items-center text-xs text-[var(--md-sys-color-primary)] font-medium px-3 rounded-full hover:bg-[var(--md-sys-color-surface-container)] cursor-pointer"
+  >
+    {getMessages().common.clear}
+  </button>
+);
 
 export interface MatrixSingleRowQuestionProps {
   question: ScaleQuestion;
@@ -27,19 +43,13 @@ export const MatrixSingleRowQuestion: React.FC<MatrixSingleRowQuestionProps> = (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <h4 className="text-base font-semibold">{row.label}</h4>
-        {rowSelected && question.required === false && (
-          <button
-            type="button"
-            onClick={() => onSelectRowOption(row.key, rowSelected)}
-            className="min-h-[44px] inline-flex items-center text-xs text-[var(--md-sys-color-primary)] font-medium px-3 rounded-full hover:bg-[var(--md-sys-color-surface-container)] cursor-pointer"
-          >
-            清除
-          </button>
+        {rowSelected !== undefined && question.required === false && (
+          <ClearSelectionButton onClear={() => onSelectRowOption(row.key, rowSelected)} />
         )}
       </div>
       <SelectionList
         label={row.label}
-        options={question.options.map((opt) => ({
+        options={(question.options ?? []).map((opt) => ({
           label: opt.label,
           value: String(opt.value),
         }))}
@@ -77,18 +87,12 @@ export const MatrixSingleQuestion: React.FC<MatrixSingleQuestionProps> = ({
               <span className="text-base font-semibold text-[var(--md-sys-color-on-surface)]">
                 {row.label}
               </span>
-              {rowValue && question.required === false && (
-                <button
-                  type="button"
-                  onClick={() => onSelectRowOption(row.key, rowValue)}
-                  className="min-h-[44px] inline-flex items-center text-xs text-[var(--md-sys-color-primary)] font-medium px-3 rounded-full hover:bg-[var(--md-sys-color-surface-container)] cursor-pointer"
-                >
-                  清除
-                </button>
+              {rowValue !== undefined && question.required === false && (
+                <ClearSelectionButton onClear={() => onSelectRowOption(row.key, rowValue)} />
               )}
             </div>
             <div className="flex flex-wrap gap-2">
-              {question.options.map((opt) => {
+              {(question.options ?? []).map((opt) => {
                 const isSelected = String(rowValue ?? '') === String(opt.value);
                 return (
                   <button

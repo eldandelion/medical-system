@@ -1,6 +1,9 @@
 import type { TrialTurnErrorCategory } from '../../api/types/trial';
 
 export const zhMessages = {
+  common: {
+    clear: '清除',
+  },
   trial: {
     turnErrors: {
       timeout: '发送状态暂时无法确认。你的消息已保留，可以重试，也可以暂停后再回来。',
@@ -13,6 +16,9 @@ export const zhMessages = {
 } as const;
 
 export type LocaleMessages = {
+  common: {
+    clear: string;
+  };
   trial: {
     turnErrors: Record<TrialTurnErrorCategory, string>;
   };
