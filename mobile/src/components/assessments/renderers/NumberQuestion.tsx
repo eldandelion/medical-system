@@ -3,6 +3,7 @@ import '@material/web/radio/radio.js';
 import '@material/web/ripple/ripple.js';
 import '@material/web/textfield/outlined-text-field.js';
 import type { ScaleAnswerValue, ScaleQuestion } from '../../../api/intakeApi';
+import { getMessages } from '../../../i18n';
 import { getEventTargetValue } from '../../../utils/errorMessage';
 import { getFieldLeadingIcon } from '../questionFieldIcons';
 
@@ -25,30 +26,41 @@ export const NumberQuestion: React.FC<NumberQuestionProps> = ({
   onZeroOptionClick,
   onEnterNext,
 }) => {
-  const zeroOptionLabel = question.zeroOptionLabel || (question.id === 'G17a' ? '从未喝过酒' : undefined);
+  const messages = getMessages();
+  const numberMessages = messages.assessments.number;
+  const zeroOptionLabel =
+    question.zeroOptionLabel || (question.id === 'G17a' ? numberMessages.zeroOptionFallback : undefined);
   const isZeroSelected = Boolean(zeroOptionLabel && (answer === 0 || answer === '0'));
+  const hasValue = answer !== undefined && answer !== '';
+  const effectiveMin = zeroOptionLabel && question.min === 0 ? 1 : question.min;
+  const defaultPlaceholder = question.placeholder || numberMessages.valuePlaceholder;
+
+  let supportingText = defaultPlaceholder;
+  if (isZeroSelected && zeroOptionLabel) {
+    supportingText = numberMessages.selectedOptionEditHint(zeroOptionLabel);
+  } else if (effectiveMin !== undefined && question.max !== undefined) {
+    supportingText = numberMessages.validRange(effectiveMin, question.max, question.unit);
+  }
 
   return (
     <div className="space-y-4 pt-2">
       <md-outlined-text-field
         type="number"
-        label={zeroOptionLabel ? '开始饮酒年龄' : '数值'}
-        value={isZeroSelected ? '' : (answer !== undefined && answer !== '' ? String(answer) : '')}
-        placeholder={isZeroSelected ? `已选择“${zeroOptionLabel}”` : (question.placeholder || '请输入数值')}
-        min={zeroOptionLabel && question.min === 0 ? 1 : question.min}
+        label={zeroOptionLabel ? numberMessages.zeroOptionAgeLabel : numberMessages.valueLabel}
+        value={isZeroSelected ? '' : hasValue ? String(answer) : ''}
+        placeholder={
+          isZeroSelected && zeroOptionLabel
+            ? numberMessages.selectedOption(zeroOptionLabel)
+            : defaultPlaceholder
+        }
+        min={effectiveMin}
         max={question.max}
         step={question.step ?? 1}
         inputmode={question.step && question.step < 1 ? 'decimal' : 'numeric'}
         className="w-full"
-        error={Boolean(!isZeroSelected && answer !== undefined && answer !== '' && !isValid)}
+        error={Boolean(!isZeroSelected && hasValue && !isValid)}
         error-text={validationError}
-        supporting-text={
-          isZeroSelected
-            ? `已选择“${zeroOptionLabel}”，若需修改请在此直接输入开始饮酒年龄`
-            : question.min !== undefined && question.max !== undefined
-            ? `有效范围：${zeroOptionLabel && question.min === 0 ? 1 : question.min} ~ ${question.max} ${question.unit || ''}`
-            : question.placeholder || '请输入数值'
-        }
+        supporting-text={supportingText}
         onInput={(e: Event) => onInput(getEventTargetValue(e))}
         onKeyDown={(e: React.KeyboardEvent) => {
           if (e.key === 'Enter' && isValid) {
@@ -72,7 +84,7 @@ export const NumberQuestion: React.FC<NumberQuestionProps> = ({
           <div className="flex items-center gap-3 py-1">
             <div className="h-[1px] flex-1 bg-[var(--md-sys-color-outline-variant)]" />
             <span className="text-xs font-medium text-[var(--md-sys-color-on-surface-variant)] select-none">
-              或者
+              {messages.common.or}
             </span>
             <div className="h-[1px] flex-1 bg-[var(--md-sys-color-outline-variant)]" />
           </div>

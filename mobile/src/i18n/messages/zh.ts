@@ -3,6 +3,20 @@ import type { TrialTurnErrorCategory } from '../../api/types/trial';
 export const zhMessages = {
   common: {
     clear: '清除',
+    or: '或者',
+  },
+  assessments: {
+    number: {
+      valueLabel: '数值',
+      valuePlaceholder: '请输入数值',
+      zeroOptionAgeLabel: '开始饮酒年龄',
+      zeroOptionFallback: '从未喝过酒',
+      selectedOption: (label: string) => `已选择“${label}”`,
+      selectedOptionEditHint: (label: string) =>
+        `已选择“${label}”，若需修改请在此直接输入开始饮酒年龄`,
+      validRange: (min: number, max: number, unit?: string) =>
+        unit ? `有效范围：${min} ~ ${max} ${unit}` : `有效范围：${min} ~ ${max}`,
+    },
   },
   trial: {
     turnErrors: {
@@ -18,6 +32,18 @@ export const zhMessages = {
 export type LocaleMessages = {
   common: {
     clear: string;
+    or: string;
+  };
+  assessments: {
+    number: {
+      valueLabel: string;
+      valuePlaceholder: string;
+      zeroOptionAgeLabel: string;
+      zeroOptionFallback: string;
+      selectedOption: (label: string) => string;
+      selectedOptionEditHint: (label: string) => string;
+      validRange: (min: number, max: number, unit?: string) => string;
+    };
   };
   trial: {
     turnErrors: Record<TrialTurnErrorCategory, string>;
