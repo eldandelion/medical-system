@@ -3,7 +3,6 @@ import type {
   BehavioralTaskDefinitionResponseDto,
   BehavioralTaskSubmissionDto,
   BehavioralTaskTurn1SubmitRequestDto,
-  ClassifiedTrialTurnError,
   TrialAnswerValue,
   TrialAssessmentPrepareResponseDto,
   TrialAssessmentSubmitResponseDto,
@@ -22,23 +21,13 @@ import type {
   TrialSessionStateRequestDto,
   TrialSessionTurnRequestDto,
   TrialTimelineDto,
+  TrialTurnErrorCategory,
 } from './types/trial';
 
 export const TRIAL_SESSION_REQUEST_TIMEOUT_MS = 60_000;
 export const TRIAL_TURN_REQUEST_TIMEOUT_MS = 150_000;
 
-const TRIAL_TURN_TIMEOUT_MESSAGE =
-  '发送状态暂时无法确认。你的消息已保留，可以重试，也可以暂停后再回来。';
-const TRIAL_TURN_DELIVERY_MESSAGE =
-  '网络连接异常，消息可能未能送达。你的消息已保留，请检查网络后重试。';
-const TRIAL_TURN_CONFLICT_MESSAGE =
-  '上一条请求可能仍在处理中，请稍候片刻再重试。你的消息已保留。';
-const TRIAL_TURN_UPSTREAM_MESSAGE =
-  'AI 服务暂时不可用，请稍后重试。你的消息已保留。';
-const TRIAL_TURN_UNKNOWN_MESSAGE =
-  '发送暂时失败，请稍后重试。你的消息已保留。';
-
-export function classifyTrialTurnError(err: unknown): ClassifiedTrialTurnError {
+export function classifyTrialTurnError(err: unknown): TrialTurnErrorCategory {
   const status = err instanceof ApiError ? err.status : undefined;
   const rawMessage =
     err instanceof Error
@@ -62,7 +51,7 @@ export function classifyTrialTurnError(err: unknown): ClassifiedTrialTurnError {
     lowerMessage.includes('请求超时') ||
     lowerMessage.includes('aborted')
   ) {
-    return { category: 'timeout', message: TRIAL_TURN_TIMEOUT_MESSAGE };
+    return 'timeout';
   }
 
   if (
@@ -70,7 +59,7 @@ export function classifyTrialTurnError(err: unknown): ClassifiedTrialTurnError {
     lowerMessage.includes('conversation_conflict') ||
     lowerMessage.includes('idempotency_conflict')
   ) {
-    return { category: 'conflict', message: TRIAL_TURN_CONFLICT_MESSAGE };
+    return 'conflict';
   }
 
   if (
@@ -83,7 +72,7 @@ export function classifyTrialTurnError(err: unknown): ClassifiedTrialTurnError {
     lowerMessage.includes('invalid_upstream_response') ||
     lowerMessage.includes('llm_unconfigured')
   ) {
-    return { category: 'upstream', message: TRIAL_TURN_UPSTREAM_MESSAGE };
+    return 'upstream';
   }
 
   if (
@@ -94,10 +83,10 @@ export function classifyTrialTurnError(err: unknown): ClassifiedTrialTurnError {
       lowerMessage.includes('load failed') ||
       lowerMessage.includes('network request failed'))
   ) {
-    return { category: 'delivery', message: TRIAL_TURN_DELIVERY_MESSAGE };
+    return 'delivery';
   }
 
-  return { category: 'unknown', message: TRIAL_TURN_UNKNOWN_MESSAGE };
+  return 'unknown';
 }
 
 export const trialApi = {

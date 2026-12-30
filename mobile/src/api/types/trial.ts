@@ -559,8 +559,3 @@ export interface TrialDevResetProgressResponseDto {
 }
 
 export type TrialTurnErrorCategory = 'delivery' | 'timeout' | 'conflict' | 'upstream' | 'unknown';
-
-export interface ClassifiedTrialTurnError {
-  category: TrialTurnErrorCategory;
-  message: string;
-}

@@ -10,6 +10,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import '@material/web/iconbutton/icon-button.js';
 import { m } from 'motion/react';
 import { FULL_SCREEN_SLIDE_MOTION } from '../../utils/motionPresets';
+import { getTrialTurnErrorMessage } from '../../i18n';
 import {
   classifyTrialTurnError,
   intakeApi,
@@ -237,13 +238,13 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
       setInputText('');
       setPromptAdopted(false);
     } catch (err: unknown) {
-      const classified = classifyTrialTurnError(err);
+      const errorCategory = classifyTrialTurnError(err);
       const attemptCount = previousFailures + 1;
       const logPayload = {
         trialDay: session.trialDay,
         sessionId: session.id,
         turnNumber: nextTurnNumber,
-        errorCategory: classified.category,
+        errorCategory,
         latencyMs: Date.now() - startedAt,
         retryCount: previousFailures,
         outcome: 'failed',
@@ -257,7 +258,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
         text,
         promptAdopted: adopted,
         idempotencyKey,
-        error: classified.message,
+        error: getTrialTurnErrorMessage(errorCategory),
         attemptCount,
       });
     } finally {

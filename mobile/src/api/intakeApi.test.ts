@@ -7,6 +7,7 @@ import {
   TRIAL_SESSION_REQUEST_TIMEOUT_MS,
   TRIAL_TURN_REQUEST_TIMEOUT_MS,
 } from './intakeApi';
+import { getTrialTurnErrorMessage } from '../i18n';
 
 describe('intakeApi referral methods', () => {
   beforeEach(() => {
@@ -316,55 +317,30 @@ describe('intakeApi.startTrialSession', () => {
 });
 
 describe('classifyTrialTurnError', () => {
-  it('classifies timeout and abort errors with the unconfirmed-status friendly message', () => {
-    const expectedMessage =
-      '发送状态暂时无法确认。你的消息已保留，可以重试，也可以暂停后再回来。';
-
-    expect(classifyTrialTurnError(new DOMException('Aborted', 'AbortError'))).toEqual({
-      category: 'timeout',
-      message: expectedMessage,
-    });
-    expect(classifyTrialTurnError(new Error('请求超时，请稍后重试'))).toEqual({
-      category: 'timeout',
-      message: expectedMessage,
-    });
-    expect(classifyTrialTurnError(new ApiError('model_timeout', 504))).toEqual({
-      category: 'timeout',
-      message: expectedMessage,
-    });
-    expect(classifyTrialTurnError(new Error('mist_timeout'))).toEqual({
-      category: 'timeout',
-      message: expectedMessage,
-    });
-    expect(classifyTrialTurnError(new Error('MIST timeout'))).toEqual({
-      category: 'timeout',
-      message: expectedMessage,
-    });
+  it('classifies timeout and abort errors as timeout', () => {
+    expect(classifyTrialTurnError(new DOMException('Aborted', 'AbortError'))).toBe('timeout');
+    expect(classifyTrialTurnError(new Error('请求超时，请稍后重试'))).toBe('timeout');
+    expect(classifyTrialTurnError(new ApiError('model_timeout', 504))).toBe('timeout');
+    expect(classifyTrialTurnError(new Error('mist_timeout'))).toBe('timeout');
+    expect(classifyTrialTurnError(new Error('MIST timeout'))).toBe('timeout');
   });
 
-  it('classifies network/fetch failures as delivery errors mentioning network and saved text', () => {
-    const result = classifyTrialTurnError(new TypeError('Failed to fetch'));
-    expect(result.category).toBe('delivery');
-    expect(result.message).toContain('网络');
-    expect(result.message).toContain('已保留');
-    expect(result.message).not.toMatch(/Failed to fetch/i);
+  it('classifies network/fetch failures as delivery', () => {
+    expect(classifyTrialTurnError(new TypeError('Failed to fetch'))).toBe('delivery');
   });
 
-  it('classifies conflicts (409 / conversation_conflict / idempotency_conflict) without raw codes', () => {
+  it('classifies conflicts (409 / conversation_conflict / idempotency_conflict) as conflict', () => {
     for (const err of [
       new ApiError('conversation_conflict', 409),
       new ApiError('idempotency_conflict', 409),
       new ApiError('请求冲突', 409),
       new Error('conversation_conflict'),
     ]) {
-      const result = classifyTrialTurnError(err);
-      expect(result.category).toBe('conflict');
-      expect(result.message).toMatch(/处理|稍后/);
-      expect(result.message).not.toMatch(/conversation_conflict|idempotency_conflict/i);
+      expect(classifyTrialTurnError(err)).toBe('conflict');
     }
   });
 
-  it('classifies upstream/model errors without exposing raw machine codes', () => {
+  it('classifies upstream/model errors as upstream', () => {
     for (const err of [
       new ApiError('model_unavailable', 503),
       new ApiError('mist_unavailable', 503),
@@ -375,23 +351,28 @@ describe('classifyTrialTurnError', () => {
       new ApiError('Service Unavailable', 503),
       new ApiError('Gateway Timeout', 504),
     ]) {
-      const result = classifyTrialTurnError(err);
-      expect(result.category).toBe('upstream');
-      expect(result.message).not.toMatch(
-        /model_unavailable|mist_unavailable|invalid_model_output|invalid_upstream_response|llm_unconfigured|Bad Gateway|Service Unavailable|Gateway Timeout/i
-      );
+      expect(classifyTrialTurnError(err)).toBe('upstream');
     }
   });
 
-  it('falls back to unknown with a safe friendly message and never leaks raw machine codes', () => {
-    const result = classifyTrialTurnError(new Error('unexpected_internal_code_500'));
-    expect(result.category).toBe('unknown');
-    expect(result.message).toContain('已保留');
-    expect(result.message).not.toContain('unexpected_internal_code_500');
+  it('falls back to unknown for unexpected errors and non-Error values', () => {
+    expect(classifyTrialTurnError(new Error('unexpected_internal_code_500'))).toBe('unknown');
+    expect(classifyTrialTurnError('raw_error_token')).toBe('unknown');
+  });
+});
 
-    const nonErrorResult = classifyTrialTurnError('raw_error_token');
-    expect(nonErrorResult.category).toBe('unknown');
-    expect(nonErrorResult.message).not.toContain('raw_error_token');
+describe('getTrialTurnErrorMessage', () => {
+  it('returns the localized friendly message for each category without leaking raw codes', () => {
+    expect(getTrialTurnErrorMessage('timeout')).toBe(
+      '发送状态暂时无法确认。你的消息已保留，可以重试，也可以暂停后再回来。'
+    );
+    expect(getTrialTurnErrorMessage('delivery')).toContain('网络');
+    expect(getTrialTurnErrorMessage('delivery')).toContain('已保留');
+    expect(getTrialTurnErrorMessage('conflict')).toMatch(/处理|稍后/);
+    expect(getTrialTurnErrorMessage('upstream')).not.toMatch(
+      /model_unavailable|mist_unavailable|invalid_model_output|invalid_upstream_response|llm_unconfigured|Bad Gateway|Service Unavailable|Gateway Timeout/i
+    );
+    expect(getTrialTurnErrorMessage('unknown')).toContain('已保留');
   });
 });
 
