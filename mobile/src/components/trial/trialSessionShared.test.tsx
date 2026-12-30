@@ -647,35 +647,36 @@ function installMockResizeObserver() {
 }
 
 describe('ChatInputField', () => {
-  it('renders an md-outlined-text-field with placeholder, propagates input events, honors disabled and maxLength', () => {
+  it('renders a vertically centered plain input with placeholder, propagates changes, and honors disabled and maxLength', () => {
     const onChange = vi.fn();
     const { rerender } = render(
       <ChatInputField label="您的练习反思" value="" onChange={onChange} />
     );
-    const input = screen.getByLabelText('您的练习反思') as HTMLElement & {
-      value: string;
-      disabled: boolean;
-      maxLength: number;
-    };
+    const input = screen.getByLabelText('您的练习反思') as HTMLInputElement;
     const shell = input.parentElement!;
 
-    expect(input.tagName.toLowerCase()).toBe('md-outlined-text-field');
+    expect(input.tagName.toLowerCase()).toBe('input');
+    expect(input.getAttribute('type')).toBe('text');
     expect(input.getAttribute('placeholder')).toBe('您的练习反思');
     expect(input.getAttribute('maxlength')).toBe('1000');
     expect(shell.querySelector('label')).toBeNull();
     expect(shell.className).toContain('h-11');
     expect(shell.className).toContain('rounded-full');
     expect(shell.className).toContain('bg-[var(--md-sys-color-surface)]');
+    expect(input.className).not.toContain('pt-5');
+    expect(input.className).not.toContain('pb-1');
+    expect(input.className).toContain('outline-none');
+    expect(input.className).not.toContain('focus-visible:outline-2');
 
-    input.value = '练习内容';
-    fireEvent(input, new Event('input', { bubbles: true }));
+    fireEvent.change(input, { target: { value: '练习内容' } });
     expect(onChange).toHaveBeenCalledWith('练习内容');
 
     rerender(<ChatInputField label="您的练习反思" value="练习内容" onChange={onChange} />);
     expect(input.value).toBe('练习内容');
 
     rerender(<ChatInputField label="您的练习反思" value="" disabled onChange={onChange} />);
-    expect(input.hasAttribute('disabled')).toBe(true);
+    expect(input.disabled).toBe(true);
+    expect(input.className).toContain('disabled:opacity-60');
   });
 });
 

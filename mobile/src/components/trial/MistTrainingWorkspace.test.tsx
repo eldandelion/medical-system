@@ -26,8 +26,7 @@ vi.mock('../../pages/QuestionnairePlayerPage', () => ({
 }));
 
 function changeInput(element: Element, value: string) {
-  (element as unknown as { value: string }).value = value;
-  fireEvent(element, new Event('input', { bubbles: true, composed: true }));
+  fireEvent.change(element, { target: { value } });
 }
 
 function inputMdElement(element: Element, value: string) {
@@ -1021,16 +1020,13 @@ describe('MistTrainingWorkspace', () => {
     expect(within(main).getByText('12月16日 周三')).toBeDefined();
     expect(document.querySelectorAll('main [class*="border"], main [class*="divide-"]')).toHaveLength(0);
 
-    const textField = screen.getByLabelText('您的练习反思') as HTMLElement & { value: string };
+    const textField = screen.getByLabelText('您的练习反思') as HTMLInputElement;
     expect(textField).not.toBeNull();
-    expect(textField.tagName.toLowerCase()).toBe('md-outlined-text-field');
+    expect(textField.tagName.toLowerCase()).toBe('input');
     expect(textField.getAttribute('placeholder')).toBe('您的练习反思');
+    expect(textField.getAttribute('type')).toBe('text');
     expect(textField.getAttribute('maxlength')).toBe('1000');
-    expect(textField.style.getPropertyValue('--md-outlined-text-field-container-shape')).toBe(
-      '9999px'
-    );
     expect(document.querySelector('md-filled-text-field')).toBeNull();
-    expect(document.querySelectorAll('input, textarea, select')).toHaveLength(0);
     const inputShell = textField.parentElement!;
     expect(inputShell.className).toContain('rounded-full');
     expect(inputShell.className).toContain('bg-[var(--md-sys-color-surface)]');
@@ -2246,10 +2242,9 @@ describe('MistTrainingWorkspace', () => {
       ],
     });
 
-    const { container } = renderWorkspace();
-    expect(container.querySelectorAll('input, textarea, select')).toHaveLength(0);
+    renderWorkspace();
 
-    const textField = screen.getByLabelText('您的练习反思') as HTMLElement & { value: string };
+    const textField = screen.getByLabelText('您的练习反思') as HTMLInputElement;
     changeInput(textField, 'a'.repeat(1200));
     expect(textField.value).toHaveLength(1000);
 

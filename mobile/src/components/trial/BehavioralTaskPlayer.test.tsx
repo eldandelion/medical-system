@@ -37,8 +37,7 @@ const revealedTurn1Response: BehavioralTaskDefinitionResponseDto = {
 };
 
 function inputMdElement(element: Element, value: string) {
-  (element as unknown as { value: string }).value = value;
-  fireEvent(element, new Event('input', { bubbles: true, composed: true }));
+  fireEvent.change(element, { target: { value } });
 }
 
 function renderPlayer(props?: Partial<React.ComponentProps<typeof BehavioralTaskPlayer>>) {
@@ -114,7 +113,7 @@ describe('BehavioralTaskPlayer', () => {
     expect(footer).not.toBeNull();
     expect(within(footer as HTMLElement).getByRole('button', { name: /开始任务/ })).toBeDefined();
     expect(screen.queryByLabelText('第一轮回复')).toBeNull();
-    expect(document.querySelectorAll('input, textarea, select')).toHaveLength(0);
+    expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByText(revealedTurn1Response.turn1FixedNpcReply!)).toBeNull();
     expect(screen.queryByText(revealedTurn1Response.secondPrompt!)).toBeNull();
   });
@@ -144,8 +143,8 @@ describe('BehavioralTaskPlayer', () => {
     await waitFor(() => {
       expect(screen.getByLabelText('第一轮回复')).toBeDefined();
     });
-    expect(screen.getByLabelText('第一轮回复').tagName.toLowerCase()).toBe('md-outlined-text-field');
-    expect(document.querySelectorAll('input, textarea, select')).toHaveLength(0);
+    expect(screen.getByLabelText('第一轮回复').tagName.toLowerCase()).toBe('input');
+    expect(screen.getByLabelText('第一轮回复').getAttribute('type')).toBe('text');
     expect(screen.getByText('社团招新现场主动沟通')).toBeDefined();
 
     // Open help sheet
@@ -558,8 +557,8 @@ describe('BehavioralTaskPlayer', () => {
     renderPlayer();
     fireEvent.click(await screen.findByRole('button', { name: /开始任务/ }));
 
-    const field = screen.getByLabelText('第一轮回复') as HTMLElement & { value: string };
-    expect(field.tagName.toLowerCase()).toBe('md-outlined-text-field');
+    const field = screen.getByLabelText('第一轮回复') as HTMLInputElement;
+    expect(field.tagName.toLowerCase()).toBe('input');
     expect(field.getAttribute('maxlength')).toBe('1000');
 
     inputMdElement(field, 'x'.repeat(1150));
