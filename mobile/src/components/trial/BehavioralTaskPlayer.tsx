@@ -19,6 +19,7 @@ import {
   ChatMessageBubble,
   ChatSendButton,
   ChatStatusBubble,
+  MAX_CHAT_INPUT_LENGTH,
   TrialChatScrollArea,
   useVisualViewportSync,
 } from './trialSessionShared';
@@ -214,6 +215,7 @@ const BehavioralTaskChatOverlay: React.FC<BehavioralTaskChatOverlayProps> = ({
                 <ChatInputField
                   label={inputLabel}
                   value={currentDraft}
+                  maxLength={MAX_CHAT_INPUT_LENGTH}
                   disabled={submitting}
                   onChange={(value) => {
                     if (!turn1Locked) {
@@ -221,6 +223,9 @@ const BehavioralTaskChatOverlay: React.FC<BehavioralTaskChatOverlayProps> = ({
                     } else {
                       onChangeTurn2(value);
                     }
+                  }}
+                  onSubmit={() => {
+                    if (canSend) onSend();
                   }}
                 />
 
@@ -370,7 +375,7 @@ export const BehavioralTaskPlayer: React.FC<BehavioralTaskPlayerProps> = ({
 
   const handleSendDraft = async () => {
     if (!turn1Locked) {
-      const cleanTurn1 = turn1.trim();
+      const cleanTurn1 = turn1.trim().slice(0, MAX_CHAT_INPUT_LENGTH);
       if (!cleanTurn1 || submitting) return;
       clearSubmitError();
       setSubmitting(true);
@@ -403,8 +408,8 @@ export const BehavioralTaskPlayer: React.FC<BehavioralTaskPlayerProps> = ({
       return;
     }
 
-    const cleanTurn1 = turn1.trim();
-    const cleanTurn2 = turn2.trim();
+    const cleanTurn1 = turn1.trim().slice(0, MAX_CHAT_INPUT_LENGTH);
+    const cleanTurn2 = turn2.trim().slice(0, MAX_CHAT_INPUT_LENGTH);
     if (!cleanTurn1 || !cleanTurn2 || submitting) return;
 
     clearSubmitError();

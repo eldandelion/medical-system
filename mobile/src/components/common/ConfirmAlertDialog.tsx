@@ -1,5 +1,6 @@
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { OutlinedButton, PrimaryButton, SecondaryButton } from './Buttons';
 import { DestructiveButton } from './DestructiveButton';
 
@@ -40,54 +41,13 @@ export const ConfirmAlertDialog: React.FC<ConfirmAlertDialogProps> = ({
 }) => {
   const dialogRef = useRef<HTMLDivElement>(null);
   const descriptionId = useId();
-  const onCancelRef = useRef(onCancel);
-  onCancelRef.current = onCancel;
-  const disabledRef = useRef(disabled);
-  disabledRef.current = disabled;
 
-  useEffect(() => {
-    if (!open) return;
-    const dialog = dialogRef.current;
-    const previouslyFocused = document.activeElement as HTMLElement | null;
-    // Material Web hosts only become focusable after custom-element upgrade.
-    const focusRaf = requestAnimationFrame(() => {
-      dialog?.querySelector<HTMLElement>('md-outlined-button')?.focus();
-    });
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        if (!disabledRef.current) {
-          onCancelRef.current();
-        }
-        return;
-      }
-      if (e.key !== 'Tab' || !dialog) return;
-      const focusables = Array.from(
-        dialog.querySelectorAll<HTMLElement>(
-          'button, md-outlined-button, md-filled-button, md-filled-tonal-button, [tabindex]:not([tabindex="-1"])'
-        )
-      );
-      if (focusables.length === 0) return;
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
-      const active = document.activeElement;
-      if (e.shiftKey && (active === first || !dialog.contains(active))) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && (active === last || !dialog.contains(active))) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown, true);
-    return () => {
-      cancelAnimationFrame(focusRaf);
-      window.removeEventListener('keydown', handleKeyDown, true);
-      previouslyFocused?.focus?.();
-    };
-  }, [open]);
+  useFocusTrap(dialogRef, {
+    active: open,
+    onEscape: onCancel,
+    disableEscape: disabled,
+    initialFocusSelector: 'md-outlined-button',
+  });
 
   if (!open) return null;
 

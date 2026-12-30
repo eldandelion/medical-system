@@ -41,6 +41,7 @@ import {
   ChatStatusBubble,
   createIdempotencyKey,
   groupTurnsByDay,
+  MAX_CHAT_INPUT_LENGTH,
   PracticeSessionHeader,
   TrialChatScrollArea,
   useSessionTimers,
@@ -343,7 +344,7 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
   };
 
   const handleSendTurn = async () => {
-    const trimmed = inputText.trim();
+    const trimmed = inputText.trim().slice(0, MAX_CHAT_INPUT_LENGTH);
     if (!trimmed || sendingTurn || loadingReport || !isActive) return;
     const isSameFailedTurn =
       failedTurn !== null &&
@@ -666,8 +667,12 @@ export const MistTrainingWorkspace: React.FC<MistTrainingWorkspaceProps> = ({
                     <ChatInputField
                       label="您的练习反思"
                       value={inputText}
+                      maxLength={MAX_CHAT_INPUT_LENGTH}
                       disabled={!isActive || sendingTurn || loadingReport}
                       onChange={setInputText}
+                      onSubmit={() => {
+                        if (canSend) void handleSendTurn();
+                      }}
                     />
 
                     <ChatSendButton

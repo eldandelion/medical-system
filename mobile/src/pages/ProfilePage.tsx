@@ -4,11 +4,12 @@ import { createPortal } from 'react-dom';
 import { m } from 'motion/react';
 import { useAuth } from '../contexts/AuthContext';
 import { useSnackbar } from '../contexts/SnackbarContext';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import { intakeApi, ApiError, StudentDto, StudentProfileDto, UserProfileDto } from '../api/intakeApi';
 import { AppDialog } from '../components/common/AppDialog';
 import { OutlinedButton, TextButton } from '../components/common/Buttons';
 import { DestructiveButton } from '../components/common/DestructiveButton';
-import { getGroupedItemCornerRadius } from '../components/common/GroupedInfoList';
+import { getGroupedItemCornerRadius } from '../utils/groupedListRadius';
 import { ProfileAvatar, getProfileAvatarInitial } from '../components/common/ProfileAvatar';
 import { FULL_SCREEN_SLIDE_MOTION } from '../utils/motionPresets';
 import { StaffContactDialog } from '../components/profile/StaffContactDialog';
@@ -85,26 +86,9 @@ function buildStaffInfoRows(
 function ProfileInfoRowItem({ row, index, total }: { row: ProfileInfoRow; index: number; total: number }) {
   const cornerRadius = getGroupedItemCornerRadius(index, total);
   const isInteractive = Boolean(row.onClick);
-  const interactiveClasses = isInteractive
-    ? 'cursor-pointer hover:bg-[var(--md-sys-color-surface-container)] active:bg-[var(--md-sys-color-surface-container-high)] transition-colors'
-    : '';
-  const handleKeyDown = isInteractive
-    ? (e: React.KeyboardEvent<HTMLDivElement>) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          row.onClick?.();
-        }
-      }
-    : undefined;
-
-  return (
-    <div
-      onClick={row.onClick}
-      role={isInteractive ? 'button' : undefined}
-      tabIndex={isInteractive ? 0 : undefined}
-      onKeyDown={handleKeyDown}
-      className={`px-4 py-3.5 flex items-center gap-4 min-h-[56px] bg-[var(--md-sys-color-surface-container-low)] ${cornerRadius} ${interactiveClasses}`}
-    >
+  const baseClassName = `px-4 py-3.5 flex items-center gap-4 min-h-[56px] bg-[var(--md-sys-color-surface-container-low)] ${cornerRadius}`;
+  const content = (
+    <>
       <md-icon className="text-[var(--md-sys-color-on-surface-variant)] shrink-0" style={ICON_22_STYLE}>
         {row.icon}
       </md-icon>
@@ -122,8 +106,22 @@ function ProfileInfoRowItem({ row, index, total }: { row: ProfileInfoRow; index:
           chevron_right
         </md-icon>
       )}
-    </div>
+    </>
   );
+
+  if (isInteractive) {
+    return (
+      <button
+        type="button"
+        onClick={row.onClick}
+        className={`w-full text-left border-0 ${baseClassName} cursor-pointer hover:bg-[var(--md-sys-color-surface-container)] active:bg-[var(--md-sys-color-surface-container-high)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)] transition-colors`}
+      >
+        {content}
+      </button>
+    );
+  }
+
+  return <div className={baseClassName}>{content}</div>;
 }
 
 function PrivacyStatementCard() {
@@ -371,22 +369,17 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     isResetting,
   } = useResetProgressDialog(onTrialProgressReset);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
   const normalizedRole = role?.trim().toUpperCase();
   const isStudentProfile = !normalizedRole || normalizedRole === 'STUDENT';
   const showDevTools = (import.meta.env.DEV || import.meta.env.VITE_ENABLE_TRIAL_DEV_TOOLS === 'true') && devToolsEnabled && isStudentProfile;
   const { profile, staffUserProfile } = useProfileData(student?.studentNumber, token, Boolean(student), isStudentProfile);
 
-  useEffect(() => {
-    if (!onClose) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || selectedStaffRole !== null) return;
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose, selectedStaffRole]);
+  useFocusTrap(dialogRef, {
+    active: Boolean(student),
+    onEscape: onClose,
+    disableEscape: !onClose || selectedStaffRole !== null,
+  });
 
   if (!student) return null;
 
@@ -401,6 +394,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
   const pageContent = (
     <m.div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="个人信息"

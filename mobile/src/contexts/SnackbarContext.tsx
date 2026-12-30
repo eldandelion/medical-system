@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useMemo } from 'react';
 import { Snackbar } from '../components/common/Snackbar';
 
 export interface SnackbarOptions {
@@ -31,8 +31,13 @@ export const SnackbarProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setOpen(false);
   }, []);
 
+  const value = useMemo<SnackbarContextType>(
+    () => ({ showSnackbar, hideSnackbar }),
+    [showSnackbar, hideSnackbar]
+  );
+
   return (
-    <SnackbarContext.Provider value={{ showSnackbar, hideSnackbar }}>
+    <SnackbarContext.Provider value={value}>
       {children}
       <Snackbar
         open={open}

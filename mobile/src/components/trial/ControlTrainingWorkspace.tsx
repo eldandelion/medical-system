@@ -9,6 +9,7 @@ import '@material/web/iconbutton/icon-button.js';
 import { m } from 'motion/react';
 import { FULL_SCREEN_SLIDE_MOTION } from '../../utils/motionPresets';
 import {
+  ApiError,
   intakeApi,
   StaticReadingPageDto,
   TrialPracticeSessionDto,
@@ -216,15 +217,25 @@ export const ControlTrainingWorkspace: React.FC<ControlTrainingWorkspaceProps> =
     closingRef.current = true;
     setConfirmPauseBackOpen(false);
     setStateUpdating(true);
+    let shouldClose = true;
     try {
       if (isActive && typeof intakeApi.recordReadingEvent === 'function') {
         await sendOrQueueEvent('PAUSE');
       }
-    } catch {
-      // Best-effort pause when leaving; sendOrQueueEvent queues offline/on error.
+    } catch (err: unknown) {
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403 || err.status === 409)) {
+        shouldClose = false;
+        closingRef.current = false;
+        showSubmitError(err.message || '暂停阅读同步失败，请稍后重试', () => {
+          void handleConfirmPauseAndBack();
+        });
+      }
+      // Best-effort pause when leaving; sendOrQueueEvent queues offline/transient errors.
     } finally {
       setStateUpdating(false);
-      onBack();
+      if (shouldClose) {
+        onBack();
+      }
     }
   };
 

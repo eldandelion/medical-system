@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { m, AnimatePresence } from 'motion/react';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 
 export interface ModalBottomSheetProps {
   open: boolean;
@@ -40,6 +41,7 @@ export const ModalBottomSheet: React.FC<ModalBottomSheetProps> = ({
 }) => {
   const [dragY, setDragY] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
+  const sheetRef = useRef<HTMLDivElement>(null);
   const dragStateRef = useRef<{
     pointerId: number;
     startY: number;
@@ -48,20 +50,10 @@ export const ModalBottomSheet: React.FC<ModalBottomSheetProps> = ({
     lastTime: number;
   } | null>(null);
 
-  const handleKeyDown = useCallback(
-    (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    },
-    [onClose]
-  );
-
-  useEffect(() => {
-    if (!open) return;
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, handleKeyDown]);
+  useFocusTrap(sheetRef, {
+    active: open,
+    onEscape: onClose,
+  });
 
   const handlePointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     const now = performance.now();
@@ -140,6 +132,7 @@ export const ModalBottomSheet: React.FC<ModalBottomSheetProps> = ({
           />
 
           <m.div
+            ref={sheetRef}
             key={sheetKey}
             initial={{ y: '100%' }}
             animate={{ y: 0 }}

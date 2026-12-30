@@ -30,6 +30,8 @@ export interface TrialHelpModalProps {
   onWithdrawn?: () => void;
 }
 
+export const MAX_HELP_DESCRIPTION_LENGTH = 1000;
+
 const HELP_CATEGORIES: ReadonlyArray<{ value: SupportCategory; label: string }> = [
   { value: 'TECHNICAL', label: '技术故障' },
   { value: 'PROFESSIONAL', label: '心理/专业支持' },
@@ -69,6 +71,10 @@ export const TrialHelpModal: React.FC<TrialHelpModalProps> = ({
     const trimmed = description.trim();
     if (!trimmed) {
       setErrorText('请填写具体问题描述');
+      return;
+    }
+    if (trimmed.length > MAX_HELP_DESCRIPTION_LENGTH) {
+      setErrorText(`问题描述不能超过 ${MAX_HELP_DESCRIPTION_LENGTH} 字`);
       return;
     }
 
@@ -179,6 +185,7 @@ export const TrialHelpModal: React.FC<TrialHelpModalProps> = ({
               <md-outlined-text-field
                 type="textarea"
                 rows={4}
+                maxLength={MAX_HELP_DESCRIPTION_LENGTH}
                 label="请描述您遇到的问题"
                 placeholder="例如：页面加载异常、需要老师沟通协助，或其他疑问..."
                 value={description}
@@ -188,12 +195,22 @@ export const TrialHelpModal: React.FC<TrialHelpModalProps> = ({
                 className="w-full"
                 onInput={(e: Event) => {
                   const target = e.target as HTMLInputElement | null;
-                  setDescription(target?.value ?? '');
+                  const raw = target?.value ?? '';
+                  const clamped = raw.slice(0, MAX_HELP_DESCRIPTION_LENGTH);
+                  if (target && target.value !== clamped) {
+                    target.value = clamped;
+                  }
+                  setDescription(clamped);
                   if (errorText) setErrorText(null);
                 }}
                 onChange={(e: Event) => {
                   const target = e.target as HTMLInputElement | null;
-                  setDescription(target?.value ?? '');
+                  const raw = target?.value ?? '';
+                  const clamped = raw.slice(0, MAX_HELP_DESCRIPTION_LENGTH);
+                  if (target && target.value !== clamped) {
+                    target.value = clamped;
+                  }
+                  setDescription(clamped);
                 }}
               />
 

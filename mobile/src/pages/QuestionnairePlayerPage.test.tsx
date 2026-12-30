@@ -266,7 +266,9 @@ describe('QuestionnairePlayerPage', () => {
     // 1st click on exit button
     const backBtn = screen.getByLabelText('退出');
     fireEvent.click(backBtn);
-    expect(showSpy).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(showSpy).toHaveBeenCalledTimes(1);
+    });
 
     // Click "继续作答"
     const continueBtn = screen.getByText('继续作答');
@@ -275,7 +277,9 @@ describe('QuestionnairePlayerPage', () => {
 
     // 2nd click on exit button - verify it opens again!
     fireEvent.click(backBtn);
-    expect(showSpy).toHaveBeenCalledTimes(2);
+    await waitFor(() => {
+      expect(showSpy).toHaveBeenCalledTimes(2);
+    });
   });
 
   it('locks body scroll on mount and restores original overflow on unmount', async () => {

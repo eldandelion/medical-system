@@ -172,4 +172,20 @@ describe('TrialHelpModal', () => {
     });
     expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
   });
+
+  it('enforces maxLength 1000 on description field', () => {
+    render(
+      <SnackbarProvider>
+        <TrialHelpModal open trialDay={2} onClose={vi.fn()} />
+      </SnackbarProvider>
+    );
+
+    const field = document.querySelector('md-outlined-text-field') as HTMLElement & {
+      value: string;
+    };
+    expect(field.getAttribute('maxlength')).toBe('1000');
+    field.value = 'z'.repeat(1200);
+    fireEvent.input(field);
+    expect(field.value).toHaveLength(1000);
+  });
 });

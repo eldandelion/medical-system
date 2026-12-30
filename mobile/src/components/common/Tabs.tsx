@@ -1,4 +1,5 @@
 import * as React from 'react';
+import type { MdTabs } from '@material/web/tabs/tabs';
 import '@material/web/tabs/tabs.js';
 import '@material/web/tabs/secondary-tab.js';
 
@@ -30,14 +31,47 @@ export function SecondaryTabs({
   fitContent = false,
   hideBorder = false,
 }: TabsProps) {
-  const tabsRef = React.useRef<any>(null);
+  const [tabsEl, setTabsEl] = React.useState<MdTabs | null>(null);
+  const tabsRef = React.useRef(tabs);
+  const onTabChangeRef = React.useRef(onTabChange);
+
+  React.useEffect(() => {
+    tabsRef.current = tabs;
+  }, [tabs]);
+
+  React.useEffect(() => {
+    onTabChangeRef.current = onTabChange;
+  }, [onTabChange]);
+
+  const setTabsNode = React.useCallback((node: HTMLElement | null) => {
+    setTabsEl(node as MdTabs | null);
+  }, []);
+
   const activeIndex = tabs.findIndex((tab) => tab.id === activeTab);
 
   React.useEffect(() => {
-    if (tabsRef.current) {
-      tabsRef.current.activeTabIndex = activeIndex >= 0 ? activeIndex : 0;
+    if (tabsEl) {
+      tabsEl.activeTabIndex = activeIndex >= 0 ? activeIndex : 0;
     }
-  }, [activeIndex]);
+  }, [tabsEl, activeIndex]);
+
+  React.useEffect(() => {
+    if (!tabsEl) return;
+
+    const handleChange = (e: Event) => {
+      const target = e.target as MdTabs | null;
+      const index = target?.activeTabIndex;
+      const nextTab = index !== undefined ? tabsRef.current[index] : undefined;
+      if (nextTab) {
+        onTabChangeRef.current(nextTab.id);
+      }
+    };
+
+    tabsEl.addEventListener('change', handleChange);
+    return () => {
+      tabsEl.removeEventListener('change', handleChange);
+    };
+  }, [tabsEl]);
 
   const borderClass = hideBorder
     ? ''
@@ -48,15 +82,9 @@ export function SecondaryTabs({
       className={`sticky top-0 z-20 bg-[var(--md-sys-color-surface)] ${borderClass} shrink-0 details-tabs-list ${className}`}
     >
       <md-tabs
-        ref={tabsRef}
+        ref={setTabsNode}
         className={fitContent ? 'w-fit' : ''}
         style={fitContent ? { width: 'fit-content' } : undefined}
-        onchange={(e: any) => {
-          const index = e.target.activeTabIndex;
-          if (index !== undefined && tabs[index]) {
-            onTabChange(tabs[index].id);
-          }
-        }}
       >
         {tabs.map((tab, idx) => (
           <md-secondary-tab

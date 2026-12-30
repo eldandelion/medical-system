@@ -936,4 +936,78 @@ describe('ControlTrainingWorkspace (Static Reading Reader)', () => {
 
     expect(onBack).toHaveBeenCalledTimes(1);
   });
+
+  it.each([401, 403, 409])(
+    'does NOT call onBack and surfaces retry snackbar when pause-and-back returns HTTP %i',
+    async (status) => {
+      const onBack = vi.fn();
+      const readingSpy = vi
+        .spyOn(intakeApi, 'recordReadingEvent')
+        .mockRejectedValueOnce(new ApiError(`暂停失败 ${status}`, status))
+        .mockResolvedValueOnce({ ...readingSessionFixture, state: 'PAUSED' });
+
+      renderWorkspace(readingSessionFixture, onBack);
+
+      fireEvent.click(screen.getByLabelText('返回'));
+      fireEvent.click(screen.getByText('暂停并返回'));
+
+      await waitFor(() => {
+        expect(readingSpy).toHaveBeenCalledTimes(1);
+        expect(screen.getByText(`暂停失败 ${status}`)).toBeDefined();
+        expect(screen.getByText('重试')).toBeDefined();
+      });
+      expect(onBack).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByText('重试'));
+
+      await waitFor(() => {
+        expect(readingSpy).toHaveBeenCalledTimes(2);
+        expect(onBack).toHaveBeenCalledTimes(1);
+      });
+    }
+  );
+
+  it('does NOT call onBack when offline queue is non-empty and flush returns HTTP 403', async () => {
+    const onBack = vi.fn();
+    localStorage.setItem(
+      `trial_reading_journal_${readingSessionFixture.id}`,
+      JSON.stringify({
+        visibleSec: 5,
+        pauseSec: 0,
+        waitSec: 0,
+        currentPageNumber: 1,
+        viewedPageNumbers: [1],
+        pendingEvents: [
+          {
+            eventId: 'queued-evt-1',
+            eventType: 'PAGE_VIEW',
+            pageNumber: 1,
+            visibleSec: 5,
+            pauseSec: 0,
+            waitSec: 0,
+            clientEventAt: '2026-12-23T10:00:05Z',
+          },
+        ],
+      })
+    );
+
+    const readingSpy = vi
+      .spyOn(intakeApi, 'recordReadingEvent')
+      .mockRejectedValue(new ApiError('无权访问当前会话', 403));
+
+    renderWorkspace(readingSessionFixture, onBack);
+
+    await waitFor(() => {
+      expect(readingSpy).toHaveBeenCalledTimes(1);
+    });
+
+    fireEvent.click(screen.getByLabelText('返回'));
+    fireEvent.click(screen.getByText('暂停并返回'));
+
+    await waitFor(() => {
+      expect(readingSpy).toHaveBeenCalledTimes(2);
+      expect(screen.getByText('无权访问当前会话')).toBeDefined();
+    });
+    expect(onBack).not.toHaveBeenCalled();
+  });
 });

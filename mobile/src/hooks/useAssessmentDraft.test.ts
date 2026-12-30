@@ -205,4 +205,151 @@ describe('useAssessmentDraft', () => {
     expect(localStorage.getItem(timepointKey)).not.toBeNull();
     expect(localStorage.getItem(draftKey)).toBeNull();
   });
+
+  it('ignores array JSON and non-plain-object answers in localStorage', async () => {
+    localStorage.setItem(draftKey, JSON.stringify(['bad', 'array']));
+    const { result, unmount } = renderHook(() =>
+      useAssessmentDraft({ scaleCode, studentNumber })
+    );
+
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+
+    expect(result.current.isInitialized).toBe(true);
+    expect(result.current.answers).toEqual({});
+    unmount();
+
+    localStorage.setItem(draftKey, JSON.stringify({ answers: ['not-a-map'], updatedAt: 500 }));
+    const { result: result2 } = renderHook(() =>
+      useAssessmentDraft({ scaleCode, studentNumber })
+    );
+
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+
+    expect(result2.current.isInitialized).toBe(true);
+    expect(result2.current.answers).toEqual({});
+  });
+
+  it('merges early in-flight user edits made before hydrate resolves without clobbering them', async () => {
+    let resolveRemote!: (val: { scaleCode: string; answers: Record<string, any>; updatedAt: number }) => void;
+    const remotePromise = new Promise<{ scaleCode: string; answers: Record<string, any>; updatedAt: number }>((res) => {
+      resolveRemote = res;
+    });
+    vi.spyOn(intakeApi, 'getDraft').mockReturnValue(remotePromise);
+
+    const { result } = renderHook(() =>
+      useAssessmentDraft({ scaleCode, studentNumber })
+    );
+
+    act(() => {
+      result.current.recordAnswer('phq9_1', 3);
+    });
+
+    await act(async () => {
+      resolveRemote({
+        scaleCode,
+        answers: { phq9_1: 1, phq9_2: 2 },
+        updatedAt: 5000,
+      });
+      await remotePromise;
+    });
+
+    expect(result.current.isInitialized).toBe(true);
+    expect(result.current.answers).toEqual({ phq9_1: 3, phq9_2: 2 });
+  });
+
+  it('exposes localSaveError when localStorage.setItem throws during hydrate or save', async () => {
+    vi.spyOn(intakeApi, 'getDraft').mockResolvedValue({
+      scaleCode,
+      answers: { phq9_1: 1 },
+      updatedAt: 1000,
+    });
+    const setItemSpy = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
+
+    const { result } = renderHook(() =>
+      useAssessmentDraft({ scaleCode, studentNumber })
+    );
+
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+
+    expect(result.current.isInitialized).toBe(true);
+    expect(result.current.localSaveError).toBe(true);
+    expect(result.current.answers).toEqual({ phq9_1: 1 });
+
+    setItemSpy.mockRestore();
+    act(() => {
+      result.current.recordAnswer('phq9_2', 2);
+    });
+    expect(result.current.localSaveError).toBe(false);
+  });
+
+  it('cancels pending debounce timer when visibilitychange flushes to hidden', async () => {
+    const { result } = renderHook(() =>
+      useAssessmentDraft({ scaleCode, studentNumber, debounceMs: 5000 })
+    );
+
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+
+    act(() => {
+      result.current.recordAnswer('phq9_1', 2);
+    });
+
+    Object.defineProperty(document, 'visibilityState', {
+      value: 'hidden',
+      writable: true,
+    });
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      vi.advanceTimersByTime(6000);
+      await vi.runAllTimersAsync();
+    });
+
+    expect(intakeApi.saveDraft).toHaveBeenCalledTimes(1);
+    expect(intakeApi.saveDraft).toHaveBeenCalledWith(
+      scaleCode,
+      expect.objectContaining({ answers: { phq9_1: 2 } }),
+      true
+    );
+  });
+
+  it('clears in-memory answers and warns on deleteDraft failure in clearDraft', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(intakeApi, 'deleteDraft').mockRejectedValue(new Error('delete failed'));
+
+    const { result } = renderHook(() =>
+      useAssessmentDraft({ scaleCode, studentNumber })
+    );
+
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+
+    act(() => {
+      result.current.recordAnswer('phq9_1', 2);
+    });
+    expect(result.current.answers).toEqual({ phq9_1: 2 });
+
+    await act(async () => {
+      result.current.clearDraft();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(result.current.answers).toEqual({});
+    expect(localStorage.getItem(draftKey)).toBeNull();
+    expect(warnSpy).toHaveBeenCalledWith(
+      'Failed to delete remote draft:',
+      expect.any(Error)
+    );
+  });
 });

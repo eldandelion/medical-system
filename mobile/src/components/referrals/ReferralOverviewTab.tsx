@@ -1,10 +1,8 @@
 import React from 'react';
-import { m } from 'motion/react';
 import { DetailsSection } from '../common/DetailsSection';
 import { GroupedInfoList } from '../common/GroupedInfoList';
 import { AttachmentList } from '../common/AttachmentList';
 import { ProfileAvatar, getProfileAvatarInitial } from '../common/ProfileAvatar';
-import { TAB_PANEL_TRANSITION } from '../../utils/motionPresets';
 import { ReferralDetailsDto, ReferralDto } from '../../api/intakeApi';
 
 export interface ReferralOverviewTabProps {
@@ -21,11 +19,7 @@ export const ReferralOverviewTab: React.FC<ReferralOverviewTabProps> = ({
   const initiatorInitial = initiatorName ? getProfileAvatarInitial(initiatorName, '') : '';
 
   return (
-    <m.div
-      key="overview"
-      {...TAB_PANEL_TRANSITION}
-      className="flex flex-col gap-6"
-    >
+    <div className="flex flex-col gap-6">
       <DetailsSection title="分诊基本信息" className="border-t-0 pt-0 mt-0">
         <div className="flex flex-col gap-3">
           {/* 3-Column Metrics Grid */}
@@ -169,6 +163,6 @@ export const ReferralOverviewTab: React.FC<ReferralOverviewTabProps> = ({
           />
         </div>
       </DetailsSection>
-    </m.div>
+    </div>
   );
 };

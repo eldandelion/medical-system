@@ -36,6 +36,11 @@ const revealedTurn1Response: BehavioralTaskDefinitionResponseDto = {
   turn2ClosingNpcReply: '好，那我们按这个时间衔接。',
 };
 
+function inputMdElement(element: Element, value: string) {
+  (element as unknown as { value: string }).value = value;
+  fireEvent(element, new Event('input', { bubbles: true, composed: true }));
+}
+
 function renderPlayer(props?: Partial<React.ComponentProps<typeof BehavioralTaskPlayer>>) {
   return render(
     <SnackbarProvider>
@@ -108,7 +113,8 @@ describe('BehavioralTaskPlayer', () => {
     const footer = document.querySelector('footer');
     expect(footer).not.toBeNull();
     expect(within(footer as HTMLElement).getByRole('button', { name: /开始任务/ })).toBeDefined();
-    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByLabelText('第一轮回复')).toBeNull();
+    expect(document.querySelectorAll('input, textarea, select')).toHaveLength(0);
     expect(screen.queryByText(revealedTurn1Response.turn1FixedNpcReply!)).toBeNull();
     expect(screen.queryByText(revealedTurn1Response.secondPrompt!)).toBeNull();
   });
@@ -136,8 +142,10 @@ describe('BehavioralTaskPlayer', () => {
     fireEvent.click(screen.getByRole('button', { name: /开始任务/ }));
 
     await waitFor(() => {
-      expect(screen.getByRole('textbox', { name: '第一轮回复' })).toBeDefined();
+      expect(screen.getByLabelText('第一轮回复')).toBeDefined();
     });
+    expect(screen.getByLabelText('第一轮回复').tagName.toLowerCase()).toBe('md-outlined-text-field');
+    expect(document.querySelectorAll('input, textarea, select')).toHaveLength(0);
     expect(screen.getByText('社团招新现场主动沟通')).toBeDefined();
 
     // Open help sheet
@@ -172,10 +180,8 @@ describe('BehavioralTaskPlayer', () => {
     expect(screen.queryByText(revealedTurn1Response.secondPrompt!)).toBeNull();
 
     // Turn 1
-    const turn1Input = screen.getByRole('textbox', { name: '第一轮回复' });
-    fireEvent.change(turn1Input, {
-      target: { value: '你好，我们周五下午活动想借展示架，方便借吗？' },
-    });
+    const turn1Input = screen.getByLabelText('第一轮回复');
+    inputMdElement(turn1Input, '你好，我们周五下午活动想借展示架，方便借吗？');
     const sendTurn1Btn = document.querySelector(
       'md-filled-icon-button[aria-label="发送第一轮回复"]'
     ) as HTMLElement;
@@ -201,10 +207,8 @@ describe('BehavioralTaskPlayer', () => {
     expect(screen.queryByText(/评分/)).toBeNull();
 
     // Turn 2
-    const turn2Input = screen.getByRole('textbox', { name: '第二轮回复' });
-    fireEvent.change(turn2Input, {
-      target: { value: '那我们三点后去借可以吗？' },
-    });
+    const turn2Input = screen.getByLabelText('第二轮回复');
+    inputMdElement(turn2Input, '那我们三点后去借可以吗？');
     const submitBtn = document.querySelector(
       'md-filled-icon-button[aria-label="提交任务"]'
     ) as HTMLElement;
@@ -260,17 +264,15 @@ describe('BehavioralTaskPlayer', () => {
 
     renderPlayer();
     fireEvent.click(await screen.findByRole('button', { name: /开始任务/ }));
-    fireEvent.change(screen.getByRole('textbox', { name: '第一轮回复' }), {
-      target: { value: '方便借展示架吗？' },
-    });
+    inputMdElement(screen.getByLabelText('第一轮回复'), '方便借展示架吗？');
     fireEvent.click(screen.getByLabelText('发送第一轮回复'));
-    const input = await screen.findByRole('textbox', { name: '第二轮回复' });
+    const input = await screen.findByLabelText('第二轮回复');
     expect(screen.getByText('我们周五也要用，下午三点前肯定借不了。')).toBeDefined();
     expect(screen.getByText('看到这条回复后，你会怎么接着说？')).toBeDefined();
     const transcript = screen.getByLabelText('对话记录');
     expect(transcript.querySelector('div:empty')).toBeNull();
 
-    fireEvent.change(input, { target: { value: '那我们三点后去借可以吗？' } });
+    inputMdElement(input, '那我们三点后去借可以吗？');
     fireEvent.click(screen.getByLabelText('提交任务'));
     expect(await screen.findByText('情景沟通任务已提交')).toBeDefined();
     expect(screen.getByText('那我们三点后去借可以吗？')).toBeDefined();
@@ -307,9 +309,9 @@ describe('BehavioralTaskPlayer', () => {
       expect(screen.getByText('已保存的第一轮消息')).toBeDefined();
       expect(screen.getByText(revealedTurn1Response.turn1FixedNpcReply!)).toBeDefined();
       expect(screen.getByText(revealedTurn1Response.secondPrompt!)).toBeDefined();
-      expect(screen.getByRole('textbox', { name: '第二轮回复' })).toBeDefined();
+      expect(screen.getByLabelText('第二轮回复')).toBeDefined();
     });
-    expect(screen.queryByRole('textbox', { name: '第一轮回复' })).toBeNull();
+    expect(screen.queryByLabelText('第一轮回复')).toBeNull();
   });
 
   it('shows 查看记录 on overview and read-only transcript in chat when already submitted', async () => {
@@ -347,7 +349,8 @@ describe('BehavioralTaskPlayer', () => {
       expect(screen.getByText('第二轮已提交内容')).toBeDefined();
       expect(screen.getByText(revealedTurn1Response.turn2ClosingNpcReply!)).toBeDefined();
     });
-    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByLabelText('第一轮回复')).toBeNull();
+    expect(screen.queryByLabelText('第二轮回复')).toBeNull();
   });
 
   it('renders error state and retries loading definition', async () => {
@@ -405,8 +408,8 @@ describe('BehavioralTaskPlayer', () => {
     expect(screen.getByText(/终点情景任务/)).toBeDefined();
     expect(screen.getByText(/第 7 天/)).toBeDefined();
 
-    const turn1Input = screen.getByRole('textbox', { name: '第一轮回复' });
-    fireEvent.change(turn1Input, { target: { value: '   ' } });
+    const turn1Input = screen.getByLabelText('第一轮回复');
+    inputMdElement(turn1Input, '   ');
     expect(
       document.querySelector('md-filled-icon-button[aria-label="发送第一轮回复"]')
     ).toBeNull();
@@ -425,15 +428,13 @@ describe('BehavioralTaskPlayer', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /开始任务/ }));
 
-    fireEvent.change(screen.getByRole('textbox', { name: '第一轮回复' }), {
-      target: { value: '第一轮内容' },
-    });
+    inputMdElement(screen.getByLabelText('第一轮回复'), '第一轮内容');
     fireEvent.click(
       document.querySelector('md-filled-icon-button[aria-label="发送第一轮回复"]') as HTMLElement
     );
 
-    const turn2Input = await screen.findByRole('textbox', { name: '第二轮回复' });
-    fireEvent.change(turn2Input, { target: { value: '第二轮内容' } });
+    const turn2Input = await screen.findByLabelText('第二轮回复');
+    inputMdElement(turn2Input, '第二轮内容');
     fireEvent.click(
       document.querySelector('md-filled-icon-button[aria-label="提交任务"]') as HTMLElement
     );
@@ -441,7 +442,7 @@ describe('BehavioralTaskPlayer', () => {
     await waitFor(() => {
       expect(screen.getByText('提交失败')).toBeDefined();
     });
-    expect((screen.getByRole('textbox', { name: '第二轮回复' }) as HTMLInputElement).value).toBe(
+    expect((screen.getByLabelText('第二轮回复') as unknown as HTMLInputElement).value).toBe(
       '第二轮内容'
     );
   });
@@ -475,9 +476,7 @@ describe('BehavioralTaskPlayer', () => {
       expect(screen.getByRole('button', { name: /开始任务/ })).toBeDefined();
     });
     fireEvent.click(screen.getByRole('button', { name: /开始任务/ }));
-    fireEvent.change(screen.getByRole('textbox', { name: '第一轮回复' }), {
-      target: { value: '第一轮内容' },
-    });
+    inputMdElement(screen.getByLabelText('第一轮回复'), '第一轮内容');
     fireEvent.click(
       document.querySelector('md-filled-icon-button[aria-label="发送第一轮回复"]') as HTMLElement
     );
@@ -495,7 +494,7 @@ describe('BehavioralTaskPlayer', () => {
 
     await waitFor(() => {
       expect(intakeApi.submitBehavioralTaskTurn1).toHaveBeenCalledTimes(2);
-      expect(screen.getByRole('textbox', { name: '第二轮回复' })).toBeDefined();
+      expect(screen.getByLabelText('第二轮回复')).toBeDefined();
     });
     expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
   });
@@ -526,15 +525,13 @@ describe('BehavioralTaskPlayer', () => {
       expect(screen.getByRole('button', { name: /开始任务/ })).toBeDefined();
     });
     fireEvent.click(screen.getByRole('button', { name: /开始任务/ }));
-    fireEvent.change(screen.getByRole('textbox', { name: '第一轮回复' }), {
-      target: { value: '第一轮内容' },
-    });
+    inputMdElement(screen.getByLabelText('第一轮回复'), '第一轮内容');
     fireEvent.click(
       document.querySelector('md-filled-icon-button[aria-label="发送第一轮回复"]') as HTMLElement
     );
 
-    const turn2Input = await screen.findByRole('textbox', { name: '第二轮回复' });
-    fireEvent.change(turn2Input, { target: { value: '第二轮内容' } });
+    const turn2Input = await screen.findByLabelText('第二轮回复');
+    inputMdElement(turn2Input, '第二轮内容');
     fireEvent.click(
       document.querySelector('md-filled-icon-button[aria-label="提交任务"]') as HTMLElement
     );
@@ -555,5 +552,29 @@ describe('BehavioralTaskPlayer', () => {
       expect(screen.getByText('情景沟通任务已提交')).toBeDefined();
     });
     expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
+  });
+
+  it('clamps draft to maxLength 1000 and ignores Enter during IME composition', async () => {
+    renderPlayer();
+    fireEvent.click(await screen.findByRole('button', { name: /开始任务/ }));
+
+    const field = screen.getByLabelText('第一轮回复') as HTMLElement & { value: string };
+    expect(field.tagName.toLowerCase()).toBe('md-outlined-text-field');
+    expect(field.getAttribute('maxlength')).toBe('1000');
+
+    inputMdElement(field, 'x'.repeat(1150));
+    expect(field.value).toHaveLength(1000);
+
+    const composingEvent = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true });
+    Object.defineProperty(composingEvent, 'isComposing', { value: true });
+    fireEvent(field, composingEvent);
+    expect(intakeApi.submitBehavioralTaskTurn1).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(field, { key: 'Enter' });
+    await waitFor(() => {
+      expect(intakeApi.submitBehavioralTaskTurn1).toHaveBeenCalledWith('BASELINE', {
+        turn1UserText: 'x'.repeat(1000),
+      });
+    });
   });
 });

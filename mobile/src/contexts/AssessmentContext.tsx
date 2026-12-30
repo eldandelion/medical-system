@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { intakeApi, ScaleSummaryDto } from '../api/intakeApi';
 import { useAuth } from './AuthContext';
 
@@ -9,6 +9,13 @@ export const ASSESSMENT_FILTER_ITEMS: { label: string; value: AssessmentFilterTy
   { label: '未完成', value: 'unfinished' },
   { label: '已完成', value: 'completed' },
 ];
+
+export interface AssessmentScrollContextType {
+  isScrolled: boolean;
+  setIsScrolled: (scrolled: boolean) => void;
+}
+
+export const AssessmentScrollContext = createContext<AssessmentScrollContextType | undefined>(undefined);
 
 export interface AssessmentContextType {
   scales: ScaleSummaryDto[];
@@ -28,62 +35,120 @@ export interface AssessmentContextType {
 export const AssessmentContext = createContext<AssessmentContextType | undefined>(undefined);
 
 export const AssessmentProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { student } = useAuth();
+  const { student, token } = useAuth();
+  const studentNumber = student?.studentNumber ?? null;
+
   const [scales, setScales] = useState<ScaleSummaryDto[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
   const [filter, setFilter] = useState<AssessmentFilterType>('all');
   const [isScrolled, setIsScrolled] = useState<boolean>(false);
+  const requestIdRef = useRef<number>(0);
 
   const refreshScales = useCallback(async () => {
-    if (!student) {
+    const reqId = ++requestIdRef.current;
+
+    if (!studentNumber || !token) {
       setScales([]);
+      setFilter('all');
+      setIsScrolled(false);
       setLoading(false);
+      setError(null);
       return;
     }
     try {
       setLoading(true);
       setError(null);
       const list = await intakeApi.getScales();
+      if (reqId !== requestIdRef.current) return;
       setScales(list);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      if (reqId !== requestIdRef.current) return;
       console.error('Failed to load scales:', err);
-      setError(err.message || '获取问卷列表失败');
+      setError(err instanceof Error ? err.message : '获取问卷列表失败');
     } finally {
-      setLoading(false);
+      if (reqId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
-  }, [student]);
+  }, [studentNumber, token]);
 
   useEffect(() => {
-    refreshScales();
+    void refreshScales();
   }, [refreshScales]);
 
-  const totalCount = scales.length;
-  const completedCount = scales.filter((s) => s.status === 'COMPLETED').length;
-  const remainingCount = scales.filter((s) => s.status !== 'COMPLETED' && s.status !== 'SKIPPED').length;
-  const isAllCompleted = totalCount > 0 && remainingCount === 0;
+  const { totalCount, completedCount, remainingCount, isAllCompleted } = useMemo(() => {
+    const total = scales.length;
+    let completed = 0;
+    let remaining = 0;
+    for (const s of scales) {
+      if (s.status === 'COMPLETED') {
+        completed += 1;
+      } else if (s.status !== 'SKIPPED') {
+        remaining += 1;
+      }
+    }
+    return {
+      totalCount: total,
+      completedCount: completed,
+      remainingCount: remaining,
+      isAllCompleted: total > 0 && remaining === 0,
+    };
+  }, [scales]);
+
+  const scrollValue = useMemo<AssessmentScrollContextType>(
+    () => ({ isScrolled, setIsScrolled }),
+    [isScrolled]
+  );
+
+  const value = useMemo<AssessmentContextType>(
+    () => ({
+      scales,
+      loading,
+      error,
+      totalCount,
+      completedCount,
+      remainingCount,
+      isAllCompleted,
+      refreshScales,
+      filter,
+      setFilter,
+      isScrolled,
+      setIsScrolled,
+    }),
+    [
+      scales,
+      loading,
+      error,
+      totalCount,
+      completedCount,
+      remainingCount,
+      isAllCompleted,
+      refreshScales,
+      filter,
+      isScrolled,
+    ]
+  );
 
   return (
-    <AssessmentContext.Provider
-      value={{
-        scales,
-        loading,
-        error,
-        totalCount,
-        completedCount,
-        remainingCount,
-        isAllCompleted,
-        refreshScales,
-        filter,
-        setFilter,
-        isScrolled,
-        setIsScrolled,
-      }}
-    >
-      {children}
+    <AssessmentContext.Provider value={value}>
+      <AssessmentScrollContext.Provider value={scrollValue}>
+        {children}
+      </AssessmentScrollContext.Provider>
     </AssessmentContext.Provider>
   );
+};
+
+export const useAssessmentScroll = (): AssessmentScrollContextType => {
+  const scrollContext = useContext(AssessmentScrollContext);
+  if (scrollContext) {
+    return scrollContext;
+  }
+  return {
+    isScrolled: false,
+    setIsScrolled: () => {},
+  };
 };
 
 export const useAssessments = (): AssessmentContextType => {

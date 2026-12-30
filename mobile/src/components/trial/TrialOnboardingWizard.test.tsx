@@ -131,6 +131,7 @@ describe('TrialOnboardingWizard', () => {
 
     const checkbox = document.querySelector('md-checkbox');
     expect(checkbox).not.toBeNull();
+    expect(checkbox?.getAttribute('aria-hidden')).toBe('true');
     fireEvent.click(checkbox!);
 
     expect(submitBtn.hasAttribute('disabled')).toBe(false);
@@ -416,10 +417,11 @@ describe('TrialOnboardingWizard', () => {
     });
     fireEvent.click(screen.getByText('开始任务'));
 
-    const turn1Field = await screen.findByRole('textbox', { name: '第一轮回复' });
-    fireEvent.change(turn1Field, {
-      target: { value: '学长你好，我想了解一下活动策划部。' },
-    });
+    const turn1Field = (await screen.findByLabelText('第一轮回复')) as HTMLElement & {
+      value: string;
+    };
+    turn1Field.value = '学长你好，我想了解一下活动策划部。';
+    fireEvent(turn1Field, new Event('input', { bubbles: true, composed: true }));
 
     const sendTurn1Btn = document.querySelector(
       'md-filled-icon-button[aria-label="发送第一轮回复"]'
@@ -431,10 +433,9 @@ describe('TrialOnboardingWizard', () => {
       expect(screen.getByText('你好呀，请问对我们社团哪个部门感兴趣？')).toBeDefined();
     });
 
-    const turn2Field = screen.getByRole('textbox', { name: '第二轮回复' });
-    fireEvent.change(turn2Field, {
-      target: { value: '我对策划校内活动很感兴趣，能加个联系方式吗？' },
-    });
+    const turn2Field = screen.getByLabelText('第二轮回复') as HTMLElement & { value: string };
+    turn2Field.value = '我对策划校内活动很感兴趣，能加个联系方式吗？';
+    fireEvent(turn2Field, new Event('input', { bubbles: true, composed: true }));
 
     const submitBtn = document.querySelector(
       'md-filled-icon-button[aria-label="提交任务"]'

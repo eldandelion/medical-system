@@ -30,9 +30,10 @@ describe('AssessmentContext', () => {
     vi.restoreAllMocks();
   });
 
-  const renderWithAuth = (student: any = mockStudent) => {
+  const renderWithAuth = (student: any = mockStudent, token: string | null = 'test-token') => {
     const authValue: any = {
       student,
+      token,
       loading: false,
       login: vi.fn(),
       logout: vi.fn(),

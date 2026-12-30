@@ -2,7 +2,7 @@ import React from 'react';
 
 const RELOAD_GUARD_PREFIX = 'mist-chunk-reload:';
 
-function isChunkLoadError(error: unknown): boolean {
+export function isChunkLoadError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   return (
     error.name === 'ChunkLoadError' ||

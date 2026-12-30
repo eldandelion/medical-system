@@ -1,8 +1,6 @@
 import React from 'react';
-import { m } from 'motion/react';
 import { AttachmentList } from '../common/AttachmentList';
 import { FeedbackDto } from '../../api/intakeApi';
-import { TAB_PANEL_TRANSITION } from '../../utils/motionPresets';
 
 export interface ReferralFeedbackTabProps {
   feedback?: FeedbackDto | null;
@@ -11,11 +9,7 @@ export interface ReferralFeedbackTabProps {
 export const ReferralFeedbackTab: React.FC<ReferralFeedbackTabProps> = ({ feedback }) => {
   if (!feedback) {
     return (
-      <m.div
-        key="empty-feedback"
-        {...TAB_PANEL_TRANSITION}
-        className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--md-sys-color-outline-variant)] p-8 text-center"
-      >
+      <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--md-sys-color-outline-variant)] p-8 text-center">
         <span className="material-symbols-outlined text-[40px] text-[var(--md-sys-color-outline)]">
           pending_actions
         </span>
@@ -25,18 +19,14 @@ export const ReferralFeedbackTab: React.FC<ReferralFeedbackTabProps> = ({ feedba
         <p className="mt-1 text-xs text-[var(--md-sys-color-on-surface-variant)] leading-relaxed">
           接诊医生尚未提交就医诊疗反馈，问诊完成后将在此同步诊断结果与随访方案。
         </p>
-      </m.div>
+      </div>
     );
   }
 
   const attachments = feedback.attachments || [];
 
   return (
-    <m.div
-      key="feedback"
-      {...TAB_PANEL_TRANSITION}
-      className="flex flex-col gap-8"
-    >
+    <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-2">
           <h4 className="text-sm font-bold text-[var(--md-sys-color-primary)] uppercase tracking-widest">
@@ -49,6 +39,6 @@ export const ReferralFeedbackTab: React.FC<ReferralFeedbackTabProps> = ({ feedba
       </div>
 
       <AttachmentList attachments={attachments} title="附件" />
-    </m.div>
+    </div>
   );
 };

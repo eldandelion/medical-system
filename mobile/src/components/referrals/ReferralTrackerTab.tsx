@@ -1,9 +1,7 @@
 import React from 'react';
-import { m } from 'motion/react';
 import { DetailsSection } from '../common/DetailsSection';
 import { ReferralTracker } from './ReferralTracker';
 import { ReferralTrackingDto, ReferralDto } from '../../api/intakeApi';
-import { TAB_PANEL_TRANSITION } from '../../utils/motionPresets';
 
 export interface ReferralTrackerTabProps {
   tracking?: ReferralTrackingDto | null;
@@ -28,11 +26,7 @@ export const ReferralTrackerTab: React.FC<ReferralTrackerTabProps> = ({
   const destination = tracking?.destination;
 
   return (
-    <m.div
-      key="tracker"
-      {...TAB_PANEL_TRANSITION}
-      className="flex flex-col gap-6"
-    >
+    <div className="flex flex-col gap-6">
       <DetailsSection title="流程记录" className="border-t-0 pt-0 mt-0">
         <ReferralTracker steps={steps} />
       </DetailsSection>
@@ -128,6 +122,6 @@ export const ReferralTrackerTab: React.FC<ReferralTrackerTabProps> = ({
           </div>
         </div>
       )}
-    </m.div>
+    </div>
   );
 };

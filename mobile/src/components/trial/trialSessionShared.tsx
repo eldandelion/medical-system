@@ -7,6 +7,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import '@material/web/iconbutton/icon-button.js';
 import '@material/web/iconbutton/filled-icon-button.js';
 import '@material/web/iconbutton/filled-tonal-icon-button.js';
+import '@material/web/textfield/outlined-text-field.js';
 import {
   intakeApi,
   TrialPracticeSessionDto,
@@ -557,31 +558,81 @@ export const ChatComposer: React.FC<{ children: React.ReactNode }> = ({ children
   </footer>
 );
 
+export const MAX_CHAT_INPUT_LENGTH = 1000;
+
 export interface ChatInputFieldProps {
   label: string;
   value: string;
   disabled?: boolean;
+  maxLength?: number;
   onChange: (value: string) => void;
+  onSubmit?: () => void;
 }
+
+const CHAT_INPUT_STYLE: React.CSSProperties = {
+  '--md-outlined-text-field-container-shape': '9999px',
+  '--md-outlined-text-field-outline-color': 'transparent',
+  '--md-outlined-text-field-hover-outline-color': 'transparent',
+  '--md-outlined-text-field-focus-outline-color': 'var(--md-sys-color-primary)',
+  '--md-outlined-text-field-outline-width': '0px',
+  '--md-outlined-text-field-hover-outline-width': '0px',
+  '--md-outlined-text-field-focus-outline-width': '2px',
+  '--md-outlined-text-field-top-space': '10px',
+  '--md-outlined-text-field-bottom-space': '10px',
+  '--md-outlined-text-field-leading-space': '16px',
+  '--md-outlined-text-field-trailing-space': '16px',
+  '--md-outlined-text-field-input-text-size': '14px',
+  '--md-outlined-text-field-input-text-line-height': '24px',
+  '--md-outlined-text-field-input-text-color': 'var(--md-sys-color-on-surface)',
+  '--md-outlined-text-field-input-text-placeholder-color': 'var(--md-sys-color-on-surface-variant)',
+  '--md-outlined-text-field-disabled-outline-color': 'transparent',
+  '--md-outlined-text-field-disabled-outline-width': '0px',
+} as React.CSSProperties;
 
 export const ChatInputField: React.FC<ChatInputFieldProps> = ({
   label,
   value,
   disabled = false,
+  maxLength = MAX_CHAT_INPUT_LENGTH,
   onChange,
-}) => (
-  <div className="relative flex-1 min-w-0 h-11 rounded-full bg-[var(--md-sys-color-surface)]">
-    <input
-      type="text"
-      aria-label={label}
-      placeholder={label}
-      value={value}
-      disabled={disabled}
-      className="h-full w-full rounded-full bg-transparent px-4 py-0 text-sm leading-6 text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)] placeholder:opacity-100 outline-none disabled:cursor-not-allowed disabled:opacity-60"
-      onChange={(e) => onChange(e.target.value)}
-    />
-  </div>
-);
+  onSubmit,
+}) => {
+  const handleValueEvent = (e: Event | React.SyntheticEvent<HTMLElement>) => {
+    const target = e.target as HTMLInputElement | null;
+    const raw = target?.value ?? '';
+    const clamped = raw.length > maxLength ? raw.slice(0, maxLength) : raw;
+    if (target && target.value !== clamped) {
+      target.value = clamped;
+    }
+    onChange(clamped);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (e.key !== 'Enter' || !onSubmit) return;
+    const nativeComposing = Boolean((e.nativeEvent as KeyboardEvent | undefined)?.isComposing);
+    const directComposing = Boolean((e as unknown as { isComposing?: boolean }).isComposing);
+    if (nativeComposing || directComposing) return;
+    e.preventDefault();
+    onSubmit();
+  };
+
+  return (
+    <div className="relative flex-1 min-w-0 h-11 rounded-full bg-[var(--md-sys-color-surface)] flex items-center">
+      <md-outlined-text-field
+        aria-label={label}
+        placeholder={label}
+        value={value}
+        maxLength={maxLength}
+        disabled={disabled || undefined}
+        style={CHAT_INPUT_STYLE}
+        className="w-full"
+        onInput={handleValueEvent}
+        onChange={handleValueEvent}
+        onKeyDown={handleKeyDown}
+      />
+    </div>
+  );
+};
 
 export interface ChatSendButtonProps {
   canSend: boolean;
@@ -1198,6 +1249,9 @@ export function useReadingSessionTimers({
           const droppedErrors = await flushPendingEvents();
           if (droppedErrors.has(payload.eventId)) {
             throw droppedErrors.get(payload.eventId);
+          }
+          if (isNonRetryableClientError(lastFlushErrorRef.current)) {
+            throw lastFlushErrorRef.current;
           }
           return null;
         }

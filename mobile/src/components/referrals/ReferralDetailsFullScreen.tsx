@@ -5,8 +5,10 @@
  * SecondaryTabs with native M3 tabs and icons, and animated tab presenters.
  */
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { AnimatePresence } from 'motion/react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { AnimatePresence, m } from 'motion/react';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { TAB_PANEL_TRANSITION } from '../../utils/motionPresets';
 import { ErrorState } from '../common/AsyncStates';
 import {
   intakeApi,
@@ -84,16 +86,12 @@ export const ReferralDetailsFullScreen: React.FC<ReferralDetailsFullScreenProps>
     loadData();
   }, [loadData]);
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(dialogRef, {
+    active: true,
+    onEscape: onClose,
+  });
 
   // Derive enriched status using steps and appointment timeline
   const enrichedStatus = useMemo<ReferralStatus | string>(() => {
@@ -126,6 +124,7 @@ export const ReferralDetailsFullScreen: React.FC<ReferralDetailsFullScreenProps>
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="转诊详情"
@@ -204,21 +203,28 @@ export const ReferralDetailsFullScreen: React.FC<ReferralDetailsFullScreenProps>
         ) : (
           <AnimatePresence mode="wait">
             {activeTab === 'overview' && (
-              <ReferralOverviewTab details={details} referral={details.baseInfo} />
+              <m.div key="overview" {...TAB_PANEL_TRANSITION}>
+                <ReferralOverviewTab details={details} referral={details.baseInfo} />
+              </m.div>
             )}
-            {activeTab === 'tracker' && (
-              trackingError ? (
-                <ErrorState
-                  message={trackingError}
-                  onRetry={loadData}
-                  className="p-6 text-center rounded-2xl"
-                />
+            {activeTab === 'tracker' &&
+              (trackingError ? (
+                <m.div key="tracker-error" {...TAB_PANEL_TRANSITION}>
+                  <ErrorState
+                    message={trackingError}
+                    onRetry={loadData}
+                    className="p-6 text-center rounded-2xl"
+                  />
+                </m.div>
               ) : (
-                <ReferralTrackerTab tracking={tracking} loading={false} />
-              )
-            )}
+                <m.div key="tracker" {...TAB_PANEL_TRANSITION}>
+                  <ReferralTrackerTab tracking={tracking} loading={false} />
+                </m.div>
+              ))}
             {activeTab === 'feedback' && (
-              <ReferralFeedbackTab feedback={details.feedback} />
+              <m.div key="feedback" {...TAB_PANEL_TRANSITION}>
+                <ReferralFeedbackTab feedback={details.feedback} />
+              </m.div>
             )}
           </AnimatePresence>
         )}

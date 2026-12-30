@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import {
   ApiError,
   intakeApi,
@@ -176,60 +176,71 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void refreshStudent();
   }, [refreshStudent]);
 
-  const applyAuthResponse = (res: import('../api/intakeApi').AuthResponse, fallbackName?: string, fallbackPhone?: string) => {
-    clearSessionStorage();
-    tokenStorage.set(res.token);
-    setToken(res.token);
-    const resolvedRole =
-      (res.role ? String(res.role).trim().toUpperCase() : null) || parseJwtInfo(res.token).role;
-    if (resolvedRole) {
-      safeSetStorage(ROLE_STORAGE_KEY, resolvedRole);
-      setRole(resolvedRole);
-    } else {
-      safeRemoveStorage(ROLE_STORAGE_KEY);
-      setRole(null);
-    }
-    const s = res.student;
-    setStudent({
-      studentNumber: s?.studentNumber || res.studentNumber || '',
-      fullName: s?.fullName || res.fullName || res.name || fallbackName || '',
-      phone: s?.phone || res.phone || fallbackPhone || '',
-      registeredAt: (s as any)?.createdAt || (s as any)?.registeredAt || new Date().toISOString(),
-    });
-  };
-
-  const login = async (req: LoginRequest) => {
-    const res = await intakeApi.login(req);
-    applyAuthResponse(res, req.identifier || req.studentNumber);
-  };
-
-  const loginWithSms = async (phone: string, code: string) => {
-    const res = await intakeApi.loginWithSms(phone, code);
-    applyAuthResponse(res, undefined, phone);
-  };
-
-  const register = async (req: RegisterRequest) => {
-    const res = await intakeApi.register(req);
-    applyAuthResponse(res, req.fullName, req.phone);
-  };
-
-  return (
-    <AuthContext.Provider
-      value={{
-        student,
-        token,
-        role,
-        loading,
-        login,
-        loginWithSms,
-        register,
-        logout,
-        refreshStudent,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const applyAuthResponse = useCallback(
+    (res: import('../api/intakeApi').AuthResponse, fallbackName?: string, fallbackPhone?: string) => {
+      clearSessionStorage();
+      tokenStorage.set(res.token);
+      setToken(res.token);
+      const resolvedRole =
+        (res.role ? String(res.role).trim().toUpperCase() : null) || parseJwtInfo(res.token).role;
+      if (resolvedRole) {
+        safeSetStorage(ROLE_STORAGE_KEY, resolvedRole);
+        setRole(resolvedRole);
+      } else {
+        safeRemoveStorage(ROLE_STORAGE_KEY);
+        setRole(null);
+      }
+      const s = res.student;
+      setStudent({
+        studentNumber: s?.studentNumber || res.studentNumber || '',
+        fullName: s?.fullName || res.fullName || res.name || fallbackName || '',
+        phone: s?.phone || res.phone || fallbackPhone || '',
+        registeredAt: (s as any)?.createdAt || (s as any)?.registeredAt || new Date().toISOString(),
+      });
+    },
+    []
   );
+
+  const login = useCallback(
+    async (req: LoginRequest) => {
+      const res = await intakeApi.login(req);
+      applyAuthResponse(res, req.identifier || req.studentNumber);
+    },
+    [applyAuthResponse]
+  );
+
+  const loginWithSms = useCallback(
+    async (phone: string, code: string) => {
+      const res = await intakeApi.loginWithSms(phone, code);
+      applyAuthResponse(res, undefined, phone);
+    },
+    [applyAuthResponse]
+  );
+
+  const register = useCallback(
+    async (req: RegisterRequest) => {
+      const res = await intakeApi.register(req);
+      applyAuthResponse(res, req.fullName, req.phone);
+    },
+    [applyAuthResponse]
+  );
+
+  const value = useMemo<AuthContextType>(
+    () => ({
+      student,
+      token,
+      role,
+      loading,
+      login,
+      loginWithSms,
+      register,
+      logout,
+      refreshStudent,
+    }),
+    [student, token, role, loading, login, loginWithSms, register, logout, refreshStudent]
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
 export function useAuth(): AuthContextType {

@@ -1,5 +1,5 @@
-import { useState, useRef, useEffect, Suspense, useTransition } from 'react';
-import { LazyMotion, m, AnimatePresence, MotionConfig, domAnimation } from 'motion/react';
+import { useState, useRef, useEffect, useCallback, Suspense, useTransition } from 'react';
+import { LazyMotion, m, AnimatePresence, MotionConfig } from 'motion/react';
 import { LoadingState } from './components/common/AsyncStates';
 import {
   AssessmentsTabSkeleton,
@@ -33,10 +33,9 @@ import { lazyNamed } from './utils/lazyWithRetry';
 import { SnackbarProvider } from './contexts/SnackbarContext';
 import { SegmentedButton } from './components/common/Buttons';
 import { ProfileAvatar, getProfileAvatarInitial } from './components/common/ProfileAvatar';
-import { AssessmentsPage } from './pages/AssessmentsPage';
-import './utils/navigationTabStyles';
 
 const AuthPage = lazyNamed(() => import('./pages/AuthPage'), 'AuthPage');
+const AssessmentsPage = lazyNamed(() => import('./pages/AssessmentsPage'), 'AssessmentsPage');
 const TrialHubPage = lazyNamed(() => import('./pages/TrialHubPage'), 'TrialHubPage');
 const NotificationsPage = lazyNamed(() => import('./pages/NotificationsPage'), 'NotificationsPage');
 const ReferralsPage = lazyNamed(() => import('./pages/ReferralsPage'), 'ReferralsPage');
@@ -47,7 +46,11 @@ const TeacherDispatchPage = lazyNamed(
 );
 
 const loadMotionFeatures = () => import('./utils/motionFeatures').then((mod) => mod.default);
-const MOTION_FEATURES = import.meta.env.MODE === 'test' ? domAnimation : loadMotionFeatures;
+
+type NavigationBarChangeEvent = Event & {
+  target: (EventTarget & { activeIndex?: number }) | null;
+  detail?: { activeIndex?: number };
+};
 
 export function AppContent() {
   const { student, loading, role } = useAuth();
@@ -109,6 +112,8 @@ export function AppContent() {
       setActiveTab(0);
       setVisitedTabs(new Set([0]));
       tabScrollTopsRef.current = {};
+    } else {
+      void import('./pages/AssessmentsPage');
     }
   }, [student]);
 
@@ -130,35 +135,39 @@ export function AppContent() {
     setIsReferralScrolled(activeTab === referralTabIndex && restoredTop > 35);
   }, [activeTab, referralTabIndex, setIsAssessmentScrolled, setIsReferralScrolled]);
 
-  const handleTabChange = (tab: number) => {
-    if (tab >= tabCount || tab === activeTabRef.current) return;
-    if (mainRef.current) {
-      tabScrollTopsRef.current[activeTabRef.current] = mainRef.current.scrollTop;
-    }
-    startTabTransition(() => {
-      setVisitedTabs((prev) => {
-        if (prev.has(tab)) return prev;
-        const next = new Set(prev);
-        next.add(tab);
-        return next;
+  const handleTabChange = useCallback(
+    (tab: number) => {
+      if (tab >= tabCount || tab === activeTabRef.current) return;
+      if (mainRef.current) {
+        tabScrollTopsRef.current[activeTabRef.current] = mainRef.current.scrollTop;
+      }
+      startTabTransition(() => {
+        setVisitedTabs((prev) => {
+          if (prev.has(tab)) return prev;
+          const next = new Set(prev);
+          next.add(tab);
+          return next;
+        });
+        setActiveTab(tab);
       });
-      setActiveTab(tab);
-    });
-    setHelpModalOpen(false);
-  };
+      setHelpModalOpen(false);
+    },
+    [tabCount],
+  );
 
   useEffect(() => {
     const el = navBarRef.current;
     if (!el) return;
-    const handler = (e: any) => {
-      const newIndex = e.target?.activeIndex ?? e.detail?.activeIndex;
+    const handler = (e: Event) => {
+      const navEvent = e as NavigationBarChangeEvent;
+      const newIndex = navEvent.target?.activeIndex ?? navEvent.detail?.activeIndex;
       if (typeof newIndex === 'number' && newIndex >= 0 && newIndex <= maxTab) {
         handleTabChange(newIndex);
       }
     };
     el.addEventListener('navigation-bar-change', handler);
     return () => el.removeEventListener('navigation-bar-change', handler);
-  }, [isTeacher, maxTab, tabCount]);
+  }, [handleTabChange, maxTab]);
 
   const showAssessmentHeaderFilter = activeTab === 0 && isAssessmentScrolled && totalCount > 1;
   const showReferralHeaderFilter = activeTab === referralTabIndex && isReferralScrolled && referralTotalCount > 0;
@@ -365,8 +374,8 @@ export function AppContent() {
           }
         }}
       >
-        <ChunkErrorBoundary fallbackMessage="页面加载失败，请重试">
-          <div hidden={activeTab !== 0}>
+        <div hidden={activeTab !== 0}>
+          <ChunkErrorBoundary fallbackMessage="测评页面加载失败，请重试">
             <Suspense
               fallback={
                 <AssessmentsTabSkeleton includeChrome showHeroBanner={!isTeacher} />
@@ -374,16 +383,20 @@ export function AppContent() {
             >
               <AssessmentsPage onNavigateToTrialHub={() => handleTabChange(1)} />
             </Suspense>
-          </div>
-          {isTeacher && visitedTabs.has(1) && (
-            <div hidden={activeTab !== 1}>
+          </ChunkErrorBoundary>
+        </div>
+        {isTeacher && visitedTabs.has(1) && (
+          <div hidden={activeTab !== 1}>
+            <ChunkErrorBoundary fallbackMessage="问卷分发页面加载失败，请重试">
               <Suspense fallback={<TeacherDispatchTabSkeleton includeChrome />}>
                 <TeacherDispatchPage />
               </Suspense>
-            </div>
-          )}
-          {!isTeacher && visitedTabs.has(1) && (
-            <div hidden={activeTab !== 1}>
+            </ChunkErrorBoundary>
+          </div>
+        )}
+        {!isTeacher && visitedTabs.has(1) && (
+          <div hidden={activeTab !== 1}>
+            <ChunkErrorBoundary fallbackMessage="训练页面加载失败，请重试">
               <Suspense fallback={<TrialHubTabSkeleton />}>
                 <TrialHubPage
                   key={`trial-hub-${trialResetNonce}`}
@@ -394,17 +407,21 @@ export function AppContent() {
                   onHelpModalClose={() => setHelpModalOpen(false)}
                 />
               </Suspense>
-            </div>
-          )}
-          {visitedTabs.has(referralTabIndex) && (
-            <div hidden={activeTab !== referralTabIndex}>
+            </ChunkErrorBoundary>
+          </div>
+        )}
+        {visitedTabs.has(referralTabIndex) && (
+          <div hidden={activeTab !== referralTabIndex}>
+            <ChunkErrorBoundary fallbackMessage="转诊页面加载失败，请重试">
               <Suspense fallback={<ReferralsTabSkeleton includeChrome />}>
                 <ReferralsPage />
               </Suspense>
-            </div>
-          )}
-          {!isTeacher && visitedTabs.has(notificationsTabIndex) && (
-            <div hidden={activeTab !== notificationsTabIndex}>
+            </ChunkErrorBoundary>
+          </div>
+        )}
+        {!isTeacher && visitedTabs.has(notificationsTabIndex) && (
+          <div hidden={activeTab !== notificationsTabIndex}>
+            <ChunkErrorBoundary fallbackMessage="消息页面加载失败，请重试">
               <Suspense fallback={<NotificationsTabSkeleton includeChrome />}>
                 <NotificationsPage
                   onOpenDailyMeasure={() => {
@@ -414,9 +431,9 @@ export function AppContent() {
                   onNavigateTab={handleTabChange}
                 />
               </Suspense>
-            </div>
-          )}
-        </ChunkErrorBoundary>
+            </ChunkErrorBoundary>
+          </div>
+        )}
       </main>
 
       <ChunkErrorBoundary fallbackMessage="个人信息页面加载失败，请重试">
@@ -517,22 +534,24 @@ export function AppContent() {
 
 export function StudentApp() {
   return (
-    <MotionConfig reducedMotion="user">
-      <LazyMotion features={MOTION_FEATURES} strict>
-        <ThemeProvider>
-          <SnackbarProvider>
-            <AuthProvider>
-              <AssessmentProvider>
-                <ReferralProvider>
-                  <NotificationProvider>
-                    <AppContent />
-                  </NotificationProvider>
-                </ReferralProvider>
-              </AssessmentProvider>
-            </AuthProvider>
-          </SnackbarProvider>
-        </ThemeProvider>
-      </LazyMotion>
-    </MotionConfig>
+    <ChunkErrorBoundary fallbackMessage="应用加载失败，请重试">
+      <MotionConfig reducedMotion="user">
+        <LazyMotion features={loadMotionFeatures} strict>
+          <ThemeProvider>
+            <SnackbarProvider>
+              <AuthProvider>
+                <AssessmentProvider>
+                  <ReferralProvider>
+                    <NotificationProvider>
+                      <AppContent />
+                    </NotificationProvider>
+                  </ReferralProvider>
+                </AssessmentProvider>
+              </AuthProvider>
+            </SnackbarProvider>
+          </ThemeProvider>
+        </LazyMotion>
+      </MotionConfig>
+    </ChunkErrorBoundary>
   );
 }

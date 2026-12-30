@@ -12,7 +12,7 @@ import { m, AnimatePresence } from 'motion/react';
 import { intakeApi, ScaleDetail, ScaleQuestion, ScaleOption } from '../api/intakeApi';
 import { AppDialog } from '../components/common/AppDialog';
 import { PrimaryButton, OutlinedButton, TertiaryButton } from '../components/common/Buttons';
-import { getGroupedItemCornerRadius } from '../components/common/GroupedInfoList';
+import { getGroupedItemCornerRadius } from '../utils/groupedListRadius';
 import { SLIDER_TERTIARY_STYLE } from '../components/common/sliderStyles';
 import { SuccessScreen } from '../components/common/SuccessScreen';
 import { QuestionGridSheet, isQuestionAnswered } from '../components/assessments/QuestionGridSheet';
@@ -195,6 +195,8 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
     recordAnswer,
     flushDraft,
     clearDraft,
+    syncStatus,
+    localSaveError,
     isInitialized,
   } = useAssessmentDraft({
     scaleCode,
@@ -601,9 +603,9 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
     await performSubmit(sanitized, false);
   };
 
-  const handleAttemptClose = () => {
+  const handleAttemptClose = async () => {
     if (disableExit && !isCompleted) return;
-    flushDraft();
+    await flushDraft();
     if (isCompleted || answeredCount === 0) {
       onClose(isCompleted);
     } else {
@@ -792,7 +794,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
           <div className="flex items-center gap-1 sm:gap-2 min-w-0">
             {!disableExit && (
               <md-icon-button
-                onClick={handleAttemptClose}
+                onClick={() => void handleAttemptClose()}
                 aria-label="退出"
               >
                 <md-icon>arrow_back</md-icon>
@@ -821,7 +823,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
             <button
               type="button"
               onClick={() => {
-                flushDraft();
+                void flushDraft();
                 setIsQuestionSheetOpen(true);
               }}
               aria-label="查看题目列表并快速跳转"
@@ -1408,7 +1410,8 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
             <OutlinedButton
               label="退出"
               className="h-10 min-h-[40px] px-5 text-sm"
-              onClick={() => {
+              onClick={async () => {
+                await flushDraft();
                 dialogRef.current?.close();
                 onClose(false);
               }}
@@ -1421,7 +1424,12 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
           </>
         }
       >
-        当前已作答 <span className="font-semibold text-[var(--md-sys-color-primary)] font-mono">{answeredCount}</span> 道题目。您的作答内容已保存在本地设备中，稍后可随时进入继续完成。
+        当前已作答 <span className="font-semibold text-[var(--md-sys-color-primary)] font-mono">{answeredCount}</span> 道题目。
+        {localSaveError
+          ? syncStatus === 'SAVED'
+            ? '本地存储写入失败，但最新作答已同步至云端。'
+            : '警告：本地存储写入失败，且当前作答尚未确认同步至云端，退出可能会导致进度丢失。'
+          : '您的作答内容已保存在本地设备中，稍后可随时进入继续完成。'}
       </AppDialog>
 
       {/* Incomplete / Unanswered Questions Dialog */}

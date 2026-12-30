@@ -3,6 +3,10 @@ import { intakeApi } from '../api/intakeApi';
 
 export type SyncStatus = 'IDLE' | 'SAVING' | 'SAVED' | 'OFFLINE' | 'ERROR';
 
+function isPlainObject(value: unknown): value is Record<string, any> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
 export interface UseAssessmentDraftOptions {
   scaleCode: string;
   studentNumber: string;
@@ -20,10 +24,10 @@ export function useAssessmentDraft({
 }: UseAssessmentDraftOptions) {
   const [answers, setAnswers] = useState<Record<string, any>>({});
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('IDLE');
+  const [localSaveError, setLocalSaveError] = useState(false);
   const [isInitialized, setIsInitialized] = useState(false);
 
   const answersRef = useRef<Record<string, any>>({});
-  answersRef.current = answers;
 
   const onHydratedRef = useRef(onInitialHydrated);
   onHydratedRef.current = onInitialHydrated;
@@ -64,6 +68,10 @@ export function useAssessmentDraft({
   useEffect(() => {
     const handleFlush = () => {
       if (document.visibilityState === 'hidden' && Object.keys(answersRef.current).length > 0) {
+        if (debounceTimerRef.current) {
+          clearTimeout(debounceTimerRef.current);
+          debounceTimerRef.current = null;
+        }
         pushToServer(answersRef.current, true);
       }
     };
@@ -76,6 +84,7 @@ export function useAssessmentDraft({
       window.removeEventListener('pagehide', handleFlush);
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
       }
     };
   }, [pushToServer]);
@@ -83,6 +92,14 @@ export function useAssessmentDraft({
   // Initial Hydration: Monotonic additive reconciliation between LocalStorage and Cloud
   useEffect(() => {
     let isMounted = true;
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    answersRef.current = {};
+    setAnswers({});
+    setIsInitialized(false);
+    setLocalSaveError(false);
 
     async function hydrate() {
       let localAnswers: Record<string, any> = {};
@@ -93,9 +110,14 @@ export function useAssessmentDraft({
         const raw = localStorage.getItem(draftKey);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed && typeof parsed === 'object') {
-            localAnswers = parsed.answers || parsed;
-            localTime = typeof parsed.updatedAt === 'number' ? parsed.updatedAt : 0;
+          if (isPlainObject(parsed)) {
+            if (isPlainObject(parsed.answers)) {
+              localAnswers = parsed.answers;
+              localTime = typeof parsed.updatedAt === 'number' ? parsed.updatedAt : 0;
+            } else if (!('answers' in parsed)) {
+              localAnswers = parsed;
+              localTime = typeof parsed.updatedAt === 'number' ? parsed.updatedAt : 0;
+            }
           }
         }
       } catch (e) {
@@ -105,7 +127,7 @@ export function useAssessmentDraft({
       // 2. Fetch server draft in parallel
       try {
         const remote = await intakeApi.getDraft(scaleCode);
-        if (remote && remote.answers && typeof remote.answers === 'object') {
+        if (remote && isPlainObject(remote.answers)) {
           // Additive union reconciliation: merge answers
           if (remote.updatedAt >= localTime) {
             localAnswers = { ...localAnswers, ...remote.answers };
@@ -114,10 +136,16 @@ export function useAssessmentDraft({
             localAnswers = { ...remote.answers, ...localAnswers };
           }
           // Update local storage with reconciled state
-          localStorage.setItem(
-            draftKey,
-            JSON.stringify({ answers: localAnswers, updatedAt: Math.max(localTime, Date.now()) })
-          );
+          try {
+            localStorage.setItem(
+              draftKey,
+              JSON.stringify({ answers: localAnswers, updatedAt: Math.max(localTime, Date.now()) })
+            );
+            if (isMounted) setLocalSaveError(false);
+          } catch (storageErr) {
+            console.warn('Failed to persist reconciled draft to localStorage:', storageErr);
+            if (isMounted) setLocalSaveError(true);
+          }
         }
       } catch (e) {
         // Network unavailable: proceed with local draft seamlessly
@@ -125,10 +153,12 @@ export function useAssessmentDraft({
       }
 
       if (isMounted) {
-        setAnswers(localAnswers);
+        const merged = { ...localAnswers, ...answersRef.current };
+        answersRef.current = merged;
+        setAnswers(merged);
         setIsInitialized(true);
         if (onHydratedRef.current) {
-          onHydratedRef.current(localAnswers);
+          onHydratedRef.current(merged);
         }
       }
     }
@@ -147,14 +177,17 @@ export function useAssessmentDraft({
       const now = Date.now();
 
       // Immediate in-memory & LocalStorage update (0ms latency preserves 200ms auto-advance)
+      answersRef.current = nextAnswers;
       setAnswers(nextAnswers);
       try {
         localStorage.setItem(
           draftKey,
           JSON.stringify({ answers: nextAnswers, updatedAt: now })
         );
+        setLocalSaveError(false);
       } catch (e) {
         console.warn('Failed to save draft to localStorage:', e);
+        setLocalSaveError(true);
       }
 
       // Debounce cloud sync
@@ -169,12 +202,13 @@ export function useAssessmentDraft({
   );
 
   // Force immediate cloud sync (e.g. before opening overview drawer or exiting)
-  const flushDraft = useCallback(() => {
+  const flushDraft = useCallback(async (): Promise<void> => {
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
     }
     if (Object.keys(answersRef.current).length > 0) {
-      pushToServer(answersRef.current);
+      await pushToServer(answersRef.current);
     }
   }, [pushToServer]);
 
@@ -182,13 +216,19 @@ export function useAssessmentDraft({
   const clearDraft = useCallback(() => {
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
     }
+    answersRef.current = {};
+    setAnswers({});
+    setLocalSaveError(false);
     try {
       localStorage.removeItem(draftKey);
     } catch (e) {
       console.warn('Failed to remove local draft:', e);
     }
-    intakeApi.deleteDraft(scaleCode).catch(() => {});
+    intakeApi.deleteDraft(scaleCode).catch((err) => {
+      console.warn('Failed to delete remote draft:', err);
+    });
   }, [draftKey, scaleCode]);
 
   return {
@@ -197,6 +237,7 @@ export function useAssessmentDraft({
     flushDraft,
     clearDraft,
     syncStatus,
+    localSaveError,
     isInitialized,
   };
 }

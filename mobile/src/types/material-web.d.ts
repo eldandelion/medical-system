@@ -170,7 +170,6 @@ declare module 'react' {
       }, HTMLElement>;
       'md-tabs': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
         activeTabIndex?: number;
-        onchange?: (e: any) => void;
       }, HTMLElement>;
       'md-secondary-tab': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
         active?: boolean;

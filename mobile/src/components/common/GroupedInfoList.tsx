@@ -2,6 +2,9 @@ import * as React from 'react';
 import '@material/web/ripple/ripple.js';
 import '@material/web/iconbutton/filled-tonal-icon-button.js';
 import { Snackbar } from './Snackbar';
+import { getGroupedItemCornerRadius } from '../../utils/groupedListRadius';
+
+export { getGroupedItemCornerRadius };
 
 export interface GroupedInfoItemProps {
   id?: string;
@@ -28,20 +31,6 @@ export interface GroupedInfoListProps {
   layout?: 'stacked' | 'horizontal';
   onCopyResult?: (ok: boolean, text: string) => void;
 }
-
-/**
- * Calculates adaptive segmented corner curvature matching Material 3:
- * - Single item: fully rounded pill capsule (20px)
- * - First item: large top radius (20px), subtle bottom radius (4px)
- * - Middle items: subtle continuous radius (4px)
- * - Last item: subtle top radius (4px), large bottom radius (20px)
- */
-export const getGroupedItemCornerRadius = (index: number, total: number): string => {
-  if (total <= 1) return 'rounded-[20px]';
-  if (index === 0) return 'rounded-t-[20px] rounded-b-[4px]';
-  if (index === total - 1) return 'rounded-t-[4px] rounded-b-[20px]';
-  return 'rounded-[4px]';
-};
 
 /**
  * Reusable Inset Grouped List Component
@@ -150,13 +139,27 @@ export function GroupedInfoList({
           const copyAriaLabel = `复制${item.copyLabel || item.label}`;
           const rowBgClass = rowClassName || 'bg-[var(--md-sys-color-surface-container-low)]';
 
+          const handleRowKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+            if (e.target !== e.currentTarget) return;
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              item.onClick?.();
+            }
+          };
+
           if (layout === 'horizontal') {
+            const isClickable = Boolean(item.onClick);
             return (
               <div
                 key={item.id || `${item.label}-${index}`}
+                role={isClickable ? 'button' : undefined}
+                tabIndex={isClickable ? 0 : undefined}
                 onClick={item.onClick}
+                onKeyDown={isClickable ? handleRowKeyDown : undefined}
                 className={`grouped-info-row px-4 py-3 ${rowBgClass} flex items-center justify-between gap-3 min-h-[48px] sm:min-h-[52px] ${cornerRadius} ${
-                  item.onClick ? 'cursor-pointer' : ''
+                  isClickable
+                    ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]'
+                    : ''
                 } ${item.className || ''}`}
               >
                 {/* Left Column: Icon + Label */}
@@ -202,17 +205,22 @@ export function GroupedInfoList({
 
           // Default: 'stacked' layout
           const isOption = item.selected !== undefined;
+          const isClickable = Boolean(item.onClick);
           const Row = isOption ? 'button' : 'div';
           return (
             <Row
               key={item.id || `${item.label}-${index}`}
               type={isOption ? 'button' : undefined}
-              role={isOption ? 'radio' : undefined}
+              role={isOption ? 'radio' : isClickable ? 'button' : undefined}
+              tabIndex={!isOption && isClickable ? 0 : undefined}
               aria-checked={item.selected}
               onClick={item.onClick}
+              onKeyDown={!isOption && isClickable ? handleRowKeyDown : undefined}
               style={isOption ? { position: 'relative' } : undefined}
               className={`grouped-info-row px-4 py-3.5 ${item.selected ? 'bg-[var(--md-sys-color-secondary-container)]' : rowBgClass} flex items-center gap-4 min-h-[56px] ${cornerRadius} ${
-                item.onClick ? 'cursor-pointer' : ''
+                isClickable
+                  ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-sys-color-primary)]'
+                  : ''
               } ${item.className || ''}`}
             >
               {isOption && <md-ripple />}

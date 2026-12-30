@@ -26,7 +26,8 @@ vi.mock('../../pages/QuestionnairePlayerPage', () => ({
 }));
 
 function changeInput(element: Element, value: string) {
-  fireEvent.change(element, { target: { value } });
+  (element as unknown as { value: string }).value = value;
+  fireEvent(element, new Event('input', { bubbles: true, composed: true }));
 }
 
 function inputMdElement(element: Element, value: string) {
@@ -165,8 +166,10 @@ describe('MistTrainingWorkspace', () => {
     // Must NOT auto-send
     expect(turnSpy).not.toHaveBeenCalled();
 
-    const textField = screen.getByLabelText('您的练习反思') as HTMLInputElement;
-    expect(textField.value).toBe('我对活动流程梳理挺感兴趣的，可以先帮忙整理大纲吗？');
+    const textField = screen.getByLabelText('您的练习反思') as HTMLElement & { value: string };
+    expect(textField.value ?? textField.getAttribute('value')).toBe(
+      '我对活动流程梳理挺感兴趣的，可以先帮忙整理大纲吗？'
+    );
 
     // User edits the pre-filled sentence before sending
     changeInput(textField, '我对活动流程梳理挺感兴趣的，我先记一下大纲可以吗？');
@@ -551,7 +554,8 @@ describe('MistTrainingWorkspace', () => {
 
     // Adopt example chip to verify promptAdopted & inputText reset later
     fireEvent.click(document.querySelector('md-assist-chip[label="填入可编辑示例句"]')!);
-    expect((screen.getByLabelText('您的练习反思') as HTMLInputElement).value).toBe(
+    const adoptedField = screen.getByLabelText('您的练习反思') as HTMLElement & { value: string };
+    expect(adoptedField.value ?? adoptedField.getAttribute('value')).toBe(
       '我对活动流程梳理挺感兴趣的，可以先帮忙整理大纲吗？'
     );
 
@@ -627,8 +631,8 @@ describe('MistTrainingWorkspace', () => {
     expect(screen.getByTestId('active-timer').textContent).toContain('00:00');
 
     // Verify promptAdopted & inputText were reset on new session turn
-    const freshInput = screen.getByLabelText('您的练习反思') as HTMLInputElement;
-    expect(freshInput.value).toBe('');
+    const freshInput = screen.getByLabelText('您的练习反思') as HTMLElement & { value: string };
+    expect(freshInput.value ?? freshInput.getAttribute('value')).toBe('');
     changeInput(freshInput, '重新打个招呼');
     fireEvent.click(screen.getByLabelText('发送'));
     await waitFor(() => {
@@ -1017,19 +1021,20 @@ describe('MistTrainingWorkspace', () => {
     expect(within(main).getByText('12月16日 周三')).toBeDefined();
     expect(document.querySelectorAll('main [class*="border"], main [class*="divide-"]')).toHaveLength(0);
 
-    const textField = screen.getByLabelText('您的练习反思') as HTMLInputElement;
+    const textField = screen.getByLabelText('您的练习反思') as HTMLElement & { value: string };
     expect(textField).not.toBeNull();
-    expect(textField.tagName.toLowerCase()).toBe('input');
+    expect(textField.tagName.toLowerCase()).toBe('md-outlined-text-field');
     expect(textField.getAttribute('placeholder')).toBe('您的练习反思');
-    expect(textField.getAttribute('type')).toBe('text');
+    expect(textField.getAttribute('maxlength')).toBe('1000');
+    expect(textField.style.getPropertyValue('--md-outlined-text-field-container-shape')).toBe(
+      '9999px'
+    );
     expect(document.querySelector('md-filled-text-field')).toBeNull();
+    expect(document.querySelectorAll('input, textarea, select')).toHaveLength(0);
     const inputShell = textField.parentElement!;
     expect(inputShell.className).toContain('rounded-full');
     expect(inputShell.className).toContain('bg-[var(--md-sys-color-surface)]');
     expect(inputShell.querySelector('label')).toBeNull();
-    expect(textField.className).toContain('bg-transparent');
-    expect(textField.className).toContain('outline-none');
-    expect(textField.className).not.toContain('focus-visible:outline-2');
 
     expect(main.contains(textField)).toBe(false);
     const footer = textField.closest('footer');
@@ -1402,7 +1407,9 @@ describe('MistTrainingWorkspace', () => {
     await waitFor(() => {
       expect(screen.getByText('正在生成复盘报告...')).toBeDefined();
     });
-    expect((screen.getByLabelText('您的练习反思') as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText('您的练习反思') as HTMLElement).hasAttribute('disabled')).toBe(
+      true
+    );
     expect(screen.getByLabelText('发送').hasAttribute('disabled')).toBe(true);
     expect(screen.getByLabelText('获取策略建议').hasAttribute('disabled')).toBe(true);
 
@@ -1499,7 +1506,8 @@ describe('MistTrainingWorkspace', () => {
     const chips = document.querySelectorAll('md-assist-chip[label="填入可编辑示例句"]');
     expect(chips).toHaveLength(3);
     fireEvent.click(chips[0]);
-    expect((screen.getByLabelText('您的练习反思') as HTMLInputElement).value).toBe('第一轮示例句');
+    const cue1Field = screen.getByLabelText('您的练习反思') as HTMLElement & { value: string };
+    expect(cue1Field.value ?? cue1Field.getAttribute('value')).toBe('第一轮示例句');
   });
 
   it('renders the paused banner after the dialogue section in DOM order', () => {
@@ -2222,5 +2230,40 @@ describe('MistTrainingWorkspace', () => {
       expect(screen.queryByLabelText('帮助，有核对清单更新')).toBeNull();
       expect(screen.queryByRole('status', { name: '核对清单已更新' })).toBeNull();
     });
+  });
+
+  it('clamps chat input to maxLength 1000 and ignores Enter during IME composition', async () => {
+    const turnSpy = vi.spyOn(intakeApi, 'submitTrialTurn').mockResolvedValue({
+      ...baseSession,
+      transcript: [
+        ...baseSession.transcript,
+        {
+          turnNumber: 2,
+          userText: 'a'.repeat(1000),
+          npcText: '收到！',
+          timestamp: '2026-12-15T10:02:00Z',
+        },
+      ],
+    });
+
+    const { container } = renderWorkspace();
+    expect(container.querySelectorAll('input, textarea, select')).toHaveLength(0);
+
+    const textField = screen.getByLabelText('您的练习反思') as HTMLElement & { value: string };
+    changeInput(textField, 'a'.repeat(1200));
+    expect(textField.value).toHaveLength(1000);
+
+    // Enter while composing must NOT submit
+    const composingEvent = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true });
+    Object.defineProperty(composingEvent, 'isComposing', { value: true });
+    fireEvent(textField, composingEvent);
+    expect(turnSpy).not.toHaveBeenCalled();
+
+    // Non-composing Enter submits clamped 1000-char text
+    fireEvent.keyDown(textField, { key: 'Enter' });
+    await waitFor(() => {
+      expect(turnSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(turnSpy.mock.calls[0][1].userText).toHaveLength(1000);
   });
 });

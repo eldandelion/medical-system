@@ -192,15 +192,16 @@ describe('ProfilePage', () => {
     expect(text.indexOf('主任辅导员')).toBeLessThan(text.indexOf('负责教师'));
     expect(text.indexOf('负责教师')).toBeLessThan(text.indexOf('性别'));
 
-    const hcRow = screen.getByText('主任辅导员').closest('div.flex.items-center') as HTMLElement;
-    const teacherRow = screen.getByText('负责教师').closest('div.flex.items-center') as HTMLElement;
+    const hcRow = screen.getByText('主任辅导员').closest('button') as HTMLButtonElement;
+    const teacherRow = screen.getByText('负责教师').closest('button') as HTMLButtonElement;
+    expect(hcRow.tagName.toLowerCase()).toBe('button');
+    expect(hcRow.type).toBe('button');
     expect(hcRow.className).toContain('cursor-pointer');
-    expect(hcRow.getAttribute('role')).toBe('button');
-    expect(hcRow.getAttribute('tabindex')).toBe('0');
+    expect(teacherRow.tagName.toLowerCase()).toBe('button');
     expect(teacherRow.className).toContain('cursor-pointer');
 
-    // Open 主任辅导员 via keyboard Enter -> opens dialog showing name, phone, email & copy buttons
-    fireEvent.keyDown(hcRow, { key: 'Enter' });
+    // Open 主任辅导员 via click (native button handles Enter/Space natively) -> opens dialog showing name, phone, email & copy buttons
+    fireEvent.click(hcRow);
     const hcDialog = document.querySelector('md-dialog[aria-label="主任辅导员"]') as HTMLElement;
     expect(hcDialog).not.toBeNull();
     // waitFor guards against async re-render timing while dialog content mounts

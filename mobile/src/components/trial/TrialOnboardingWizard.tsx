@@ -562,6 +562,7 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
                   <md-checkbox
                     checked={consentChecked}
                     tabIndex={-1}
+                    aria-hidden="true"
                     className="pointer-events-none shrink-0 mt-0.5"
                   ></md-checkbox>
                   <span className="text-sm font-medium text-[var(--md-sys-color-on-surface)] leading-relaxed">

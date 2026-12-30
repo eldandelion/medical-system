@@ -153,7 +153,7 @@ describe('StudentApp', () => {
     expect(screen.getByText('张三 (8209220532)')).toBeDefined();
 
     // Verify unified questionnaire is rendered
-    expect(screen.getByText('中南大学学生心身健康综合调查问卷')).toBeDefined();
+    expect(await screen.findByText('中南大学学生心身健康综合调查问卷')).toBeDefined();
   });
 
   it('updates header when all tasks are completed', () => {

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { DailyShortMeasureSheet } from './DailyShortMeasureSheet';
 import { SnackbarProvider } from '../../contexts/SnackbarContext';
-import { intakeApi, TrialDailyLogDto, TrialDailyMeasureDefinitionDto } from '../../api/intakeApi';
+import { ApiError, intakeApi, TrialDailyLogDto, TrialDailyMeasureDefinitionDto } from '../../api/intakeApi';
 
 const DAILY5_INSTRUCTIONS =
   '请回想今天截至填答时的感受，以及和他人面对面、通过电话、语音或文字交流的情况。一次连续交流只算一次。即使开始时紧张，只要最终参与了交流，就只计入参与次数。只有因焦虑完全放弃的交流才计入回避次数。模拟对话、阅读和填写问卷不计入。没有发生请填 0，记不清时可以留空。';
@@ -616,4 +616,21 @@ describe('DailyShortMeasureSheet (DAILY5)', () => {
     expect(onSubmitted).toHaveBeenCalledTimes(1);
     expect(screen.getByText('今日记录已完成')).toBeDefined();
   });
+
+  it.each([401, 403])(
+    'surfaces error state and snackbar instead of hardcoded schema when definition load returns HTTP %i',
+    async (status) => {
+      vi.spyOn(intakeApi, 'getDailyMeasureDefinition').mockRejectedValue(
+        new ApiError(`无权访问 ${status}`, status)
+      );
+
+      renderSheet();
+
+      await waitFor(() => {
+        const alert = screen.getByRole('alert');
+        expect(alert.textContent).toContain(`无权访问 ${status}`);
+      });
+      expect(screen.queryByRole('heading', { name: '此时此刻的心情' })).toBeNull();
+    }
+  );
 });

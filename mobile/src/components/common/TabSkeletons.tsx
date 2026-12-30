@@ -1,5 +1,5 @@
 import React from 'react';
-import { getGroupedItemCornerRadius } from './GroupedInfoList';
+import { getGroupedItemCornerRadius } from '../../utils/groupedListRadius';
 
 export interface SkeletonBlockProps {
   className?: string;

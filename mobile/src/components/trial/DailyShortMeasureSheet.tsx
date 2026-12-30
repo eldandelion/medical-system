@@ -4,6 +4,7 @@ import '@material/web/textfield/outlined-text-field.js';
 import { createPortal } from 'react-dom';
 import { m, AnimatePresence } from 'motion/react';
 import {
+  ApiError,
   DailyAvoidanceReason,
   intakeApi,
   TrialDailyLogDto,
@@ -250,6 +251,7 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
 }) => {
   const { showSubmitError, clearSubmitError } = useSubmissionErrorSnackbar();
   const [definition, setDefinition] = useState<TrialDailyMeasureDefinitionDto | null>(null);
+  const [definitionError, setDefinitionError] = useState<string | null>(null);
   const [step, setStep] = useState<number>(1);
   const [completed, setCompleted] = useState<boolean>(false);
   const [moodNow, setMoodNow] = useState<number | null>(null);
@@ -273,6 +275,7 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
     if (!justOpened) return;
 
     setStep(1);
+    setDefinitionError(null);
     setCompleted(false);
     setSavedSummary(null);
     setSavedStatus(null);
@@ -292,14 +295,22 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
       .then((def) => {
         if (isMounted && def) {
           setDefinition(def);
+          setDefinitionError(null);
         }
       })
-      .catch(() => null);
+      .catch((err: unknown) => {
+        if (!isMounted) return;
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          const message = err.message || '暂无权限加载每日短测配置，请重新登录';
+          setDefinitionError(message);
+          showSubmitError(message);
+        }
+      });
 
     return () => {
       isMounted = false;
     };
-  }, [open]);
+  }, [open, showSubmitError]);
 
   const participatedParsed = parseNonNegativeInteger(participatedRaw);
   const avoidedParsed = parseNonNegativeInteger(avoidedRaw);
@@ -416,7 +427,26 @@ export const DailyShortMeasureSheet: React.FC<DailyShortMeasureSheetProps> = ({
           className="fixed inset-0 z-50 bg-[var(--md-sys-color-surface)] flex flex-col justify-between overflow-hidden overscroll-contain"
         >
           <SubmissionBlockingOverlay open={submitting} />
-          {completed ? (
+          {definitionError ? (
+            <div className="w-full h-full flex flex-col justify-between overflow-hidden">
+              <header className="shrink-0 w-full bg-[var(--md-sys-color-surface)]">
+                <div className="w-full px-4 sm:px-8 py-2.5 flex items-center gap-2">
+                  <md-icon-button onClick={onClose} aria-label="返回">
+                    <md-icon>arrow_back</md-icon>
+                  </md-icon-button>
+                  <h2 className="text-sm sm:text-base font-bold text-[var(--md-sys-color-on-surface)] truncate">
+                    今日心情与沟通记录
+                  </h2>
+                </div>
+              </header>
+              <main className="flex-1 w-full flex flex-col items-center justify-center p-6 text-center gap-4">
+                <p role="alert" className="text-sm text-[var(--md-sys-color-error)] max-w-xs">
+                  {definitionError}
+                </p>
+                <PrimaryButton label="返回" icon="arrow_back" onClick={onClose} />
+              </main>
+            </div>
+          ) : completed ? (
             <SuccessScreen
               title={savedStatus === 'SKIPPED' ? '已记录为跳过' : '今日记录已完成'}
               description={`情绪和分：${

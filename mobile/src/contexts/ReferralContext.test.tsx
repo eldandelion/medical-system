@@ -108,6 +108,10 @@ describe('ReferralContext', () => {
       closedCount,
       isScrolled,
       setIsScrolled,
+      selectedReferralId,
+      setSelectedReferralId,
+      activeDetailsTab,
+      setActiveDetailsTab,
       refreshReferrals,
       loading,
       error,
@@ -123,6 +127,8 @@ describe('ReferralContext', () => {
         <div data-testid="filtered-count">{filteredReferrals.length}</div>
         <div data-testid="is-scrolled">{isScrolled ? 'true' : 'false'}</div>
         <div data-testid="current-filter">{filter}</div>
+        <div data-testid="selected-id">{selectedReferralId ?? 'none'}</div>
+        <div data-testid="active-tab">{activeDetailsTab}</div>
         <ul>
           {referrals.map((r) => (
             <li key={r.id} data-testid={`referral-${r.id}`}>
@@ -138,6 +144,12 @@ describe('ReferralContext', () => {
         </button>
         <button onClick={() => setIsScrolled(true)} data-testid="btn-scroll">
           Scroll
+        </button>
+        <button onClick={() => setSelectedReferralId('ref-1')} data-testid="btn-select">
+          Select
+        </button>
+        <button onClick={() => setActiveDetailsTab('tracker')} data-testid="btn-tab">
+          Tab
         </button>
         <button onClick={() => refreshReferrals()} data-testid="btn-refresh">
           Refresh
@@ -295,11 +307,12 @@ describe('ReferralContext', () => {
     expect(screen.getByTestId('total-count').textContent).toBe('0');
     expect(screen.getByTestId('error').textContent).toBe('none');
 
-    // Simulate login: student is populated
+    // Simulate login: student and token are populated
     rerender(
       <AuthContext.Provider
         value={{
           ...authMock,
+          token: 'test-token',
           student: {
             studentNumber: '20230001',
             fullName: '王同学',
@@ -319,9 +332,21 @@ describe('ReferralContext', () => {
       expect(screen.getByTestId('total-count').textContent).toBe('4');
     });
 
-    // Simulate logout: student becomes null
+    // Mutate UI selection/tab/filter/scroll before logout
+    act(() => {
+      screen.getByTestId('btn-select').click();
+      screen.getByTestId('btn-tab').click();
+      screen.getByTestId('btn-filter-closed').click();
+      screen.getByTestId('btn-scroll').click();
+    });
+    expect(screen.getByTestId('selected-id').textContent).toBe('ref-1');
+    expect(screen.getByTestId('active-tab').textContent).toBe('tracker');
+    expect(screen.getByTestId('current-filter').textContent).toBe('closed');
+    expect(screen.getByTestId('is-scrolled').textContent).toBe('true');
+
+    // Simulate logout: student and token become null
     rerender(
-      <AuthContext.Provider value={{ ...authMock, student: null }}>
+      <AuthContext.Provider value={{ ...authMock, student: null, token: null }}>
         <ReferralProvider>
           <TestConsumer />
         </ReferralProvider>
@@ -331,5 +356,9 @@ describe('ReferralContext', () => {
     await waitFor(() => {
       expect(screen.getByTestId('total-count').textContent).toBe('0');
     });
+    expect(screen.getByTestId('selected-id').textContent).toBe('none');
+    expect(screen.getByTestId('active-tab').textContent).toBe('overview');
+    expect(screen.getByTestId('current-filter').textContent).toBe('all');
+    expect(screen.getByTestId('is-scrolled').textContent).toBe('false');
   });
 });

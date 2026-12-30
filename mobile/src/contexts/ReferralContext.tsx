@@ -3,7 +3,7 @@
  * Provides scoped student referral data, defensive ACL filtering, and header sync
  */
 
-import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { intakeApi, ReferralDto } from '../api/intakeApi';
 import { ReferralFilter } from '../utils/referralConstants';
 import { ReferralDetailsTab } from '../utils/referralRouting';
@@ -35,7 +35,9 @@ export const ReferralContext = createContext<ReferralContextValue | undefined>(u
 
 export const ReferralProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const auth = useOptionalAuth();
-  const student = auth?.student;
+  const hasAuthProvider = auth !== null;
+  const studentNumber = auth?.student?.studentNumber ?? null;
+  const token = auth?.token ?? null;
 
   const [rawReferrals, setRawReferrals] = useState<ReferralDto[]>([]);
   const [filter, setFilter] = useState<ReferralFilter>('all');
@@ -44,11 +46,18 @@ export const ReferralProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [isScrolled, setIsScrolled] = useState(false);
   const [selectedReferralId, setSelectedReferralId] = useState<string | null>(null);
   const [activeDetailsTab, setActiveDetailsTab] = useState<ReferralDetailsTab>('overview');
+  const requestIdRef = useRef(0);
 
   const fetchReferrals = useCallback(async () => {
-    // If AuthProvider is present and student is not logged in, clear state and skip network request
-    if (auth && !student) {
+    const reqId = ++requestIdRef.current;
+
+    // If AuthProvider is present and user is not logged in, clear state and skip network request
+    if (hasAuthProvider && (!studentNumber || !token)) {
       setRawReferrals([]);
+      setSelectedReferralId(null);
+      setActiveDetailsTab('overview');
+      setFilter('all');
+      setIsScrolled(false);
       setLoading(false);
       setError(null);
       return;
@@ -58,17 +67,21 @@ export const ReferralProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setLoading(true);
       setError(null);
       const data = await intakeApi.getReferrals();
+      if (reqId !== requestIdRef.current) return;
       setRawReferrals(data || []);
     } catch (err: unknown) {
+      if (reqId !== requestIdRef.current) return;
       const msg = err instanceof Error ? err.message : '获取转诊记录失败';
       setError(msg);
     } finally {
-      setLoading(false);
+      if (reqId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
-  }, [auth, student]);
+  }, [hasAuthProvider, studentNumber, token]);
 
   useEffect(() => {
-    fetchReferrals();
+    void fetchReferrals();
   }, [fetchReferrals]);
 
   // Defensive filtering: student must never see drafts or recalled items
