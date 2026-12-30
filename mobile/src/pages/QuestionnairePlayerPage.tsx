@@ -1321,7 +1321,7 @@ export const QuestionnairePlayerPage: React.FC<QuestionnairePlayerPageProps> = (
                         <md-outlined-text-field
                           type="textarea"
                           rows={5}
-                          maxlength={2000}
+                          maxLength={2000}
                           label={currentQuestion.required === false ? '填写回答（选填）' : '填写回答'}
                           value={typeof currentAnswer === 'string' ? currentAnswer : ''}
                           placeholder={currentQuestion.placeholder || '请输入（选填，最多 2000 字）...'}

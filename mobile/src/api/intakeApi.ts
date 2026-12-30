@@ -973,13 +973,49 @@ export function classifyTrialTurnError(err: unknown): ClassifiedTrialTurnError {
   return { category: 'unknown', message: TRIAL_TURN_UNKNOWN_MESSAGE };
 }
 
-type RequestOptions = RequestInit & { timeoutMs?: number };
+type RequestOptions = RequestInit & { timeoutMs?: number; skipAuth?: boolean };
+
+let inMemoryToken: string | null = null;
+let useMemoryFallback = false;
 
 export const tokenStorage = {
-  get: (): string | null => localStorage.getItem(TOKEN_KEY),
-  set: (token: string) => localStorage.setItem(TOKEN_KEY, token),
-  clear: () => localStorage.removeItem(TOKEN_KEY),
+  get: (): string | null => {
+    if (useMemoryFallback) {
+      return inMemoryToken;
+    }
+    try {
+      return localStorage.getItem(TOKEN_KEY);
+    } catch {
+      return inMemoryToken;
+    }
+  },
+  set: (token: string) => {
+    inMemoryToken = token;
+    try {
+      localStorage.setItem(TOKEN_KEY, token);
+      useMemoryFallback = false;
+    } catch {
+      // Restricted storage / quota exceeded — keep token in memory for current session
+      useMemoryFallback = true;
+    }
+  },
+  clear: () => {
+    inMemoryToken = null;
+    useMemoryFallback = false;
+    try {
+      localStorage.removeItem(TOKEN_KEY);
+    } catch {
+      // Ignore storage access failures on clear
+    }
+  },
 };
+
+type UnauthorizedHandler = () => void;
+let unauthorizedHandler: UnauthorizedHandler | null = null;
+
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
+  unauthorizedHandler = handler;
+}
 
 export class ApiError extends Error {
   readonly status: number;
@@ -992,43 +1028,77 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { timeoutMs, ...init } = options;
-  const token = tokenStorage.get();
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...(init.headers as Record<string, string> || {}),
-  };
-
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
+  const { timeoutMs, skipAuth, ...init } = options;
+  const token = skipAuth ? null : tokenStorage.get();
+  const mergedHeaders = new Headers(init.headers);
+  if (!mergedHeaders.has('Content-Type')) {
+    mergedHeaders.set('Content-Type', 'application/json');
   }
+  if (token) {
+    mergedHeaders.set('Authorization', `Bearer ${token}`);
+  }
+  const headers: Record<string, string> = {};
+  mergedHeaders.forEach((value, key) => {
+    const normalizedKey =
+      key === 'authorization' ? 'Authorization' : key === 'content-type' ? 'Content-Type' : key;
+    headers[normalizedKey] = value;
+  });
 
   const controller = timeoutMs ? new AbortController() : null;
-  const timeoutId = timeoutMs ? setTimeout(() => controller!.abort(), timeoutMs) : null;
+  let timedOut = false;
+  let onCallerAbort: (() => void) | null = null;
+  if (controller && init.signal) {
+    if (init.signal.aborted) {
+      controller.abort();
+    } else {
+      onCallerAbort = () => controller.abort();
+      init.signal.addEventListener('abort', onCallerAbort, { once: true });
+    }
+  }
+  const timeoutId =
+    timeoutMs && controller
+      ? setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, timeoutMs)
+      : null;
   let res: Response;
   try {
     res = await fetch(path, {
       ...init,
       headers,
       keepalive: init.keepalive,
-      ...(controller ? { signal: controller.signal } : {}),
+      ...(controller ? { signal: controller.signal } : init.signal ? { signal: init.signal } : {}),
     });
   } catch (err) {
-    if (controller?.signal.aborted) {
+    if (timedOut) {
       throw new Error('请求超时，请稍后重试');
     }
     throw err;
   } finally {
     if (timeoutId !== null) clearTimeout(timeoutId);
+    if (onCallerAbort && init.signal) {
+      init.signal.removeEventListener('abort', onCallerAbort);
+    }
   }
 
   if (!res.ok) {
-    let errorMsg = '网络请求失败';
+    let errorMsg = `请求失败 (${res.status})`;
     try {
-      const errData = await res.json();
-      errorMsg = errData.error || errData.message || `请求失败 (${res.status})`;
+      const errData: unknown = await res.json();
+      if (typeof errData === 'object' && errData !== null) {
+        const record = errData as { error?: unknown; message?: unknown };
+        if (typeof record.error === 'string' && record.error.trim()) {
+          errorMsg = record.error;
+        } else if (typeof record.message === 'string' && record.message.trim()) {
+          errorMsg = record.message;
+        }
+      }
     } catch {
       errorMsg = `请求失败 (${res.status})`;
+    }
+    if (res.status === 401 && token && unauthorizedHandler) {
+      unauthorizedHandler();
     }
     throw new ApiError(errorMsg, res.status);
   }
@@ -1045,7 +1115,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   try {
     return JSON.parse(text) as T;
   } catch {
-    return text as unknown as T;
+    throw new ApiError('服务器响应格式异常', res.status);
   }
 }
 
@@ -1055,6 +1125,7 @@ export const intakeApi = {
     request<AuthResponse>('/api/auth/student-register', {
       method: 'POST',
       body: JSON.stringify(data),
+      skipAuth: true,
     }),
 
   login: (data: LoginRequest) => {
@@ -1066,6 +1137,7 @@ export const intakeApi = {
         studentNumber: id,
         password: data.password || '',
       }),
+      skipAuth: true,
     });
   },
 
@@ -1073,12 +1145,14 @@ export const intakeApi = {
     request<AuthResponse>('/api/auth/login-sms', {
       method: 'POST',
       body: JSON.stringify({ phone, code }),
+      skipAuth: true,
     }),
 
   sendCode: (phone: string, purpose: 'REGISTRATION' | 'LOGIN' = 'REGISTRATION', studentNumber?: string) =>
     request<{ phone: string; devCode?: string; expiresInSeconds: number }>('/api/auth/send-code', {
       method: 'POST',
       body: JSON.stringify({ phone, purpose, studentNumber: studentNumber || undefined }),
+      skipAuth: true,
     }),
 
   checkAvailability: (studentNumber?: string, phone?: string) =>
@@ -1086,13 +1160,15 @@ export const intakeApi = {
       `/api/auth/check-availability?${new URLSearchParams({
         ...(studentNumber ? { studentNumber } : {}),
         ...(phone ? { phone } : {}),
-      }).toString()}`
+      }).toString()}`,
+      { skipAuth: true }
     ),
 
   verifyCode: (phone: string, code: string, purpose: 'REGISTRATION' | 'LOGIN' = 'REGISTRATION') =>
     request<{ valid: boolean }>('/api/auth/verify-code', {
       method: 'POST',
       body: JSON.stringify({ phone, code, purpose }),
+      skipAuth: true,
     }),
 
   getMe: () => request<StudentDto>('/api/auth/me'),
@@ -1104,10 +1180,10 @@ export const intakeApi = {
   // Scales
   getScales: () => request<ScaleSummaryDto[]>('/api/scales'),
 
-  getScaleDetail: (code: string) => request<ScaleDetail>(`/api/scales/${code}`),
+  getScaleDetail: (code: string) => request<ScaleDetail>(`/api/scales/${encodeURIComponent(code)}`),
 
   submitScale: (code: string, answers: Record<string, any>) =>
-    request<SubmitScaleResponse>(`/api/scales/${code}/submit`, {
+    request<SubmitScaleResponse>(`/api/scales/${encodeURIComponent(code)}/submit`, {
       method: 'POST',
       body: JSON.stringify({ answers }),
     }),
@@ -1121,23 +1197,23 @@ export const intakeApi = {
       trialTimepoint?: string | null;
     }>(
       timepoint
-        ? `/api/scales/${code}/submission?timepoint=${encodeURIComponent(timepoint)}`
-        : `/api/scales/${code}/submission`
+        ? `/api/scales/${encodeURIComponent(code)}/submission?timepoint=${encodeURIComponent(timepoint)}`
+        : `/api/scales/${encodeURIComponent(code)}/submission`
     ),
 
   // In-session drafts
   getDraft: (code: string) =>
-    request<ScaleDraftDto | null>(`/api/scales/${code}/draft`),
+    request<ScaleDraftDto | null>(`/api/scales/${encodeURIComponent(code)}/draft`),
 
   saveDraft: (code: string, data: { answers: Record<string, any>; updatedAt: number }, keepalive?: boolean) =>
-    request<void>(`/api/scales/${code}/draft`, {
+    request<void>(`/api/scales/${encodeURIComponent(code)}/draft`, {
       method: 'PUT',
       body: JSON.stringify(data),
       keepalive,
     }),
 
   deleteDraft: (code: string) =>
-    request<void>(`/api/scales/${code}/draft`, {
+    request<void>(`/api/scales/${encodeURIComponent(code)}/draft`, {
       method: 'DELETE',
     }),
 
@@ -1145,10 +1221,10 @@ export const intakeApi = {
   getReferrals: () => request<ReferralDto[]>('/api/referrals'),
 
   getReferralDetails: (id: string | number) =>
-    request<ReferralDetailsDto>(`/api/referrals/${id}`),
+    request<ReferralDetailsDto>(`/api/referrals/${encodeURIComponent(String(id))}`),
 
   getReferralTracking: (id: string | number) =>
-    request<ReferralTrackingDto>(`/api/referrals/${id}/tracking`),
+    request<ReferralTrackingDto>(`/api/referrals/${encodeURIComponent(String(id))}/tracking`),
 
   // Teacher assessment dispatch
   getAssessmentCatalog: () => request<AssessmentCatalogItem[]>('/api/assessments/catalog'),

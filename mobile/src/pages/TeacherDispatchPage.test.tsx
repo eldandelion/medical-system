@@ -140,7 +140,8 @@ describe('TeacherDispatchPage', () => {
 
     await waitFor(() => {
       expect(showSnackbarMock).toHaveBeenCalledWith({
-        message: '发放完成：成功 1 人，失败 1 人',
+        message: '发放完成：成功 1 人，失败 1 人（Already assigned）',
+        variant: 'error',
       });
     });
 

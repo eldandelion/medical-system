@@ -1,6 +1,7 @@
-import React from 'react';
+import 'react';
+import type React from 'react';
 
-declare global {
+declare module 'react' {
   namespace JSX {
     interface IntrinsicElements {
       'md-chip-set': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement>;
@@ -29,6 +30,7 @@ declare global {
         slot?: string;
       }, HTMLElement>;
       'md-icon-button': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
+        type?: 'button' | 'submit' | 'reset';
         disabled?: boolean;
         href?: string;
         target?: string;
@@ -38,6 +40,7 @@ declare global {
         selected?: boolean;
       }, HTMLElement>;
       'md-outlined-icon-button': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
+        type?: 'button' | 'submit' | 'reset';
         disabled?: boolean;
         href?: string;
         target?: string;
@@ -47,6 +50,7 @@ declare global {
         selected?: boolean;
       }, HTMLElement>;
       'md-filled-icon-button': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
+        type?: 'button' | 'submit' | 'reset';
         disabled?: boolean;
         href?: string;
         target?: string;
@@ -56,6 +60,7 @@ declare global {
         selected?: boolean;
       }, HTMLElement>;
       'md-filled-tonal-icon-button': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
+        type?: 'button' | 'submit' | 'reset';
         disabled?: boolean;
         href?: string;
         target?: string;
@@ -80,22 +85,26 @@ declare global {
         onCancel?: (e: Event) => void;
       }, HTMLElement>;
       'md-filled-button': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
+        type?: 'button' | 'submit' | 'reset';
         disabled?: boolean;
-        'trailing-icon'?: string;
+        'trailing-icon'?: boolean | string;
       }, HTMLElement>;
       'md-filled-tonal-button': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
+        type?: 'button' | 'submit' | 'reset';
         disabled?: boolean;
-        'trailing-icon'?: string;
+        'trailing-icon'?: boolean | string;
       }, HTMLElement>;
       'md-outlined-button': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
+        type?: 'button' | 'submit' | 'reset';
         disabled?: boolean;
-        'trailing-icon'?: string;
+        'trailing-icon'?: boolean | string;
       }, HTMLElement>;
       'md-text-button': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
+        type?: 'button' | 'submit' | 'reset';
         disabled?: boolean;
-        'trailing-icon'?: string;
+        'trailing-icon'?: boolean | string;
       }, HTMLElement>;
-      'md-outlined-text-field': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
+      'md-outlined-text-field': React.DetailedHTMLProps<Omit<React.HTMLAttributes<HTMLElement>, 'onInput' | 'onChange'> & {
         type?: string;
         name?: string;
         rows?: number;
@@ -126,7 +135,7 @@ declare global {
         onChange?: (e: any) => void;
         onKeyDown?: (e: any) => void;
       }, HTMLElement>;
-      'md-outlined-select': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
+      'md-outlined-select': React.DetailedHTMLProps<Omit<React.HTMLAttributes<HTMLElement>, 'onInput' | 'onChange'> & {
         label?: string;
         name?: string;
         value?: string;
@@ -158,7 +167,6 @@ declare global {
         badgeValue?: string;
         'hide-inactive-label'?: boolean;
         hideInactiveLabel?: boolean;
-        'active-index'?: number;
       }, HTMLElement>;
       'md-tabs': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
         activeTabIndex?: number;
@@ -168,17 +176,13 @@ declare global {
         active?: boolean;
         inlineIcon?: boolean;
       }, HTMLElement>;
-      'md-primary-tab': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
-        active?: boolean;
-        inlineIcon?: boolean;
-      }, HTMLElement>;
       'md-radio': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
         checked?: boolean;
         name?: string;
         value?: string;
         disabled?: boolean;
       }, HTMLElement>;
-      'md-checkbox': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
+      'md-checkbox': React.DetailedHTMLProps<Omit<React.HTMLAttributes<HTMLElement>, 'onInput' | 'onChange'> & {
         checked?: boolean;
         indeterminate?: boolean;
         name?: string;
@@ -187,25 +191,6 @@ declare global {
         required?: boolean;
         onChange?: (e: any) => void;
         onInput?: (e: any) => void;
-      }, HTMLElement>;
-      'md-switch': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
-        selected?: boolean;
-        disabled?: boolean;
-        icons?: boolean;
-        'show-only-selected-icon'?: boolean;
-        showOnlySelectedIcon?: boolean;
-        required?: boolean;
-        name?: string;
-        value?: string;
-        onChange?: (e: any) => void;
-        onInput?: (e: any) => void;
-      }, HTMLElement>;
-      'md-list': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement>;
-      'md-list-item': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
-        disabled?: boolean;
-        type?: 'text' | 'button' | 'link';
-        href?: string;
-        target?: string;
       }, HTMLElement>;
       'md-linear-progress': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
         value?: number;
@@ -220,8 +205,7 @@ declare global {
         fourColor?: boolean;
       }, HTMLElement>;
       'md-ripple': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement>;
-      'md-divider': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement>;
-      'md-slider': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
+      'md-slider': React.DetailedHTMLProps<Omit<React.HTMLAttributes<HTMLElement>, 'onInput' | 'onChange'> & {
         min?: number;
         max?: number;
         step?: number;
@@ -261,12 +245,6 @@ declare global {
         'keep-open'?: boolean;
         selected?: boolean;
         onClick?: (e: any) => void;
-      }, HTMLElement>;
-      'md-sub-menu': React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement> & {
-        'anchor-corner'?: string;
-        'menu-corner'?: string;
-        'hover-open-delay'?: number;
-        'hover-close-delay'?: number;
       }, HTMLElement>;
     }
   }

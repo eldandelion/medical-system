@@ -849,4 +849,14 @@ describe('TrialOnboardingWizard', () => {
     });
     expect(screen.queryByTestId('submission-blocking-overlay')).toBeNull();
   });
+
+  it('shows retryable error state instead of resetting to Step 1 on non-404 onboarding status failure', async () => {
+    const serverError = Object.assign(new Error('入组状态服务异常'), { status: 500 });
+    vi.spyOn(intakeApi, 'getOnboardingStatus').mockRejectedValueOnce(serverError);
+
+    renderWizard();
+
+    expect(await screen.findByText('入组状态服务异常')).toBeDefined();
+    expect(screen.queryByText('研究知情同意书')).toBeNull();
+  });
 });

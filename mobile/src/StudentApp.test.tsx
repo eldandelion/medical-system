@@ -217,6 +217,8 @@ describe('StudentApp', () => {
       baselineAssessments: [],
       endpointAssessments: [],
     });
+    const onboardingSpy = vi.spyOn(intakeApi, 'getOnboardingStatus').mockResolvedValue(null as any);
+    const todayMeasureSpy = vi.spyOn(intakeApi, 'getTodayDailyMeasure').mockResolvedValue(null);
 
     try {
       renderWithProviders({});
@@ -252,6 +254,8 @@ describe('StudentApp', () => {
       expect(screen.getByText('中南大学学生心身健康综合调查问卷')).toBeDefined();
     } finally {
       timelineSpy.mockRestore();
+      onboardingSpy.mockRestore();
+      todayMeasureSpy.mockRestore();
     }
   });
 
@@ -428,6 +432,8 @@ describe('StudentApp', () => {
       baselineAssessments: [],
       endpointAssessments: [],
     });
+    const onboardingSpy = vi.spyOn(intakeApi, 'getOnboardingStatus').mockResolvedValue(null as any);
+    const todayMeasureSpy = vi.spyOn(intakeApi, 'getTodayDailyMeasure').mockResolvedValue(null);
 
     try {
       const tabs = document.querySelectorAll('md-navigation-tab');
@@ -443,6 +449,8 @@ describe('StudentApp', () => {
       expect(dailyMeasurePage.className).toContain('z-50');
     } finally {
       timelineSpy.mockRestore();
+      onboardingSpy.mockRestore();
+      todayMeasureSpy.mockRestore();
     }
   });
 

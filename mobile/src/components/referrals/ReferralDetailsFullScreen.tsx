@@ -52,17 +52,26 @@ export const ReferralDetailsFullScreen: React.FC<ReferralDetailsFullScreenProps>
   const [tracking, setTracking] = useState<ReferralTrackingDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [trackingError, setTrackingError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
-      const [detailsData, trackingData] = await Promise.all([
+      setTrackingError(null);
+      const [detailsData, trackingResult] = await Promise.all([
         intakeApi.getReferralDetails(referralId),
-        intakeApi.getReferralTracking(referralId).catch(() => null),
+        intakeApi.getReferralTracking(referralId).then(
+          (data) => ({ data, error: null as string | null }),
+          (err: unknown) => ({
+            data: null,
+            error: err instanceof Error ? err.message : '加载转诊进度失败，请重试',
+          })
+        ),
       ]);
       setDetails(detailsData);
-      setTracking(trackingData);
+      setTracking(trackingResult.data);
+      setTrackingError(trackingResult.error);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '加载转诊详情失败';
       setError(msg);
@@ -198,7 +207,15 @@ export const ReferralDetailsFullScreen: React.FC<ReferralDetailsFullScreenProps>
               <ReferralOverviewTab details={details} referral={details.baseInfo} />
             )}
             {activeTab === 'tracker' && (
-              <ReferralTrackerTab tracking={tracking} loading={false} />
+              trackingError ? (
+                <ErrorState
+                  message={trackingError}
+                  onRetry={loadData}
+                  className="p-6 text-center rounded-2xl"
+                />
+              ) : (
+                <ReferralTrackerTab tracking={tracking} loading={false} />
+              )
             )}
             {activeTab === 'feedback' && (
               <ReferralFeedbackTab feedback={details.feedback} />

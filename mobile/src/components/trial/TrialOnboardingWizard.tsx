@@ -8,7 +8,7 @@ import {
   TrialOnboardingStatusDto,
 } from '../../api/intakeApi';
 import { lazyNamed } from '../../utils/lazyWithRetry';
-import { LoadingState } from '../common/AsyncStates';
+import { ErrorState, LoadingState } from '../common/AsyncStates';
 import { ChunkErrorBoundary } from '../common/ChunkErrorBoundary';
 import { PrimaryButton, OutlinedButton } from '../common/Buttons';
 
@@ -171,6 +171,8 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
   // Step 5 state
   const [randomizing, setRandomizing] = useState<boolean>(false);
   const [randomizeError, setRandomizeError] = useState<string | null>(null);
+  const [statusLoadError, setStatusLoadError] = useState<string | null>(null);
+  const [statusRetryNonce, setStatusRetryNonce] = useState<number>(0);
 
   const updateStatus = useCallback(
     (next: TrialOnboardingStatusDto) => {
@@ -205,6 +207,7 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
 
     let isMounted = true;
     setLoadingStatus(true);
+    setStatusLoadError(null);
     Promise.resolve(intakeApi.getOnboardingStatus?.())
       .then((res) => {
         if (!isMounted || !res) return;
@@ -223,8 +226,18 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
         );
         setStep(deriveInitialStep(res));
       })
-      .catch(() => {
-        // Fresh participant fallback: stay at Step 1
+      .catch((err: unknown) => {
+        if (!isMounted) return;
+        const statusCode =
+          typeof err === 'object' && err !== null && 'status' in err
+            ? (err as { status?: unknown }).status
+            : undefined;
+        if (statusCode === 404) {
+          // Fresh participant with no candidate record yet: stay at Step 1
+          return;
+        }
+        const msg = err instanceof Error ? err.message : '加载入组进度失败，请重试';
+        setStatusLoadError(msg);
       })
       .finally(() => {
         if (isMounted) setLoadingStatus(false);
@@ -233,7 +246,7 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [open, initialStatus]);
+  }, [open, initialStatus, statusRetryNonce]);
 
   // Step 5: automatically trigger randomization when entering Step 5 if not yet randomized
   const performRandomization = useCallback(async () => {
@@ -507,6 +520,12 @@ export const TrialOnboardingWizard: React.FC<TrialOnboardingWizardProps> = ({
                 正在同步研究入组进度...
               </span>
             </div>
+          ) : statusLoadError ? (
+            <ErrorState
+              message={statusLoadError}
+              onRetry={() => setStatusRetryNonce((n) => n + 1)}
+              className="py-10"
+            />
           ) : step === 1 ? (
             /* Step 1: Informed Consent */
             <div

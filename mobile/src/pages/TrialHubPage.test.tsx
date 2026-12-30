@@ -776,7 +776,7 @@ describe('TrialHubPage', () => {
 
     render(<TrialHubPage />);
 
-    expect(await screen.findByText('暂未获取到入组状态，请检查网络后重试。')).toBeDefined();
+    expect(await screen.findByText('network down')).toBeDefined();
     expect(screen.getByText('重新加载')).toBeDefined();
     expect(screen.queryByLabelText('今日每日短测')).toBeNull();
   });
@@ -2366,5 +2366,20 @@ describe('TrialHubPage', () => {
     const dialog = await screen.findByRole('dialog', { name: '帮助' });
     expect(within(dialog).getByText('保持自然眼神交流')).toBeDefined();
     expect(within(dialog).getByText('清晰表达想参与的部分')).toBeDefined();
+  });
+
+  it('surfaces ErrorState instead of swallowing non-404 timeline errors', async () => {
+    const serverError = Object.assign(new Error('服务暂时不可用'), { status: 503 });
+    (intakeApi.getTrialTimeline as ReturnType<typeof vi.fn>).mockRejectedValue(serverError);
+    (intakeApi.getTodayDailyMeasure as ReturnType<typeof vi.fn>).mockResolvedValue(null);
+    (intakeApi.getOnboardingStatus as ReturnType<typeof vi.fn>).mockResolvedValue(pendingOnboarding);
+
+    render(
+      <SnackbarProvider>
+        <TrialHubPage />
+      </SnackbarProvider>
+    );
+
+    expect(await screen.findByText('服务暂时不可用')).toBeDefined();
   });
 });

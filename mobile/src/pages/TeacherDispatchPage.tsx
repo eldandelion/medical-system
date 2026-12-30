@@ -68,17 +68,28 @@ export const TeacherDispatchPage: React.FC = () => {
     );
     let ok = 0;
     const failedIds = new Set<string>();
+    let firstErrorMsg: string | null = null;
     results.forEach((res, idx) => {
       if (res.status === 'fulfilled') {
         ok++;
       } else {
         failedIds.add(targetIds[idx]);
+        console.error('Failed to assign assessment for student', targetIds[idx], res.reason);
+        if (!firstErrorMsg && res.reason instanceof Error && res.reason.message) {
+          firstErrorMsg = res.reason.message;
+        }
       }
     });
     const fail = failedIds.size;
     setSubmitting(false);
     setSelectedStudents(failedIds);
-    showSnackbar({ message: `发放完成：成功 ${ok} 人${fail > 0 ? `，失败 ${fail} 人` : ''}` });
+    showSnackbar({
+      message:
+        fail > 0
+          ? `发放完成：成功 ${ok} 人，失败 ${fail} 人${firstErrorMsg ? `（${firstErrorMsg}）` : ''}`
+          : `发放完成：成功 ${ok} 人`,
+      variant: fail > 0 ? 'error' : undefined,
+    });
   };
 
   return (

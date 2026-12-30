@@ -211,9 +211,9 @@ export const AuthPage: React.FC = () => {
 
     setLoading(true);
     try {
-      const res: any = await intakeApi.sendCode(phoneValidation.normalized || loginPhone.trim(), 'LOGIN');
+      const res = await intakeApi.sendCode(phoneValidation.normalized || loginPhone.trim(), 'LOGIN');
       startLoginCountdown();
-      if (res?.devCode) {
+      if (import.meta.env.DEV && res?.devCode) {
         setSnackbarMessage(`[开发环境] 验证码: ${res.devCode}`);
         setSnackbarOpen(true);
       }
@@ -925,7 +925,7 @@ export const AuthPage: React.FC = () => {
               className="min-h-[44px] inline-flex items-center gap-0.5 bg-transparent py-1 text-xs font-normal text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)] cursor-pointer focus:outline-none focus:underline rounded-md select-none"
             >
               <span>{theme === 'dark' ? '深色模式' : '浅色模式'}</span>
-              <md-icon class="text-[18px] text-[var(--md-sys-color-on-surface-variant)] pointer-events-none">
+              <md-icon className="text-[18px] text-[var(--md-sys-color-on-surface-variant)] pointer-events-none">
                 arrow_drop_down
               </md-icon>
             </button>

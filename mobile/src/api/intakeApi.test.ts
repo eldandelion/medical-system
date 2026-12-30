@@ -394,3 +394,139 @@ describe('classifyTrialTurnError', () => {
     expect(nonErrorResult.message).not.toContain('raw_error_token');
   });
 });
+
+describe('intakeApi transport hardening', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+    tokenStorage.set('test-jwt-token');
+  });
+
+  it('rejects non-JSON 200 OK responses (e.g. HTML fallback) instead of returning raw text as T', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'text/html' }),
+      text: async () => '<!doctype html><html><body>portal</body></html>',
+    } as Response);
+
+    await expect(intakeApi.getScales()).rejects.toThrow(ApiError);
+  });
+
+  it('encodes dynamic scale code and referral id path segments', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => ({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      text: async () => '{}',
+    }) as Response);
+
+    await intakeApi.getScaleDetail('../admin?foo=1');
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      '/api/scales/..%2Fadmin%3Ffoo%3D1',
+      expect.anything()
+    );
+
+    await intakeApi.getReferralDetails('ref/1?x=2');
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      '/api/referrals/ref%2F1%3Fx%3D2',
+      expect.anything()
+    );
+
+    await intakeApi.getReferralTracking('ref#frag');
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      '/api/referrals/ref%23frag/tracking',
+      expect.anything()
+    );
+  });
+
+  it('invokes registered unauthorized handler on HTTP 401 when token was sent', async () => {
+    const onUnauthorized = vi.fn();
+    const apiModule = await import('./intakeApi');
+    apiModule.setUnauthorizedHandler(onUnauthorized);
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => ({ error: 'token expired' }),
+    } as Response);
+
+    await expect(intakeApi.getMe()).rejects.toThrow(ApiError);
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+
+    apiModule.setUnauthorizedHandler(null);
+  });
+
+  it('handles localStorage failures gracefully in tokenStorage with in-memory fallback', () => {
+    const setSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('QuotaExceeded', 'QuotaExceededError');
+    });
+    const getSpy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('SecurityError', 'SecurityError');
+    });
+    const removeSpy = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new DOMException('SecurityError', 'SecurityError');
+    });
+
+    expect(() => tokenStorage.set('fallback-token')).not.toThrow();
+    expect(tokenStorage.get()).toBe('fallback-token');
+    expect(() => tokenStorage.clear()).not.toThrow();
+    expect(tokenStorage.get()).toBeNull();
+
+    setSpy.mockRestore();
+    getSpy.mockRestore();
+    removeSpy.mockRestore();
+  });
+
+  it('safely narrows non-object JSON error bodies on failed responses', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: false,
+      status: 500,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => null,
+    } as Response);
+
+    await expect(intakeApi.getReferrals()).rejects.toThrow('请求失败 (500)');
+  });
+
+  it('does not attach Authorization or invoke unauthorizedHandler on login 401', async () => {
+    const onUnauthorized = vi.fn();
+    const apiModule = await import('./intakeApi');
+    apiModule.setUnauthorizedHandler(onUnauthorized);
+    tokenStorage.set('retained-stale-token');
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => ({ error: '账号或密码错误' }),
+    } as Response);
+
+    await expect(
+      intakeApi.login({ identifier: 'S001', password: 'wrong' })
+    ).rejects.toThrow('账号或密码错误');
+
+    const sentHeaders = (fetchSpy.mock.calls[0][1]?.headers ?? {}) as Record<string, string>;
+    expect(sentHeaders.Authorization).toBeUndefined();
+    expect(onUnauthorized).not.toHaveBeenCalled();
+
+    apiModule.setUnauthorizedHandler(null);
+  });
+
+  it('keeps in-memory token when localStorage.setItem fails even if getItem succeeds', () => {
+    const setSpy = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new DOMException('QuotaExceeded', 'QuotaExceededError');
+    });
+    const getSpy = vi.spyOn(localStorage, 'getItem').mockReturnValue(null);
+
+    tokenStorage.set('mem-only-token');
+    expect(tokenStorage.get()).toBe('mem-only-token');
+
+    tokenStorage.clear();
+    expect(tokenStorage.get()).toBeNull();
+
+    setSpy.mockRestore();
+    getSpy.mockRestore();
+  });
+});

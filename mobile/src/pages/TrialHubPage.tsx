@@ -331,14 +331,42 @@ export const TrialHubPage: React.FC<TrialHubPageProps> = ({
   const wizardEverOpened = useEverOpened(wizardOpen);
 
   const refreshData = useCallback(async () => {
+    const isNotFound = (err: unknown): boolean =>
+      typeof err === 'object' &&
+      err !== null &&
+      'status' in err &&
+      (err as { status?: unknown }).status === 404;
+
     setLoading(true);
     setLoadError(null);
     try {
       const [timelineRes, todayRes, onboardingRes] = await Promise.all([
-        intakeApi.getTrialTimeline().catch(() => null),
-        intakeApi.getTodayDailyMeasure().catch(() => null),
-        intakeApi.getOnboardingStatus().catch(() => null),
+        intakeApi.getTrialTimeline().catch((err: unknown) => {
+          if (isNotFound(err)) return null;
+          throw err;
+        }),
+        intakeApi.getTodayDailyMeasure().catch((err: unknown) => {
+          const status =
+            typeof err === 'object' && err !== null && 'status' in err
+              ? (err as { status?: unknown }).status
+              : undefined;
+          if (status === 404) return null;
+          if (status === 401 || status === 403) throw err;
+          console.warn('Failed to fetch today daily measure:', err);
+          return null;
+        }),
+        intakeApi.getOnboardingStatus().catch((err: unknown) => {
+          if (isNotFound(err)) return null;
+          throw err;
+        }),
       ]);
+      if (onboardingRes?.trialArm && !timelineRes) {
+        setLoadError('加载训练日程失败，请重试');
+        setTimeline(null);
+        setOnboarding(onboardingRes);
+        setTodayMeasure(todayRes ?? null);
+        return;
+      }
       setTimeline(timelineRes);
       setTodayMeasure(todayRes ?? timelineRes?.todayDailyMeasure ?? null);
       setOnboarding(onboardingRes);

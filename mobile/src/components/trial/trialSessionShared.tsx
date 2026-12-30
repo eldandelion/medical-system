@@ -1094,6 +1094,10 @@ export function useReadingSessionTimers({
 
   const persistNow = useCallback(() => {
     try {
+      if (isTerminalState(stateRef.current) && pendingEventsRef.current.length === 0) {
+        localStorage.removeItem(readingJournalKey(sessionId));
+        return;
+      }
       const journal: ReadingJournalState = {
         visibleSec: Math.floor(visibleMsRef.current / 1000),
         pauseSec: Math.floor(pauseMsRef.current / 1000),
