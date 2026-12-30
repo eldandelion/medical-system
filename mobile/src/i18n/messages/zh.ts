@@ -37,6 +37,16 @@ export const zhMessages = {
       charCount: (length: number, maxLength: number) => `${length} / ${maxLength} 字`,
       nextHint: '输入完成后点击下方“下一题”即可继续作答',
     },
+    date: {
+      monthLabel: (month: number) => `${month}月`,
+      monthFieldLabel: '月',
+      dayFieldLabel: '日',
+      yearFieldLabel: '年',
+      maxDaysError: (maxDays: number) => `该月最大天数为 ${maxDays} 日`,
+      invalidBirthDate: '出生日期不合法',
+      supportHint: (minAge: number, maxAge: number) =>
+        `请选择出生月份，并填写出生日与出生年份（适用年龄范围：${minAge}–${maxAge} 周岁）`,
+    },
   },
   trial: {
     turnErrors: {
@@ -83,6 +93,15 @@ export type LocaleMessages = {
       multilinePlaceholder: (maxLength: number) => string;
       charCount: (length: number, maxLength: number) => string;
       nextHint: string;
+    };
+    date: {
+      monthLabel: (month: number) => string;
+      monthFieldLabel: string;
+      dayFieldLabel: string;
+      yearFieldLabel: string;
+      maxDaysError: (maxDays: number) => string;
+      invalidBirthDate: string;
+      supportHint: (minAge: number, maxAge: number) => string;
     };
   };
   trial: {

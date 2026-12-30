@@ -3,6 +3,7 @@ import '@material/web/textfield/outlined-text-field.js';
 import '@material/web/select/outlined-select.js';
 import '@material/web/select/select-option.js';
 import { ScaleQuestion } from '../../api/intakeApi';
+import { getMessages } from '../../i18n';
 import { getEventTargetValue } from '../../utils/errorMessage';
 import {
   getDaysInMonth,
@@ -20,21 +21,6 @@ export interface DateQuestionFieldProps {
   readonly onEnterPress?: () => void;
 }
 
-const MONTH_OPTIONS = [
-  { value: '1', label: '1月' },
-  { value: '2', label: '2月' },
-  { value: '3', label: '3月' },
-  { value: '4', label: '4月' },
-  { value: '5', label: '5月' },
-  { value: '6', label: '6月' },
-  { value: '7', label: '7月' },
-  { value: '8', label: '8月' },
-  { value: '9', label: '9月' },
-  { value: '10', label: '10月' },
-  { value: '11', label: '11月' },
-  { value: '12', label: '12月' },
-];
-
 export const DateQuestionField: React.FC<DateQuestionFieldProps> = ({
   question,
   value,
@@ -43,6 +29,19 @@ export const DateQuestionField: React.FC<DateQuestionFieldProps> = ({
   onChange,
   onEnterPress,
 }) => {
+  const dateMessages = getMessages().assessments.date;
+  const monthOptions = useMemo(
+    () =>
+      Array.from({ length: 12 }, (_, index) => {
+        const monthNum = index + 1;
+        return {
+          value: String(monthNum),
+          label: dateMessages.monthLabel(monthNum),
+        };
+      }),
+    [dateMessages]
+  );
+  const supportHintId = `date-hint-${question.id}`;
   // Parse initial value (expected YYYY-MM-DD)
   const parsedParts = useMemo(() => {
     if (!value || typeof value !== 'string') return { y: '', m: '', d: '' };
@@ -102,6 +101,7 @@ export const DateQuestionField: React.FC<DateQuestionFieldProps> = ({
       return getDaysInMonth(yNum, mNum);
     }
     if (!isNaN(mNum) && mNum >= 1 && mNum <= 12) {
+      // Use leap year 2024 as fallback so Feb 29 remains selectable before a year is entered.
       return getDaysInMonth(2024, mNum);
     }
     return 31;
@@ -128,7 +128,7 @@ export const DateQuestionField: React.FC<DateQuestionFieldProps> = ({
 
       const maxAllowed = getDaysInMonth(yNum, mNum);
       if (dNum > maxAllowed) {
-        setInternalError(`该月最大天数为 ${maxAllowed} 日`);
+        setInternalError(dateMessages.maxDaysError(maxAllowed));
         lastEmittedValueRef.current = '';
         onChange('');
         return;
@@ -137,7 +137,7 @@ export const DateQuestionField: React.FC<DateQuestionFieldProps> = ({
       const formatted = `${newY.padStart(4, '0')}-${String(mNum).padStart(2, '0')}-${String(dNum).padStart(2, '0')}`;
       const validation = validateBirthDate(formatted);
       if (!validation.isValid) {
-        setInternalError(validation.error || '出生日期不合法');
+        setInternalError(validation.error || dateMessages.invalidBirthDate);
       } else {
         setInternalError('');
       }
@@ -145,72 +145,33 @@ export const DateQuestionField: React.FC<DateQuestionFieldProps> = ({
       lastEmittedValueRef.current = formatted;
       onChange(formatted);
     },
-    [onChange]
+    [onChange, dateMessages]
   );
 
   const handleMonthChange = (val: string) => {
     setMonth(val);
     setInternalError('');
-
-    // If day exceeds new month's max days, flag it
-    const yNum = parseInt(year, 10);
-    const mNum = parseInt(val, 10);
-    const dNum = parseInt(day, 10);
-    if (!isNaN(yNum) && !isNaN(mNum) && !isNaN(dNum)) {
-      const allowed = getDaysInMonth(yNum, mNum);
-      if (dNum > allowed) {
-        setInternalError(`该月最大天数为 ${allowed} 日`);
-        lastEmittedValueRef.current = '';
-        onChange('');
-        return;
-      }
-    }
-
     triggerChange(year, val, day);
   };
 
   const handleDayInput = (val: string) => {
-    // Strip non-digits
     const cleanVal = val.replace(/\D/g, '');
     setDay(cleanVal);
     setInternalError('');
-
-    const yNum = parseInt(year, 10);
-    const mNum = parseInt(month, 10);
-    const dNum = parseInt(cleanVal, 10);
-    if (!isNaN(yNum) && !isNaN(mNum) && !isNaN(dNum)) {
-      const allowed = getDaysInMonth(yNum, mNum);
-      if (dNum > allowed) {
-        setInternalError(`该月最大天数为 ${allowed} 日`);
-        lastEmittedValueRef.current = '';
-        onChange('');
-        return;
-      }
-    }
-
     triggerChange(year, month, cleanVal);
   };
 
   const handleYearInput = (val: string) => {
-    // Strip non-digits
     const cleanVal = val.replace(/\D/g, '');
     setYear(cleanVal);
     setInternalError('');
-
-    const yNum = parseInt(cleanVal, 10);
-    const mNum = parseInt(month, 10);
-    const dNum = parseInt(day, 10);
-    if (!isNaN(yNum) && !isNaN(mNum) && !isNaN(dNum)) {
-      const allowed = getDaysInMonth(yNum, mNum);
-      if (dNum > allowed) {
-        setInternalError(`该月最大天数为 ${allowed} 日`);
-        lastEmittedValueRef.current = '';
-        onChange('');
-        return;
-      }
-    }
-
     triggerChange(cleanVal, month, day);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' && onEnterPress) {
+      onEnterPress();
+    }
   };
 
   // Only show error if the user has interacted with the component or internal validation failed
@@ -225,7 +186,8 @@ export const DateQuestionField: React.FC<DateQuestionFieldProps> = ({
         {/* 1. Month Dropdown */}
         <div className="min-w-0 w-full">
           <md-outlined-select
-            label="月"
+            label={dateMessages.monthFieldLabel}
+            aria-describedby={supportHintId}
             className="w-full min-w-0"
             style={{
               minWidth: 0,
@@ -239,7 +201,7 @@ export const DateQuestionField: React.FC<DateQuestionFieldProps> = ({
               handleMonthChange(getEventTargetValue(e));
             }}
           >
-            {MONTH_OPTIONS.map((m) => (
+            {monthOptions.map((m) => (
               <md-select-option key={m.value} value={m.value}>
                 <div slot="headline">{m.label}</div>
               </md-select-option>
@@ -250,7 +212,8 @@ export const DateQuestionField: React.FC<DateQuestionFieldProps> = ({
         {/* 2. Day Number Input */}
         <div className="min-w-0 w-full">
           <md-outlined-text-field
-            label="日"
+            label={dateMessages.dayFieldLabel}
+            aria-describedby={supportHintId}
             type="number"
             min="1"
             max={String(maxDays)}
@@ -263,18 +226,15 @@ export const DateQuestionField: React.FC<DateQuestionFieldProps> = ({
             onInput={(e: Event) => {
               handleDayInput(getEventTargetValue(e));
             }}
-            onKeyDown={(e: React.KeyboardEvent) => {
-              if (e.key === 'Enter' && onEnterPress) {
-                onEnterPress();
-              }
-            }}
+            onKeyDown={handleKeyDown}
           />
         </div>
 
         {/* 3. Year Number Input */}
         <div className="min-w-0 w-full">
           <md-outlined-text-field
-            label="年"
+            label={dateMessages.yearFieldLabel}
+            aria-describedby={supportHintId}
             type="number"
             min={String(minYear)}
             max={String(maxYear)}
@@ -287,17 +247,13 @@ export const DateQuestionField: React.FC<DateQuestionFieldProps> = ({
             onInput={(e: Event) => {
               handleYearInput(getEventTargetValue(e));
             }}
-            onKeyDown={(e: React.KeyboardEvent) => {
-              if (e.key === 'Enter' && onEnterPress) {
-                onEnterPress();
-              }
-            }}
+            onKeyDown={handleKeyDown}
           />
         </div>
       </div>
 
       {/* Inline Error Display - only shown when there's an active error after interaction */}
-      {hasError && displayError && (
+      {displayError && (
         <div
           className="text-xs text-[var(--md-sys-color-error)] flex items-center gap-1 pt-1"
           role="alert"
@@ -317,8 +273,11 @@ export const DateQuestionField: React.FC<DateQuestionFieldProps> = ({
       )}
 
       {/* Supporting Guidance Text */}
-      <div className="text-xs text-[var(--md-sys-color-on-surface-variant)] pt-0.5">
-        请选择出生月份，并填写出生日与出生年份（适用年龄范围：{MIN_STUDENT_AGE}–{MAX_STUDENT_AGE} 周岁）
+      <div
+        id={supportHintId}
+        className="text-xs text-[var(--md-sys-color-on-surface-variant)] pt-0.5"
+      >
+        {dateMessages.supportHint(MIN_STUDENT_AGE, MAX_STUDENT_AGE)}
       </div>
     </div>
   );
